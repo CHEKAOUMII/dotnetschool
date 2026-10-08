@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using Pencil2.Infrastructure.Encryption;
 
 namespace Pencil2.Infrastructure.Importer;
 
@@ -23,6 +24,10 @@ public sealed class ElectronDbImporter : IElectronDbImporter
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(target);
+
+        // Production startup ordering: pin the SQLCipher provider before any
+        // SQLite handle opens (App startup does the same first).
+        SqliteConnectionFactory.EnsureInitialized();
         var started = _clock.GetUtcNow();
         string importTime = started.UtcDateTime.ToString(TimestampNormalizer.Format, CultureInfo.InvariantCulture);
 
@@ -44,7 +49,18 @@ public sealed class ElectronDbImporter : IElectronDbImporter
         using var connection = new SqliteConnection(connectionString);
         await connection.OpenAsync(ct).ConfigureAwait(false);
 
-        string? integrity = await ScalarAsync(connection, "PRAGMA integrity_check;", ct).ConfigureAwait(false);
+        string? integrity;
+        try
+        {
+            integrity = await ScalarAsync(connection, "PRAGMA integrity_check;", ct).ConfigureAwait(false);
+        }
+        catch (SqliteException ex)
+        {
+            // Encrypted or non-database file: the Electron source is always plaintext.
+            throw new InvalidOperationException(
+                $"Source DB is not a readable plaintext Electron database: {options.SourceDbPath}", ex);
+        }
+
         if (!string.Equals(integrity, "ok", StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException($"Source DB failed integrity_check: {integrity}");

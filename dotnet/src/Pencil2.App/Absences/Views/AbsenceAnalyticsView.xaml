@@ -1,0 +1,43 @@
+<UserControl x:Class="Pencil2.App.Absences.Views.AbsenceAnalyticsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Grid Margin="16">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+    <TextBlock Grid.Row="0" Text="تحليل الغياب" FontSize="20" FontWeight="Bold" Margin="0,0,0,8" />
+    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,8">
+      <TextBlock Text="السنة الدراسية:" VerticalAlignment="Center" Margin="0,0,6,0" />
+      <TextBox Text="{Binding SchoolYear, UpdateSourceTrigger=PropertyChanged}" Width="120" />
+    </StackPanel>
+    <TextBlock Grid.Row="2" Margin="0,0,0,8">
+      <Run Text="مجموع الساعات: " />
+      <Run Text="{Binding Stats.TotalHours, FallbackValue=0}" />
+    </TextBlock>
+    <TextBlock Grid.Row="3" Text="فئات النسب" FontWeight="Bold" Margin="0,0,0,4" />
+    <DataGrid Grid.Row="4" ItemsSource="{Binding RatioBuckets}" AutoGenerateColumns="False" IsReadOnly="True" Margin="0,0,0,8">
+      <DataGrid.Columns>
+        <DataGridTextColumn Header="الفئة" Binding="{Binding Label}" />
+        <DataGridTextColumn Header="من" Binding="{Binding Min}" />
+        <DataGridTextColumn Header="إلى" Binding="{Binding Max}" />
+        <DataGridTextColumn Header="العدد" Binding="{Binding Count}" />
+        <DataGridTextColumn Header="النسبة" Binding="{Binding Ratio}" />
+      </DataGrid.Columns>
+    </DataGrid>
+    <TextBlock Grid.Row="5" Text="الأكثر غيابا" FontWeight="Bold" Margin="0,0,0,4" />
+    <DataGrid Grid.Row="6" ItemsSource="{Binding Stats.TopAbsentees}" AutoGenerateColumns="False" IsReadOnly="True">
+      <DataGrid.Columns>
+        <DataGridTextColumn Header="رمز التلميذ" Binding="{Binding StudentCode}" />
+        <DataGridTextColumn Header="الاسم الكامل" Binding="{Binding FullName}" />
+        <DataGridTextColumn Header="القسم" Binding="{Binding Section}" />
+        <DataGridTextColumn Header="مجموع الساعات" Binding="{Binding TotalHours}" />
+      </DataGrid.Columns>
+    </DataGrid>
+  </Grid>
+</UserControl>

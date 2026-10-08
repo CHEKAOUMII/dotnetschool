@@ -83,11 +83,15 @@ public static class StudentAverages
         var missing = (result1.MissingCoefficients ?? Array.Empty<GradingContext>())
             .Concat(result2.MissingCoefficients ?? Array.Empty<GradingContext>())
             .ToList();
-        var metadata = missing.Count > 0
-            ? new ResultMetadata("incomplete", true, missing, StageRuleErrorCodes.MissingRule)
+        bool incomplete = result1.Incomplete || result2.Incomplete || missing.Count > 0;
+        string? code = missing.Count > 0
+            ? StageRuleErrorCodes.MissingRule
+            : (result1.Code ?? result2.Code);
+        var metadata = incomplete
+            ? new ResultMetadata("incomplete", true, missing, code)
             : new ResultMetadata("complete", false, Array.Empty<GradingContext>());
 
-        return new StudentAveragesResult(result1.Value, result2.Value, general, missing.Count > 0, metadata);
+        return new StudentAveragesResult(result1.Value, result2.Value, general, incomplete, metadata);
     }
 
     public static TermAverageResult ComputeWeightedGeneralAverage(

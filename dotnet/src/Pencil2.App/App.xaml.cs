@@ -7,6 +7,7 @@ using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Shell;
 using Pencil2.App.Theming;
+using Pencil2.Infrastructure.Encryption;
 using Serilog;
 
 namespace Pencil2.App;
@@ -18,6 +19,7 @@ public partial class App : System.Windows.Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        SqliteConnectionFactory.EnsureInitialized();
 
         var host = AppHostFactory.Create(e.Args);
         _host = host;
@@ -25,6 +27,11 @@ public partial class App : System.Windows.Application
         var messages = host.Services.GetRequiredService<IMessageService>();
         var localizer = host.Services.GetRequiredService<ILocalizer>();
         AppHostFactory.AttachGlobalHandlers(this, messages, localizer);
+
+        // All 25 pages must resolve or NavigateAsync returns false everywhere.
+        PageRegistrations.RegisterFactories(
+            host.Services.GetRequiredService<INavigationService>(),
+            vmType => ActivatorUtilities.GetServiceOrCreateInstance(host.Services, vmType));
 
         var window = new ShellWindow
         {

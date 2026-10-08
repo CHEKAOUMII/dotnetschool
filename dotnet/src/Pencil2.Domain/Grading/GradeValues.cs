@@ -41,7 +41,7 @@ public static class GradeValues
     }
 
     /// <summary>JS Math.round(x*100)/100 semantics (half away from zero at .xx5).</summary>
-    public static double Round2(double value) => Math.Round(value * 100) / 100;
+    public static double Round2(double value) => Math.Floor(value * 100 + 0.5) / 100;
 
     public static bool IsInRange(double value) => value is >= MinGrade and <= MaxGrade;
 

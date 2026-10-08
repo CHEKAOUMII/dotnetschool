@@ -24,3 +24,10 @@ indent_size = 4
 
 [*.{md,json,xml,resx,ps1}]
 indent_size = 2
+
+# EF Core scaffolds block-scoped namespaces, timestamped names, inline arrays.
+[**/Migrations/*.cs]
+generated_code = true
+dotnet_diagnostic.IDE0161.severity = none
+dotnet_diagnostic.CA1707.severity = none
+dotnet_diagnostic.CA1861.severity = none

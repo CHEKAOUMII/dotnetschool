@@ -1,0 +1,34 @@
+<UserControl x:Class="Pencil2.App.Students.Views.StudentFilesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Grid Margin="16">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <TextBlock Grid.Row="0" Text="ملفات التلاميذ" FontSize="18" FontWeight="Bold" Margin="0,0,0,8" />
+
+    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,8">
+      <TextBlock Text="السنة الدراسية" VerticalAlignment="Center" Margin="0,0,4,0" />
+      <TextBox Text="{Binding SchoolYear, UpdateSourceTrigger=PropertyChanged}" Width="100" Margin="0,0,8,0" />
+      <Button Content="تحميل" Command="{Binding LoadCommand}" Padding="12,4" />
+    </StackPanel>
+
+    <DataGrid Grid.Row="2" ItemsSource="{Binding Rows}"
+              AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True">
+      <DataGrid.Columns>
+        <DataGridTextColumn Header="الرمز" Binding="{Binding Student.Code}" />
+        <DataGridTextColumn Header="الاسم الكامل" Binding="{Binding Student.FullName}" />
+        <DataGridTextColumn Header="القسم" Binding="{Binding Student.Section}" />
+        <DataGridTextColumn Header="عدد الوثائق" Binding="{Binding DocsCount}" />
+      </DataGrid.Columns>
+    </DataGrid>
+
+    <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,8,0,0">
+      <ProgressBar IsIndeterminate="{Binding IsBusy}" Width="120" Height="14" />
+    </StackPanel>
+  </Grid>
+</UserControl>

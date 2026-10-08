@@ -1,0 +1,58 @@
+<UserControl x:Class="Pencil2.App.Students.Views.StudentMovementsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Grid Margin="16">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <TextBlock Grid.Row="0" Text="حركات التلاميذ" FontSize="18" FontWeight="Bold" Margin="0,0,0,8" />
+
+    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,8">
+      <TextBlock Text="السنة الدراسية" VerticalAlignment="Center" Margin="0,0,4,0" />
+      <TextBox Text="{Binding SchoolYear, UpdateSourceTrigger=PropertyChanged}" Width="100" Margin="0,0,8,0" />
+      <Button Content="تحميل" Command="{Binding LoadCommand}" Padding="12,4" Margin="0,0,8,0" />
+      <TextBlock Text="{Binding Stats.Arrival, StringFormat='الوافدون: {0}'}" VerticalAlignment="Center" Margin="0,0,8,0" />
+      <TextBlock Text="{Binding Stats.Departure, StringFormat='المغادرون: {0}'}" VerticalAlignment="Center" Margin="0,0,8,0" />
+      <TextBlock Text="{Binding Stats.Internal, StringFormat='الداخلية: {0}'}" VerticalAlignment="Center" Margin="0,0,8,0" />
+      <TextBlock Text="{Binding Stats.Dropout, StringFormat='المنقطعون: {0}'}" VerticalAlignment="Center" />
+    </StackPanel>
+
+    <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,8">
+      <TextBlock Text="رمز التلميذ" VerticalAlignment="Center" Margin="0,0,4,0" />
+      <TextBox Text="{Binding StudentCode, UpdateSourceTrigger=PropertyChanged}" Width="100" Margin="0,0,8,0" />
+      <TextBlock Text="نوع الحركة" VerticalAlignment="Center" Margin="0,0,4,0" />
+      <TextBox Text="{Binding MovementType, UpdateSourceTrigger=PropertyChanged}" Width="100" Margin="0,0,8,0" />
+      <TextBlock Text="من" VerticalAlignment="Center" Margin="0,0,4,0" />
+      <TextBox Text="{Binding FromSection, UpdateSourceTrigger=PropertyChanged}" Width="80" Margin="0,0,8,0" />
+      <TextBlock Text="إلى" VerticalAlignment="Center" Margin="0,0,4,0" />
+      <TextBox Text="{Binding ToSection, UpdateSourceTrigger=PropertyChanged}" Width="80" Margin="0,0,8,0" />
+      <TextBlock Text="التاريخ" VerticalAlignment="Center" Margin="0,0,4,0" />
+      <TextBox Text="{Binding MovementDate, UpdateSourceTrigger=PropertyChanged}" Width="100" Margin="0,0,8,0" />
+      <TextBlock Text="ملاحظات" VerticalAlignment="Center" Margin="0,0,4,0" />
+      <TextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}" Width="120" Margin="0,0,8,0" />
+      <Button Content="إضافة" Command="{Binding AddCommand}" Padding="12,4" />
+    </StackPanel>
+
+    <DataGrid Grid.Row="3" ItemsSource="{Binding Rows}"
+              AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True">
+      <DataGrid.Columns>
+        <DataGridTextColumn Header="رمز التلميذ" Binding="{Binding StudentCode}" />
+        <DataGridTextColumn Header="اسم التلميذ" Binding="{Binding StudentFullName}" />
+        <DataGridTextColumn Header="نوع الحركة" Binding="{Binding MovementType}" />
+        <DataGridTextColumn Header="من" Binding="{Binding FromSection}" />
+        <DataGridTextColumn Header="إلى" Binding="{Binding ToSection}" />
+        <DataGridTextColumn Header="التاريخ" Binding="{Binding MovementDate}" />
+        <DataGridTextColumn Header="ملاحظات" Binding="{Binding Notes}" />
+      </DataGrid.Columns>
+    </DataGrid>
+
+    <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="0,8,0,0">
+      <ProgressBar IsIndeterminate="{Binding IsBusy}" Width="120" Height="14" />
+    </StackPanel>
+  </Grid>
+</UserControl>

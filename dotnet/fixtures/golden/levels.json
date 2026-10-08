@@ -472,6 +472,405 @@
         "name": "ZZZ",
         "order": 99
       }
+    },
+    {
+      "input": {
+        "fn": "cycles.inferCycleFromSection",
+        "section": "1APIC-3"
+      },
+      "output": "secondary_collegial"
+    },
+    {
+      "input": {
+        "fn": "cycles.inferCycleFromSection",
+        "section": "1apic"
+      },
+      "output": "secondary_collegial"
+    },
+    {
+      "input": {
+        "fn": "cycles.inferCycleFromSection",
+        "section": "2APIC_1"
+      },
+      "output": null
+    },
+    {
+      "input": {
+        "fn": "cycles.inferCycleFromSection",
+        "section": "1AP-1"
+      },
+      "output": "primary"
+    },
+    {
+      "input": {
+        "fn": "cycles.inferCycleFromSection",
+        "section": "6AP"
+      },
+      "output": "primary"
+    },
+    {
+      "input": {
+        "fn": "cycles.inferCycleFromSection",
+        "section": "7AP"
+      },
+      "output": null
+    },
+    {
+      "input": {
+        "fn": "cycles.inferCycleFromSection",
+        "section": "9AP"
+      },
+      "output": null
+    },
+    {
+      "input": {
+        "fn": "cycles.inferCycleFromSection",
+        "section": "1API"
+      },
+      "output": null
+    },
+    {
+      "input": {
+        "fn": "cycles.inferCycleFromSection",
+        "section": "2BACPC-2"
+      },
+      "output": "secondary_qualifiant"
+    },
+    {
+      "input": {
+        "fn": "cycles.inferCycleFromSection",
+        "section": "tcs"
+      },
+      "output": "secondary_qualifiant"
+    },
+    {
+      "input": {
+        "fn": "cycles.inferCycleFromSection",
+        "section": "TCLSH-4"
+      },
+      "output": "secondary_qualifiant"
+    },
+    {
+      "input": {
+        "fn": "cycles.inferCycleFromSection",
+        "section": "3AP–1"
+      },
+      "output": "primary"
+    },
+    {
+      "input": {
+        "fn": "cycles.inferCycleFromLevel",
+        "level": "الأولى ابتدائي"
+      },
+      "output": "primary"
+    },
+    {
+      "input": {
+        "fn": "cycles.inferCycleFromLevel",
+        "level": "السادسة ابتدائي"
+      },
+      "output": "primary"
+    },
+    {
+      "input": {
+        "fn": "cycles.inferCycleFromLevel",
+        "level": "الرابعة ابتدائي"
+      },
+      "output": "primary"
+    },
+    {
+      "input": {
+        "fn": "cycles.inferCycleFromLevel",
+        "level": "الثالثة إعدادي"
+      },
+      "output": "secondary_collegial"
+    },
+    {
+      "input": {
+        "fn": "cycles.inferCycleFromLevel",
+        "level": "الأولى إعدادي مسار دولي"
+      },
+      "output": "secondary_collegial"
+    },
+    {
+      "input": {
+        "fn": "cycles.inferCycleFromLevel",
+        "level": "الأولى باكالوريا"
+      },
+      "output": "secondary_qualifiant"
+    },
+    {
+      "input": {
+        "fn": "cycles.inferCycleFromLevel",
+        "level": "الجذع المشترك العلمي"
+      },
+      "output": "secondary_qualifiant"
+    },
+    {
+      "input": {
+        "fn": "cycles.inferCycleFromLevel",
+        "level": "1BAC"
+      },
+      "output": "secondary_qualifiant"
+    },
+    {
+      "input": {
+        "fn": "cycles.inferCycleFromLevel",
+        "level": "TCS"
+      },
+      "output": "secondary_qualifiant"
+    },
+    {
+      "input": {
+        "fn": "cycles.inferCycleFromLevel",
+        "level": "TC"
+      },
+      "output": null
+    },
+    {
+      "input": {
+        "fn": "cycles.inferCycleFromLevel",
+        "level": "أولى باك"
+      },
+      "output": "secondary_qualifiant"
+    },
+    {
+      "input": {
+        "fn": "cycles.inferCycleFromLevel",
+        "level": "XYZ123"
+      },
+      "output": null
+    },
+    {
+      "input": {
+        "fn": "cycles.inferEducationPlacement",
+        "section": "1AP",
+        "level": "الأولى ابتدائي"
+      },
+      "output": "primary"
+    },
+    {
+      "input": {
+        "fn": "cycles.inferEducationPlacement",
+        "section": "1AP",
+        "level": "1APIC"
+      },
+      "output": null
+    },
+    {
+      "input": {
+        "fn": "cycles.inferEducationPlacement",
+        "section": "unknown",
+        "level": "unknown"
+      },
+      "output": null
+    },
+    {
+      "input": {
+        "fn": "cycles.inferEducationPlacement",
+        "section": "2APIC-1",
+        "level": null
+      },
+      "output": "secondary_collegial"
+    },
+    {
+      "input": {
+        "fn": "cycles.inferEducationPlacement",
+        "section": null,
+        "level": "2BAC"
+      },
+      "output": "secondary_qualifiant"
+    },
+    {
+      "input": {
+        "fn": "cycles.inferEducationPlacement",
+        "section": null,
+        "level": null
+      },
+      "output": null
+    },
+    {
+      "input": {
+        "fn": "cycles.inferEducationPlacement",
+        "section": "TCSF-2",
+        "level": "الجذع المشترك العلمي"
+      },
+      "output": "secondary_qualifiant"
+    },
+    {
+      "input": {
+        "fn": "cycles.inferEducationPlacement",
+        "section": "3APIC-3",
+        "level": "الثالثة إعدادي مسار دولي"
+      },
+      "output": "secondary_collegial"
+    },
+    {
+      "input": {
+        "fn": "cycles.inferEducationPlacement",
+        "section": "6AP",
+        "level": "السادسة ابتدائي"
+      },
+      "output": "primary"
+    },
+    {
+      "input": {
+        "fn": "cycles.inferEducationPlacement",
+        "section": "1BACSM-1",
+        "level": "1APIC"
+      },
+      "output": null
+    },
+    {
+      "input": {
+        "fn": "cycles.inferEducationPlacement",
+        "section": "",
+        "level": ""
+      },
+      "output": null
+    },
+    {
+      "input": {
+        "fn": "qualifiant.matchLevelFromSection",
+        "section": "TCSF-1"
+      },
+      "output": {
+        "code": "tcsf",
+        "name": "الجذع المشترك العلمي خيار فرنسية",
+        "order": 1
+      }
+    },
+    {
+      "input": {
+        "fn": "qualifiant.matchLevelFromSection",
+        "section": "2BACAO-3"
+      },
+      "output": {
+        "code": "2bacao",
+        "name": "الثانية باكالوريا تعليم أصيل",
+        "order": 20
+      }
+    },
+    {
+      "input": {
+        "fn": "qualifiant.matchLevelFromSection",
+        "section": "TCSFX"
+      },
+      "output": {
+        "code": "tcsf",
+        "name": "الجذع المشترك العلمي خيار فرنسية",
+        "order": 1
+      }
+    },
+    {
+      "input": {
+        "fn": "qualifiant.matchLevelFromSection",
+        "section": "TCX-1"
+      },
+      "output": {
+        "code": "tc",
+        "name": "الجذع المشترك",
+        "order": 90
+      }
+    },
+    {
+      "input": {
+        "fn": "qualifiant.matchLevelFromSection",
+        "section": "1BACX-1"
+      },
+      "output": {
+        "code": "1bac",
+        "name": "الأولى باكالوريا",
+        "order": 91
+      }
+    },
+    {
+      "input": {
+        "fn": "qualifiant.matchLevelFromSection",
+        "section": "2BACX-1"
+      },
+      "output": {
+        "code": "2bac",
+        "name": "الثانية باكالوريا",
+        "order": 92
+      }
+    },
+    {
+      "input": {
+        "fn": "qualifiant.matchLevelFromSection",
+        "section": "ZZZ"
+      },
+      "output": {
+        "code": "other",
+        "name": "ZZZ",
+        "order": 99
+      }
+    },
+    {
+      "input": {
+        "fn": "qualifiant.matchLevelFromSection",
+        "section": ""
+      },
+      "output": {
+        "code": "other",
+        "name": "أخرى",
+        "order": 99
+      }
+    },
+    {
+      "input": {
+        "fn": "qualifiant.matchLevelFromSection",
+        "section": null
+      },
+      "output": {
+        "code": "other",
+        "name": "أخرى",
+        "order": 99
+      }
+    },
+    {
+      "input": {
+        "fn": "qualifiant.matchLevelFromSection",
+        "section": "tcsf-1"
+      },
+      "output": {
+        "code": "tcsf",
+        "name": "الجذع المشترك العلمي خيار فرنسية",
+        "order": 1
+      }
+    },
+    {
+      "input": {
+        "fn": "qualifiant.matchLevelFromSection",
+        "section": "2BACPC_4"
+      },
+      "output": {
+        "code": "2bacpc",
+        "name": "الثانية باكالوريا علوم فيزيائية",
+        "order": 14
+      }
+    },
+    {
+      "input": {
+        "fn": "qualifiant.matchLevelFromSection",
+        "section": "2BACSPF-2"
+      },
+      "output": {
+        "code": "2bacspf",
+        "name": "الثانية باكالوريا علوم فيزيائية خيار فرنسية",
+        "order": 14
+      }
+    },
+    {
+      "input": {
+        "fn": "qualifiant.matchLevelFromSection",
+        "section": "  zzz "
+      },
+      "output": {
+        "code": "other",
+        "name": "  zzz ",
+        "order": 99
+      }
     }
   ]
 }

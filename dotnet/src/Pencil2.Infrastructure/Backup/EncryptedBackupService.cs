@@ -27,6 +27,7 @@ public sealed class EncryptedBackupService : IBackupService
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dbPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
+        SqliteConnectionFactory.EnsureInitialized();
         _dbPath = dbPath;
         _options = options ?? new BackupOptions();
         _keyProvider = keyProvider;
@@ -114,14 +115,22 @@ public sealed class EncryptedBackupService : IBackupService
 
     public async Task RestoreBackupAsync(string backupPath, CancellationToken cancellationToken = default)
     {
-        var validation = await ValidateBackupAsync(backupPath, cancellationToken).ConfigureAwait(false);
+        BackupValidationResult validation = await ValidateBackupAsync(backupPath, cancellationToken).ConfigureAwait(false);
         if (!validation.IsValid)
         {
             throw new InvalidOperationException($"Restore refused: {validation.Error}");
         }
 
+        byte[]? key = _keyProvider();
+
+        // Pooled (and unreferenced-but-unfinalized) connections hold file locks
+        // and the old key: release them before swapping files.
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        SqliteConnection.ClearAllPools();
         string stamp = _clock.GetUtcNow().ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
-        foreach (string? suffix in new[] { string.Empty, "-wal", "-shm", "-journal" })
+        string[] suffixes = [string.Empty, "-wal", "-shm", "-journal"];
+        foreach (string suffix in suffixes)
         {
             string live = _dbPath + suffix;
             if (File.Exists(live))
@@ -131,13 +140,42 @@ public sealed class EncryptedBackupService : IBackupService
         }
 
         File.Copy(backupPath, _dbPath, overwrite: true);
-        foreach (string? suffix in new[] { "-wal", "-shm", "-journal" })
+        foreach (string suffix in new[] { "-wal", "-shm", "-journal" })
         {
             string stale = _dbPath + suffix;
             if (File.Exists(stale))
             {
                 File.Delete(stale);
             }
+        }
+
+        SqliteConnection.ClearAllPools();
+        if (!SqliteConnectionFactory.TryValidateKey(_dbPath, key))
+        {
+            RollbackPreRestore(stamp, suffixes);
+            throw new InvalidOperationException(
+                "Restore failed post-swap validation (wrong key or corrupt copy); the previous database was restored.");
+        }
+    }
+
+    private void RollbackPreRestore(string stamp, string[] suffixes)
+    {
+        try
+        {
+            SqliteConnection.ClearAllPools();
+            foreach (string suffix in suffixes)
+            {
+                string safetyCopy = $"{_dbPath}.pre-restore-{stamp}{suffix}";
+                if (File.Exists(safetyCopy))
+                {
+                    File.Copy(safetyCopy, _dbPath + suffix, overwrite: true);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new InvalidOperationException(
+                $"Restore validation failed and rollback of the safety copy failed: {ex.Message}", ex);
         }
     }
 

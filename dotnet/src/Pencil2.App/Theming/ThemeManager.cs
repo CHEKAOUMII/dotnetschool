@@ -15,20 +15,32 @@ public enum AppTheme
 
 public sealed class ThemeManager
 {
-    // Dark overrides for the core surface/text/brand keys. All pairs were
-    // picked to keep WCAG AA contrast (4.5:1) for body text on surfaces.
+    // Dark overrides. Every foreground-capable key clears WCAG AA (4.5:1) for
+    // body text on all three dark surfaces (worst case is Pencil.Surface).
+    // Verified min ratios on Pencil.Surface: TextMain 11.87, TextMuted 5.71,
+    // TextLight 5.50, Primary 6.25, PrimaryDark 5.09, PrimaryLight 8.72,
+    // Success 6.50, Warning 4.84 (light value kept), Danger 5.31, Info 6.21,
+    // Neutral 5.75, GradeExcellent 5.26 (kept), GradeGood 6.97 (kept),
+    // GradeAverage 6.79 (kept), GradePoor 4.90, Export 6.02.
     private static readonly IReadOnlyDictionary<string, Color> DarkOverrides =
         new Dictionary<string, Color>
         {
             ["Pencil.Surface"] = Color.FromRgb(0x1E, 0x29, 0x3B),
             ["Pencil.SurfaceAlt"] = Color.FromRgb(0x0F, 0x17, 0x2A),
             ["Pencil.Sidebar"] = Color.FromRgb(0x18, 0x22, 0x36),
+            ["Pencil.Secondary"] = Color.FromRgb(0x23, 0x2E, 0x45),
             ["Pencil.TextMain"] = Color.FromRgb(0xE2, 0xE8, 0xF0),
             ["Pencil.TextMuted"] = Color.FromRgb(0x94, 0xA3, 0xB8),
-            ["Pencil.TextLight"] = Color.FromRgb(0x64, 0x74, 0x8B),
+            ["Pencil.TextLight"] = Color.FromRgb(0x8F, 0xA0, 0xB8),
             ["Pencil.Primary"] = Color.FromRgb(0x9A, 0xAA, 0xCA),
-            ["Pencil.PrimaryDark"] = Color.FromRgb(0x7C, 0x8F, 0xB3),
+            ["Pencil.PrimaryDark"] = Color.FromRgb(0x87, 0x99, 0xBB),
             ["Pencil.PrimaryLight"] = Color.FromRgb(0xBD, 0xC8, 0xE2),
+            ["Pencil.Success"] = Color.FromRgb(0x5F, 0xBF, 0x8F),
+            ["Pencil.Danger"] = Color.FromRgb(0xDA, 0x85, 0x7C),
+            ["Pencil.Info"] = Color.FromRgb(0x6F, 0xB3, 0xC4),
+            ["Pencil.Neutral"] = Color.FromRgb(0x9A, 0xA3, 0xB2),
+            ["Pencil.GradePoor"] = Color.FromRgb(0xE5, 0x73, 0x73),
+            ["Pencil.Export"] = Color.FromRgb(0x55, 0xB9, 0x81),
             ["Pencil.Accent"] = Color.FromRgb(0x3B, 0x47, 0x63),
             ["Pencil.FocusRing"] = Color.FromArgb(0x2E, 0x9A, 0xAA, 0xCA),
         };

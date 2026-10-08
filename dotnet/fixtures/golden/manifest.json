@@ -25,7 +25,7 @@
     },
     "levels": {
       "file": "levels.json",
-      "cases": 72,
+      "cases": 120,
       "skipped": false
     },
     "lockout": {

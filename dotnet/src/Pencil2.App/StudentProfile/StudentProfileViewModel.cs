@@ -1,24 +1,35 @@
 // M5 student-profile view models: tab load/save + risk + BM + snapshot.
 // Conventions: async-only, cancellation tokens, busy states, dirty-guard via
 // HasUnsavedChanges. Shell services (navigation, messaging) resolve from the
-// shell-foundation package; this file depends only on Application ports.
+// shell-foundation package (RelayCommand, IDirtyAware dirty-guard).
 
 using System.ComponentModel;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Windows.Input;
+using Pencil2.App.Navigation;
+using Pencil2.App.Shell;
 using Pencil2.Application.Profile;
 using Pencil2.Domain.Profile;
 
 namespace Pencil2.App.StudentProfile;
 
-public sealed class StudentProfileViewModel : INotifyPropertyChanged
+public sealed class StudentProfileViewModel : INotifyPropertyChanged, IDirtyAware
 {
     private readonly ProfileTabService _tabs;
     private bool _isBusy;
     private string? _statusMessage;
     private bool _hasUnsavedChanges;
 
-    public StudentProfileViewModel(ProfileTabService tabs) => _tabs = tabs;
+    public StudentProfileViewModel(ProfileTabService tabs)
+    {
+        _tabs = tabs;
+        LoadCommand = new RelayCommand(_ => _ = LoadAsync(), _ => !IsBusy);
+        SaveTabCommand = new RelayCommand(parameter => _ = SaveTabAsync(parameter as string ?? string.Empty), _ => !IsBusy);
+        SaveAllTabsCommand = new RelayCommand(_ => _ = SaveAllTabsAsync(), _ => !IsBusy);
+        SaveRiskSnapshotCommand = new RelayCommand(_ => _ = SaveRiskSnapshotAsync(), _ => !IsBusy && Risk is not null);
+    }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -49,6 +60,21 @@ public sealed class StudentProfileViewModel : INotifyPropertyChanged
         set => SetProperty(ref _hasUnsavedChanges, value);
     }
 
+    /// <inheritdoc />
+    public bool IsDirty => HasUnsavedChanges;
+
+    /// <inheritdoc />
+    public string DirtyMessageKey => "Nav.UnsavedMessage";
+
+    public ICommand LoadCommand { get; }
+
+    /// <summary>CommandParameter is the tab key (economic/social/health/followup/guidance).</summary>
+    public ICommand SaveTabCommand { get; }
+
+    public ICommand SaveAllTabsCommand { get; }
+
+    public ICommand SaveRiskSnapshotCommand { get; }
+
     public async Task LoadAsync(CancellationToken ct = default)
     {
         IsBusy = true;
@@ -73,6 +99,12 @@ public sealed class StudentProfileViewModel : INotifyPropertyChanged
 
     public async Task<bool> SaveTabAsync(string tabKey, CancellationToken ct = default)
     {
+        if (string.IsNullOrWhiteSpace(tabKey))
+        {
+            StatusMessage = "مفتاح التبويب مطلوب";
+            return false;
+        }
+
         IsBusy = true;
         try
         {
@@ -87,6 +119,60 @@ public sealed class StudentProfileViewModel : INotifyPropertyChanged
             }
 
             return result.Ok;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>
+    /// Saves every profile tab (economic/social/health/followup/guidance),
+    /// mirroring saveAllTabs in student-profile.js: per-tab results with a
+    /// saved/failed summary. The dirty flag clears only when all tabs save.
+    /// </summary>
+    public async Task SaveAllTabsAsync(CancellationToken ct = default)
+    {
+        IsBusy = true;
+        try
+        {
+            int saved = 0;
+            int failed = 0;
+            string? firstError = null;
+            foreach (string tabKey in ProfileTabs.Keys)
+            {
+                TabJson.TryGetValue(tabKey, out string? json);
+                SaveTabResult result = await Task.Run(() => _tabs.SaveTab(new SaveTabRequest(
+                    StudentCode, SchoolYear, CycleCode, tabKey, json ?? "{}", UpdatedBy: null), ct), ct)
+                    .ConfigureAwait(false);
+                if (result.Ok)
+                {
+                    saved++;
+                }
+                else
+                {
+                    failed++;
+                    firstError ??= result.Error;
+                }
+            }
+
+            if (failed == 0)
+            {
+                HasUnsavedChanges = false;
+                StatusMessage = string.Format(
+                    CultureInfo.InvariantCulture,
+                    "تم حفظ جميع البيانات ({0} تبويبات)",
+                    saved);
+            }
+            else
+            {
+                StatusMessage = string.Format(
+                    CultureInfo.InvariantCulture,
+                    "تم حفظ {0}، فشل {1}{2}",
+                    saved,
+                    failed,
+                    firstError is null ? string.Empty : " — " + firstError);
+            }
         }
         finally
         {

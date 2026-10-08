@@ -28,9 +28,9 @@ internal static class Scrypt
             throw new ArgumentOutOfRangeException(nameof(r), "r and p must be <= 255 for Salsa20/8.");
         }
 
-        if ((long)r * p >= 30)
+        if ((long)r * p >= (1L << 30) / 128)
         {
-            throw new ArgumentOutOfRangeException(nameof(r), "r * p must be < 30 (memory guard).");
+            throw new ArgumentOutOfRangeException(nameof(r), "r * p must be less than 2^30 / 128 (RFC 7914, Section 2).");
         }
 
         int blockLen = 128 * r;

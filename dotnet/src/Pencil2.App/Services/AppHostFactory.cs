@@ -4,6 +4,8 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Pencil2.Infrastructure.Backup;
+using Pencil2.Infrastructure.Encryption;
 using Serilog;
 using System.Windows;
 using System.Windows.Threading;
@@ -34,6 +36,11 @@ public static class AppHostFactory
     {
         Directory.CreateDirectory(Pencil2Options.DataDirectory());
 
+        // Production startup ordering: the SQLCipher native provider must win
+        // before any connection (EF or direct) opens. App.OnStartup also calls
+        // this first; repeating it here keeps non-WPF hosts (tests, tools) safe.
+        SqliteConnectionFactory.EnsureInitialized();
+
         var host = Host.CreateDefaultBuilder(args)
             .ConfigureAppConfiguration(config => config.AddJsonFile("appsettings.json", optional: true, reloadOnChange: true))
             .UseSerilog((context, services, logger) => logger
@@ -59,6 +66,22 @@ public static class AppHostFactory
                 services.AddSingleton<Navigation.INavigationService, Navigation.NavigationService>();
                 services.AddSingleton<Theming.ThemeManager>();
                 services.AddSingleton<SingleInstanceService>();
+                // Key provisioning: login/first-run unlocks via DatabaseKeyManager
+                // and provisions the result into this shared source (null until
+                // unlock; encrypted opens fail closed while it is null).
+                DatabaseKeySource keySource = new();
+                services.AddSingleton(keySource);
+                EncryptionOptions encryptionOptions = new();
+                context.Configuration.GetSection(EncryptionOptions.SectionName).Bind(encryptionOptions);
+                services.AddSingleton(encryptionOptions);
+                services.AddSingleton(new DatabaseKeyManager(Pencil2Options.DataDirectory(), encryptionOptions));
+                services.AddSingleton<IBackupService>(provider => new EncryptedBackupService(
+                    options.DbPath,
+                    Pencil2Options.DataDirectory(),
+                    () => keySource.Key,
+                    new BackupOptions { KeepCount = options.BackupKeepCount },
+                    provider.GetRequiredService<TimeProvider>()));
+                services.AddPencil2Data(options.DbPath, () => keySource.Key, options.EncryptionEnabled);
             })
             .Build();
 

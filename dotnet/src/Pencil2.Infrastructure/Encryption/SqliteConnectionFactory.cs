@@ -8,6 +8,25 @@ namespace Pencil2.Infrastructure.Encryption;
 
 public static class SqliteConnectionFactory
 {
+    static SqliteConnectionFactory()
+    {
+        // Deterministic provider selection: run any Microsoft.Data.Sqlite static
+        // initialization first, then force the SQLCipher native provider so a
+        // transitively restored stock bundle can never win. Verified at runtime
+        // by SqlCipherProviderTests (PRAGMA cipher_version must be non-empty).
+        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(SqliteConnection).TypeHandle);
+        SQLitePCL.raw.SetProvider(new SQLitePCL.SQLite3Provider_e_sqlcipher());
+    }
+
+    /// <summary>
+    /// No-op that triggers the static constructor: call once at startup (and
+    /// from tests) to guarantee the SQLCipher provider is selected before any
+    /// connection opens.
+    /// </summary>
+    public static void EnsureInitialized()
+    {
+    }
+
     // Standard pragmas, ported from Electron main/db/context.js applyConnectionPragmas (R3).
     public const string StandardPragmas =
         "PRAGMA journal_mode = WAL; " +
@@ -78,15 +97,51 @@ public static class SqliteConnectionFactory
         }
     }
 
-    /// <summary>Sets/changes the encryption key of a database file (plaintext -> key, or rekey).</summary>
+    /// <summary>
+    /// Sets/changes the encryption key of a database file (plaintext -> key, or rekey).
+    /// Fails closed: the old key is validated before the rekey runs, so a wrong
+    /// key throws instead of corrupting the file; the new key is verified after.
+    /// </summary>
     public static void Rekey(string dbPath, byte[]? oldKey, byte[] newKey)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(dbPath);
         ArgumentNullException.ThrowIfNull(newKey);
-        using var connection = Create(dbPath);
-        connection.Open();
-        using var cmd = connection.CreateCommand();
-        cmd.CommandText = (oldKey != null ? KeyPragma(oldKey) : string.Empty) + $"PRAGMA rekey = \"x'{Convert.ToHexString(newKey)}\";";
-        cmd.ExecuteNonQuery();
+        if (newKey.Length == 0)
+        {
+            throw new ArgumentException("New key must not be empty.", nameof(newKey));
+        }
+
+        if (!File.Exists(dbPath))
+        {
+            throw new FileNotFoundException("Database file not found.", dbPath);
+        }
+
+        // Idle pooled connections may hold locks on the file: release them first.
+        SqliteConnection.ClearAllPools();
+        if (!TryValidateKey(dbPath, oldKey))
+        {
+            throw new InvalidOperationException(
+                oldKey == null
+                    ? "Cannot rekey: the database is encrypted or unreadable (expected plaintext)."
+                    : "Cannot rekey: wrong old key or unreadable database.");
+        }
+
+        using (SqliteConnection connection = Create(dbPath))
+        {
+            connection.Open();
+            using (SqliteCommand cmd = connection.CreateCommand())
+            {
+                cmd.CommandText = (oldKey != null ? KeyPragma(oldKey) : string.Empty) + $"PRAGMA rekey = \"x'{Convert.ToHexString(newKey)}\";";
+                cmd.ExecuteNonQuery();
+            }
+        }
+
+        // Pooled connections still hold the old key: purge them, then verify.
+        SqliteConnection.ClearAllPools();
+        if (!TryValidateKey(dbPath, newKey))
+        {
+            throw new InvalidOperationException("Rekey failed verification with the new key.");
+        }
     }
 
     public static string IntegrityCheck(string dbPath, byte[]? key)

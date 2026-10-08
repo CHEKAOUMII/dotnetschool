@@ -1,0 +1,72 @@
+<UserControl x:Class="Pencil2.App.Dashboard.Views.DashboardView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="16">
+      <TextBlock Text="لوحة القيادة" FontSize="20" FontWeight="Bold" Margin="0,0,0,12" />
+      <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+        <TextBlock Text="السنة الدراسية" VerticalAlignment="Center" Margin="0,0,6,0" />
+        <TextBox Text="{Binding SchoolYear, UpdateSourceTrigger=PropertyChanged}" Width="140" Margin="0,0,12,0" />
+        <TextBlock Text="السلك" VerticalAlignment="Center" Margin="0,0,6,0" />
+        <TextBox Text="{Binding CycleCode, UpdateSourceTrigger=PropertyChanged}" Width="120" Margin="0,0,12,0" />
+        <Button Content="تحديث" Command="{Binding RefreshCommand}" Padding="16,4" />
+      </StackPanel>
+      <TextBlock Text="جاري التحميل..." Margin="0,0,0,8">
+        <TextBlock.Style>
+          <Style TargetType="TextBlock">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding IsBusy}" Value="True">
+                <Setter Property="Visibility" Value="Visible" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </TextBlock.Style>
+      </TextBlock>
+      <TextBlock Text="المؤشرات" FontSize="16" FontWeight="Bold" Margin="0,0,0,6" />
+      <ListView ItemsSource="{Binding Kpis}" Margin="0,0,0,12">
+        <ListView.View>
+          <GridView>
+            <GridViewColumn Header="المؤشر" DisplayMemberBinding="{Binding TitleKey}" Width="220" />
+            <GridViewColumn Header="القيمة" DisplayMemberBinding="{Binding Value}" Width="120" />
+            <GridViewColumn Header="التغير" DisplayMemberBinding="{Binding DeltaKey}" Width="160" />
+          </GridView>
+        </ListView.View>
+      </ListView>
+      <TextBlock Text="الرسوم البيانية" FontSize="16" FontWeight="Bold" Margin="0,0,0,6" />
+      <ListView ItemsSource="{Binding Series}">
+        <ListView.ItemTemplate>
+          <DataTemplate>
+            <StackPanel Margin="0,4">
+              <TextBlock Text="{Binding TitleKey}" FontWeight="Bold" />
+              <ItemsControl ItemsSource="{Binding Values}" Margin="0,2,0,0">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <TextBlock Text="{Binding}" Margin="0,0,8,0" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <ItemsControl ItemsSource="{Binding Labels}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <TextBlock Text="{Binding}" Margin="0,0,8,0" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </DataTemplate>
+        </ListView.ItemTemplate>
+      </ListView>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

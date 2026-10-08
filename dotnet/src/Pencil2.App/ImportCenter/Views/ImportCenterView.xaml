@@ -1,0 +1,36 @@
+<UserControl x:Class="Pencil2.App.ImportCenter.Views.ImportCenterView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <StackPanel Margin="16">
+    <TextBlock Text="مركز الاستيراد" FontSize="18" FontWeight="Bold" Margin="0,0,0,12" />
+    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+      <TextBlock Text="النوع:" VerticalAlignment="Center" Margin="0,0,6,0" />
+      <TextBlock Text="{Binding Kind}" VerticalAlignment="Center" Margin="0,0,16,0" />
+      <TextBlock Text="مسار الملف:" VerticalAlignment="Center" Margin="0,0,6,0" />
+      <TextBox Text="{Binding FilePath, UpdateSourceTrigger=PropertyChanged}" Width="300" Margin="0,0,12,0" />
+      <Button Content="معاينة" Command="{Binding PreviewCommand}" Padding="16,4" Margin="0,0,8,0" />
+      <Button Content="اعتماد" Command="{Binding CommitCommand}" Padding="16,4" />
+    </StackPanel>
+    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+      <TextBlock Text="الملف:" VerticalAlignment="Center" Margin="0,0,6,0" />
+      <TextBlock Text="{Binding Review.FileName}" VerticalAlignment="Center" Margin="0,0,16,0" />
+      <TextBlock Text="المجموع:" VerticalAlignment="Center" Margin="0,0,6,0" />
+      <TextBlock Text="{Binding Review.TotalRows}" VerticalAlignment="Center" Margin="0,0,16,0" />
+      <TextBlock Text="الصالحة:" VerticalAlignment="Center" Margin="0,0,6,0" />
+      <TextBlock Text="{Binding Review.ValidRows}" VerticalAlignment="Center" Margin="0,0,16,0" />
+      <TextBlock Text="الحالة:" VerticalAlignment="Center" Margin="0,0,6,0" />
+      <TextBlock Text="{Binding StatusKey}" VerticalAlignment="Center" />
+    </StackPanel>
+    <TextBlock Text="{Binding FailureMessageKey}" Margin="0,0,0,8" />
+    <TextBlock Text="الصفوف المرفوضة" FontWeight="Bold" Margin="0,0,0,4" />
+    <DataGrid ItemsSource="{Binding Rejects}" AutoGenerateColumns="False" IsReadOnly="True" MinHeight="120" Margin="0,0,0,12">
+      <DataGrid.Columns>
+        <DataGridTextColumn Header="رقم الصف" Binding="{Binding RowNumber}" Width="Auto" />
+        <DataGridTextColumn Header="الرمز" Binding="{Binding Code}" Width="Auto" />
+        <DataGridTextColumn Header="التفاصيل" Binding="{Binding Detail}" Width="*" />
+      </DataGrid.Columns>
+    </DataGrid>
+    <TextBlock Text="رموز غير قابلة للمطابقة" FontWeight="Bold" Margin="0,0,0,4" />
+    <ListView ItemsSource="{Binding UnmappableCodes}" MinHeight="60" />
+  </StackPanel>
+</UserControl>

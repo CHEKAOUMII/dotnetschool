@@ -1,0 +1,552 @@
+using System.IO;
+using System.Security.Cryptography;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Pencil2.Application.Absences;
+using Pencil2.Application.Students;
+using Pencil2.Domain.Absences;
+using Pencil2.Domain.Students;
+using Pencil2.Infrastructure.Data;
+using Pencil2.Infrastructure.Repositories;
+using Xunit;
+
+namespace Pencil2.Infrastructure.Tests.Data;
+
+public sealed class RepositoryRoundTripTests
+{
+    [Fact]
+    public async Task StudentAndAbsenceRoundTripOnEncryptedDatabase()
+    {
+        byte[] key = RandomNumberGenerator.GetBytes(32);
+        string dbPath = Path.Combine(Path.GetTempPath(), "pencil2-repo-" + Guid.NewGuid().ToString("N") + ".db");
+        Pencil2DbContextFactory factory = new(dbPath, () => key, true);
+        try
+        {
+            using (Pencil2DbContext context = factory.CreateDbContext())
+            {
+                await context.Database.MigrateAsync();
+            }
+
+            EfStudentRepository students = new(factory);
+            Student student = new()
+            {
+                Code = "X123",
+                FullName = "Test Eleve",
+                SchoolYear = "2025-2026",
+                CycleCode = "C",
+                Level = "1",
+                SchoolName = "S",
+            };
+            long id = await students.InsertAsync(student);
+            Assert.True(id > 0);
+
+            Student? fetched = await students.GetByCodeAsync("X123", "2025-2026", "C");
+            Assert.NotNull(fetched);
+            Assert.Equal("Test Eleve", fetched.FullName);
+            Assert.NotEqual(default, fetched.CreatedAt);
+
+            EfAbsenceRepository absences = new(factory);
+            Absence row = new()
+            {
+                StudentCode = "X123",
+                Month = "2025-10",
+                AbsenceType = AbsenceType.Unjustified,
+                Hours = 2,
+                SchoolYear = "2025-2026",
+                CycleCode = "C",
+            };
+            Assert.Equal(1, absences.Upsert(row));
+            Assert.Single(absences.ListByYear("2025-2026", "C"));
+
+            Assert.Equal(1, await students.SoftDeleteByIdAsync(id, "C"));
+            Assert.Empty(await students.ListByYearAsync("2025-2026", "C"));
+            absences.Dispose();
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            string[] suffixes = ["", "-wal", "-shm", "-journal"];
+            foreach (string suffix in suffixes)
+            {
+                string path = dbPath + suffix;
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public async Task StudentStatusBulkRoundTrip()
+    {
+        (Pencil2DbContextFactory factory, string dbPath) = await CreateDatabaseAsync();
+        try
+        {
+            EfStudentRepository students = new(factory);
+            long activeId = await students.InsertAsync(NewStudent("ST-ACT", section: "S1"));
+            long dropoutId = await students.InsertAsync(NewStudent("ST-DRP", section: "S1"));
+            long expelledId = await students.InsertAsync(NewStudent("ST-EXP", section: "S2"));
+            List<(long StudentId, string Status)> items = new()
+            {
+                (dropoutId, StudentStatusCodes.Dropout),
+                (expelledId, StudentStatusCodes.Expelled),
+                (0, StudentStatusCodes.Dropout),
+                (activeId, "bogus"),
+                (999999L, StudentStatusCodes.Dropout),
+            };
+            int updated = await students.UpdateStatusBulkAsync(items, "C");
+            Assert.Equal(2, updated);
+
+            StudentsByStatusResult all = await students.GetByStatusAsync(
+                "2025-2026", "C", string.Empty, string.Empty, string.Empty);
+            Assert.Equal(2, all.Rows.Count);
+            Assert.Equal(2, all.Summary.Total);
+            Assert.Equal(1, all.Summary.Dropouts);
+            Assert.Equal(1, all.Summary.Expelled);
+            Assert.Equal(3, all.Summary.TotalStudents);
+
+            StudentsByStatusResult dropouts = await students.GetByStatusAsync(
+                "2025-2026", "C", StudentStatusCodes.Dropout, string.Empty, string.Empty);
+            Assert.Single(dropouts.Rows);
+
+            StudentsByStatusResult invalid = await students.GetByStatusAsync(
+                "2025-2026", "C", "bogus", string.Empty, string.Empty);
+            Assert.Equal(2, invalid.Rows.Count);
+        }
+        finally
+        {
+            DeleteDatabase(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task StudentMovementRoundTrip()
+    {
+        (Pencil2DbContextFactory factory, string dbPath) = await CreateDatabaseAsync();
+        try
+        {
+            EfStudentRepository students = new(factory);
+            long id = await students.InsertAsync(NewStudent("ST-M1", section: "S1"));
+
+            await students.AddMovementAsync(new StudentMovement
+            {
+                MovementType = MovementType.Internal,
+                FromSection = "S1",
+                ToSection = "S2",
+                MovementDate = new DateOnly(2025, 10, 1),
+                SchoolYear = "2025-2026",
+                CycleCode = "C",
+            }, "ST-M1");
+            Student? moved = await students.GetByIdAsync(id, "C");
+            Assert.NotNull(moved);
+            Assert.True(moved.Section == "S2");
+
+            await students.AddMovementAsync(new StudentMovement
+            {
+                MovementType = MovementType.Departure,
+                MovementDate = new DateOnly(2025, 10, 5),
+                Notes = "synthetic",
+                SchoolYear = "2025-2026",
+                CycleCode = "C",
+            }, "ST-M1");
+            Student? departed = await students.GetByIdAsync(id, "C");
+            Assert.NotNull(departed);
+            Assert.Equal(StudentStatus.Inactive, departed.Status);
+
+            await students.AddMovementAsync(new StudentMovement
+            {
+                MovementType = MovementType.Arrival,
+                MovementDate = new DateOnly(2025, 10, 6),
+                SchoolYear = "2025-2026",
+                CycleCode = "C",
+            }, "ST-M1");
+            Student? arrived = await students.GetByIdAsync(id, "C");
+            Assert.NotNull(arrived);
+            Assert.Equal(StudentStatus.Active, arrived.Status);
+
+            IReadOnlyList<StudentMovementRow> rows = await students.ListMovementsAsync("2025-2026", "C");
+            Assert.Equal(3, rows.Count);
+            Assert.Equal("arrival", rows[0].MovementType);
+            Assert.True(rows[0].StudentCode == "ST-M1");
+
+            MovementStats stats = await students.GetMovementStatsAsync("2025-2026", "C");
+            Assert.Equal(1, stats.Arrival);
+            Assert.Equal(1, stats.Departure);
+            Assert.Equal(1, stats.Internal);
+            Assert.Equal(0, stats.Dropout);
+        }
+        finally
+        {
+            DeleteDatabase(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task StudentMovementForeignCycleThrows()
+    {
+        (Pencil2DbContextFactory factory, string dbPath) = await CreateDatabaseAsync();
+        try
+        {
+            EfStudentRepository students = new(factory);
+            await students.InsertAsync(NewStudent("ST-F", cycle: "Q"));
+            StudentMovement movement = new()
+            {
+                MovementType = MovementType.Internal,
+                ToSection = "S9",
+                MovementDate = new DateOnly(2025, 10, 1),
+                SchoolYear = "2025-2026",
+                CycleCode = "C",
+            };
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(
+                () => students.AddMovementAsync(movement, "ST-F"));
+            await Assert.ThrowsAsync<StudentValidationException>(
+                () => students.AddMovementAsync(movement, "ST-UNKNOWN"));
+        }
+        finally
+        {
+            DeleteDatabase(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task StudentFilesRoundTrip()
+    {
+        (Pencil2DbContextFactory factory, string dbPath) = await CreateDatabaseAsync();
+        try
+        {
+            EfStudentRepository students = new(factory);
+            await students.InsertAsync(NewStudent("ST-F1"));
+            await students.InsertAsync(NewStudent("ST-F2", cycle: "Q"));
+
+            await students.SetDocumentStatusAsync("ST-F1", "2025-2026", "C", "cin", true);
+            await students.SetDocumentStatusAsync("ST-F1", "2025-2026", "C", "photo", false);
+
+            List<FileUpsertItem> items = new()
+            {
+                new FileUpsertItem("ST-F1", "2025-2026", "birth_cert", true),
+                new FileUpsertItem("ST-F2", "2025-2026", "cin", true),
+            };
+            FilesBulkResult bulk = await students.UpsertFilesBulkAsync(items, "C");
+            Assert.Equal(1, bulk.Applied);
+            Assert.Equal(1, bulk.SkippedOtherCycle);
+
+            List<FileUpsertItem> unknown = new()
+            {
+                new FileUpsertItem("ST-UNKNOWN", "2025-2026", "cin", true),
+            };
+            await Assert.ThrowsAsync<StudentValidationException>(
+                () => students.UpsertFilesBulkAsync(unknown, "C"));
+
+            IReadOnlyList<StudentFileRow> rows = await students.ListFilesByYearAsync("2025-2026", "C");
+            StudentFileRow row = Assert.Single(rows);
+            Assert.Equal(3, row.Docs.Count);
+            Assert.Equal(2, row.DocsCount);
+            Assert.True(row.Docs["cin"]);
+        }
+        finally
+        {
+            DeleteDatabase(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task AbsenceUpsertEnforcesStudentOwner()
+    {
+        (Pencil2DbContextFactory factory, string dbPath) = await CreateDatabaseAsync();
+        try
+        {
+            EfStudentRepository students = new(factory);
+            long ownerId = await students.InsertAsync(NewStudent("ST-A1", section: "S1"));
+            await students.InsertAsync(NewStudent("ST-A2", cycle: "Q"));
+            using EfAbsenceRepository absences = new(factory);
+
+            Absence unknown = new()
+            {
+                StudentCode = "ST-UNKNOWN",
+                Month = "2025-10",
+                AbsenceType = AbsenceType.Unjustified,
+                Hours = 2,
+                SchoolYear = "2025-2026",
+                CycleCode = "C",
+            };
+            Assert.Throws<AbsenceValidationException>(() => absences.Upsert(unknown));
+
+            Absence foreign = new()
+            {
+                StudentCode = "ST-A2",
+                Month = "2025-10",
+                AbsenceType = AbsenceType.Unjustified,
+                Hours = 2,
+                SchoolYear = "2025-2026",
+                CycleCode = "C",
+            };
+            Assert.Equal(0, absences.Upsert(foreign));
+
+            Absence row = new()
+            {
+                StudentId = 999999,
+                StudentCode = "ST-A1",
+                AbsenceDate = new DateOnly(2025, 10, 7),
+                Month = "2025-10",
+                AbsenceType = AbsenceType.Unjustified,
+                Hours = 2,
+                Days = 1,
+                SchoolYear = "2025-2026",
+                CycleCode = "C",
+            };
+            Assert.Equal(1, absences.Upsert(row));
+            Assert.True(row.StudentId == ownerId);
+
+            Absence update = new()
+            {
+                StudentCode = "ST-A1",
+                Month = "2025-10",
+                AbsenceType = AbsenceType.Unjustified,
+                Hours = 5,
+                SchoolYear = "2025-2026",
+                CycleCode = "C",
+            };
+            Assert.Equal(1, absences.Upsert(update));
+            IReadOnlyList<AbsenceDto> listed = absences.ListByYear("2025-2026", "C");
+            AbsenceDto single = Assert.Single(listed);
+            Assert.Equal(5.0, single.Hours);
+            Assert.True(single.StudentId == ownerId);
+            Assert.True(single.FullName == "Eleve ST-A1");
+            Assert.True(single.Section == "S1");
+
+            Assert.Empty(absences.GetByStudentId(0, "2025-2026", "C"));
+            Assert.Single(absences.GetByStudentId(ownerId, "2025-2026", "C"));
+            Assert.Single(absences.GetByStudentCode("ST-A1", "2025-2026", "C"));
+            Assert.Single(absences.GetBySection("S1", "2025-2026", "C"));
+            Assert.Empty(absences.GetBySection("S9", "2025-2026", "C"));
+
+            AbsenceStatsDto stats = absences.GetStats("2025-2026", "C");
+            Assert.Equal(5.0, stats.TotalHours);
+            Assert.True(Assert.Single(stats.TopAbsentees).StudentId == ownerId);
+
+            StudentAbsenceSummaryDto summary = Assert.Single(absences.GetSummaryByStudent("2025-2026", "C"));
+            Assert.Equal(5.0, summary.TotalHours);
+            Assert.Equal(5.0, summary.UnjustifiedHours);
+            Assert.Equal(0.0, summary.JustifiedHours);
+        }
+        finally
+        {
+            DeleteDatabase(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task AbsenceReadsAreCycleIsolated()
+    {
+        (Pencil2DbContextFactory factory, string dbPath) = await CreateDatabaseAsync();
+        try
+        {
+            EfStudentRepository students = new(factory);
+            await students.InsertAsync(NewStudent("ST-I1"));
+            await students.InsertAsync(NewStudent("ST-I2", cycle: "Q"));
+            using EfAbsenceRepository absences = new(factory);
+            Assert.Equal(1, absences.Upsert(new Absence
+            {
+                StudentCode = "ST-I1",
+                Month = "2025-10",
+                AbsenceType = AbsenceType.Unjustified,
+                Hours = 1,
+                SchoolYear = "2025-2026",
+                CycleCode = "C",
+            }));
+            Assert.Equal(1, absences.Upsert(new Absence
+            {
+                StudentCode = "ST-I2",
+                Month = "2025-10",
+                AbsenceType = AbsenceType.Justified,
+                Hours = 1,
+                SchoolYear = "2025-2026",
+                CycleCode = "Q",
+            }));
+            Assert.Single(absences.ListByYear("2025-2026", "C"));
+            Assert.Single(absences.ListByYear("2025-2026", "Q"));
+            Assert.Empty(absences.GetByStudentCode("ST-I1", "2025-2026", "Q"));
+        }
+        finally
+        {
+            DeleteDatabase(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task CorrespondenceRoundTrip()
+    {
+        (Pencil2DbContextFactory factory, string dbPath) = await CreateDatabaseAsync();
+        try
+        {
+            EfStudentRepository students = new(factory);
+            long ownerId = await students.InsertAsync(NewStudent("ST-C1", section: "S1"));
+            await students.InsertAsync(NewStudent("ST-C2", cycle: "Q"));
+            EfCorrespondenceRepository letters = new(factory);
+
+            CorrespondenceLetter unknown = new()
+            {
+                StudentCode = "ST-UNKNOWN",
+                LetterType = "convocation",
+                SchoolYear = "2025-2026",
+                CycleCode = "C",
+            };
+            Assert.Throws<AbsenceValidationException>(() => letters.Insert(unknown));
+
+            CorrespondenceLetter foreign = new()
+            {
+                StudentCode = "ST-C2",
+                LetterType = "convocation",
+                SchoolYear = "2025-2026",
+                CycleCode = "C",
+            };
+            Assert.Throws<AbsenceValidationException>(() => letters.Insert(foreign));
+
+            CorrespondenceLetter letter = new()
+            {
+                StudentCode = "ST-C1",
+                LetterType = "convocation",
+                LetterDate = new DateOnly(2025, 10, 7),
+                TotalHours = 6,
+                SchoolYear = "2025-2026",
+                CycleCode = "C",
+            };
+            long letterId = letters.Insert(letter);
+            Assert.True(letterId > 0);
+            Assert.True(letter.StudentId == ownerId);
+
+            CorrespondenceLetter byId = new()
+            {
+                StudentId = ownerId,
+                LetterType = "rappel",
+                SchoolYear = "2025-2026",
+                CycleCode = "C",
+            };
+            Assert.True(letters.Insert(byId) > 0);
+            Assert.True(byId.StudentCode == "ST-C1");
+
+            IReadOnlyList<CorrespondenceLetterDto> listed = letters.ListByYear("2025-2026", "C");
+            Assert.Equal(2, listed.Count);
+            Assert.All(listed, l => Assert.True(l.FullName == "Eleve ST-C1"));
+
+            Assert.Equal(2, letters.ListByStudent(ownerId, "C").Count);
+            Assert.Empty(letters.ListByStudent(0, "C"));
+
+            letters.MarkPrinted(letterId, "C");
+            CorrespondenceLetterDto printed = letters.ListByYear("2025-2026", "C")
+                .First(l => l.Id == letterId);
+            Assert.True(printed.Printed);
+            letters.MarkPrinted(0, "C");
+
+            Assert.Empty(letters.ListByYear("2025-2026", "Q"));
+        }
+        finally
+        {
+            DeleteDatabase(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task SoftDeleteByYearRemovesDependents()
+    {
+        (Pencil2DbContextFactory factory, string dbPath) = await CreateDatabaseAsync();
+        try
+        {
+            EfStudentRepository students = new(factory);
+            await students.InsertAsync(NewStudent("ST-D1"));
+            await students.InsertAsync(NewStudent("ST-KEEP", cycle: "Q"));
+            await students.InsertAsync(NewStudent("ST-NEXT", year: "2026-2027"));
+            await students.AddMovementAsync(new StudentMovement
+            {
+                MovementType = MovementType.Arrival,
+                MovementDate = new DateOnly(2025, 9, 15),
+                SchoolYear = "2025-2026",
+                CycleCode = "C",
+            }, "ST-D1");
+            await students.SetDocumentStatusAsync("ST-D1", "2025-2026", "C", "cin", true);
+            using (EfAbsenceRepository absences = new(factory))
+            {
+                Absence row = new()
+                {
+                    StudentCode = "ST-D1",
+                    Month = "2025-09",
+                    AbsenceType = AbsenceType.Justified,
+                    Hours = 1,
+                    SchoolYear = "2025-2026",
+                    CycleCode = "C",
+                };
+                Assert.Equal(1, absences.Upsert(row));
+            }
+
+            EfCorrespondenceRepository letters = new(factory);
+            CorrespondenceLetter letter = new()
+            {
+                StudentCode = "ST-D1",
+                LetterType = "convocation",
+                SchoolYear = "2025-2026",
+                CycleCode = "C",
+            };
+            Assert.True(letters.Insert(letter) > 0);
+
+            int deleted = await students.SoftDeleteByYearAsync("2025-2026", "C");
+            Assert.Equal(1, deleted);
+            Assert.Empty(await students.ListByYearAsync("2025-2026", "C"));
+            Assert.Empty(await students.ListMovementsAsync("2025-2026", "C"));
+            Assert.Empty(await students.ListFilesByYearAsync("2025-2026", "C"));
+            using (EfAbsenceRepository absences = new(factory))
+            {
+                Assert.Empty(absences.ListByYear("2025-2026", "C"));
+            }
+
+            Assert.Empty(letters.ListByYear("2025-2026", "C"));
+            Assert.Single(await students.ListByYearAsync("2025-2026", "Q"));
+            Assert.Single(await students.ListByYearAsync("2026-2027", "C"));
+        }
+        finally
+        {
+            DeleteDatabase(dbPath);
+        }
+    }
+
+    private static async Task<(Pencil2DbContextFactory Factory, string DbPath)> CreateDatabaseAsync()
+    {
+        byte[] key = RandomNumberGenerator.GetBytes(32);
+        string dbPath = Path.Combine(Path.GetTempPath(), "pencil2-repo-" + Guid.NewGuid().ToString("N") + ".db");
+        Pencil2DbContextFactory factory = new(dbPath, () => key, true);
+        using (Pencil2DbContext context = factory.CreateDbContext())
+        {
+            await context.Database.MigrateAsync();
+        }
+
+        return (factory, dbPath);
+    }
+
+    private static Student NewStudent(string code, string year = "2025-2026", string cycle = "C", string section = "S1")
+    {
+        return new Student
+        {
+            Code = code,
+            FullName = "Eleve " + code,
+            SchoolYear = year,
+            CycleCode = cycle,
+            Level = "1",
+            SchoolName = "S",
+            Section = section,
+        };
+    }
+
+    private static void DeleteDatabase(string dbPath)
+    {
+        SqliteConnection.ClearAllPools();
+        string[] suffixes = ["", "-wal", "-shm", "-journal"];
+        foreach (string suffix in suffixes)
+        {
+            string path = dbPath + suffix;
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+    }
+}

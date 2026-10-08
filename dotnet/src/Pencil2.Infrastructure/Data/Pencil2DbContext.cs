@@ -6,6 +6,7 @@
 // - Connection pragmas (WAL, FK, busy_timeout) applied by SqlitePragmaInterceptor on every open.
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Pencil2.Domain.Common;
 using Pencil2.Infrastructure.Audit;
 
@@ -34,6 +35,8 @@ public partial class Pencil2DbContext : DbContext
         base.ConfigureConventions(configurationBuilder);
         configurationBuilder.Properties<DateTime>().HaveConversion<UtcTextValueConverter>();
         configurationBuilder.Properties<DateTime?>().HaveConversion<NullableUtcTextValueConverter>();
+        configurationBuilder.Properties<DateTime>().HaveColumnType("TEXT");
+        configurationBuilder.Properties<DateTime?>().HaveColumnType("TEXT");
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -46,7 +49,7 @@ public partial class Pencil2DbContext : DbContext
     }
 
     /// <summary>Module packages implement this in their own partial to register entities.</summary>
-    partial void ConfigureModuleEntities(ModelBuilder modelBuilder);
+    static partial void ConfigureModuleEntities(ModelBuilder modelBuilder);
 
     public override int SaveChanges()
     {
@@ -62,8 +65,8 @@ public partial class Pencil2DbContext : DbContext
 
     private void StampTimestamps()
     {
-        var now = _clock.GetUtcNow().UtcDateTime;
-        foreach (var entry in ChangeTracker.Entries<AuditableEntity>())
+        DateTime now = _clock.GetUtcNow().UtcDateTime;
+        foreach (EntityEntry<AuditableEntity> entry in ChangeTracker.Entries<AuditableEntity>())
         {
             switch (entry.State)
             {
@@ -80,6 +83,60 @@ public partial class Pencil2DbContext : DbContext
                 default:
                     break;
             }
+        }
+
+        StampPropertyNamedTimestamps(now);
+    }
+
+    /// <summary>
+    /// Stamps CreatedAt/UpdatedAt on entities that carry those columns without
+    /// inheriting <see cref="AuditableEntity"/> (Absence, CorrespondenceLetter,
+    /// whose legacy long keys predate the int-key base). Runs even when the audit
+    /// interceptor is absent (design-time, bare contexts). CreatedAt is only filled
+    /// when still default so importer backfill of legacy timestamps survives.
+    /// </summary>
+    private void StampPropertyNamedTimestamps(DateTime now)
+    {
+        foreach (EntityEntry entry in ChangeTracker.Entries())
+        {
+            if (entry.Entity is AuditableEntity)
+            {
+                continue;
+            }
+
+            switch (entry.State)
+            {
+                case EntityState.Added:
+                    SetTimestampIfDefault(entry, nameof(AuditableEntity.CreatedAt), now);
+                    SetTimestampIfDefault(entry, nameof(AuditableEntity.UpdatedAt), now);
+                    break;
+                case EntityState.Modified:
+                    SetTimestampIfPresent(entry, nameof(AuditableEntity.UpdatedAt), now);
+                    break;
+                case EntityState.Unchanged:
+                case EntityState.Detached:
+                case EntityState.Deleted:
+                default:
+                    break;
+            }
+        }
+    }
+
+    private static void SetTimestampIfDefault(EntityEntry entry, string name, DateTime now)
+    {
+        if (entry.Metadata.FindProperty(name)?.ClrType == typeof(DateTime)
+            && entry.Property(name).CurrentValue is DateTime current
+            && current == default)
+        {
+            entry.Property(name).CurrentValue = now;
+        }
+    }
+
+    private static void SetTimestampIfPresent(EntityEntry entry, string name, DateTime now)
+    {
+        if (entry.Metadata.FindProperty(name)?.ClrType == typeof(DateTime))
+        {
+            entry.Property(name).CurrentValue = now;
         }
     }
 }

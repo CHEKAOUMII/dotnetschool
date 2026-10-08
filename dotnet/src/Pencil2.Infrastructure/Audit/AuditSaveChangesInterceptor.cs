@@ -59,10 +59,12 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
 
         foreach (var entry in context.ChangeTracker.Entries().ToList())
         {
-            if (entry.Entity is AuditLogEntry || entry.Entity is not AuditableEntity)
+            if (entry.Entity is AuditLogEntry)
             {
                 continue;
             }
+
+            StampTimestamps(entry, now);
 
             // Hard DELETE on a soft-deletable entity becomes a DeletedAt update.
             if (entry.State == EntityState.Deleted && entry.Entity is ISoftDeletable)
@@ -94,6 +96,37 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
                 AfterJson = Snapshot(entry, original: false, action.Value),
                 Reason = reason,
             });
+        }
+    }
+
+    private static void StampTimestamps(EntityEntry entry, DateTime now)
+    {
+        if (entry.State == EntityState.Added)
+        {
+            SetIfDefault(entry, nameof(AuditableEntity.CreatedAt), now);
+            SetIfDefault(entry, nameof(AuditableEntity.UpdatedAt), now);
+        }
+        else if (entry.State == EntityState.Modified)
+        {
+            SetIfPresent(entry, nameof(AuditableEntity.UpdatedAt), now);
+        }
+    }
+
+    private static void SetIfDefault(EntityEntry entry, string name, DateTime now)
+    {
+        if (entry.Metadata.FindProperty(name)?.ClrType == typeof(DateTime)
+            && entry.Property(name).CurrentValue is DateTime current
+            && current == default)
+        {
+            entry.Property(name).CurrentValue = now;
+        }
+    }
+
+    private static void SetIfPresent(EntityEntry entry, string name, DateTime now)
+    {
+        if (entry.Metadata.FindProperty(name)?.ClrType == typeof(DateTime))
+        {
+            entry.Property(name).CurrentValue = now;
         }
     }
 

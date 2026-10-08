@@ -1,0 +1,62 @@
+<UserControl x:Class="Pencil2.App.Students.Views.StudentsStatusView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Grid Margin="16">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <TextBlock Grid.Row="0" Text="الوضعية الدراسية" FontSize="18" FontWeight="Bold" Margin="0,0,0,8" />
+
+    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,8">
+      <TextBlock Text="السنة الدراسية" VerticalAlignment="Center" Margin="0,0,4,0" />
+      <TextBox Text="{Binding SchoolYear, UpdateSourceTrigger=PropertyChanged}" Width="100" Margin="0,0,8,0" />
+      <TextBlock Text="الوضعية" VerticalAlignment="Center" Margin="0,0,4,0" />
+      <TextBox Text="{Binding StatusFilter, UpdateSourceTrigger=PropertyChanged}" Width="100" Margin="0,0,8,0" />
+      <TextBlock Text="القسم" VerticalAlignment="Center" Margin="0,0,4,0" />
+      <TextBox Text="{Binding SectionFilter, UpdateSourceTrigger=PropertyChanged}" Width="100" Margin="0,0,8,0" />
+      <TextBlock Text="بحث" VerticalAlignment="Center" Margin="0,0,4,0" />
+      <TextBox Text="{Binding SearchTerm, UpdateSourceTrigger=PropertyChanged}" Width="140" Margin="0,0,8,0" />
+      <Button Content="تحميل" Command="{Binding LoadCommand}" Padding="12,4" />
+    </StackPanel>
+
+    <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,8">
+      <TextBlock Text="{Binding Summary.Total, StringFormat='المجموع: {0}'}" VerticalAlignment="Center" Margin="0,0,8,0" />
+      <TextBlock Text="{Binding Summary.Dropouts, StringFormat='المنقطعون: {0}'}" VerticalAlignment="Center" Margin="0,0,8,0" />
+      <TextBlock Text="{Binding Summary.Expelled, StringFormat='المطرودون: {0}'}" VerticalAlignment="Center" Margin="0,0,8,0" />
+      <TextBlock Text="{Binding Summary.NotEnrolled, StringFormat='غير المسجلين: {0}'}" VerticalAlignment="Center" Margin="0,0,8,0" />
+      <TextBlock Text="{Binding Summary.TransferredIn, StringFormat='الوافدون: {0}'}" VerticalAlignment="Center" Margin="0,0,8,0" />
+      <TextBlock Text="{Binding Summary.TotalStudents, StringFormat='مجموع التلاميذ: {0}'}" VerticalAlignment="Center" />
+    </StackPanel>
+
+    <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,0,0,8">
+      <TextBlock Text="الوضعية المستهدفة" VerticalAlignment="Center" Margin="0,0,4,0" />
+      <TextBox Text="{Binding TargetStatus, UpdateSourceTrigger=PropertyChanged}" Width="100" Margin="0,0,8,0" />
+      <Button Content="تطبيق الوضعية" Command="{Binding ApplyStatusCommand}" Padding="12,4" Margin="0,0,8,0" />
+      <TextBlock Text="مسار التصدير" VerticalAlignment="Center" Margin="0,0,4,0" />
+      <TextBox Text="{Binding ExportPath, UpdateSourceTrigger=PropertyChanged}" Width="200" Margin="0,0,8,0" />
+      <Button Content="تصدير" Command="{Binding ExportCommand}" Padding="12,4" />
+    </StackPanel>
+
+    <DataGrid Grid.Row="4" ItemsSource="{Binding Rows}"
+              AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True">
+      <DataGrid.Columns>
+        <DataGridTextColumn Header="الرمز" Binding="{Binding Student.Code}" />
+        <DataGridTextColumn Header="الاسم الكامل" Binding="{Binding Student.FullName}" />
+        <DataGridTextColumn Header="القسم" Binding="{Binding Student.Section}" />
+        <DataGridTextColumn Header="الوضعية" Binding="{Binding Student.Status}" />
+        <DataGridTextColumn Header="تاريخ الوضعية" Binding="{Binding StatusDate}" />
+        <DataGridTextColumn Header="ملاحظات" Binding="{Binding StatusNotes}" />
+      </DataGrid.Columns>
+    </DataGrid>
+
+    <StackPanel Grid.Row="5" Orientation="Horizontal" Margin="0,8,0,0">
+      <ProgressBar IsIndeterminate="{Binding IsBusy}" Width="120" Height="14" />
+    </StackPanel>
+  </Grid>
+</UserControl>
