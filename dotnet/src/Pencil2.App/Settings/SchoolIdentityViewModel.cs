@@ -1,0 +1,118 @@
+// M0 minimum settings — school identity viewmodel (settings-school page).
+// Loads/saves the identity record; dirty tracking drives the navigation guard.
+// Admin-only save (settings:set policy); reads are open to the session.
+
+using System.Windows.Input;
+using Pencil2.App.Students;
+using Pencil2.Application.SettingsMin;
+using Pencil2.Application.Students;
+
+namespace Pencil2.App.Settings;
+
+public sealed class SchoolIdentityViewModel : ViewModelBase
+{
+    private readonly ISchoolIdentityStore _store;
+    private readonly IActorProvider _actor;
+    private readonly IUserPrompts _prompts;
+
+    public SchoolIdentityViewModel(ISchoolIdentityStore store, IActorProvider actor, IUserPrompts prompts)
+    {
+        _store = store;
+        _actor = actor;
+        _prompts = prompts;
+        LoadCommand = new AsyncRelayCommand(_ => LoadAsync(_));
+        SaveCommand = new AsyncRelayCommand(_ => SaveAsync(_));
+    }
+
+    public ICommand LoadCommand { get; }
+    public ICommand SaveCommand { get; }
+
+    private string _country = string.Empty;
+    public string Country { get => _country; set => SetTracked(ref _country, value); }
+
+    private string _ministry = string.Empty;
+    public string Ministry { get => _ministry; set => SetTracked(ref _ministry, value); }
+
+    private string _academy = string.Empty;
+    public string Academy { get => _academy; set => SetTracked(ref _academy, value); }
+
+    private string _directorate = string.Empty;
+    public string Directorate { get => _directorate; set => SetTracked(ref _directorate, value); }
+
+    private string _schoolName = string.Empty;
+    public string SchoolName { get => _schoolName; set => SetTracked(ref _schoolName, value); }
+
+    private string _schoolCode = string.Empty;
+    public string SchoolCode { get => _schoolCode; set => SetTracked(ref _schoolCode, value); }
+
+    private string _directorName = string.Empty;
+    public string DirectorName { get => _directorName; set => SetTracked(ref _directorName, value); }
+
+    private string _directorTitle = string.Empty;
+    public string DirectorTitle { get => _directorTitle; set => SetTracked(ref _directorTitle, value); }
+
+    private string _city = string.Empty;
+    public string City { get => _city; set => SetTracked(ref _city, value); }
+
+    private string _commune = string.Empty;
+    public string Commune { get => _commune; set => SetTracked(ref _commune, value); }
+
+    private string _schoolYear = string.Empty;
+    public string SchoolYear { get => _schoolYear; set => SetTracked(ref _schoolYear, value); }
+
+    private string _footerText = string.Empty;
+    public string FooterText { get => _footerText; set => SetTracked(ref _footerText, value); }
+
+    private void SetTracked<T>(ref T field, T value, [System.Runtime.CompilerServices.CallerMemberName] string? name = null)
+    {
+        if (SetProperty(ref field, value, name))
+        {
+            MarkDirty();
+        }
+    }
+
+    public async Task LoadAsync(CancellationToken ct = default)
+    {
+        IsBusy = true;
+        try
+        {
+            var identity = await _store.GetAsync(ct);
+            Country = identity.Country;
+            Ministry = identity.Ministry;
+            Academy = identity.Academy;
+            Directorate = identity.Directorate;
+            SchoolName = identity.SchoolName;
+            SchoolCode = identity.SchoolCode;
+            DirectorName = identity.DirectorName;
+            DirectorTitle = identity.DirectorTitle;
+            City = identity.City;
+            Commune = identity.Commune;
+            SchoolYear = identity.SchoolYear;
+            FooterText = identity.FooterText;
+            MarkClean();
+        }
+        catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
+        finally { IsBusy = false; }
+    }
+
+    public async Task SaveAsync(CancellationToken ct = default)
+    {
+        _actor.Current.RequireAdmin();
+        IsBusy = true;
+        try
+        {
+            var current = await _store.GetAsync(ct);
+            await _store.SaveAsync(current with
+            {
+                Country = Country, Ministry = Ministry, Academy = Academy,
+                Directorate = Directorate, SchoolName = SchoolName, SchoolCode = SchoolCode,
+                DirectorName = DirectorName, DirectorTitle = DirectorTitle,
+                City = City, Commune = Commune, SchoolYear = SchoolYear, FooterText = FooterText,
+            }, ct);
+            _prompts.Toast("تم حفظ هوية المؤسسة");
+            MarkClean();
+        }
+        catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
+        finally { IsBusy = false; }
+    }
+}

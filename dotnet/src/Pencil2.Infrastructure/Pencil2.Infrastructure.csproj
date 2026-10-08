@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlcipher" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Pencil2.Domain\Pencil2.Domain.csproj" />
+    <ProjectReference Include="..\Pencil2.Application\Pencil2.Application.csproj" />
+  </ItemGroup>
+</Project>

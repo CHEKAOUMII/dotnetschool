@@ -1,0 +1,477 @@
+{
+  "engine": "levels",
+  "baselineTag": "unpinned",
+  "cases": [
+    {
+      "input": "1APIC",
+      "output": "secondary_collegial"
+    },
+    {
+      "input": "1AP",
+      "output": "primary"
+    },
+    {
+      "input": "2APIC",
+      "output": "secondary_collegial"
+    },
+    {
+      "input": "3APIC",
+      "output": "secondary_collegial"
+    },
+    {
+      "input": "TC",
+      "output": null
+    },
+    {
+      "input": "1BAC",
+      "output": "secondary_qualifiant"
+    },
+    {
+      "input": "2BAC",
+      "output": "secondary_qualifiant"
+    },
+    {
+      "input": "1API",
+      "output": null
+    },
+    {
+      "input": "1APX",
+      "output": null
+    },
+    {
+      "input": "",
+      "output": null
+    },
+    {
+      "input": null,
+      "output": null
+    },
+    {
+      "input": "ZZZ",
+      "output": null
+    },
+    {
+      "input": "1APIC",
+      "output": "secondary_collegial"
+    },
+    {
+      "input": "1AP",
+      "output": "primary"
+    },
+    {
+      "input": "2APIC",
+      "output": "secondary_collegial"
+    },
+    {
+      "input": "3APIC",
+      "output": "secondary_collegial"
+    },
+    {
+      "input": "TC",
+      "output": null
+    },
+    {
+      "input": "1BAC",
+      "output": "secondary_qualifiant"
+    },
+    {
+      "input": "2BAC",
+      "output": "secondary_qualifiant"
+    },
+    {
+      "input": "1API",
+      "output": null
+    },
+    {
+      "input": "1APX",
+      "output": null
+    },
+    {
+      "input": "",
+      "output": null
+    },
+    {
+      "input": null,
+      "output": null
+    },
+    {
+      "input": "ZZZ",
+      "output": null
+    },
+    {
+      "input": "1APIC",
+      "output": null
+    },
+    {
+      "input": "1AP",
+      "output": null
+    },
+    {
+      "input": "2APIC",
+      "output": null
+    },
+    {
+      "input": "3APIC",
+      "output": null
+    },
+    {
+      "input": "TC",
+      "output": null
+    },
+    {
+      "input": "1BAC",
+      "output": null
+    },
+    {
+      "input": "2BAC",
+      "output": null
+    },
+    {
+      "input": "1API",
+      "output": null
+    },
+    {
+      "input": "1APX",
+      "output": null
+    },
+    {
+      "input": "",
+      "output": null
+    },
+    {
+      "input": null,
+      "error": {
+        "code": null,
+        "message": "Cannot destructure property 'section' of '(intermediate value)(intermediate value)(intermediate value)' as it is null."
+      }
+    },
+    {
+      "input": "ZZZ",
+      "output": null
+    },
+    {
+      "input": {
+        "fn": "collegial.matchLevelFromSection",
+        "section": "1APIC"
+      },
+      "output": {
+        "code": "1APIC",
+        "name": "الأولى إعدادي مسار دولي",
+        "order": 1
+      }
+    },
+    {
+      "input": {
+        "fn": "collegial.matchLevelFromSection",
+        "section": "1AP"
+      },
+      "output": null
+    },
+    {
+      "input": {
+        "fn": "collegial.matchLevelFromSection",
+        "section": "2APIC"
+      },
+      "output": {
+        "code": "2APIC",
+        "name": "الثانية إعدادي مسار دولي",
+        "order": 2
+      }
+    },
+    {
+      "input": {
+        "fn": "collegial.matchLevelFromSection",
+        "section": "3APIC"
+      },
+      "output": {
+        "code": "3APIC",
+        "name": "الثالثة إعدادي مسار دولي",
+        "order": 3
+      }
+    },
+    {
+      "input": {
+        "fn": "collegial.matchLevelFromSection",
+        "section": "TC"
+      },
+      "output": null
+    },
+    {
+      "input": {
+        "fn": "collegial.matchLevelFromSection",
+        "section": "1BAC"
+      },
+      "output": null
+    },
+    {
+      "input": {
+        "fn": "collegial.matchLevelFromSection",
+        "section": "2BAC"
+      },
+      "output": null
+    },
+    {
+      "input": {
+        "fn": "collegial.matchLevelFromSection",
+        "section": "1API"
+      },
+      "output": null
+    },
+    {
+      "input": {
+        "fn": "collegial.matchLevelFromSection",
+        "section": "1APX"
+      },
+      "output": null
+    },
+    {
+      "input": {
+        "fn": "collegial.matchLevelFromSection",
+        "section": ""
+      },
+      "output": null
+    },
+    {
+      "input": {
+        "fn": "collegial.matchLevelFromSection",
+        "section": null
+      },
+      "output": null
+    },
+    {
+      "input": {
+        "fn": "collegial.matchLevelFromSection",
+        "section": "ZZZ"
+      },
+      "output": null
+    },
+    {
+      "input": {
+        "fn": "collegial.resolveLevel",
+        "section": "1APIC"
+      },
+      "output": {
+        "code": "1APIC",
+        "name": "الأولى إعدادي مسار دولي",
+        "order": 1
+      }
+    },
+    {
+      "input": {
+        "fn": "collegial.resolveLevel",
+        "section": "1AP"
+      },
+      "output": null
+    },
+    {
+      "input": {
+        "fn": "collegial.resolveLevel",
+        "section": "2APIC"
+      },
+      "output": {
+        "code": "2APIC",
+        "name": "الثانية إعدادي مسار دولي",
+        "order": 2
+      }
+    },
+    {
+      "input": {
+        "fn": "collegial.resolveLevel",
+        "section": "3APIC"
+      },
+      "output": {
+        "code": "3APIC",
+        "name": "الثالثة إعدادي مسار دولي",
+        "order": 3
+      }
+    },
+    {
+      "input": {
+        "fn": "collegial.resolveLevel",
+        "section": "TC"
+      },
+      "output": null
+    },
+    {
+      "input": {
+        "fn": "collegial.resolveLevel",
+        "section": "1BAC"
+      },
+      "output": null
+    },
+    {
+      "input": {
+        "fn": "collegial.resolveLevel",
+        "section": "2BAC"
+      },
+      "output": null
+    },
+    {
+      "input": {
+        "fn": "collegial.resolveLevel",
+        "section": "1API"
+      },
+      "output": null
+    },
+    {
+      "input": {
+        "fn": "collegial.resolveLevel",
+        "section": "1APX"
+      },
+      "output": null
+    },
+    {
+      "input": {
+        "fn": "collegial.resolveLevel",
+        "section": ""
+      },
+      "output": null
+    },
+    {
+      "input": {
+        "fn": "collegial.resolveLevel",
+        "section": null
+      },
+      "output": null
+    },
+    {
+      "input": {
+        "fn": "collegial.resolveLevel",
+        "section": "ZZZ"
+      },
+      "output": null
+    },
+    {
+      "input": {
+        "fn": "qualifiant.matchLevelFromSection",
+        "section": "1APIC"
+      },
+      "output": {
+        "code": "other",
+        "name": "1APIC",
+        "order": 99
+      }
+    },
+    {
+      "input": {
+        "fn": "qualifiant.matchLevelFromSection",
+        "section": "1AP"
+      },
+      "output": {
+        "code": "other",
+        "name": "1AP",
+        "order": 99
+      }
+    },
+    {
+      "input": {
+        "fn": "qualifiant.matchLevelFromSection",
+        "section": "2APIC"
+      },
+      "output": {
+        "code": "other",
+        "name": "2APIC",
+        "order": 99
+      }
+    },
+    {
+      "input": {
+        "fn": "qualifiant.matchLevelFromSection",
+        "section": "3APIC"
+      },
+      "output": {
+        "code": "other",
+        "name": "3APIC",
+        "order": 99
+      }
+    },
+    {
+      "input": {
+        "fn": "qualifiant.matchLevelFromSection",
+        "section": "TC"
+      },
+      "output": {
+        "code": "tc",
+        "name": "الجذع المشترك",
+        "order": 90
+      }
+    },
+    {
+      "input": {
+        "fn": "qualifiant.matchLevelFromSection",
+        "section": "1BAC"
+      },
+      "output": {
+        "code": "1bac",
+        "name": "الأولى باكالوريا",
+        "order": 91
+      }
+    },
+    {
+      "input": {
+        "fn": "qualifiant.matchLevelFromSection",
+        "section": "2BAC"
+      },
+      "output": {
+        "code": "2bac",
+        "name": "الثانية باكالوريا",
+        "order": 92
+      }
+    },
+    {
+      "input": {
+        "fn": "qualifiant.matchLevelFromSection",
+        "section": "1API"
+      },
+      "output": {
+        "code": "other",
+        "name": "1API",
+        "order": 99
+      }
+    },
+    {
+      "input": {
+        "fn": "qualifiant.matchLevelFromSection",
+        "section": "1APX"
+      },
+      "output": {
+        "code": "other",
+        "name": "1APX",
+        "order": 99
+      }
+    },
+    {
+      "input": {
+        "fn": "qualifiant.matchLevelFromSection",
+        "section": ""
+      },
+      "output": {
+        "code": "other",
+        "name": "أخرى",
+        "order": 99
+      }
+    },
+    {
+      "input": {
+        "fn": "qualifiant.matchLevelFromSection",
+        "section": null
+      },
+      "output": {
+        "code": "other",
+        "name": "أخرى",
+        "order": 99
+      }
+    },
+    {
+      "input": {
+        "fn": "qualifiant.matchLevelFromSection",
+        "section": "ZZZ"
+      },
+      "output": {
+        "code": "other",
+        "name": "ZZZ",
+        "order": 99
+      }
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+// F2: Generic Host + Serilog + global exception handlers.
+// The WPF entry point (Program.cs / App.xaml, out of this package's scope)
+// calls AppHostFactory.Create() and AttachGlobalHandlers().
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Serilog;
+using System.Windows;
+using System.Windows.Threading;
+
+namespace Pencil2.App.Services;
+
+public sealed record Pencil2Options(
+    string DbPath,
+    bool EncryptionEnabled,
+    int BackupKeepCount)
+{
+    public static Pencil2Options FromConfiguration(IConfiguration config) => new(
+        config["DbPath"] ?? DefaultDbPath(),
+        config.GetValue("Encryption:Enabled", true),
+        config.GetValue("Backup:Keep", 10));
+
+    public static string DataDirectory() =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Pencil2");
+
+    public static string DefaultDbPath() => Path.Combine(DataDirectory(), "pencil2.db");
+
+    public static string LogPath() => Path.Combine(DataDirectory(), "logs", "pencil2-.log");
+}
+
+public static class AppHostFactory
+{
+    public static IHost Create(string[]? args = null)
+    {
+        Directory.CreateDirectory(Pencil2Options.DataDirectory());
+
+        var host = Host.CreateDefaultBuilder(args)
+            .ConfigureAppConfiguration(config => config.AddJsonFile("appsettings.json", optional: true, reloadOnChange: true))
+            .UseSerilog((context, services, logger) => logger
+                .ReadFrom.Configuration(context.Configuration)
+                .ReadFrom.Services(services)
+                .Enrich.FromLogContext()
+                .WriteTo.File(
+                    Pencil2Options.LogPath(),
+                    rollingInterval: RollingInterval.Day,
+                    retainedFileCountLimit: 14,
+                    shared: false,
+                    formatProvider: System.Globalization.CultureInfo.InvariantCulture))
+            .ConfigureServices((context, services) =>
+            {
+                var options = Pencil2Options.FromConfiguration(context.Configuration);
+                services.AddSingleton(options);
+                services.AddSingleton<ILocalizer, ResxLocalizer>();
+                services.AddSingleton<IMessageService, WpfMessageService>();
+                services.AddSingleton<IPrintService, NotConfiguredPrintService>();
+                services.AddSingleton<IShortcutService, ShortcutService>();
+                services.AddSingleton<IFilterManager, FilterManager>();
+                services.AddSingleton<Navigation.PageRegistry>();
+                services.AddSingleton<Navigation.INavigationService, Navigation.NavigationService>();
+                services.AddSingleton<Theming.ThemeManager>();
+                services.AddSingleton<SingleInstanceService>();
+            })
+            .Build();
+
+        return host;
+    }
+
+    /// <summary>
+    /// Global fail-safe handlers: log everything, show a localized fatal
+    /// dialog for UI-thread crashes, never let an exception escape silently.
+    /// </summary>
+    public static void AttachGlobalHandlers(System.Windows.Application app, IMessageService messages, ILocalizer localizer)
+    {
+        app.DispatcherUnhandledException += (_, e) =>
+        {
+            Log.Fatal(e.Exception, "Unhandled UI exception");
+            e.Handled = true;
+            messages.Toast(localizer.GetString("ErrorUnexpected"), MessageSeverity.Error);
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            Log.Fatal(e.ExceptionObject as Exception, "Unhandled AppDomain exception");
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            Log.Error(e.Exception, "Unobserved task exception");
+            e.SetObserved();
+        };
+    }
+}

@@ -1,0 +1,6608 @@
+{
+  "engine": "risk",
+  "baselineTag": "unpinned",
+  "cases": [
+    {
+      "input": {
+        "generalAverage": null,
+        "subjectAverages": [],
+        "justifiedHours": 0,
+        "unjustifiedHours": 0
+      },
+      "output": {
+        "layer1": {
+          "level": 0,
+          "label": "عادي",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": null,
+              "detail": "لا معدل"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 0,
+              "detail": "0 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 0,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": null,
+              "detail": "لا معدل"
+            },
+            "B": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "0 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 0,
+          "label": "عادي",
+          "score": 0
+        },
+        "recommendation": "الوضع تحت السيطرة. متابعة دورية شهرية مع تعزيز الإيجابيات."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": null,
+        "subjectAverages": [],
+        "justifiedHours": 0,
+        "unjustifiedHours": 2
+      },
+      "output": {
+        "layer1": {
+          "level": 0,
+          "label": "عادي",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": null,
+              "detail": "لا معدل"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 0,
+              "detail": "2 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 1.5,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": null,
+              "detail": "لا معدل"
+            },
+            "B": {
+              "score": 5,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "2 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 0,
+          "label": "عادي",
+          "score": 1.5
+        },
+        "recommendation": "الوضع تحت السيطرة. متابعة دورية شهرية مع تعزيز الإيجابيات."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": null,
+        "subjectAverages": [],
+        "justifiedHours": 0,
+        "unjustifiedHours": 10
+      },
+      "output": {
+        "layer1": {
+          "level": 1,
+          "label": "خطر",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": null,
+              "detail": "لا معدل"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 1,
+              "detail": "10 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 7.5,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": null,
+              "detail": "لا معدل"
+            },
+            "B": {
+              "score": 25,
+              "weight": 0.3,
+              "level": 1,
+              "detail": "10 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 1,
+          "label": "خطر",
+          "score": 7.5
+        },
+        "recommendation": "متابعة أسبوعية، التواصل مع الأسرة، تفعيل دعم تربوي داخل المؤسسة، ورصد التطورات."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": null,
+        "subjectAverages": [],
+        "justifiedHours": 0,
+        "unjustifiedHours": 30
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": null,
+              "detail": "لا معدل"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 2,
+              "detail": "30 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 18,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": null,
+              "detail": "لا معدل"
+            },
+            "B": {
+              "score": 60,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "30 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 18
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": null,
+        "subjectAverages": [],
+        "justifiedHours": 0,
+        "unjustifiedHours": 60
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": null,
+              "detail": "لا معدل"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 2,
+              "detail": "60 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 18,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": null,
+              "detail": "لا معدل"
+            },
+            "B": {
+              "score": 60,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "60 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 18
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 0,
+        "subjectAverages": [
+          0,
+          0
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 0
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 2,
+              "detail": "المعدل 0 · مواد دون 10: 100%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 0,
+              "detail": "0 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 30,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 100,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "المعدل 0 · مواد دون 10: 100%"
+            },
+            "B": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "0 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 30
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 0,
+        "subjectAverages": [
+          0,
+          0
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 2
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 2,
+              "detail": "المعدل 0 · مواد دون 10: 100%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 0,
+              "detail": "2 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 31.5,
+          "level": 1,
+          "label": "خطر",
+          "axes": {
+            "A": {
+              "score": 100,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "المعدل 0 · مواد دون 10: 100%"
+            },
+            "B": {
+              "score": 5,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "2 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 31.5
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 0,
+        "subjectAverages": [
+          0,
+          0
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 10
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 2,
+              "detail": "المعدل 0 · مواد دون 10: 100%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 1,
+              "detail": "10 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 37.5,
+          "level": 1,
+          "label": "خطر",
+          "axes": {
+            "A": {
+              "score": 100,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "المعدل 0 · مواد دون 10: 100%"
+            },
+            "B": {
+              "score": 25,
+              "weight": 0.3,
+              "level": 1,
+              "detail": "10 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 37.5
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 0,
+        "subjectAverages": [
+          0,
+          0
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 30
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 2,
+              "detail": "المعدل 0 · مواد دون 10: 100%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 2,
+              "detail": "30 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 48,
+          "level": 1,
+          "label": "خطر",
+          "axes": {
+            "A": {
+              "score": 100,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "المعدل 0 · مواد دون 10: 100%"
+            },
+            "B": {
+              "score": 60,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "30 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 48
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 0,
+        "subjectAverages": [
+          0,
+          0
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 60
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 2,
+              "detail": "المعدل 0 · مواد دون 10: 100%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 2,
+              "detail": "60 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 48,
+          "level": 1,
+          "label": "خطر",
+          "axes": {
+            "A": {
+              "score": 100,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "المعدل 0 · مواد دون 10: 100%"
+            },
+            "B": {
+              "score": 60,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "60 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 48
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 4.99,
+        "subjectAverages": [
+          4.99,
+          4.99
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 0
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 2,
+              "detail": "المعدل 4.99 · مواد دون 10: 100%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 0,
+              "detail": "0 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 22.51,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 75.05,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "المعدل 4.99 · مواد دون 10: 100%"
+            },
+            "B": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "0 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 22.51
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 4.99,
+        "subjectAverages": [
+          4.99,
+          4.99
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 2
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 2,
+              "detail": "المعدل 4.99 · مواد دون 10: 100%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 0,
+              "detail": "2 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 24.01,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 75.05,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "المعدل 4.99 · مواد دون 10: 100%"
+            },
+            "B": {
+              "score": 5,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "2 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 24.01
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 4.99,
+        "subjectAverages": [
+          4.99,
+          4.99
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 10
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 2,
+              "detail": "المعدل 4.99 · مواد دون 10: 100%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 1,
+              "detail": "10 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 30.01,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 75.05,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "المعدل 4.99 · مواد دون 10: 100%"
+            },
+            "B": {
+              "score": 25,
+              "weight": 0.3,
+              "level": 1,
+              "detail": "10 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 30.01
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 4.99,
+        "subjectAverages": [
+          4.99,
+          4.99
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 30
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 2,
+              "detail": "المعدل 4.99 · مواد دون 10: 100%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 2,
+              "detail": "30 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 40.52,
+          "level": 1,
+          "label": "خطر",
+          "axes": {
+            "A": {
+              "score": 75.05,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "المعدل 4.99 · مواد دون 10: 100%"
+            },
+            "B": {
+              "score": 60,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "30 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 40.52
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 4.99,
+        "subjectAverages": [
+          4.99,
+          4.99
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 60
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 2,
+              "detail": "المعدل 4.99 · مواد دون 10: 100%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 2,
+              "detail": "60 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 40.52,
+          "level": 1,
+          "label": "خطر",
+          "axes": {
+            "A": {
+              "score": 75.05,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "المعدل 4.99 · مواد دون 10: 100%"
+            },
+            "B": {
+              "score": 60,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "60 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 40.52
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 5,
+        "subjectAverages": [
+          5,
+          5
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 0
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 2,
+              "detail": "المعدل 5 · مواد دون 10: 100%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 0,
+              "detail": "0 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 22.5,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 75,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "المعدل 5 · مواد دون 10: 100%"
+            },
+            "B": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "0 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 22.5
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 5,
+        "subjectAverages": [
+          5,
+          5
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 2
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 2,
+              "detail": "المعدل 5 · مواد دون 10: 100%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 0,
+              "detail": "2 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 24,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 75,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "المعدل 5 · مواد دون 10: 100%"
+            },
+            "B": {
+              "score": 5,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "2 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 24
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 5,
+        "subjectAverages": [
+          5,
+          5
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 10
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 2,
+              "detail": "المعدل 5 · مواد دون 10: 100%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 1,
+              "detail": "10 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 30,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 75,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "المعدل 5 · مواد دون 10: 100%"
+            },
+            "B": {
+              "score": 25,
+              "weight": 0.3,
+              "level": 1,
+              "detail": "10 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 30
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 5,
+        "subjectAverages": [
+          5,
+          5
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 30
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 2,
+              "detail": "المعدل 5 · مواد دون 10: 100%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 2,
+              "detail": "30 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 40.5,
+          "level": 1,
+          "label": "خطر",
+          "axes": {
+            "A": {
+              "score": 75,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "المعدل 5 · مواد دون 10: 100%"
+            },
+            "B": {
+              "score": 60,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "30 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 40.5
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 5,
+        "subjectAverages": [
+          5,
+          5
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 60
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 2,
+              "detail": "المعدل 5 · مواد دون 10: 100%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 2,
+              "detail": "60 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 40.5,
+          "level": 1,
+          "label": "خطر",
+          "axes": {
+            "A": {
+              "score": 75,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "المعدل 5 · مواد دون 10: 100%"
+            },
+            "B": {
+              "score": 60,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "60 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 40.5
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 9.99,
+        "subjectAverages": [
+          9.99,
+          9.99
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 0
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 2,
+              "detail": "المعدل 9.99 · مواد دون 10: 100%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 0,
+              "detail": "0 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 15.01,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 50.05,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "المعدل 9.99 · مواد دون 10: 100%"
+            },
+            "B": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "0 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 15.01
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 9.99,
+        "subjectAverages": [
+          9.99,
+          9.99
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 2
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 2,
+              "detail": "المعدل 9.99 · مواد دون 10: 100%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 0,
+              "detail": "2 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 16.51,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 50.05,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "المعدل 9.99 · مواد دون 10: 100%"
+            },
+            "B": {
+              "score": 5,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "2 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 16.51
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 9.99,
+        "subjectAverages": [
+          9.99,
+          9.99
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 10
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 2,
+              "detail": "المعدل 9.99 · مواد دون 10: 100%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 1,
+              "detail": "10 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 22.52,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 50.05,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "المعدل 9.99 · مواد دون 10: 100%"
+            },
+            "B": {
+              "score": 25,
+              "weight": 0.3,
+              "level": 1,
+              "detail": "10 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 22.52
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 9.99,
+        "subjectAverages": [
+          9.99,
+          9.99
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 30
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 2,
+              "detail": "المعدل 9.99 · مواد دون 10: 100%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 2,
+              "detail": "30 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 33.02,
+          "level": 1,
+          "label": "خطر",
+          "axes": {
+            "A": {
+              "score": 50.05,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "المعدل 9.99 · مواد دون 10: 100%"
+            },
+            "B": {
+              "score": 60,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "30 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 33.02
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 9.99,
+        "subjectAverages": [
+          9.99,
+          9.99
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 60
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 2,
+              "detail": "المعدل 9.99 · مواد دون 10: 100%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 2,
+              "detail": "60 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 33.02,
+          "level": 1,
+          "label": "خطر",
+          "axes": {
+            "A": {
+              "score": 50.05,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "المعدل 9.99 · مواد دون 10: 100%"
+            },
+            "B": {
+              "score": 60,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "60 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 33.02
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 10,
+        "subjectAverages": [
+          10,
+          10
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 0
+      },
+      "output": {
+        "layer1": {
+          "level": 0,
+          "label": "عادي",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 10 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 0,
+              "detail": "0 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 0,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 10 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "0 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 0,
+          "label": "عادي",
+          "score": 0
+        },
+        "recommendation": "الوضع تحت السيطرة. متابعة دورية شهرية مع تعزيز الإيجابيات."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 10,
+        "subjectAverages": [
+          10,
+          10
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 2
+      },
+      "output": {
+        "layer1": {
+          "level": 0,
+          "label": "عادي",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 10 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 0,
+              "detail": "2 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 1.5,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 10 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 5,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "2 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 0,
+          "label": "عادي",
+          "score": 1.5
+        },
+        "recommendation": "الوضع تحت السيطرة. متابعة دورية شهرية مع تعزيز الإيجابيات."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 10,
+        "subjectAverages": [
+          10,
+          10
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 10
+      },
+      "output": {
+        "layer1": {
+          "level": 1,
+          "label": "خطر",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 10 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 1,
+              "detail": "10 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 7.5,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 10 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 25,
+              "weight": 0.3,
+              "level": 1,
+              "detail": "10 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 1,
+          "label": "خطر",
+          "score": 7.5
+        },
+        "recommendation": "متابعة أسبوعية، التواصل مع الأسرة، تفعيل دعم تربوي داخل المؤسسة، ورصد التطورات."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 10,
+        "subjectAverages": [
+          10,
+          10
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 30
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 10 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 2,
+              "detail": "30 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 18,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 10 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 60,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "30 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 18
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 10,
+        "subjectAverages": [
+          10,
+          10
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 60
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 10 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 2,
+              "detail": "60 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 18,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 10 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 60,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "60 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 18
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 11.99,
+        "subjectAverages": [
+          11.99,
+          11.99
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 0
+      },
+      "output": {
+        "layer1": {
+          "level": 0,
+          "label": "عادي",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 11.99 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 0,
+              "detail": "0 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 0,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 11.99 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "0 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 0,
+          "label": "عادي",
+          "score": 0
+        },
+        "recommendation": "الوضع تحت السيطرة. متابعة دورية شهرية مع تعزيز الإيجابيات."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 11.99,
+        "subjectAverages": [
+          11.99,
+          11.99
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 2
+      },
+      "output": {
+        "layer1": {
+          "level": 0,
+          "label": "عادي",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 11.99 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 0,
+              "detail": "2 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 1.5,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 11.99 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 5,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "2 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 0,
+          "label": "عادي",
+          "score": 1.5
+        },
+        "recommendation": "الوضع تحت السيطرة. متابعة دورية شهرية مع تعزيز الإيجابيات."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 11.99,
+        "subjectAverages": [
+          11.99,
+          11.99
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 10
+      },
+      "output": {
+        "layer1": {
+          "level": 1,
+          "label": "خطر",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 11.99 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 1,
+              "detail": "10 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 7.5,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 11.99 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 25,
+              "weight": 0.3,
+              "level": 1,
+              "detail": "10 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 1,
+          "label": "خطر",
+          "score": 7.5
+        },
+        "recommendation": "متابعة أسبوعية، التواصل مع الأسرة، تفعيل دعم تربوي داخل المؤسسة، ورصد التطورات."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 11.99,
+        "subjectAverages": [
+          11.99,
+          11.99
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 30
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 11.99 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 2,
+              "detail": "30 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 18,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 11.99 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 60,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "30 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 18
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 11.99,
+        "subjectAverages": [
+          11.99,
+          11.99
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 60
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 11.99 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 2,
+              "detail": "60 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 18,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 11.99 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 60,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "60 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 18
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 12,
+        "subjectAverages": [
+          12,
+          12
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 0
+      },
+      "output": {
+        "layer1": {
+          "level": 0,
+          "label": "عادي",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 12 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 0,
+              "detail": "0 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 0,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 12 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "0 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 0,
+          "label": "عادي",
+          "score": 0
+        },
+        "recommendation": "الوضع تحت السيطرة. متابعة دورية شهرية مع تعزيز الإيجابيات."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 12,
+        "subjectAverages": [
+          12,
+          12
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 2
+      },
+      "output": {
+        "layer1": {
+          "level": 0,
+          "label": "عادي",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 12 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 0,
+              "detail": "2 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 1.5,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 12 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 5,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "2 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 0,
+          "label": "عادي",
+          "score": 1.5
+        },
+        "recommendation": "الوضع تحت السيطرة. متابعة دورية شهرية مع تعزيز الإيجابيات."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 12,
+        "subjectAverages": [
+          12,
+          12
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 10
+      },
+      "output": {
+        "layer1": {
+          "level": 1,
+          "label": "خطر",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 12 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 1,
+              "detail": "10 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 7.5,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 12 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 25,
+              "weight": 0.3,
+              "level": 1,
+              "detail": "10 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 1,
+          "label": "خطر",
+          "score": 7.5
+        },
+        "recommendation": "متابعة أسبوعية، التواصل مع الأسرة، تفعيل دعم تربوي داخل المؤسسة، ورصد التطورات."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 12,
+        "subjectAverages": [
+          12,
+          12
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 30
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 12 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 2,
+              "detail": "30 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 18,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 12 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 60,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "30 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 18
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 12,
+        "subjectAverages": [
+          12,
+          12
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 60
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 12 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 2,
+              "detail": "60 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 18,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 12 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 60,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "60 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 18
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 13.99,
+        "subjectAverages": [
+          13.99,
+          13.99
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 0
+      },
+      "output": {
+        "layer1": {
+          "level": 0,
+          "label": "عادي",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 13.99 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 0,
+              "detail": "0 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 0,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 13.99 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "0 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 0,
+          "label": "عادي",
+          "score": 0
+        },
+        "recommendation": "الوضع تحت السيطرة. متابعة دورية شهرية مع تعزيز الإيجابيات."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 13.99,
+        "subjectAverages": [
+          13.99,
+          13.99
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 2
+      },
+      "output": {
+        "layer1": {
+          "level": 0,
+          "label": "عادي",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 13.99 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 0,
+              "detail": "2 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 1.5,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 13.99 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 5,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "2 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 0,
+          "label": "عادي",
+          "score": 1.5
+        },
+        "recommendation": "الوضع تحت السيطرة. متابعة دورية شهرية مع تعزيز الإيجابيات."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 13.99,
+        "subjectAverages": [
+          13.99,
+          13.99
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 10
+      },
+      "output": {
+        "layer1": {
+          "level": 1,
+          "label": "خطر",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 13.99 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 1,
+              "detail": "10 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 7.5,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 13.99 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 25,
+              "weight": 0.3,
+              "level": 1,
+              "detail": "10 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 1,
+          "label": "خطر",
+          "score": 7.5
+        },
+        "recommendation": "متابعة أسبوعية، التواصل مع الأسرة، تفعيل دعم تربوي داخل المؤسسة، ورصد التطورات."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 13.99,
+        "subjectAverages": [
+          13.99,
+          13.99
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 30
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 13.99 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 2,
+              "detail": "30 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 18,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 13.99 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 60,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "30 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 18
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 13.99,
+        "subjectAverages": [
+          13.99,
+          13.99
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 60
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 13.99 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 2,
+              "detail": "60 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 18,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 13.99 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 60,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "60 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 18
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 14,
+        "subjectAverages": [
+          14,
+          14
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 0
+      },
+      "output": {
+        "layer1": {
+          "level": 0,
+          "label": "عادي",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 14 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 0,
+              "detail": "0 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 0,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 14 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "0 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 0,
+          "label": "عادي",
+          "score": 0
+        },
+        "recommendation": "الوضع تحت السيطرة. متابعة دورية شهرية مع تعزيز الإيجابيات."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 14,
+        "subjectAverages": [
+          14,
+          14
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 2
+      },
+      "output": {
+        "layer1": {
+          "level": 0,
+          "label": "عادي",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 14 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 0,
+              "detail": "2 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 1.5,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 14 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 5,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "2 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 0,
+          "label": "عادي",
+          "score": 1.5
+        },
+        "recommendation": "الوضع تحت السيطرة. متابعة دورية شهرية مع تعزيز الإيجابيات."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 14,
+        "subjectAverages": [
+          14,
+          14
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 10
+      },
+      "output": {
+        "layer1": {
+          "level": 1,
+          "label": "خطر",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 14 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 1,
+              "detail": "10 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 7.5,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 14 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 25,
+              "weight": 0.3,
+              "level": 1,
+              "detail": "10 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 1,
+          "label": "خطر",
+          "score": 7.5
+        },
+        "recommendation": "متابعة أسبوعية، التواصل مع الأسرة، تفعيل دعم تربوي داخل المؤسسة، ورصد التطورات."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 14,
+        "subjectAverages": [
+          14,
+          14
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 30
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 14 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 2,
+              "detail": "30 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 18,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 14 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 60,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "30 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 18
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 14,
+        "subjectAverages": [
+          14,
+          14
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 60
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 14 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 2,
+              "detail": "60 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 18,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 14 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 60,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "60 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 18
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 15.99,
+        "subjectAverages": [
+          15.99,
+          15.99
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 0
+      },
+      "output": {
+        "layer1": {
+          "level": 0,
+          "label": "عادي",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 15.99 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 0,
+              "detail": "0 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 0,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 15.99 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "0 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 0,
+          "label": "عادي",
+          "score": 0
+        },
+        "recommendation": "الوضع تحت السيطرة. متابعة دورية شهرية مع تعزيز الإيجابيات."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 15.99,
+        "subjectAverages": [
+          15.99,
+          15.99
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 2
+      },
+      "output": {
+        "layer1": {
+          "level": 0,
+          "label": "عادي",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 15.99 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 0,
+              "detail": "2 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 1.5,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 15.99 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 5,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "2 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 0,
+          "label": "عادي",
+          "score": 1.5
+        },
+        "recommendation": "الوضع تحت السيطرة. متابعة دورية شهرية مع تعزيز الإيجابيات."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 15.99,
+        "subjectAverages": [
+          15.99,
+          15.99
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 10
+      },
+      "output": {
+        "layer1": {
+          "level": 1,
+          "label": "خطر",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 15.99 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 1,
+              "detail": "10 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 7.5,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 15.99 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 25,
+              "weight": 0.3,
+              "level": 1,
+              "detail": "10 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 1,
+          "label": "خطر",
+          "score": 7.5
+        },
+        "recommendation": "متابعة أسبوعية، التواصل مع الأسرة، تفعيل دعم تربوي داخل المؤسسة، ورصد التطورات."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 15.99,
+        "subjectAverages": [
+          15.99,
+          15.99
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 30
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 15.99 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 2,
+              "detail": "30 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 18,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 15.99 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 60,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "30 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 18
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 15.99,
+        "subjectAverages": [
+          15.99,
+          15.99
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 60
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 15.99 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 2,
+              "detail": "60 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 18,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 15.99 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 60,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "60 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 18
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 16,
+        "subjectAverages": [
+          16,
+          16
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 0
+      },
+      "output": {
+        "layer1": {
+          "level": 0,
+          "label": "عادي",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 16 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 0,
+              "detail": "0 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 0,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 16 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "0 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 0,
+          "label": "عادي",
+          "score": 0
+        },
+        "recommendation": "الوضع تحت السيطرة. متابعة دورية شهرية مع تعزيز الإيجابيات."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 16,
+        "subjectAverages": [
+          16,
+          16
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 2
+      },
+      "output": {
+        "layer1": {
+          "level": 0,
+          "label": "عادي",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 16 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 0,
+              "detail": "2 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 1.5,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 16 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 5,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "2 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 0,
+          "label": "عادي",
+          "score": 1.5
+        },
+        "recommendation": "الوضع تحت السيطرة. متابعة دورية شهرية مع تعزيز الإيجابيات."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 16,
+        "subjectAverages": [
+          16,
+          16
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 10
+      },
+      "output": {
+        "layer1": {
+          "level": 1,
+          "label": "خطر",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 16 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 1,
+              "detail": "10 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 7.5,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 16 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 25,
+              "weight": 0.3,
+              "level": 1,
+              "detail": "10 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 1,
+          "label": "خطر",
+          "score": 7.5
+        },
+        "recommendation": "متابعة أسبوعية، التواصل مع الأسرة، تفعيل دعم تربوي داخل المؤسسة، ورصد التطورات."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 16,
+        "subjectAverages": [
+          16,
+          16
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 30
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 16 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 2,
+              "detail": "30 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 18,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 16 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 60,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "30 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 18
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 16,
+        "subjectAverages": [
+          16,
+          16
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 60
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 16 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 2,
+              "detail": "60 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 18,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 16 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 60,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "60 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 18
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 20,
+        "subjectAverages": [
+          20,
+          20
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 0
+      },
+      "output": {
+        "layer1": {
+          "level": 0,
+          "label": "عادي",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 20 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 0,
+              "detail": "0 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 0,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 20 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "0 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 0,
+          "label": "عادي",
+          "score": 0
+        },
+        "recommendation": "الوضع تحت السيطرة. متابعة دورية شهرية مع تعزيز الإيجابيات."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 20,
+        "subjectAverages": [
+          20,
+          20
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 2
+      },
+      "output": {
+        "layer1": {
+          "level": 0,
+          "label": "عادي",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 20 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 0,
+              "detail": "2 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 1.5,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 20 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 5,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "2 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 0,
+          "label": "عادي",
+          "score": 1.5
+        },
+        "recommendation": "الوضع تحت السيطرة. متابعة دورية شهرية مع تعزيز الإيجابيات."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 20,
+        "subjectAverages": [
+          20,
+          20
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 10
+      },
+      "output": {
+        "layer1": {
+          "level": 1,
+          "label": "خطر",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 20 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 1,
+              "detail": "10 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 7.5,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 20 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 25,
+              "weight": 0.3,
+              "level": 1,
+              "detail": "10 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 1,
+          "label": "خطر",
+          "score": 7.5
+        },
+        "recommendation": "متابعة أسبوعية، التواصل مع الأسرة، تفعيل دعم تربوي داخل المؤسسة، ورصد التطورات."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 20,
+        "subjectAverages": [
+          20,
+          20
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 30
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 20 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 2,
+              "detail": "30 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 18,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 20 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 60,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "30 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 18
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 20,
+        "subjectAverages": [
+          20,
+          20
+        ],
+        "justifiedHours": 0,
+        "unjustifiedHours": 60
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 20 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 2,
+              "detail": "60 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 18,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 20 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 60,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "60 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 18
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 11,
+        "subjectAverages": [
+          11
+        ],
+        "justifiedHours": 1,
+        "unjustifiedHours": 5
+      },
+      "output": {
+        "layer1": {
+          "level": 0,
+          "label": "عادي",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 11 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 0,
+              "detail": "5 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 3.75,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 11 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 12.5,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "5 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 0,
+          "label": "عادي",
+          "score": 3.75
+        },
+        "recommendation": "الوضع تحت السيطرة. متابعة دورية شهرية مع تعزيز الإيجابيات."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 11,
+        "subjectAverages": [
+          11
+        ],
+        "justifiedHours": 1,
+        "unjustifiedHours": 5,
+        "disciplinePenalties": 0
+      },
+      "output": {
+        "layer1": {
+          "level": 0,
+          "label": "عادي",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 11 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 0,
+              "detail": "5 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 3.75,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 11 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 12.5,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "5 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 0,
+          "label": "عادي",
+          "score": 3.75
+        },
+        "recommendation": "الوضع تحت السيطرة. متابعة دورية شهرية مع تعزيز الإيجابيات."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 11,
+        "subjectAverages": [
+          11
+        ],
+        "justifiedHours": 1,
+        "unjustifiedHours": 5,
+        "disciplinePenalties": 3
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 11 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 2,
+              "detail": "5 ساعة غير مبررة (تقدير) · 3 عقوبات"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 10.95,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 11 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 36.5,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "5 ساعة غير مبررة (تقدير) · 3 عقوبات"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 10.95
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 11,
+        "subjectAverages": [
+          11
+        ],
+        "justifiedHours": 1,
+        "unjustifiedHours": 5,
+        "scheduledHours": 30
+      },
+      "output": {
+        "layer1": {
+          "level": 0,
+          "label": "عادي",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 11 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 0,
+              "detail": "نسبة غياب غير مبرر 16.67%"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 15,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 11 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 50,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "نسبة غياب غير مبرر 16.67%"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 0,
+          "label": "عادي",
+          "score": 15
+        },
+        "recommendation": "الوضع تحت السيطرة. متابعة دورية شهرية مع تعزيز الإيجابيات."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 11,
+        "subjectAverages": [
+          11
+        ],
+        "justifiedHours": 1,
+        "unjustifiedHours": 5,
+        "scheduledHours": 30,
+        "disciplinePenalties": 0
+      },
+      "output": {
+        "layer1": {
+          "level": 0,
+          "label": "عادي",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 11 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 0,
+              "detail": "نسبة غياب غير مبرر 16.67%"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 15,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 11 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 50,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "نسبة غياب غير مبرر 16.67%"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 0,
+          "label": "عادي",
+          "score": 15
+        },
+        "recommendation": "الوضع تحت السيطرة. متابعة دورية شهرية مع تعزيز الإيجابيات."
+      }
+    },
+    {
+      "input": {
+        "generalAverage": 11,
+        "subjectAverages": [
+          11
+        ],
+        "justifiedHours": 1,
+        "unjustifiedHours": 5,
+        "scheduledHours": 30,
+        "disciplinePenalties": 3
+      },
+      "output": {
+        "layer1": {
+          "level": 2,
+          "label": "حرج",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": 0,
+              "detail": "المعدل 11 · مواد دون 10: 0%"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 2,
+              "detail": "نسبة غياب غير مبرر 16.67% · 3 عقوبات"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 22.2,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "المعدل 11 · مواد دون 10: 0%"
+            },
+            "B": {
+              "score": 74,
+              "weight": 0.3,
+              "level": 2,
+              "detail": "نسبة غياب غير مبرر 16.67% · 3 عقوبات"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 2,
+          "label": "حرج",
+          "score": 22.2
+        },
+        "recommendation": "تدخل فوري مطلوب: اجتماع عاجل مع الأسرة، إحالة للمرشد التربوي والأخصائي النفسي، ووضع خطة فردية للدعم."
+      }
+    },
+    {
+      "input": {},
+      "output": {
+        "layer1": {
+          "level": 0,
+          "label": "عادي",
+          "criteria": [
+            {
+              "key": "A",
+              "label": "النتائج الدراسية",
+              "level": null,
+              "detail": "لا معدل"
+            },
+            {
+              "key": "B",
+              "label": "الغياب والمواظبة",
+              "level": 0,
+              "detail": "0 ساعة غير مبررة (تقدير)"
+            },
+            {
+              "key": "C",
+              "label": "الجانب الاجتماعي",
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            {
+              "key": "D",
+              "label": "الجانب الاقتصادي",
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            {
+              "key": "E",
+              "label": "الصحي والنفسي",
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          ]
+        },
+        "layer2": {
+          "composite": 0,
+          "level": 0,
+          "label": "عادي",
+          "axes": {
+            "A": {
+              "score": 0,
+              "weight": 0.3,
+              "level": null,
+              "detail": "لا معدل"
+            },
+            "B": {
+              "score": 0,
+              "weight": 0.3,
+              "level": 0,
+              "detail": "0 ساعة غير مبررة (تقدير)"
+            },
+            "C": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "لا عوامل مسجلة"
+            },
+            "D": {
+              "score": 0,
+              "weight": 0.15,
+              "level": 0,
+              "detail": "وضع اقتصادي عادي"
+            },
+            "E": {
+              "score": 0,
+              "weight": 0.1,
+              "level": 0,
+              "detail": "لا مشاكل صحية مؤثرة"
+            }
+          }
+        },
+        "final": {
+          "level": 0,
+          "label": "عادي",
+          "score": 0
+        },
+        "recommendation": "الوضع تحت السيطرة. متابعة دورية شهرية مع تعزيز الإيجابيات."
+      }
+    }
+  ]
+}

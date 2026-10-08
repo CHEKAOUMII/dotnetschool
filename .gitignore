@@ -1,0 +1,22 @@
+# .NET build outputs (never commit binaries)
+bin/
+obj/
+out/
+TestResults/
+.vs/
+*.user
+*.suo
+*.nupkg
+
+# Node tools (GoldenGen / SyntheticDb)
+node_modules/
+
+# Local / generated data (plan §1.5: no real personal data in the repo)
+*.db
+*.db-shm
+*.db-wal
+fixtures/synthetic/
+
+# OS debris
+.DS_Store
+Thumbs.db

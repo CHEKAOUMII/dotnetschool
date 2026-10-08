@@ -1,0 +1,303 @@
+{
+  "engine": "cc-rules",
+  "baselineTag": "unpinned",
+  "cases": [
+    {
+      "input": {
+        "probe": "detectBranch"
+      },
+      "output": "present"
+    },
+    {
+      "input": {
+        "probe": "resolveExamCount"
+      },
+      "output": "present"
+    },
+    {
+      "input": {
+        "probe": "getExamCount"
+      },
+      "output": "present"
+    },
+    {
+      "input": {
+        "probe": "computeSubjectAverage"
+      },
+      "output": "present"
+    },
+    {
+      "input": "TC",
+      "output": null
+    },
+    {
+      "input": "1BAC-SC",
+      "output": null
+    },
+    {
+      "input": "2BAC-PC",
+      "output": null
+    },
+    {
+      "input": "unknown",
+      "output": null
+    },
+    {
+      "input": "",
+      "output": null
+    },
+    {
+      "input": null,
+      "output": null
+    },
+    {
+      "input": {
+        "subject": "الرياضيات",
+        "grades": []
+      },
+      "output": 0
+    },
+    {
+      "input": {
+        "subject": "الرياضيات",
+        "grades": [
+          12
+        ]
+      },
+      "output": 0
+    },
+    {
+      "input": {
+        "subject": "الرياضيات",
+        "grades": [
+          10,
+          14,
+          8
+        ]
+      },
+      "output": 0
+    },
+    {
+      "input": {
+        "subject": "الرياضيات",
+        "grades": [
+          0,
+          0
+        ]
+      },
+      "output": 0
+    },
+    {
+      "input": {
+        "subject": "الرياضيات",
+        "grades": [
+          20,
+          19.5
+        ]
+      },
+      "output": 0
+    },
+    {
+      "input": {
+        "subject": "الفلسفة",
+        "grades": []
+      },
+      "output": 0
+    },
+    {
+      "input": {
+        "subject": "الفلسفة",
+        "grades": [
+          12
+        ]
+      },
+      "output": 0
+    },
+    {
+      "input": {
+        "subject": "الفلسفة",
+        "grades": [
+          10,
+          14,
+          8
+        ]
+      },
+      "output": 0
+    },
+    {
+      "input": {
+        "subject": "الفلسفة",
+        "grades": [
+          0,
+          0
+        ]
+      },
+      "output": 0
+    },
+    {
+      "input": {
+        "subject": "الفلسفة",
+        "grades": [
+          20,
+          19.5
+        ]
+      },
+      "output": 0
+    },
+    {
+      "input": {
+        "subject": "unknown-subject",
+        "grades": []
+      },
+      "output": 0
+    },
+    {
+      "input": {
+        "subject": "unknown-subject",
+        "grades": [
+          12
+        ]
+      },
+      "output": 0
+    },
+    {
+      "input": {
+        "subject": "unknown-subject",
+        "grades": [
+          10,
+          14,
+          8
+        ]
+      },
+      "output": 0
+    },
+    {
+      "input": {
+        "subject": "unknown-subject",
+        "grades": [
+          0,
+          0
+        ]
+      },
+      "output": 0
+    },
+    {
+      "input": {
+        "subject": "unknown-subject",
+        "grades": [
+          20,
+          19.5
+        ]
+      },
+      "output": 0
+    },
+    {
+      "input": {
+        "subject": "الرياضيات",
+        "branch": null,
+        "context": null
+      },
+      "output": {
+        "ok": false,
+        "success": false,
+        "code": "RULES_UNAVAILABLE",
+        "error": {
+          "name": "StageRulesUnavailableError",
+          "code": "RULES_UNAVAILABLE",
+          "userMessage": "لا تتوفر نسخة قواعد فعالة للسنة الدراسية «غير محدد».",
+          "details": {
+            "cycleCode": null,
+            "cycleLabel": null,
+            "levelCode": null,
+            "levelLabel": null,
+            "streamCode": null,
+            "streamLabel": null,
+            "subject": "الرياضيات",
+            "normalizedSubject": "الرياضيات",
+            "schoolYear": null
+          },
+          "context": {
+            "cycleCode": null,
+            "cycleLabel": null,
+            "levelCode": null,
+            "levelLabel": null,
+            "streamCode": null,
+            "streamLabel": null,
+            "subject": "الرياضيات",
+            "normalizedSubject": "الرياضيات",
+            "schoolYear": null
+          },
+          "retryable": false,
+          "severity": "error",
+          "classification": "domain"
+        },
+        "details": {
+          "cycleCode": null,
+          "cycleLabel": null,
+          "levelCode": null,
+          "levelLabel": null,
+          "streamCode": null,
+          "streamLabel": null,
+          "subject": "الرياضيات",
+          "normalizedSubject": "الرياضيات",
+          "schoolYear": null
+        },
+        "incomplete": true
+      }
+    },
+    {
+      "input": {
+        "subject": "الرياضيات",
+        "branch": "sciences",
+        "context": {}
+      },
+      "output": {
+        "ok": false,
+        "success": false,
+        "code": "RULES_UNAVAILABLE",
+        "error": {
+          "name": "StageRulesUnavailableError",
+          "code": "RULES_UNAVAILABLE",
+          "userMessage": "لا تتوفر نسخة قواعد فعالة للسنة الدراسية «غير محدد».",
+          "details": {
+            "cycleCode": null,
+            "cycleLabel": null,
+            "levelCode": null,
+            "levelLabel": null,
+            "streamCode": "sciences",
+            "streamLabel": "sciences",
+            "subject": "الرياضيات",
+            "normalizedSubject": "الرياضيات",
+            "schoolYear": null
+          },
+          "context": {
+            "cycleCode": null,
+            "cycleLabel": null,
+            "levelCode": null,
+            "levelLabel": null,
+            "streamCode": "sciences",
+            "streamLabel": "sciences",
+            "subject": "الرياضيات",
+            "normalizedSubject": "الرياضيات",
+            "schoolYear": null
+          },
+          "retryable": false,
+          "severity": "error",
+          "classification": "domain"
+        },
+        "details": {
+          "cycleCode": null,
+          "cycleLabel": null,
+          "levelCode": null,
+          "levelLabel": null,
+          "streamCode": "sciences",
+          "streamLabel": "sciences",
+          "subject": "الرياضيات",
+          "normalizedSubject": "الرياضيات",
+          "schoolYear": null
+        },
+        "incomplete": true
+      }
+    }
+  ]
+}

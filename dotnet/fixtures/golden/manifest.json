@@ -1,0 +1,57 @@
+{
+  "generatedAtUtc": "2026-10-08T20:57:32.809Z",
+  "electronRepo": "D:\\Projects\\gestionScholaire3",
+  "baselineTag": "unpinned",
+  "engines": {
+    "risk": {
+      "file": "risk.json",
+      "cases": 72,
+      "skipped": false
+    },
+    "bm": {
+      "file": "bm.json",
+      "cases": 44,
+      "skipped": false
+    },
+    "student-averages": {
+      "file": "student-averages.json",
+      "cases": 16,
+      "skipped": false
+    },
+    "thresholds": {
+      "file": "thresholds.json",
+      "cases": 144,
+      "skipped": false
+    },
+    "levels": {
+      "file": "levels.json",
+      "cases": 72,
+      "skipped": false
+    },
+    "lockout": {
+      "file": "lockout.json",
+      "cases": 18,
+      "skipped": false
+    },
+    "permissions": {
+      "file": "permissions.json",
+      "cases": 672,
+      "skipped": false
+    },
+    "cc-rules": {
+      "file": "cc-rules.json",
+      "cases": 27,
+      "skipped": false
+    },
+    "timetable": {
+      "file": "timetable.json",
+      "cases": 6,
+      "skipped": false
+    },
+    "aliases": {
+      "file": "aliases.json",
+      "cases": 7,
+      "skipped": false
+    }
+  }
+}

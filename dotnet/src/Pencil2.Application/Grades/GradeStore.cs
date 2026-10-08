@@ -1,0 +1,66 @@
+// Pencil2 — M3/M4 stage rules + grades (package rules-grades-core).
+// Grade-entry queries mirror main/repos/grades.js (listByYear, listPaginated,
+// getByStudentCode, zero-grade cases). Role + cycle checks are enforced by the
+// Application handlers (see ViewModels); this is the persistence port.
+using Pencil2.Domain.Grading;
+
+namespace Pencil2.Application.Grades;
+
+public sealed class GradeFilter
+{
+    public string SchoolYear { get; set; } = string.Empty;
+    public string CycleCode { get; set; } = string.Empty;
+    public string? ClassName { get; set; }
+    public string? Subject { get; set; }
+    public string? Semester { get; set; }
+    public int Page { get; set; } = 1;
+    public int PageSize { get; set; } = 20;
+}
+
+public sealed class GradePage
+{
+    public int Total { get; set; }
+    public IReadOnlyList<GradeRecord> Rows { get; set; } = Array.Empty<GradeRecord>();
+}
+
+/// <summary>Persistence port for grade records (implemented by Infrastructure).</summary>
+public interface IGradeStore
+{
+    Task<GradePage> ListAsync(GradeFilter filter, CancellationToken ct = default);
+    Task<IReadOnlyList<GradeRecord>> ListByStudentAsync(
+        string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default);
+    Task<IReadOnlyList<GradeRecord>> ListZeroGradesAsync(GradeFilter filter, CancellationToken ct = default);
+    Task SaveAsync(GradeRecord record, string? actor, CancellationToken ct = default);
+    Task DeleteAsync(int id, string? actor, string? reason, CancellationToken ct = default);
+}
+
+public static class GradeEntryValidation
+{
+    /// <summary>Grade entry must be entered and within 0–20; null when valid.</summary>
+    public static string? Validate(GradeRecord record)
+    {
+        if (record is null
+            || string.IsNullOrWhiteSpace(record.SchoolYear)
+            || string.IsNullOrWhiteSpace(record.CycleCode)
+            || string.IsNullOrWhiteSpace(record.StudentCode)
+            || string.IsNullOrWhiteSpace(record.Subject))
+        {
+            return StageRuleErrorCodes.RulesInputInvalid;
+        }
+
+        if (!CycleCodes.IsKnown(record.CycleCode.Trim()))
+        {
+            return StageRuleErrorCodes.RulesInputInvalid;
+        }
+
+        if (!GradeValues.IsGradeEntered(record.Grade))
+        {
+            return StageRuleErrorCodes.RulesInputInvalid;
+        }
+
+        double? value = GradeValues.CoerceEntered(record.Grade);
+        return value is { } v && GradeValues.IsInRange(v)
+            ? null
+            : StageRuleErrorCodes.InvalidAverage;
+    }
+}

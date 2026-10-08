@@ -1,0 +1,73 @@
+// Pencil2 — M3/M4 stage rules + grades (package rules-grades-core).
+// Value rules ported from js/student-averages.js (isGradeEntered, round2,
+// formatAverage) and js/student-profile/pure.js (gradeHex).
+using System.Globalization;
+
+namespace Pencil2.Domain.Grading;
+
+/// <summary>Grade-value primitives shared by the averaging engines.</summary>
+public static class GradeValues
+{
+    public const string AveragePlaceholder = "—";
+    public const double MinGrade = 0;
+    public const double MaxGrade = 20;
+
+    /// <summary>
+    /// Entered-vs-placeholder discriminator on the RAW value, before coercion.
+    /// A genuine 0 / "0" (exam absence/cheating) is ENTERED and counts.
+    /// </summary>
+    public static bool IsGradeEntered(object? raw) =>
+        raw switch
+        {
+            null => false,
+            double d => !double.IsNaN(d) && !double.IsInfinity(d),
+            float f => !float.IsNaN(f) && !float.IsInfinity(f),
+            sbyte or byte or short or ushort or int or uint or long or ulong or decimal => true,
+            string s => !string.IsNullOrWhiteSpace(s)
+                && double.TryParse(s.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed)
+                && !double.IsNaN(parsed) && !double.IsInfinity(parsed),
+            _ => false,
+        };
+
+    /// <summary>Coerces an entered value to double; null when not entered.</summary>
+    public static double? CoerceEntered(object? raw)
+    {
+        if (!IsGradeEntered(raw))
+        {
+            return null;
+        }
+
+        return Convert.ToDouble(raw, CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>JS Math.round(x*100)/100 semantics (half away from zero at .xx5).</summary>
+    public static double Round2(double value) => Math.Round(value * 100) / 100;
+
+    public static bool IsInRange(double value) => value is >= MinGrade and <= MaxGrade;
+
+    /// <summary>Display text + color; placeholders never receive a grade color.</summary>
+    public static (string Text, string? Color) FormatAverage(double? value) =>
+        value is { } v && !double.IsNaN(v) && !double.IsInfinity(v) && IsInRange(v)
+            ? (v.ToString("F2", CultureInfo.InvariantCulture), GradeHex(v))
+            : (AveragePlaceholder, null);
+
+    public static string GradeHex(double value)
+    {
+        if (value >= 16)
+        {
+            return "#4caf50";
+        }
+
+        if (value >= 14)
+        {
+            return "#8bc34a";
+        }
+
+        if (value >= 12)
+        {
+            return "#ff9800";
+        }
+
+        return value >= 10 ? "#ffc107" : "#f44336";
+    }
+}

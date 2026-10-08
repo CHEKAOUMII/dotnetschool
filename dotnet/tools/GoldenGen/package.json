@@ -1,0 +1,13 @@
+{
+  "name": "pencil2-golden-gen",
+  "version": "1.0.0",
+  "private": true,
+  "description": "F13: runs original Electron JS engines to emit golden JSON fixtures for xUnit.",
+  "type": "commonjs",
+  "scripts": {
+    "gen": "node golden-gen.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

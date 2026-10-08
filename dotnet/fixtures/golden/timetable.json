@@ -1,0 +1,50 @@
+{
+  "engine": "timetable",
+  "baselineTag": "unpinned",
+  "cases": [
+    {
+      "input": {
+        "day": "monday",
+        "period": "morning",
+        "section": "1APIC-1"
+      },
+      "output": "monday|morning|1APIC-1"
+    },
+    {
+      "input": {
+        "day": "saturday",
+        "period": "afternoon",
+        "section": "2BAC-PC"
+      },
+      "output": "saturday|afternoon|2BAC-PC"
+    },
+    {
+      "input": [
+        "H1",
+        "H2",
+        "H4"
+      ],
+      "output": []
+    },
+    {
+      "input": [],
+      "output": []
+    },
+    {
+      "input": [
+        "H1",
+        "H2",
+        "H4"
+      ],
+      "output": false
+    },
+    {
+      "input": [
+        "H1",
+        "H2",
+        "H3"
+      ],
+      "output": false
+    }
+  ]
+}

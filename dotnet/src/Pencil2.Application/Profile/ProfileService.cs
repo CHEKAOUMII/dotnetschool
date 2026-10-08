@@ -1,0 +1,201 @@
+// M5 profile-tab use cases.
+// Spec: main/ipc/student-profile.js (sanitize + channels) + main/repos/student-profile.js.
+// Channels: studentProfile:getAllTabs, studentProfile:saveTab, studentProfile:saveRiskSnapshot.
+// Role/cycle checks are enforced here in Application, not in the UI.
+
+using System.Text.Json;
+using Pencil2.Domain.Profile;
+
+namespace Pencil2.Application.Profile;
+
+public sealed record ProfileTabRow(string TabKey, string DataJson, string? UpdatedBy);
+
+public sealed record SaveTabRequest(
+    string StudentCode,
+    string SchoolYear,
+    string CycleCode,
+    string TabKey,
+    string RawDataJson,
+    string? UpdatedBy);
+
+public sealed record SaveTabResult(bool Ok, string? Error);
+
+public sealed record SaveRiskSnapshotRequest(
+    string StudentCode,
+    string SchoolYear,
+    string CycleCode,
+    double RiskScore,
+    string? RiskLevel,
+    string? UpdatedBy);
+
+public interface IProfileRepository
+{
+    IReadOnlyList<ProfileTabRow> ListTabs(string studentCode, string schoolYear, string cycleCode,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// Upsert keyed by (student_code, tab_key, school_year) scoped to cycle_code.
+    /// Returns false when the row belongs to another cycle (no write).
+    /// </summary>
+    bool SaveTab(string studentCode, string schoolYear, string cycleCode, string tabKey,
+        string sanitizedDataJson, string? updatedBy, CancellationToken ct = default);
+
+    void SaveRiskSnapshot(string studentCode, string schoolYear, long? riskScore,
+        string? riskLevel, string? updatedBy, CancellationToken ct = default);
+}
+
+/// <summary>Sanitize + validation for profile-tab saves. Mirrors sanitizeProfileTabData.</summary>
+public static class ProfileTabSanitizer
+{
+    public static SaveTabResult Sanitize(string tabKey, string rawDataJson, out string sanitizedJson)
+    {
+        sanitizedJson = "{}";
+
+        if (!ProfileTabs.IsKnownTab(tabKey))
+        {
+            return new SaveTabResult(false, $"Unknown tab_key: {tabKey}");
+        }
+
+        string incoming = string.IsNullOrEmpty(rawDataJson) ? "{}" : rawDataJson;
+        if (incoming.Length > ProfileTabs.MaxJsonLength)
+        {
+            return new SaveTabResult(false, "data_json exceeds maximum allowed size");
+        }
+
+        JsonDocument parsed;
+        try
+        {
+            parsed = JsonDocument.Parse(incoming);
+        }
+        catch (JsonException)
+        {
+            return new SaveTabResult(false, "Invalid data_json: not valid JSON");
+        }
+
+        using (parsed)
+        {
+            if (parsed.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return new SaveTabResult(false, "Invalid data_json: top-level object required");
+            }
+
+            // Strip unknown keys; values must be scalars or arrays of scalars.
+            var allowed = ProfileTabs.Allowlist[tabKey];
+            var kept = new Dictionary<string, object?>(StringComparer.Ordinal);
+            foreach (var prop in parsed.RootElement.EnumerateObject())
+            {
+                if (!allowed.Contains(prop.Name))
+                {
+                    continue;
+                }
+
+                if (!TryConvertValue(prop.Value, out object? converted))
+                {
+                    return new SaveTabResult(false, $"Invalid value for field: {prop.Name}");
+                }
+
+                kept[prop.Name] = converted;
+            }
+
+            sanitizedJson = JsonSerializer.Serialize(kept);
+            if (sanitizedJson.Length > ProfileTabs.MaxJsonLength)
+            {
+                return new SaveTabResult(false, "data_json exceeds maximum allowed size");
+            }
+
+            return new SaveTabResult(true, null);
+        }
+    }
+
+    private static bool TryConvertValue(JsonElement el, out object? value)
+    {
+        switch (el.ValueKind)
+        {
+            case JsonValueKind.String:
+                value = el.GetString();
+                return true;
+            case JsonValueKind.Number:
+                value = el.TryGetInt64(out long l) ? l : el.GetDouble();
+                return true;
+            case JsonValueKind.True:
+                value = true;
+                return true;
+            case JsonValueKind.False:
+                value = false;
+                return true;
+            case JsonValueKind.Null:
+                value = null;
+                return true;
+            case JsonValueKind.Array:
+                var list = new List<object?>();
+                foreach (var item in el.EnumerateArray())
+                {
+                    if (!TryConvertValue(item, out object? converted) || converted is List<object?>)
+                    {
+                        value = null;
+                        return false;
+                    }
+
+                    list.Add(converted);
+                }
+
+                value = list;
+                return true;
+            default:
+                value = null;
+                return false;
+        }
+    }
+}
+
+public sealed class ProfileTabService
+{
+    private readonly IProfileRepository _repo;
+
+    public ProfileTabService(IProfileRepository repo) => _repo = repo;
+
+    public IReadOnlyList<ProfileTabRow> GetAllTabs(string studentCode, string schoolYear, string cycleCode,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(studentCode);
+        ArgumentException.ThrowIfNullOrWhiteSpace(schoolYear);
+        ArgumentException.ThrowIfNullOrWhiteSpace(cycleCode);
+        return _repo.ListTabs(studentCode, schoolYear, cycleCode, ct);
+    }
+
+    public SaveTabResult SaveTab(SaveTabRequest request, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.StudentCode);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.SchoolYear);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.CycleCode);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.TabKey);
+
+        var result = ProfileTabSanitizer.Sanitize(request.TabKey, request.RawDataJson, out string? sanitized);
+        if (!result.Ok)
+        {
+            return result;
+        }
+
+        bool written = _repo.SaveTab(request.StudentCode, request.SchoolYear, request.CycleCode,
+            request.TabKey, sanitized, request.UpdatedBy, ct);
+        return written
+            ? new SaveTabResult(true, null)
+            : new SaveTabResult(false, "ملف التلميذ لا ينتمي إلى السلك التعليمي النشط");
+    }
+
+    public void SaveRiskSnapshot(SaveRiskSnapshotRequest request, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.StudentCode);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.SchoolYear);
+
+        // JS: Math.round(score), null when not finite; level truncated to 50 chars.
+        long? score = double.IsFinite(request.RiskScore)
+            ? (long)Math.Round(request.RiskScore, MidpointRounding.AwayFromZero)
+            : null;
+        string? level = request.RiskLevel is not null && request.RiskLevel.Length > 50
+            ? request.RiskLevel[..50]
+            : request.RiskLevel;
+        _repo.SaveRiskSnapshot(request.StudentCode, request.SchoolYear, score, level,
+            request.UpdatedBy, ct);
+    }
+}

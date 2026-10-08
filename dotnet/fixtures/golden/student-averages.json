@@ -1,0 +1,314 @@
+{
+  "engine": "student-averages",
+  "baselineTag": "unpinned",
+  "cases": [
+    {
+      "input": [],
+      "output": {
+        "term1": null,
+        "term2": null,
+        "general": null,
+        "incomplete": false,
+        "metadata": {
+          "status": "complete",
+          "officialExportBlocked": false,
+          "missingCoefficients": []
+        }
+      }
+    },
+    {
+      "input": [],
+      "output": {
+        "term1": null,
+        "term2": null,
+        "general": null,
+        "incomplete": false,
+        "metadata": {
+          "status": "complete",
+          "officialExportBlocked": false,
+          "missingCoefficients": []
+        }
+      }
+    },
+    {
+      "input": [
+        {
+          "subject": "Math",
+          "grade": 15,
+          "semester": 1
+        }
+      ],
+      "output": {
+        "term1": null,
+        "term2": null,
+        "general": null,
+        "incomplete": true,
+        "metadata": {
+          "status": "incomplete",
+          "officialExportBlocked": true,
+          "missingCoefficients": []
+        }
+      }
+    },
+    {
+      "input": [
+        {
+          "subject": "Math",
+          "grade": 15,
+          "semester": 1
+        }
+      ],
+      "output": {
+        "term1": null,
+        "term2": null,
+        "general": null,
+        "incomplete": true,
+        "metadata": {
+          "status": "incomplete",
+          "officialExportBlocked": true,
+          "missingCoefficients": []
+        }
+      }
+    },
+    {
+      "input": [
+        {
+          "subject": "Math",
+          "grade": 12,
+          "semester": 1
+        },
+        {
+          "subject": "Math",
+          "grade": 14,
+          "semester": 2
+        },
+        {
+          "subject": "Arabic",
+          "grade": 10,
+          "semester": 1
+        },
+        {
+          "subject": "Arabic",
+          "grade": 8,
+          "semester": 2
+        }
+      ],
+      "output": {
+        "term1": null,
+        "term2": null,
+        "general": null,
+        "incomplete": true,
+        "metadata": {
+          "status": "incomplete",
+          "officialExportBlocked": true,
+          "missingCoefficients": []
+        }
+      }
+    },
+    {
+      "input": [
+        {
+          "subject": "Math",
+          "grade": 12,
+          "semester": 1
+        },
+        {
+          "subject": "Math",
+          "grade": 14,
+          "semester": 2
+        },
+        {
+          "subject": "Arabic",
+          "grade": 10,
+          "semester": 1
+        },
+        {
+          "subject": "Arabic",
+          "grade": 8,
+          "semester": 2
+        }
+      ],
+      "output": {
+        "term1": null,
+        "term2": null,
+        "general": null,
+        "incomplete": true,
+        "metadata": {
+          "status": "incomplete",
+          "officialExportBlocked": true,
+          "missingCoefficients": []
+        }
+      }
+    },
+    {
+      "input": [
+        {
+          "subject": "Math",
+          "grade": 20,
+          "semester": 0
+        },
+        {
+          "subject": "Math",
+          "grade": 20,
+          "semester": null
+        },
+        {
+          "subject": "Math",
+          "grade": 20
+        },
+        {
+          "subject": "Math",
+          "grade": 20,
+          "semester": 3
+        },
+        {
+          "subject": "Math",
+          "grade": 20,
+          "semester": "x"
+        }
+      ],
+      "output": {
+        "term1": null,
+        "term2": null,
+        "general": null,
+        "incomplete": false,
+        "metadata": {
+          "status": "complete",
+          "officialExportBlocked": false,
+          "missingCoefficients": []
+        }
+      }
+    },
+    {
+      "input": [
+        {
+          "subject": "Math",
+          "grade": 20,
+          "semester": 0
+        },
+        {
+          "subject": "Math",
+          "grade": 20,
+          "semester": null
+        },
+        {
+          "subject": "Math",
+          "grade": 20
+        },
+        {
+          "subject": "Math",
+          "grade": 20,
+          "semester": 3
+        },
+        {
+          "subject": "Math",
+          "grade": 20,
+          "semester": "x"
+        }
+      ],
+      "output": {
+        "term1": null,
+        "term2": null,
+        "general": null,
+        "incomplete": false,
+        "metadata": {
+          "status": "complete",
+          "officialExportBlocked": false,
+          "missingCoefficients": []
+        }
+      }
+    },
+    {
+      "input": [
+        {
+          "subject": "Math",
+          "grade": 0,
+          "semester": 1
+        },
+        {
+          "subject": "Math",
+          "grade": 0,
+          "semester": 2
+        }
+      ],
+      "output": {
+        "term1": null,
+        "term2": null,
+        "general": null,
+        "incomplete": true,
+        "metadata": {
+          "status": "incomplete",
+          "officialExportBlocked": true,
+          "missingCoefficients": []
+        }
+      }
+    },
+    {
+      "input": [
+        {
+          "subject": "Math",
+          "grade": 0,
+          "semester": 1
+        },
+        {
+          "subject": "Math",
+          "grade": 0,
+          "semester": 2
+        }
+      ],
+      "output": {
+        "term1": null,
+        "term2": null,
+        "general": null,
+        "incomplete": true,
+        "metadata": {
+          "status": "incomplete",
+          "officialExportBlocked": true,
+          "missingCoefficients": []
+        }
+      }
+    },
+    {
+      "input": {
+        "fn": "round2",
+        "n": 0
+      },
+      "output": 0
+    },
+    {
+      "input": {
+        "fn": "round2",
+        "n": 1.005
+      },
+      "output": 1
+    },
+    {
+      "input": {
+        "fn": "round2",
+        "n": 2.675
+      },
+      "output": 2.68
+    },
+    {
+      "input": {
+        "fn": "round2",
+        "n": 10.125
+      },
+      "output": 10.13
+    },
+    {
+      "input": {
+        "fn": "round2",
+        "n": 19.995
+      },
+      "output": 20
+    },
+    {
+      "input": {
+        "fn": "round2",
+        "n": 20
+      },
+      "output": 20
+    }
+  ]
+}

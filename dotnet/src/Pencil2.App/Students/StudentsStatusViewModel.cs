@@ -1,0 +1,149 @@
+// M1 Students — status viewmodel (students-status page).
+// Non-active roster + summary cards + bulk status change + Excel export.
+// Export columns: code, full_name, section, status, status_date, status_notes;
+// sheet «الوضعية الدراسية», file «الوضعية_الدراسية_<tab>_<yyyy-MM-dd>.xlsx».
+
+using System.Windows.Input;
+using Pencil2.Application.Students;
+
+namespace Pencil2.App.Students;
+
+public sealed class StudentsStatusViewModel : ViewModelBase
+{
+    private readonly StudentQueryService _queries;
+    private readonly StudentCommandService _commands;
+    private readonly IStudentStatusExcelExporter _exporter;
+    private readonly IActorProvider _actor;
+    private readonly IUserPrompts _prompts;
+
+    public StudentsStatusViewModel(
+        StudentQueryService queries, StudentCommandService commands,
+        IStudentStatusExcelExporter exporter, IActorProvider actor, IUserPrompts prompts)
+    {
+        _queries = queries;
+        _commands = commands;
+        _exporter = exporter;
+        _actor = actor;
+        _prompts = prompts;
+        LoadCommand = new AsyncRelayCommand(_ => LoadAsync(_));
+        ExportCommand = new AsyncRelayCommand(_ => ExportAsync(_), () => Rows.Count > 0);
+        ApplyStatusCommand = new AsyncRelayCommand(_ => ApplyStatusAsync(_), () => SelectedIds.Count > 0);
+    }
+
+    public ICommand LoadCommand { get; }
+    public ICommand ExportCommand { get; }
+    public ICommand ApplyStatusCommand { get; }
+
+    private string _schoolYear = string.Empty;
+    public string SchoolYear { get => _schoolYear; set => SetProperty(ref _schoolYear, value); }
+
+    private string _statusFilter = string.Empty;
+    public string StatusFilter { get => _statusFilter; set => SetProperty(ref _statusFilter, value); }
+
+    private string _sectionFilter = string.Empty;
+    public string SectionFilter { get => _sectionFilter; set => SetProperty(ref _sectionFilter, value); }
+
+    private string _searchTerm = string.Empty;
+    public string SearchTerm { get => _searchTerm; set => SetProperty(ref _searchTerm, value); }
+
+    private IReadOnlyList<StudentWithStatus> _rows = Array.Empty<StudentWithStatus>();
+    public IReadOnlyList<StudentWithStatus> Rows
+    {
+        get => _rows;
+        private set
+        {
+            if (SetProperty(ref _rows, value))
+            {
+                ((AsyncRelayCommand)ExportCommand).RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    private StatusSummary? _summary;
+    public StatusSummary? Summary { get => _summary; private set => SetProperty(ref _summary, value); }
+
+    private IReadOnlyList<long> _selectedIds = Array.Empty<long>();
+    public IReadOnlyList<long> SelectedIds
+    {
+        get => _selectedIds;
+        set
+        {
+            if (SetProperty(ref _selectedIds, value))
+            {
+                ((AsyncRelayCommand)ApplyStatusCommand).RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    private string _targetStatus = "active";
+    public string TargetStatus { get => _targetStatus; set => SetProperty(ref _targetStatus, value); }
+
+    /// <summary>Save-file path chosen via the shell file dialog (F6).</summary>
+    public string? ExportPath { get; set; }
+
+    public static string DefaultExportFileName(string tabLabel) =>
+        $"الوضعية_الدراسية_{tabLabel}_{DateTime.UtcNow:yyyy-MM-dd}.xlsx";
+
+    public async Task LoadAsync(CancellationToken ct = default)
+    {
+        IsBusy = true;
+        try
+        {
+            var result = await _queries.GetByStatusAsync(
+                SchoolYear, StatusFilter, SectionFilter, SearchTerm, _actor.Current, ct);
+            Rows = result.Rows;
+            Summary = result.Summary;
+        }
+        catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
+        finally { IsBusy = false; }
+    }
+
+    public async Task ApplyStatusAsync(CancellationToken ct = default)
+    {
+        if (SelectedIds.Count == 0)
+        {
+            return;
+        }
+
+        bool ok = await _prompts.ConfirmAsync("تأكيد تغيير الوضعية",
+            $"سيتم تغيير وضعية {SelectedIds.Count} تلميذ إلى «{TargetStatus}».", ct);
+        if (!ok)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            int count = await _commands.UpdateStatusBulkAsync(
+                SelectedIds.Select(id => (id, TargetStatus)).ToList(), _actor.Current, ct);
+            _prompts.Toast($"تم تحديث وضعية {count} تلميذ");
+            await LoadAsync(ct);
+        }
+        catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
+        finally { IsBusy = false; }
+    }
+
+    public async Task ExportAsync(CancellationToken ct = default)
+    {
+        if (Rows.Count == 0 || Summary is null)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(ExportPath))
+        {
+            _prompts.Toast("اختر مسار ملف التصدير أولاً", isError: true);
+            return;
+        }
+        IsBusy = true;
+        try
+        {
+            _prompts.Toast("جارٍ تصدير ملف Excel...");
+            await _exporter.ExportAsync(Rows, Summary, ExportPath, ct);
+            _prompts.Toast("تم تصدير ملف Excel");
+        }
+        catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
+        finally { IsBusy = false; }
+    }
+}

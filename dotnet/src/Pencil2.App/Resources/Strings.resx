@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <!-- Neutral resources are Arabic-first (plan F4). -->
+  <data name="AppTitle" xml:space="preserve"><value>برنامج التدبير المدرسي</value></data>
+  <data name="DialogCancel" xml:space="preserve"><value>إلغاء</value></data>
+  <data name="DialogConfirmDanger" xml:space="preserve"><value>تأكيد</value></data>
+  <data name="DialogConfirmWarning" xml:space="preserve"><value>متابعة</value></data>
+  <data name="DialogConfirmInfo" xml:space="preserve"><value>حسنا</value></data>
+  <data name="ErrorUnexpected" xml:space="preserve"><value>حدث خطأ غير متوقع. تم تسجيل التفاصيل في ملف السجل.</value></data>
+  <data name="Nav.AccessDenied" xml:space="preserve"><value>ليس لديك صلاحية الوصول إلى هذه الصفحة.</value></data>
+  <data name="Nav.UnsavedTitle" xml:space="preserve"><value>تغييرات غير محفوظة</value></data>
+  <data name="Nav.UnsavedMessage" xml:space="preserve"><value>لديك تغييرات غير محفوظة. هل تريد المغادرة بدون حفظ؟</value></data>
+  <data name="Switcher.PreviewSuffix" xml:space="preserve"><value>قيد الإعداد</value></data>
+  <data name="Switcher.Label" xml:space="preserve"><value>السلك</value></data>
+  <data name="Filter.Level" xml:space="preserve"><value>كل المستويات</value></data>
+  <data name="Filter.Class" xml:space="preserve"><value>كل الأقسام</value></data>
+  <data name="Filter.Subject" xml:space="preserve"><value>كل المواد</value></data>
+  <data name="Filter.Teacher" xml:space="preserve"><value>كل الأساتذة</value></data>
+  <data name="Nav.index" xml:space="preserve"><value>لوحة القيادة</value></data>
+  <data name="Nav.students-list" xml:space="preserve"><value>لائحة التلاميذ</value></data>
+  <data name="Nav.students-files" xml:space="preserve"><value>ملفات التلاميذ</value></data>
+  <data name="Nav.students-register" xml:space="preserve"><value>تسجيل التلاميذ</value></data>
+  <data name="Nav.students-movement" xml:space="preserve"><value>حركة التلاميذ</value></data>
+  <data name="Nav.students-status" xml:space="preserve"><value>وضعية التلاميذ</value></data>
+  <data name="Nav.students-orientation" xml:space="preserve"><value>التوجيه</value></data>
+  <data name="Nav.student-profile-prototype" xml:space="preserve"><value>الملف الشخصي</value></data>
+  <data name="Nav.student-support" xml:space="preserve"><value>الدعم المدرسي</value></data>
+  <data name="Nav.absence-students" xml:space="preserve"><value>غياب التلاميذ</value></data>
+  <data name="Nav.absence-weekly" xml:space="preserve"><value>الغياب الأسبوعي</value></data>
+  <data name="Nav.absence-analytics" xml:space="preserve"><value>تحليل الغياب</value></data>
+  <data name="Nav.absence-correspondence" xml:space="preserve"><value>مراسلات الغياب</value></data>
+  <data name="Nav.grades-sheets" xml:space="preserve"><value>مسك النقط</value></data>
+  <data name="Nav.exam-papers" xml:space="preserve"><value>أوراق الامتحان</value></data>
+  <data name="Nav.grades-results" xml:space="preserve"><value>نتائج التلاميذ</value></data>
+  <data name="Nav.results-hub" xml:space="preserve"><value>مركز النتائج</value></data>
+  <data name="Nav.exams-schedule" xml:space="preserve"><value>جدولة الامتحانات</value></data>
+  <data name="Nav.exams-rooms" xml:space="preserve"><value>قاعات الامتحان</value></data>
+  <data name="Nav.exams-proctors" xml:space="preserve"><value>حراسة الامتحانات</value></data>
+  <data name="Nav.exams-tests" xml:space="preserve"><value>الروائز</value></data>
+  <data name="Nav.teachers-list" xml:space="preserve"><value>لائحة الأساتذة</value></data>
+  <data name="Nav.inspectors" xml:space="preserve"><value>المفتشون</value></data>
+  <data name="Nav.teachers-schedule" xml:space="preserve"><value>جداول الأساتذة</value></data>
+  <data name="Nav.teachers-performance" xml:space="preserve"><value>مردودية الأساتذة</value></data>
+  <data name="Nav.teachers-absence" xml:space="preserve"><value>غياب الأساتذة</value></data>
+  <data name="Nav.staff-attendance" xml:space="preserve"><value>حضور الموظفين</value></data>
+  <data name="Nav.staff-daily-report" xml:space="preserve"><value>التقرير اليومي</value></data>
+  <data name="Nav.timetable" xml:space="preserve"><value>استعمال الزمن</value></data>
+  <data name="Nav.timetable-teachers" xml:space="preserve"><value>استعمال زمن الأساتذة</value></data>
+  <data name="Nav.timetable-students" xml:space="preserve"><value>استعمال زمن الأقسام</value></data>
+  <data name="Nav.timetable-rooms" xml:space="preserve"><value>استعمال زمن القاعات</value></data>
+  <data name="Nav.timetable-redistribution" xml:space="preserve"><value>إعادة توزيع الحصص</value></data>
+  <data name="Nav.compensation-tracking" xml:space="preserve"><value>تتبع التعويضات</value></data>
+  <data name="Nav.tracking-teachers-performance" xml:space="preserve"><value>تتبع المردودية</value></data>
+  <data name="Nav.analytics" xml:space="preserve"><value>الإحصائيات</value></data>
+  <data name="Nav.reports-forms" xml:space="preserve"><value>الاستمارات الإدارية</value></data>
+  <data name="Nav.reports-certificates" xml:space="preserve"><value>الشواهد المدرسية</value></data>
+  <data name="Nav.reports-semester" xml:space="preserve"><value>تقارير الأسدوس</value></data>
+  <data name="Nav.settings-school" xml:space="preserve"><value>إعدادات المؤسسة</value></data>
+  <data name="Nav.settings-imports" xml:space="preserve"><value>مركز الاستيراد</value></data>
+  <data name="Nav.settings-users" xml:space="preserve"><value>المستخدمون</value></data>
+  <data name="Nav.settings-defaults" xml:space="preserve"><value>الإعدادات الافتراضية</value></data>
+  <data name="Nav.app-admin" xml:space="preserve"><value>إدارة التطبيق</value></data>
+  <data name="Nav.settings-license" xml:space="preserve"><value>الترخيص</value></data>
+  <data name="Nav.settings-logs" xml:space="preserve"><value>السجلات</value></data>
+  <data name="Nav.settings-sync" xml:space="preserve"><value>المزامنة</value></data>
+</root>

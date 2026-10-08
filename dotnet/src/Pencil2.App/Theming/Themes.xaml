@@ -1,0 +1,69 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- F3 design tokens. Light values ported from css/tailwind-input.css.
+       Keys are SolidColorBrush/FontFamily resources consumed across views.
+       Dark values are applied by ThemeManager (same keys). -->
+  <!-- Surfaces (warm neutrals) -->
+  <SolidColorBrush x:Key="Pencil.Surface" Color="#FFFEFB" />
+  <SolidColorBrush x:Key="Pencil.SurfaceAlt" Color="#F3F1EC" />
+  <SolidColorBrush x:Key="Pencil.Sidebar" Color="#F4F2ED" />
+  <SolidColorBrush x:Key="Pencil.Secondary" Color="#FAF9F6" />
+
+  <!-- Text -->
+  <SolidColorBrush x:Key="Pencil.TextMain" Color="#30323A" />
+  <SolidColorBrush x:Key="Pencil.TextMuted" Color="#656872" />
+  <SolidColorBrush x:Key="Pencil.TextLight" Color="#858892" />
+
+  <!-- Brand / Primary (Pencil Blue slate) -->
+  <SolidColorBrush x:Key="Pencil.Primary" Color="#42516A" />
+  <SolidColorBrush x:Key="Pencil.PrimaryDark" Color="#303D53" />
+  <SolidColorBrush x:Key="Pencil.PrimaryLight" Color="#70819D" />
+  <SolidColorBrush x:Key="Pencil.PrimaryMist" Color="#1442516A" />
+
+  <!-- Semantic solids -->
+  <SolidColorBrush x:Key="Pencil.Success" Color="#3F936C" />
+  <SolidColorBrush x:Key="Pencil.Warning" Color="#C18A33" />
+  <SolidColorBrush x:Key="Pencil.Danger" Color="#C45C53" />
+  <SolidColorBrush x:Key="Pencil.Info" Color="#4F8F9E" />
+  <SolidColorBrush x:Key="Pencil.Neutral" Color="#6C757D" />
+
+  <!-- Grades -->
+  <SolidColorBrush x:Key="Pencil.GradeExcellent" Color="#4CAF50" />
+  <SolidColorBrush x:Key="Pencil.GradeGood" Color="#8BC34A" />
+  <SolidColorBrush x:Key="Pencil.GradeAverage" Color="#FF9800" />
+  <SolidColorBrush x:Key="Pencil.GradePoor" Color="#F44336" />
+
+  <!-- Utility -->
+  <SolidColorBrush x:Key="Pencil.Accent" Color="#DEDBD3" />
+  <SolidColorBrush x:Key="Pencil.Export" Color="#217346" />
+  <SolidColorBrush x:Key="Pencil.FocusRing" Color="#2E42516A" />
+
+  <!-- Fonts (bundled TTFs fall back to Segoe UI until added) -->
+  <FontFamily x:Key="Pencil.FontMain">IBM Plex Sans Arabic, Segoe UI</FontFamily>
+  <FontFamily x:Key="Pencil.FontDisplay">Noto Kufi Arabic, Segoe UI</FontFamily>
+
+  <!-- Radii -->
+  <CornerRadius x:Key="Pencil.RadiusSm">8</CornerRadius>
+  <CornerRadius x:Key="Pencil.RadiusMd">16</CornerRadius>
+
+  <!-- Focus visual: visible 2px outline honoring the focus-ring token -->
+  <Style x:Key="Pencil.Focusable" TargetType="Control">
+    <Setter Property="FocusVisualStyle">
+      <Setter.Value>
+        <Style>
+          <Setter Property="Control.Template">
+            <Setter.Value>
+              <ControlTemplate>
+                <Rectangle Stroke="{StaticResource Pencil.Primary}"
+                           StrokeThickness="2"
+                           RadiusX="6" RadiusY="6"
+                           Margin="-3"
+                           SnapsToDevicePixels="True" />
+              </ControlTemplate>
+            </Setter.Value>
+          </Setter>
+        </Style>
+      </Setter.Value>
+    </Setter>
+  </Style>
+</ResourceDictionary>

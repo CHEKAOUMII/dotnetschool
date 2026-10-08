@@ -1,0 +1,25 @@
+# Discovery decisions log (Phase 0)
+
+Dated entries; G0 approval pending. Numbers D-001… are discovery-local.
+
+| ID | Date | Decision | Basis |
+|---|---|---|---|
+| D-001 | 2026-10-08 | Real page count ≈ 47 + shells (timetable_body.html is a fragment; license/sync pages dropped) | inventory/pages.md |
+| D-002 | 2026-10-08 | DROP ≈ 29 IPC channels (sync, licensing, ownerTelemetry, updater); ~19 pending G0 (diagnostics, appAdmin, supportSessions, systemTags) | inventory/channels.md |
+| D-003 | 2026-10-08 | Timetable DB (`timetable_data`) is SSOT over localStorage | inventory/state.md |
+| D-004 | 2026-10-08 | Soft-delete classes assigned (core/ref/transient/drop); users disable-never-delete; notifications/login_attempts re-implemented, not ported | inventory/soft-delete.md |
+| D-005 | 2026-10-08 | Re-creating soft-deleted unique keys becomes allowed (partial uniques) — behavioral change, owner-visible | inventory/soft-delete.md |
+| D-006 | 2026-10-08 | Timestamp conversion table adopted for F10 (UTC text / epoch-ms / datetime('now') / rejects) | inventory/timestamps.md |
+| D-007 | 2026-10-08 | `subjectCoefficientMappings:v1` ignored on import (rollback-only) | inventory/state.md, plan §7 |
+| D-008 | 2026-10-08 | schema.final.sql is RECONSTRUCTED (static extraction), not a live dump; live dump owed during F10 | mapping.md + file header |
+| D-009 | 2026-10-08 | Table verdicts: ~45 KEEP, ~20 DROP, 2 MERGE pairs, renames (see mapping.md) | mapping.md |
+| D-010 | 2026-10-08 | Medical-cert range expansion unlocated; absence entry UI unlocated — M2 spike required, no default set | rules/absence.md |
+| D-011 | 2026-10-08 | Scrypt params verified: N=16384, r=8, p=1, 16B salt, 64B key, `scrypt$salt$hash` | inventory/auth.md |
+| D-012 | 2026-10-08 | §5 module order confirmed; §9.2 defaults restated + D1–D6 for G0 | risks.md, questions.md |
+
+## G0 checklist (owner sign-off)
+
+- [ ] Inventory reviewed (pages/channels/mapping/schema/risks/questions/decisions).
+- [ ] Legal gate P0.14 outcome recorded (→ legal.md, other package).
+- [ ] §9.2 + D1–D6 answered or defaulted.
+- [ ] `electron-spec-baseline` tag created (→ inventory/freeze.md).

@@ -1,0 +1,189 @@
+// M0 minimum settings — users/roles administration (settings-users page).
+// Electron sources: main/repos/users.js, main/auth/permissions.js, user_cycle_access.
+// Role slugs preserved verbatim: 10 stored roles; 'developer' is never stored.
+// All operations are admin-only. Password hashing/verification and login belong to
+// the auth package (Application/Auth); this slice covers directory administration:
+// create/disable, role assignment, page access and cycle access, including the
+// last-usable-cycle guard (a user must keep at least one usable cycle).
+
+using Pencil2.Application.Students;
+using Pencil2.Domain.Students;
+
+namespace Pencil2.Application.SettingsMin;
+
+public static class WellKnownRoles
+{
+    public const string Admin = "admin";
+    public const string Principal = "principal";
+    public const string Supervisor = "supervisor";
+    public const string ExternalGuardian = "external-guardian";
+    public const string InternalGuardian = "internal-guardian";
+    public const string AdminAssistant = "admin-assistant";
+    public const string EducationalSpecialist = "educational-specialist";
+    public const string SocialSpecialist = "social-specialist";
+    public const string Teacher = "teacher";
+    public const string Viewer = "viewer";
+
+    /// <summary>Never stored in the DB; bypasses all checks in Electron.</summary>
+    public const string Developer = "developer";
+
+    public static readonly IReadOnlyList<string> Allowed = new[]
+    {
+        Admin, Principal, Supervisor, ExternalGuardian, InternalGuardian,
+        AdminAssistant, EducationalSpecialist, SocialSpecialist, Teacher, Viewer,
+    };
+
+    public static readonly IReadOnlyList<string> WriteRoles =
+        Allowed.Where(r => r != Viewer).ToList();
+
+    public static bool IsStorable(string? role) =>
+        role is not null && Allowed.Contains(role.Trim());
+}
+
+public sealed record UserAdminDto(
+    long Id,
+    string Name,
+    string Email,
+    string Role,
+    bool Disabled,
+    bool MustChangePassword,
+    IReadOnlyList<string> CycleAccess,
+    string? LastLoginAt);
+
+public sealed record CreateUserRequest(
+    string Name, string Email, string Role, string Password, IReadOnlyList<string> CycleAccess);
+
+/// <summary>
+/// User directory administration. Implemented by Infrastructure/Auth (auth package);
+/// defined here so the M0 settings-users viewmodels have a stable contract.
+/// </summary>
+public interface IUserAdminStore
+{
+    Task<IReadOnlyList<UserAdminDto>> ListAsync(CancellationToken ct = default);
+    Task<UserAdminDto?> GetByIdAsync(long id, CancellationToken ct = default);
+    Task<long> CreateAsync(CreateUserRequest request, CancellationToken ct = default);
+    Task SetRoleAsync(long id, string role, CancellationToken ct = default);
+    Task SetDisabledAsync(long id, bool disabled, CancellationToken ct = default);
+    Task SetCycleAccessAsync(long id, IReadOnlyList<string> cycleCodes, CancellationToken ct = default);
+    Task ResetPasswordAsync(long id, string newPassword, bool mustChange, CancellationToken ct = default);
+}
+
+public sealed class UserAdminService
+{
+    private readonly IUserAdminStore _store;
+
+    public UserAdminService(IUserAdminStore store) => _store = store;
+
+    public async Task<IReadOnlyList<UserAdminDto>> ListAsync(
+        ActorContext actor, CancellationToken ct = default)
+    {
+        actor.RequireAdmin();
+        return await _store.ListAsync(ct);
+    }
+
+    public async Task<long> CreateAsync(
+        CreateUserRequest request, ActorContext actor, CancellationToken ct = default)
+    {
+        actor.RequireAdmin();
+        if (string.IsNullOrWhiteSpace(request.Name) || string.IsNullOrWhiteSpace(request.Email))
+        {
+            throw new StudentValidationException("اسم المستخدم وبريده مطلوبان");
+        }
+
+        if (!WellKnownRoles.IsStorable(request.Role))
+        {
+            throw new StudentValidationException($"الدور غير صالح: {request.Role}");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 8)
+        {
+            throw new StudentValidationException("كلمة المرور مطلوبة (8 أحرف على الأقل)");
+        }
+
+        RequireUsableCycle(request.CycleAccess);
+        return await _store.CreateAsync(request with
+        {
+            Name = request.Name.Trim(),
+            Email = request.Email.Trim().ToLowerInvariant(),
+            Role = request.Role.Trim(),
+        }, ct);
+    }
+
+    public async Task SetRoleAsync(
+        long id, string role, ActorContext actor, CancellationToken ct = default)
+    {
+        actor.RequireAdmin();
+        if (id <= 0)
+        {
+            throw new StudentValidationException("Invalid user id");
+        }
+
+        if (!WellKnownRoles.IsStorable(role))
+        {
+            throw new StudentValidationException($"الدور غير صالح: {role}");
+        }
+
+        await _store.SetRoleAsync(id, role.Trim(), ct);
+    }
+
+    public async Task SetDisabledAsync(
+        long id, bool disabled, ActorContext actor, CancellationToken ct = default)
+    {
+        actor.RequireAdmin();
+        if (id <= 0)
+        {
+            throw new StudentValidationException("Invalid user id");
+        }
+
+        if (disabled && id == actor.UserId)
+        {
+            throw new StudentValidationException("لا يمكن تعطيل الحساب الحالي");
+        }
+
+        await _store.SetDisabledAsync(id, disabled, ct);
+    }
+
+    /// <summary>
+    /// Last-usable-cycle guard: a user must keep at least one cycle access row.
+    /// Removing the final cycle is refused rather than leaving an unusable login.
+    /// </summary>
+    public async Task SetCycleAccessAsync(
+        long id, IReadOnlyList<string> cycleCodes, ActorContext actor,
+        CancellationToken ct = default)
+    {
+        actor.RequireAdmin();
+        if (id <= 0)
+        {
+            throw new StudentValidationException("Invalid user id");
+        }
+
+        RequireUsableCycle(cycleCodes);
+        await _store.SetCycleAccessAsync(id, cycleCodes, ct);
+    }
+
+    public async Task ResetPasswordAsync(
+        long id, string newPassword, ActorContext actor, CancellationToken ct = default)
+    {
+        actor.RequireAdmin();
+        if (id <= 0)
+        {
+            throw new StudentValidationException("Invalid user id");
+        }
+
+        if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < 8)
+        {
+            throw new StudentValidationException("كلمة المرور مطلوبة (8 أحرف على الأقل)");
+        }
+
+        await _store.ResetPasswordAsync(id, newPassword, mustChange: true, ct);
+    }
+
+    private static void RequireUsableCycle(IReadOnlyList<string>? cycleCodes)
+    {
+        if (cycleCodes is null || cycleCodes.Count == 0)
+        {
+            throw new StudentValidationException(
+                "يجب أن يحتفظ المستخدم بسلك تعليمي واحد على الأقل", "LAST_USABLE_CYCLE");
+        }
+    }
+}

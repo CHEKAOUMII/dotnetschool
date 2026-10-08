@@ -1,0 +1,220 @@
+// F11: encrypted online backup with rotation + validated restore.
+// Flow: WAL checkpoint -> VACUUM INTO temp file -> PRAGMA rekey (temp is plaintext until
+// rekeyed, lives only in the protected data folder) -> SHA-256 manifest -> rotate.
+// Restore validates everything first, safety-copies the live DB (*.pre-restore-*), then swaps.
+
+using System.Security.Cryptography;
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
+using Pencil2.Infrastructure.Encryption;
+
+namespace Pencil2.Infrastructure.Backup;
+
+public sealed class EncryptedBackupService : IBackupService
+{
+    private readonly string _dbPath;
+    private readonly string _backupDir;
+    private readonly BackupOptions _options;
+    private readonly Func<byte[]?> _keyProvider;
+    private readonly TimeProvider _clock;
+
+    public EncryptedBackupService(
+        string dbPath,
+        string dataDirectory,
+        Func<byte[]?> keyProvider,
+        BackupOptions? options = null,
+        TimeProvider? clock = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(dbPath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
+        _dbPath = dbPath;
+        _options = options ?? new BackupOptions();
+        _keyProvider = keyProvider;
+        _clock = clock ?? TimeProvider.System;
+        _backupDir = Path.Combine(dataDirectory, _options.DirectoryName);
+    }
+
+    public async Task<BackupManifest> CreateBackupAsync(CancellationToken cancellationToken = default)
+    {
+        Directory.CreateDirectory(_backupDir);
+        byte[]? key = _keyProvider();
+        string stamp = _clock.GetUtcNow().ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+        string fileName = $"{_options.FilePrefix}-{stamp}.db";
+        string path = Path.Combine(_backupDir, fileName);
+
+        using (var connection = SqliteConnectionFactory.Create(_dbPath))
+        {
+            await SqliteConnectionFactory.ApplyKeyAndPragmasAsync(connection, key, cancellationToken)
+                .ConfigureAwait(false);
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            cmd.CommandText = $"VACUUM INTO '{path.Replace("'", "''", StringComparison.Ordinal)}';";
+            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (key != null)
+        {
+            SqliteConnectionFactory.Rekey(path, oldKey: null, newKey: key);
+        }
+
+        var manifest = new BackupManifest(
+            FileName: fileName,
+            Sha256: ComputeSha256(path),
+            CreatedUtc: _clock.GetUtcNow().UtcDateTime,
+            Encrypted: key != null,
+            SchemaVersion: ReadSchemaVersion(path, key),
+            AppVersion: GetType().Assembly.GetName().Version?.ToString());
+        await File.WriteAllTextAsync(ManifestPath(path), JsonSerializer.Serialize(manifest), cancellationToken)
+            .ConfigureAwait(false);
+
+        Rotate();
+        return manifest;
+    }
+
+    public async Task<BackupValidationResult> ValidateBackupAsync(
+        string backupPath,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(backupPath);
+        if (!File.Exists(backupPath))
+        {
+            return new BackupValidationResult(false, "Backup file not found.", null, null);
+        }
+
+        BackupManifest? manifest = null;
+        string manifestPath = ManifestPath(backupPath);
+        if (File.Exists(manifestPath))
+        {
+            string json = await File.ReadAllTextAsync(manifestPath, cancellationToken).ConfigureAwait(false);
+            manifest = JsonSerializer.Deserialize<BackupManifest>(json);
+            string actual = ComputeSha256(backupPath);
+            if (manifest == null ||
+                !string.Equals(manifest.Sha256, actual, StringComparison.OrdinalIgnoreCase))
+            {
+                return new BackupValidationResult(false, "Manifest hash mismatch; file is corrupt or tampered.", manifest, null);
+            }
+        }
+
+        byte[]? key = _keyProvider();
+        if (!SqliteConnectionFactory.TryValidateKey(backupPath, key))
+        {
+            return new BackupValidationResult(false, "Backup cannot be opened with the current key.", manifest, null);
+        }
+
+        string integrity = SqliteConnectionFactory.IntegrityCheck(backupPath, key);
+        if (!string.Equals(integrity, "ok", StringComparison.OrdinalIgnoreCase))
+        {
+            return new BackupValidationResult(false, $"integrity_check failed: {integrity}", manifest, null);
+        }
+
+        string? schema = ReadSchemaVersion(backupPath, key);
+        return new BackupValidationResult(true, null, manifest, schema);
+    }
+
+    public async Task RestoreBackupAsync(string backupPath, CancellationToken cancellationToken = default)
+    {
+        var validation = await ValidateBackupAsync(backupPath, cancellationToken).ConfigureAwait(false);
+        if (!validation.IsValid)
+        {
+            throw new InvalidOperationException($"Restore refused: {validation.Error}");
+        }
+
+        string stamp = _clock.GetUtcNow().ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+        foreach (string? suffix in new[] { string.Empty, "-wal", "-shm", "-journal" })
+        {
+            string live = _dbPath + suffix;
+            if (File.Exists(live))
+            {
+                File.Copy(live, $"{_dbPath}.pre-restore-{stamp}{suffix}", overwrite: true);
+            }
+        }
+
+        File.Copy(backupPath, _dbPath, overwrite: true);
+        foreach (string? suffix in new[] { "-wal", "-shm", "-journal" })
+        {
+            string stale = _dbPath + suffix;
+            if (File.Exists(stale))
+            {
+                File.Delete(stale);
+            }
+        }
+    }
+
+    public IReadOnlyList<BackupManifest> ListBackups()
+    {
+        if (!Directory.Exists(_backupDir))
+        {
+            return [];
+        }
+
+        var result = new List<BackupManifest>();
+        foreach (string manifestPath in Directory.EnumerateFiles(_backupDir, "*.manifest.json"))
+        {
+            try
+            {
+                var manifest = JsonSerializer.Deserialize<BackupManifest>(File.ReadAllText(manifestPath));
+                if (manifest != null)
+                {
+                    result.Add(manifest);
+                }
+            }
+            catch (Exception ex) when (ex is JsonException or IOException)
+            {
+                // Skip unreadable manifests; the .db files remain restorable via Validate.
+            }
+        }
+
+        result.Sort((a, b) => string.Compare(b.FileName, a.FileName, StringComparison.Ordinal));
+        return result;
+    }
+
+    private static string ManifestPath(string backupPath) => backupPath + ".manifest.json";
+
+    private static string ComputeSha256(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return Convert.ToHexString(SHA256.HashData(stream));
+    }
+
+    private static string? ReadSchemaVersion(string dbPath, byte[]? key)
+    {
+        try
+        {
+            using var connection = SqliteConnectionFactory.Create(dbPath);
+            SqliteConnectionFactory.ApplyKeyAndPragmas(connection, key);
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText = "SELECT MigrationId FROM __EFMigrationsHistory ORDER BY MigrationId DESC LIMIT 1;";
+            return Convert.ToString(cmd.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
+        }
+        catch (SqliteException)
+        {
+            return null;
+        }
+    }
+
+    private void Rotate()
+    {
+        var entries = ListBackups();
+        foreach (var stale in entries.Skip(_options.KeepCount))
+        {
+            TryDelete(Path.Combine(_backupDir, stale.FileName));
+            TryDelete(ManifestPath(Path.Combine(_backupDir, stale.FileName)));
+        }
+
+        static void TryDelete(string path)
+        {
+            try
+            {
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+            }
+            catch (IOException)
+            {
+                // Best effort: a locked old backup must not fail the new one.
+            }
+        }
+    }
+}

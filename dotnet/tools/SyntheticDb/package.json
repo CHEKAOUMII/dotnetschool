@@ -1,0 +1,13 @@
+{
+  "name": "pencil2-synthetic-db",
+  "version": "1.0.0",
+  "private": true,
+  "description": "F12: generates a synthetic Electron-schema DB (2000 students x 2 cycles, 100 teachers).",
+  "type": "commonjs",
+  "scripts": {
+    "gen": "node synthetic-db.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
