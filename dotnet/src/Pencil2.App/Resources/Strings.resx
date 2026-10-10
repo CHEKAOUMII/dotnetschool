@@ -67,4 +67,106 @@
   <data name="Nav.settings-license" xml:space="preserve"><value>الترخيص</value></data>
   <data name="Nav.settings-logs" xml:space="preserve"><value>السجلات</value></data>
   <data name="Nav.settings-sync" xml:space="preserve"><value>المزامنة</value></data>
+  <data name="Nav.group.students" xml:space="preserve"><value>تدبير التلاميذ</value></data>
+  <data name="Nav.group.students.short" xml:space="preserve"><value>التلاميذ</value></data>
+  <data name="Nav.group.sessions" xml:space="preserve"><value>تدبير الحصص</value></data>
+  <data name="Nav.group.sessions.short" xml:space="preserve"><value>الحصص</value></data>
+  <data name="Nav.group.absences" xml:space="preserve"><value>تدبير الغياب</value></data>
+  <data name="Nav.group.absences.short" xml:space="preserve"><value>الغياب</value></data>
+  <data name="Nav.group.exams" xml:space="preserve"><value>تدبير الامتحانات</value></data>
+  <data name="Nav.group.exams.short" xml:space="preserve"><value>الامتحانات</value></data>
+  <data name="Nav.group.results" xml:space="preserve"><value>تدبير النتائج</value></data>
+  <data name="Nav.group.results.short" xml:space="preserve"><value>النتائج</value></data>
+  <data name="Nav.group.staff" xml:space="preserve"><value>تدبير الموظفين</value></data>
+  <data name="Nav.group.staff.short" xml:space="preserve"><value>الموظفون</value></data>
+  <data name="Nav.group.reports" xml:space="preserve"><value>التقارير والإحصائيات</value></data>
+  <data name="Nav.group.reports.short" xml:space="preserve"><value>التقارير</value></data>
+  <data name="Nav.group.settings" xml:space="preserve"><value>الإعدادات والإدارة</value></data>
+  <data name="Nav.group.settings.short" xml:space="preserve"><value>الإعدادات</value></data>
+  <data name="Nav.group.more" xml:space="preserve"><value>صفحات أخرى</value></data>
+  <data name="Nav.group.more.short" xml:space="preserve"><value>أخرى</value></data>
+  <data name="Nav.group.home" xml:space="preserve"><value>الرئيسية</value></data>
+  <data name="Nav.group.home.short" xml:space="preserve"><value>الرئيسية</value></data>
+  <data name="Nav.ToggleSidebar" xml:space="preserve"><value>إظهار / إخفاء القائمة الجانبية</value></data>
+  <!-- Import Center Localization -->
+  <data name="Import_Title" xml:space="preserve"><value>مركز الاستيراد</value></data>
+  <data name="Import_Subtitle" xml:space="preserve"><value>استيراد ومعالجة وتدقيق لوائح المعطيات من منظومة مسار وبرامج الجدولة</value></data>
+  <data name="Import_RecommendedOrder" xml:space="preserve"><value>الترتيب الموصى به: لوائح التلاميذ ← ملف الوزارة ← استعمال الزمن FET ← النقط ← الغياب</value></data>
+  <data name="Import_Card_Students_Title" xml:space="preserve"><value>لوائح التلاميذ</value></data>
+  <data name="Import_Card_Students_Desc" xml:space="preserve"><value>استيراد لوائح المؤسسة والمسجلين الجدد</value></data>
+  <data name="Import_Card_Teachers_Title" xml:space="preserve"><value>ملف الوزارة (PPR)</value></data>
+  <data name="Import_Card_Teachers_Desc" xml:space="preserve"><value>معطيات الأساتذة والأطر الإدارية</value></data>
+  <data name="Import_Card_Fet_Title" xml:space="preserve"><value>استعمال الزمن (FET)</value></data>
+  <data name="Import_Card_Fet_Desc" xml:space="preserve"><value>جدول الحصص والقاعات وتوزيع المواد</value></data>
+  <data name="Import_Card_Grades_Title" xml:space="preserve"><value>نقط المراقبة المستمرة</value></data>
+  <data name="Import_Card_Grades_Desc" xml:space="preserve"><value>معدلات ونقط الفروض والامتحانات الموحدة</value></data>
+  <data name="Import_Card_Absences_Title" xml:space="preserve"><value>سجل الغياب</value></data>
+  <data name="Import_Card_Absences_Desc" xml:space="preserve"><value>مصفوفة غياب وتأخرات التلاميذ</value></data>
+  <data name="Import_Card_StudentStatus_Title" xml:space="preserve"><value>الوضعيات الدراسية</value></data>
+  <data name="Import_Card_StudentStatus_Desc" xml:space="preserve"><value>تحيين حالات الانقطاع والفصل وعدم الالتحاق</value></data>
+  <data name="Import_Status_NotImported" xml:space="preserve"><value>غير مستورد</value></data>
+  <data name="Import_Status_Imported" xml:space="preserve"><value>مستورد</value></data>
+  <data name="Import_Status_NeedsAttention" xml:space="preserve"><value>يتطلب انتباه</value></data>
+  <data name="Import_Idle" xml:space="preserve"><value>في الانتظار</value></data>
+  <data name="Import_ReviewReady" xml:space="preserve"><value>جاهز للاعتماد</value></data>
+  <data name="Import_ReviewBlocked" xml:space="preserve"><value>توجد أخطاء تمنع الاعتماد</value></data>
+  <data name="Import_Committed" xml:space="preserve"><value>تم الاستيراد بنجاح</value></data>
+  <data name="Import_Failed" xml:space="preserve"><value>فشل الاستيراد</value></data>
+  <data name="Import_Btn_ChooseFile" xml:space="preserve"><value>اختيار ملف...</value></data>
+  <data name="Import_Btn_ChooseFolder" xml:space="preserve"><value>استيراد مجلد...</value></data>
+  <data name="Import_Btn_Preview" xml:space="preserve"><value>معاينة وتدقيق</value></data>
+  <data name="Import_Btn_Commit" xml:space="preserve"><value>اعتماد وحفظ</value></data>
+  <data name="Import_Btn_Clear" xml:space="preserve"><value>حذف البيانات</value></data>
+  <data name="Import_Btn_ExportReport" xml:space="preserve"><value>تصدير التقرير (Excel)</value></data>
+  <data name="Import_Btn_CopyReport" xml:space="preserve"><value>نسخ التقرير</value></data>
+  <data name="Import_TotalRows" xml:space="preserve"><value>إجمالي الصفوف</value></data>
+  <data name="Import_ValidRows" xml:space="preserve"><value>الصفوف الصالحة</value></data>
+  <data name="Import_RejectedRows" xml:space="preserve"><value>الصفوف المرفوضة</value></data>
+  <data name="Import_FilterRejects" xml:space="preserve"><value>بحث في الأخطاء والرموز...</value></data>
+  <data name="Import_DropFilesHere" xml:space="preserve"><value>اسحب وأفلت الملف هنا للاستيراد</value></data>
+  <data name="Import_StaleFile_Warning" xml:space="preserve"><value>تنبيه: تاريخ تعديل الملف قديم مقارنة بآخر عملية تحيين للمؤسسة.</value></data>
+  <data name="Import_StaleFile_Confirm" xml:space="preserve"><value>أؤكد الرغبة في اعتماد هذا الملف القديم على مسؤوليتي</value></data>
+  <data name="Import_Departed_Title" xml:space="preserve"><value>كشف التلاميذ غير الواردين في اللائحة (المغادرون)</value></data>
+  <data name="Import_Departed_Desc" xml:space="preserve"><value>تم رصد تلاميذ مسجلين سابقاً لم تتضمنهم اللائحة الجديدة؛ يمكنك تحيين وضعياتهم دفعة واحدة:</value></data>
+  <data name="Import_Departed_UpdateBtn" xml:space="preserve"><value>تطبيق تحيين الوضعيات</value></data>
+  <data name="Import_Departed_SkipBtn" xml:space="preserve"><value>تخطي والإبقاء عليهم</value></data>
+  <data name="Import_Clear_ConfirmTitle" xml:space="preserve"><value>تأكيد حذف البيانات</value></data>
+  <data name="Import_Clear_ConfirmMessage" xml:space="preserve"><value>هل أنت متأكد من حذف بيانات «{0}» لهذا الموسم والسلك التعليمي؟ لا يمكن التراجع عن هذه العملية.</value></data>
+  <data name="Import_History_Title" xml:space="preserve"><value>سجل عمليات الاستيراد والتحيين</value></data>
+  <data name="Import_Error_SCHOOL_YEAR_MISMATCH" xml:space="preserve"><value>السنة الدراسية في الملف لا تطابق السنة المختارة.</value></data>
+  <data name="Import_Error_INSTITUTION_CODE_MISMATCH" xml:space="preserve"><value>رمز أو اسم المؤسسة في الملف لا يطابق المؤسسة الحالية.</value></data>
+  <data name="Import_Error_CYCLE_MISMATCH" xml:space="preserve"><value>السلك التعليمي في الملف لا يطابق السلك النشط.</value></data>
+  <data name="Import_Error_CYCLE_SELECTION_REQUIRED" xml:space="preserve"><value>توجد عدة أسلكة متاحة دون تحديد السلك النشط. اختر السلك من الشريط العلوي ثم أعد المحاولة.</value></data>
+  <data name="Import_Error_NO_USABLE_CYCLE" xml:space="preserve"><value>لا يوجد سلك مفعّل ومتاح للاستيراد.</value></data>
+  <data name="Import_Error_UNKNOWN_STUDENT_CODES" xml:space="preserve"><value>يحتوي الملف على رموز تلاميذ غير مسجلين في السلك النشط.</value></data>
+  <data name="Import_Error_STUDENTS_REQUIRED" xml:space="preserve"><value>لا توجد لائحة تلاميذ لهذا السلك والسنة. يجب استيراد لائحة التلاميذ أولاً.</value></data>
+  <data name="Import_Error_STUDENTS_UNAVAILABLE" xml:space="preserve"><value>تعذر تحميل لائحة التلاميذ للسنة والسلك النشطين.</value></data>
+  <data name="Import_Error_TEACHERS_UNAVAILABLE" xml:space="preserve"><value>خدمة الأساتذة غير متاحة في هذا الإصدار.</value></data>
+  <data name="Import_Error_TIMETABLE_UNAVAILABLE" xml:space="preserve"><value>خدمة استعمال الزمن غير متاحة في هذا الإصدار.</value></data>
+  <data name="Import_Error_ASSESSMENT_UNRESOLVED" xml:space="preserve"><value>تعذر تحديد نوع التقييم من ملف النقط.</value></data>
+  <data name="Import_Error_INVALID_GRADE" xml:space="preserve"><value>يحتوي الملف على نقطة غير صالحة؛ يجب أن تكون بين 0 و20.</value></data>
+  <data name="Import_Error_DESTINATION_CONTEXT_UNAVAILABLE" xml:space="preserve"><value>تعذر التحقق من وجهة الحفظ الحالية (السنة الدراسية أو السلك التعليمي).</value></data>
+  <data name="Import_Error_TEMPLATE_UNKNOWN" xml:space="preserve"><value>تعذر التعرف على بنية أو قالب الاستيراد للملف.</value></data>
+  <data name="Import_Error_TEMPLATE_MISMATCH" xml:space="preserve"><value>قالب الملف لا يطابق نوع البيانات المطلوب استيرادها.</value></data>
+  <data name="Import_Error_SEMESTER_UNRESOLVED" xml:space="preserve"><value>تعذر تحديد الدورة الدراسية من الملف.</value></data>
+  <data name="Import_Error_SUBJECT_UNRESOLVED" xml:space="preserve"><value>تعذر تحديد المادة الدراسية من الملف.</value></data>
+  <data name="Import_Error_FILE_READ_ERROR" xml:space="preserve"><value>تعذر قراءة الملف. تأكد من سلامته ومن إغلاقه في البرامج الأخرى.</value></data>
+  <data name="Import_Error_INVALID_FILE_STRUCTURE" xml:space="preserve"><value>بنية الملف غير صالحة أو لا تحتوي على الأعمدة الأساسية المطلوبة.</value></data>
+  <data name="Import_Error_EMPTY_FILE" xml:space="preserve"><value>الملف فارغ أو لا يحتوي على صفوف بيانات قابلة للاستيراد.</value></data>
+  <data name="Import_Error_STUDENT_IMPORT_INVALID" xml:space="preserve"><value>تعذر التحقق من صحة ملف التلاميذ.</value></data>
+  <data name="Import_Error_DATABASE_ERROR" xml:space="preserve"><value>تعذر حفظ البيانات في قاعدة البيانات المحلية.</value></data>
+  <data name="Import_Error_IMPORT_ROLLBACK" xml:space="preserve"><value>تم التراجع عن العملية؛ لم تُحفظ أية بيانات من هذه الدفعة.</value></data>
+  <data name="Import_Error_IMPORT_UNAVAILABLE" xml:space="preserve"><value>واجهة الاستيراد غير متاحة لهذا النوع.</value></data>
+  <data name="Import_Error_FORBIDDEN" xml:space="preserve"><value>ليست لديك صلاحية تعديل البيانات. هذه العملية تتطلب دوراً غير «مشاهد».</value></data>
+  <data name="Import_Error_UNKNOWN" xml:space="preserve"><value>تعذر إتمام الاستيراد لسبب غير متوقع.</value></data>
+  <data name="Import_Error_STALE_FILE" xml:space="preserve"><value>الملف قديم مقارنة بآخر عملية استيراد مسجلة.</value></data>
+  <data name="Import_Error_STUDENT_CODE_MISSING" xml:space="preserve"><value>رمز مسار مفقود في هذا الصف.</value></data>
+  <data name="Import_Error_INVALID_STUDENT_CODE" xml:space="preserve"><value>رمز مسار غير صالح من حيث البنية أو التنسيق.</value></data>
+  <data name="Import_Error_DUPLICATE_STUDENT_CODE" xml:space="preserve"><value>رمز مسار مكرر داخل الملف.</value></data>
+  <data name="Import_Error_STUDENT_NAME_MISSING" xml:space="preserve"><value>اسم التلميذ غير متوفر في هذا الصف.</value></data>
+  <data name="Import_Error_LEVEL_UNRESOLVED" xml:space="preserve"><value>المستوى الدراسي غير محدد أو غير مطابق.</value></data>
+  <data name="Import_Error_INVALID_STATUS" xml:space="preserve"><value>وضعية دراسية غير صالحة.</value></data>
+  <data name="Import_Card_Orientation_Title" xml:space="preserve"><value>التوجيه المدرسي</value></data>
+  <data name="Import_Card_Orientation_Desc" xml:space="preserve"><value>رغبات وتوجيهات التلاميذ ومحاضر مجالس التوجيه</value></data>
+  <data name="Import_Error_ORIENTATION_UNAVAILABLE" xml:space="preserve"><value>وحدة التوجيه غير متوفرة بعد.</value></data>
 </root>

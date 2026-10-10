@@ -1,0 +1,52 @@
+using Microsoft.Extensions.DependencyInjection;
+using Pencil2.App.Navigation;
+using Pencil2.App.Services;
+using Pencil2.Application.Grades;
+using Xunit;
+
+namespace Pencil2.App.Tests;
+
+public sealed class CompositionTests
+{
+    public static TheoryData<string, Type> Pages()
+    {
+        TheoryData<string, Type> data = new();
+        foreach (PageViewEntry entry in PageRegistrations.All)
+        {
+            data.Add(entry.PageId, entry.ViewModelType);
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(Pages))]
+    public void EveryRegisteredPageViewModelResolvesFromTheContainer(string pageId, Type viewModelType)
+    {
+        using TestHost host = new();
+        object vm = PageViewModelFactory.Create(host.Services, viewModelType);
+        Assert.NotNull(vm);
+        Assert.IsType(viewModelType, vm);
+        Assert.False(string.IsNullOrEmpty(pageId));
+    }
+
+    [Fact]
+    public void CycleCodeViewModelsReceiveTheActiveCycleSlot()
+    {
+        Assert.True(PageViewModelFactory.RequiresCycleCode(typeof(Pencil2.App.Absences.AbsencesViewModel)));
+        Assert.False(PageViewModelFactory.RequiresCycleCode(typeof(Pencil2.App.Students.StudentsListViewModel)));
+    }
+
+    [Fact]
+    public async Task PortsWithoutAdapterFailClosedInsteadOfReturningFakeData()
+    {
+        using TestHost host = new();
+        IGradeStore store = host.Services.GetRequiredService<IGradeStore>();
+        System.Reflection.MethodInfo method = typeof(IGradeStore).GetMethods()
+            .First(m => typeof(Task).IsAssignableFrom(m.ReturnType));
+        object?[] args = method.GetParameters().Select(p =>
+            p.ParameterType.IsValueType ? Activator.CreateInstance(p.ParameterType) : null).ToArray();
+        Task task = (Task)method.Invoke(store, args)!;
+        await Assert.ThrowsAsync<ModuleNotAvailableException>(() => task);
+    }
+}

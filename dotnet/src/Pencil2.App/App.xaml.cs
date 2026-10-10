@@ -1,13 +1,18 @@
-// WPF entry point: builds the Generic Host, attaches global handlers,
-// opens the shell window with a DI-composed view-model.
+// WPF entry point. Startup order (plan G1): host -> unlock DB key -> migrate ->
+// first-run wizard (if needed) -> login -> shell. Exit: encrypted backup.
 using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
+using Pencil2.App.Settings;
 using Pencil2.App.Shell;
+using Pencil2.App.Startup;
 using Pencil2.App.Theming;
+using Pencil2.Application.Auth;
+using Pencil2.Infrastructure.Backup;
 using Pencil2.Infrastructure.Encryption;
+using Pencil2.Infrastructure.Repositories;
 using Serilog;
 
 namespace Pencil2.App;
@@ -16,46 +21,138 @@ public partial class App : System.Windows.Application
 {
     private IHost? _host;
 
-    protected override void OnStartup(StartupEventArgs e)
+    protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        SqliteConnectionFactory.EnsureInitialized();
-
-        var host = AppHostFactory.Create(e.Args);
-        _host = host;
-
-        var messages = host.Services.GetRequiredService<IMessageService>();
-        var localizer = host.Services.GetRequiredService<ILocalizer>();
-        AppHostFactory.AttachGlobalHandlers(this, messages, localizer);
-
-        // All 25 pages must resolve or NavigateAsync returns false everywhere.
-        PageRegistrations.RegisterFactories(
-            host.Services.GetRequiredService<INavigationService>(),
-            vmType => ActivatorUtilities.GetServiceOrCreateInstance(host.Services, vmType));
-
-        var window = new ShellWindow
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        try
         {
-            DataContext = new ShellViewModel(
-                host.Services.GetRequiredService<PageRegistry>(),
-                host.Services.GetRequiredService<INavigationService>(),
+            SqliteConnectionFactory.EnsureInitialized();
+            _host = AppHostFactory.Create(e.Args);
+            IServiceProvider services = _host.Services;
+
+            IMessageService messages = services.GetRequiredService<IMessageService>();
+            ILocalizer localizer = services.GetRequiredService<ILocalizer>();
+            AppHostFactory.AttachGlobalHandlers(this, messages, localizer);
+
+            if (!await StartSessionAsync(services).ConfigureAwait(true))
+            {
+                Shutdown();
+                return;
+            }
+
+            PageRegistrations.RegisterFactories(
+                services.GetRequiredService<INavigationService>(),
+                vmType => PageViewModelFactory.Create(services, vmType));
+
+            AppSession session = services.GetRequiredService<AppSession>();
+            ShellViewModel shellViewModel = new(
+                services.GetRequiredService<PageRegistry>(),
+                services.GetRequiredService<INavigationService>(),
                 messages,
-                host.Services.GetRequiredService<ThemeManager>(),
-                localizer),
-        };
-        window.Show();
+                services.GetRequiredService<ThemeManager>(),
+                localizer,
+                session,
+                session.User?.Role ?? "viewer");
+            ShellWindow window = new() { DataContext = shellViewModel };
+            MainWindow = window;
+            ShutdownMode = ShutdownMode.OnMainWindowClose;
+            window.Show();
+            await shellViewModel.LoadCyclesAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            Log.Fatal(ex, "Startup failed");
+            MessageBox.Show(
+                "تعذر تشغيل البرنامج:\n" + ex.Message,
+                "Pencil2",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error,
+                MessageBoxResult.OK,
+                MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+            Shutdown(1);
+        }
     }
 
-    protected override async void OnExit(ExitEventArgs e)
+    /// <summary>Unlock -> migrate -> first-run -> login. Returns false when the user cancels.</summary>
+    private static async Task<bool> StartSessionAsync(IServiceProvider services)
     {
-        base.OnExit(e);
+        StartupCoordinator startup = services.GetRequiredService<StartupCoordinator>();
+        IFirstRunSetup setup = services.GetRequiredService<IFirstRunSetup>();
 
+        if (!await startup.UnlockAsync(PromptUnlockAsync).ConfigureAwait(true))
+        {
+            return false;
+        }
+
+        if (!startup.KeyFileMissing)
+        {
+            await startup.MigrateAsync().ConfigureAwait(true);
+        }
+
+        if (await setup.IsSetupRequiredAsync().ConfigureAwait(true))
+        {
+            SetupWindow wizard = new(ActivatorUtilities.CreateInstance<SetupViewModel>(services));
+            if (wizard.ShowDialog() != true)
+            {
+                return false;
+            }
+        }
+
+        LoginWindow login = new(services.GetRequiredService<LoginService>());
+        if (login.ShowDialog() != true)
+        {
+            return false;
+        }
+
+        AppSession session = services.GetRequiredService<AppSession>();
+        await session.InitializeAfterLoginAsync().ConfigureAwait(true);
+        if (session.User is { } user)
+        {
+            await services.GetRequiredService<EfUserCredentialStore>().TouchLastLoginAsync(user.Id).ConfigureAwait(true);
+        }
+
+        return true;
+    }
+
+    private static Task<UnlockAttempt?> PromptUnlockAsync(string? error)
+    {
+        UnlockWindow dialog = new(error);
+        return Task.FromResult(dialog.ShowDialog() == true ? dialog.Result : null);
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
         if (_host is not null)
         {
-            await _host.StopAsync().ConfigureAwait(true);
+            BackupOnExit(_host.Services);
+            Task.Run(() => _host.StopAsync()).GetAwaiter().GetResult();
             _host.Dispose();
             _host = null;
         }
 
         Log.CloseAndFlush();
+        base.OnExit(e);
+    }
+
+    /// <summary>Encrypted backup with rotation (F11). Never blocks exit on failure.</summary>
+    private static void BackupOnExit(IServiceProvider services)
+    {
+        try
+        {
+            Pencil2Options options = services.GetRequiredService<Pencil2Options>();
+            DatabaseKeySource keys = services.GetRequiredService<DatabaseKeySource>();
+            if (!File.Exists(options.DbPath) || (options.EncryptionEnabled && !keys.IsProvisioned))
+            {
+                return;
+            }
+
+            IBackupService backup = services.GetRequiredService<IBackupService>();
+            Task.Run(() => backup.CreateBackupAsync()).GetAwaiter().GetResult();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Backup on exit failed");
+        }
     }
 }

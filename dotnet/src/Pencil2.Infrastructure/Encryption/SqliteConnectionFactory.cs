@@ -88,8 +88,16 @@ public static class SqliteConnectionFactory
         try
         {
             using var connection = Create(dbPath);
-            ApplyKeyAndPragmas(connection, key);
-            return true;
+            try
+            {
+                ApplyKeyAndPragmas(connection, key);
+                return true;
+            }
+            finally
+            {
+                // A pooled probe connection would keep the file locked (backup/restore swap it).
+                SqliteConnection.ClearPool(connection);
+            }
         }
         catch (SqliteException)
         {

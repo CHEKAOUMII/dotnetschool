@@ -23,3 +23,18 @@ Dated entries; G0 approval pending. Numbers D-001… are discovery-local.
 - [ ] Legal gate P0.14 outcome recorded (→ legal.md, other package).
 - [ ] §9.2 + D1–D6 answered or defaulted.
 - [ ] `electron-spec-baseline` tag created (→ inventory/freeze.md).
+
+## Review-fix pass decisions
+
+- D-RF1: Repositories/stores are **transient** (they only hold the singleton `IDbContextFactory`); the WPF host has no
+  request scope, so scoped registrations would silently become singletons.
+- D-RF2: Ports without an adapter are bound to `UnavailablePort<T>` (fail closed, never fake data) instead of being left
+  unregistered, so a missing adapter cannot crash DI resolution at navigation time.
+- D-RF3: Data folder (DB, key file, backups) is derived from `DbPath`, not hard-coded to `%LOCALAPPDATA%`.
+- D-RF4: `VACUUM INTO` from a keyed SQLCipher DB already yields an encrypted copy; the backup service only rekeys when a
+  provider produced plaintext (previously it always rekeyed and failed). Probe connections no longer stay pooled
+  (they locked the backup file).
+- D-RF5: Importer NULL coercion for NOT NULL target columns is counted per table and reported; relaxing the model per
+  field is an open decision.
+- D-RF6: `System.Security.Cryptography.ProtectedData` is an explicit package reference (DPAPI slot); `EF.Design` is
+  `PrivateAssets=all`.

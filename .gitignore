@@ -20,3 +20,6 @@ fixtures/synthetic/
 # OS debris
 .DS_Store
 Thumbs.db
+
+# Orchestration scratch (build logs / run output)
+.workflow/*.txt

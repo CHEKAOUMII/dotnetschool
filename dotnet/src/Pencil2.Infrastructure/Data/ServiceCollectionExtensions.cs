@@ -2,8 +2,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
+using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Common;
+using Pencil2.Infrastructure.Audit;
 using Pencil2.Infrastructure.Auth;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Infrastructure.Importer;
@@ -38,11 +40,23 @@ public static class Pencil2ServiceCollectionExtensions
                 encryptionEnabled,
                 sp.GetService<TimeProvider>(),
                 sp.GetService<ICurrentUser>()));
-        services.AddScoped<IStudentRepository, EfStudentRepository>();
-        services.AddScoped<IAbsenceRepository, EfAbsenceRepository>();
-        services.AddScoped<ICorrespondenceRepository, EfCorrespondenceRepository>();
+        // Repositories are transient: they only hold the (singleton) context factory
+        // and open a short-lived DbContext per operation; the WPF host has no request scope.
+        services.AddTransient<IStudentRepository, EfStudentRepository>();
+        services.AddTransient<IAbsenceRepository, EfAbsenceRepository>();
+        services.AddTransient<ICorrespondenceRepository, EfCorrespondenceRepository>();
+        services.AddTransient<EfAbsenceStudentResolver>();
+        services.AddTransient<IAbsenceStudentResolver>(sp => sp.GetRequiredService<EfAbsenceStudentResolver>());
+        services.AddTransient<ISettingsStore, EfSettingsStore>();
+        services.AddTransient<ISchoolIdentityStore, EfSchoolIdentityStore>();
+        services.AddTransient<EfUserCredentialStore>();
+        services.AddTransient<IUserCredentialStore>(sp => sp.GetRequiredService<EfUserCredentialStore>());
+        services.AddTransient<IUserAdminStore, EfUserAdminStore>();
+        services.AddTransient<EfPageRoleAccessRepository>();
+        services.AddTransient<IAuditReader, AuditReader>();
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddTransient<IElectronDbImporter, ElectronDbImporter>();
+        services.AddTransient<SqliteImportTarget>();
         return services;
     }
 }

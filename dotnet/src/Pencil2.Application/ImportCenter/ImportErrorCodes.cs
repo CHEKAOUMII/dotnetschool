@@ -30,6 +30,7 @@ public static class ImportErrorCodes
     public const string ImportRollback = "IMPORT_ROLLBACK";
     public const string ImportUnavailable = "IMPORT_UNAVAILABLE";
     public const string Unknown = "UNKNOWN";
+    public const string Forbidden = "FORBIDDEN";
 
     /// <summary>Localization keys for UI messages (resx, Arabic default). Never inline text.</summary>
     public static string MessageKey(string code) => $"Import_Error_{code}";

@@ -25,7 +25,8 @@
         <TextBlock Grid.Row="1" Grid.Column="0" Text="البريد الإلكتروني" VerticalAlignment="Center" Margin="0,4" />
         <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding AdminEmail, UpdateSourceTrigger=PropertyChanged}" Margin="0,4" />
         <TextBlock Grid.Row="2" Grid.Column="0" Text="كلمة المرور" VerticalAlignment="Center" Margin="0,4" />
-        <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding AdminPassword, UpdateSourceTrigger=PropertyChanged}" Margin="0,4" />
+        <PasswordBox Grid.Row="2" Grid.Column="1" Margin="0,4" PasswordChanged="AdminPassword_Changed"
+                     AutomationProperties.Name="كلمة المرور" />
       </Grid>
       <Button Content="إنشاء حساب المدير" Command="{Binding CreateAdminCommand}" Padding="16,4"
               HorizontalAlignment="Left" Margin="0,0,0,16" />

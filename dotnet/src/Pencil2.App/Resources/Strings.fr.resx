@@ -39,4 +39,106 @@
   <data name="Nav.timetable" xml:space="preserve"><value>Emploi du temps</value></data>
   <data name="Nav.settings-school" xml:space="preserve"><value>Établissement</value></data>
   <data name="Nav.settings-users" xml:space="preserve"><value>Utilisateurs</value></data>
+  <data name="Nav.group.students" xml:space="preserve"><value>Gestion des élèves</value></data>
+  <data name="Nav.group.students.short" xml:space="preserve"><value>Élèves</value></data>
+  <data name="Nav.group.sessions" xml:space="preserve"><value>Gestion des séances</value></data>
+  <data name="Nav.group.sessions.short" xml:space="preserve"><value>Séances</value></data>
+  <data name="Nav.group.absences" xml:space="preserve"><value>Gestion des absences</value></data>
+  <data name="Nav.group.absences.short" xml:space="preserve"><value>Absences</value></data>
+  <data name="Nav.group.exams" xml:space="preserve"><value>Gestion des examens</value></data>
+  <data name="Nav.group.exams.short" xml:space="preserve"><value>Examens</value></data>
+  <data name="Nav.group.results" xml:space="preserve"><value>Gestion des résultats</value></data>
+  <data name="Nav.group.results.short" xml:space="preserve"><value>Résultats</value></data>
+  <data name="Nav.group.staff" xml:space="preserve"><value>Gestion du personnel</value></data>
+  <data name="Nav.group.staff.short" xml:space="preserve"><value>Personnel</value></data>
+  <data name="Nav.group.reports" xml:space="preserve"><value>Rapports et statistiques</value></data>
+  <data name="Nav.group.reports.short" xml:space="preserve"><value>Rapports</value></data>
+  <data name="Nav.group.settings" xml:space="preserve"><value>Paramètres et administration</value></data>
+  <data name="Nav.group.settings.short" xml:space="preserve"><value>Paramètres</value></data>
+  <data name="Nav.group.more" xml:space="preserve"><value>Autres pages</value></data>
+  <data name="Nav.group.more.short" xml:space="preserve"><value>Autres</value></data>
+  <data name="Nav.group.home" xml:space="preserve"><value>Accueil</value></data>
+  <data name="Nav.group.home.short" xml:space="preserve"><value>Accueil</value></data>
+  <data name="Nav.ToggleSidebar" xml:space="preserve"><value>Afficher / masquer le menu latéral</value></data>
+  <!-- Import Center Localization (FR) -->
+  <data name="Import_Title" xml:space="preserve"><value>Centre d'importation</value></data>
+  <data name="Import_Subtitle" xml:space="preserve"><value>Importation et vérification des listes de données depuis Massar et FET</value></data>
+  <data name="Import_RecommendedOrder" xml:space="preserve"><value>Ordre recommandé : Listes élèves → Fichier ministère → Emploi FET → Notes → Absences</value></data>
+  <data name="Import_Card_Students_Title" xml:space="preserve"><value>Listes des élèves</value></data>
+  <data name="Import_Card_Students_Desc" xml:space="preserve"><value>Importer les listes d'élèves et nouveaux inscrits</value></data>
+  <data name="Import_Card_Teachers_Title" xml:space="preserve"><value>Fichier du ministère (PPR)</value></data>
+  <data name="Import_Card_Teachers_Desc" xml:space="preserve"><value>Données des enseignants et du personnel administratif</value></data>
+  <data name="Import_Card_Fet_Title" xml:space="preserve"><value>Emploi du temps (FET)</value></data>
+  <data name="Import_Card_Fet_Desc" xml:space="preserve"><value>Horaires, salles et affectations des matières</value></data>
+  <data name="Import_Card_Grades_Title" xml:space="preserve"><value>Notes du contrôle continu</value></data>
+  <data name="Import_Card_Grades_Desc" xml:space="preserve"><value>Moyennes et notes des contrôles continus et examens</value></data>
+  <data name="Import_Card_Absences_Title" xml:space="preserve"><value>Registre des absences</value></data>
+  <data name="Import_Card_Absences_Desc" xml:space="preserve"><value>Matrice des absences et retards des élèves</value></data>
+  <data name="Import_Card_StudentStatus_Title" xml:space="preserve"><value>Statuts scolaires</value></data>
+  <data name="Import_Card_StudentStatus_Desc" xml:space="preserve"><value>Mise à jour des statuts (abandon, exclusion, non inscrit)</value></data>
+  <data name="Import_Status_NotImported" xml:space="preserve"><value>Non importé</value></data>
+  <data name="Import_Status_Imported" xml:space="preserve"><value>Importé</value></data>
+  <data name="Import_Status_NeedsAttention" xml:space="preserve"><value>Attention requise</value></data>
+  <data name="Import_Idle" xml:space="preserve"><value>En attente</value></data>
+  <data name="Import_ReviewReady" xml:space="preserve"><value>Prêt pour validation</value></data>
+  <data name="Import_ReviewBlocked" xml:space="preserve"><value>Erreurs bloquantes détectées</value></data>
+  <data name="Import_Committed" xml:space="preserve"><value>Importation réussie</value></data>
+  <data name="Import_Failed" xml:space="preserve"><value>Échec de l'importation</value></data>
+  <data name="Import_Btn_ChooseFile" xml:space="preserve"><value>Choisir un fichier...</value></data>
+  <data name="Import_Btn_ChooseFolder" xml:space="preserve"><value>Importer un dossier...</value></data>
+  <data name="Import_Btn_Preview" xml:space="preserve"><value>Aperçu et vérification</value></data>
+  <data name="Import_Btn_Commit" xml:space="preserve"><value>Valider et enregistrer</value></data>
+  <data name="Import_Btn_Clear" xml:space="preserve"><value>Vider les données</value></data>
+  <data name="Import_Btn_ExportReport" xml:space="preserve"><value>Exporter le rapport (Excel)</value></data>
+  <data name="Import_Btn_CopyReport" xml:space="preserve"><value>Copier le rapport</value></data>
+  <data name="Import_TotalRows" xml:space="preserve"><value>Total des lignes</value></data>
+  <data name="Import_ValidRows" xml:space="preserve"><value>Lignes valides</value></data>
+  <data name="Import_RejectedRows" xml:space="preserve"><value>Lignes rejetées</value></data>
+  <data name="Import_FilterRejects" xml:space="preserve"><value>Rechercher parmi les erreurs...</value></data>
+  <data name="Import_DropFilesHere" xml:space="preserve"><value>Glissez-déposez le fichier ici pour importer</value></data>
+  <data name="Import_StaleFile_Warning" xml:space="preserve"><value>Avertissement : fichier plus ancien que la dernière mise à jour.</value></data>
+  <data name="Import_StaleFile_Confirm" xml:space="preserve"><value>Je confirme vouloir continuer avec ce fichier obsolète</value></data>
+  <data name="Import_Departed_Title" xml:space="preserve"><value>Élèves non répertoriés dans la nouvelle liste (départs)</value></data>
+  <data name="Import_Departed_Desc" xml:space="preserve"><value>Des élèves enregistrés ne figurent pas dans cette liste. Vous pouvez mettre à jour leur statut :</value></data>
+  <data name="Import_Departed_UpdateBtn" xml:space="preserve"><value>Mettre à jour les statuts</value></data>
+  <data name="Import_Departed_SkipBtn" xml:space="preserve"><value>Ignorer</value></data>
+  <data name="Import_Clear_ConfirmTitle" xml:space="preserve"><value>Confirmer la suppression</value></data>
+  <data name="Import_Clear_ConfirmMessage" xml:space="preserve"><value>Voulez-vous vraiment supprimer les données de « {0} » pour cette année et ce cycle ?</value></data>
+  <data name="Import_History_Title" xml:space="preserve"><value>Historique des importations</value></data>
+  <data name="Import_Error_SCHOOL_YEAR_MISMATCH" xml:space="preserve"><value>L'année scolaire dans le fichier ne correspond pas à l'année sélectionnée.</value></data>
+  <data name="Import_Error_INSTITUTION_CODE_MISMATCH" xml:space="preserve"><value>Le code ou nom de l'établissement dans le fichier ne correspond pas.</value></data>
+  <data name="Import_Error_CYCLE_MISMATCH" xml:space="preserve"><value>Le cycle d'enseignement dans le fichier ne correspond pas au cycle actif.</value></data>
+  <data name="Import_Error_CYCLE_SELECTION_REQUIRED" xml:space="preserve"><value>Plusieurs cycles disponibles. Veuillez sélectionner le cycle actif dans la barre supérieure.</value></data>
+  <data name="Import_Error_NO_USABLE_CYCLE" xml:space="preserve"><value>Aucun cycle actif disponible pour l'importation.</value></data>
+  <data name="Import_Error_UNKNOWN_STUDENT_CODES" xml:space="preserve"><value>Le fichier contient des codes élèves inexistants dans le cycle actif.</value></data>
+  <data name="Import_Error_STUDENTS_REQUIRED" xml:space="preserve"><value>Aucune liste d'élèves pour ce cycle et cette année. Importez d'abord la liste des élèves.</value></data>
+  <data name="Import_Error_STUDENTS_UNAVAILABLE" xml:space="preserve"><value>Impossible de charger la liste des élèves.</value></data>
+  <data name="Import_Error_TEACHERS_UNAVAILABLE" xml:space="preserve"><value>Service des enseignants non disponible dans cette version.</value></data>
+  <data name="Import_Error_TIMETABLE_UNAVAILABLE" xml:space="preserve"><value>Service emploi du temps non disponible dans cette version.</value></data>
+  <data name="Import_Error_ASSESSMENT_UNRESOLVED" xml:space="preserve"><value>Impossible d'identifier l'évaluation dans le fichier de notes.</value></data>
+  <data name="Import_Error_INVALID_GRADE" xml:space="preserve"><value>Note non valide dans le fichier (doit être comprise entre 0 et 20).</value></data>
+  <data name="Import_Error_DESTINATION_CONTEXT_UNAVAILABLE" xml:space="preserve"><value>Impossible de déterminer la destination d'enregistrement.</value></data>
+  <data name="Import_Error_TEMPLATE_UNKNOWN" xml:space="preserve"><value>Structure de modèle inconnue pour ce fichier.</value></data>
+  <data name="Import_Error_TEMPLATE_MISMATCH" xml:space="preserve"><value>Le modèle du fichier ne correspond pas au type de données attendu.</value></data>
+  <data name="Import_Error_SEMESTER_UNRESOLVED" xml:space="preserve"><value>Semestre non identifié dans le fichier.</value></data>
+  <data name="Import_Error_SUBJECT_UNRESOLVED" xml:space="preserve"><value>Matière non identifiée dans le fichier.</value></data>
+  <data name="Import_Error_FILE_READ_ERROR" xml:space="preserve"><value>Erreur de lecture du fichier. Vérifiez qu'il n'est pas endommagé ou ouvert ailleurs.</value></data>
+  <data name="Import_Error_INVALID_FILE_STRUCTURE" xml:space="preserve"><value>Structure du fichier invalide ou colonnes manquantes.</value></data>
+  <data name="Import_Error_EMPTY_FILE" xml:space="preserve"><value>Le fichier est vide ou ne contient aucune ligne de données.</value></data>
+  <data name="Import_Error_STUDENT_IMPORT_INVALID" xml:space="preserve"><value>Échec de vérification du fichier des élèves.</value></data>
+  <data name="Import_Error_DATABASE_ERROR" xml:space="preserve"><value>Erreur d'enregistrement dans la base de données locale.</value></data>
+  <data name="Import_Error_IMPORT_ROLLBACK" xml:space="preserve"><value>Opération annulée ; aucune donnée n'a été modifiée.</value></data>
+  <data name="Import_Error_IMPORT_UNAVAILABLE" xml:space="preserve"><value>Interface d'importation non disponible pour ce type.</value></data>
+  <data name="Import_Error_FORBIDDEN" xml:space="preserve"><value>Vous n'avez pas le droit de modifier les données. Cette opération nécessite un rôle autre que « lecteur ».</value></data>
+  <data name="Import_Error_UNKNOWN" xml:space="preserve"><value>Impossible d'effectuer l'importation.</value></data>
+  <data name="Import_Error_STALE_FILE" xml:space="preserve"><value>Le fichier est obsolète par rapport au dernier import enregistré.</value></data>
+  <data name="Import_Error_STUDENT_CODE_MISSING" xml:space="preserve"><value>Code Massar manquant dans cette ligne.</value></data>
+  <data name="Import_Error_INVALID_STUDENT_CODE" xml:space="preserve"><value>Code Massar non valide.</value></data>
+  <data name="Import_Error_DUPLICATE_STUDENT_CODE" xml:space="preserve"><value>Code Massar en double dans le fichier.</value></data>
+  <data name="Import_Error_STUDENT_NAME_MISSING" xml:space="preserve"><value>Nom de l'élève manquant.</value></data>
+  <data name="Import_Error_LEVEL_UNRESOLVED" xml:space="preserve"><value>Niveau scolaire non déterminé.</value></data>
+  <data name="Import_Error_INVALID_STATUS" xml:space="preserve"><value>Statut scolaire invalide.</value></data>
+  <data name="Import_Card_Orientation_Title" xml:space="preserve"><value>Orientation scolaire</value></data>
+  <data name="Import_Card_Orientation_Desc" xml:space="preserve"><value>Vœux d'orientation des élèves et décisions des conseils</value></data>
+  <data name="Import_Error_ORIENTATION_UNAVAILABLE" xml:space="preserve"><value>Le module d'orientation n'est pas encore disponible.</value></data>
 </root>

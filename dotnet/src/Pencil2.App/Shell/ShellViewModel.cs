@@ -11,13 +11,14 @@ using Pencil2.App.Theming;
 
 namespace Pencil2.App.Shell;
 
-public sealed record SidebarItem(string PageId, string Title);
-
 public sealed record ToastItem(string Message, MessageSeverity Severity);
 
 public abstract class ViewModelBase : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    protected void OnPropertyChanged(string name) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 
     protected bool Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
     {
@@ -30,6 +31,76 @@ public abstract class ViewModelBase : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
         return true;
     }
+}
+
+public sealed class SidebarItem : ViewModelBase
+{
+    private bool _isActive;
+
+    public SidebarItem(string pageId, string title)
+    {
+        PageId = pageId;
+        Title = title;
+    }
+
+    public string PageId { get; }
+
+    public string Title { get; }
+
+    public bool IsActive
+    {
+        get => _isActive;
+        set => Set(ref _isActive, value);
+    }
+}
+
+/// <summary>Accordion section. A "direct" group (Home) navigates instead of expanding.</summary>
+public sealed class SidebarGroup : ViewModelBase
+{
+    private bool _isExpanded;
+    private bool _hasActive;
+
+    public SidebarGroup(string id, string glyph, string title, string shortTitle, IReadOnlyList<SidebarItem> items, bool isDirect = false)
+    {
+        Id = id;
+        Glyph = glyph;
+        Title = title;
+        ShortTitle = shortTitle;
+        Items = items;
+        IsDirect = isDirect;
+    }
+
+    public string Id { get; }
+
+    public string Glyph { get; }
+
+    public string Title { get; }
+
+    public string ShortTitle { get; }
+
+    public IReadOnlyList<SidebarItem> Items { get; }
+
+    public bool IsDirect { get; }
+
+    public bool IsExpanded
+    {
+        get => _isExpanded;
+        set
+        {
+            if (Set(ref _isExpanded, value))
+            {
+                OnPropertyChanged(nameof(ShowItems));
+            }
+        }
+    }
+
+    public bool HasActive
+    {
+        get => _hasActive;
+        set => Set(ref _hasActive, value);
+    }
+
+    public bool ShowItems => IsExpanded && !IsDirect;
 }
 
 public sealed class RelayCommand : ICommand
@@ -66,6 +137,7 @@ public sealed class ShellViewModel : ViewModelBase, IDisposable
     private object? _currentContent;
     private string? _currentPageId;
     private StageSwitcherState _switcherState;
+    private bool _isSidebarCollapsed;
 
     public ShellViewModel(
         PageRegistry registry,
@@ -84,11 +156,13 @@ public sealed class ShellViewModel : ViewModelBase, IDisposable
         _cycles = cycles;
         _role = PageRegistry.ResolveRole(role);
 
-        SidebarItems = [];
+        Groups = [];
         CycleOptions = [];
         Toasts = [];
         NavigateCommand = new RelayCommand(p => _ = NavigateAsync(p as string));
         ToggleThemeCommand = new RelayCommand(_ => _themes.Toggle());
+        ToggleSidebarCommand = new RelayCommand(_ => IsSidebarCollapsed = !IsSidebarCollapsed);
+        GroupCommand = new RelayCommand(p => OnGroupInvoked(p as SidebarGroup));
         DismissToastCommand = new RelayCommand(p =>
         {
             if (p is ToastItem toast)
@@ -102,7 +176,31 @@ public sealed class ShellViewModel : ViewModelBase, IDisposable
         RebuildSidebar();
     }
 
-    public ObservableCollection<SidebarItem> SidebarItems { get; }
+    /// <summary>Home entry followed by the role-filtered accordion sections.</summary>
+    public ObservableCollection<SidebarGroup> Groups { get; }
+
+    public const double SidebarExpandedWidth = 230;
+    public const double SidebarCollapsedWidth = 62;
+
+    public bool IsSidebarCollapsed
+    {
+        get => _isSidebarCollapsed;
+        set
+        {
+            if (Set(ref _isSidebarCollapsed, value))
+            {
+                OnPropertyChanged(nameof(SidebarWidth));
+            }
+        }
+    }
+
+    public double SidebarWidth => IsSidebarCollapsed ? SidebarCollapsedWidth : SidebarExpandedWidth;
+
+    public string ToggleSidebarLabel => _localizer.GetString("Nav.ToggleSidebar");
+
+    public ICommand ToggleSidebarCommand { get; }
+
+    public ICommand GroupCommand { get; }
 
     public ObservableCollection<CycleOption> CycleOptions { get; }
 
@@ -204,6 +302,7 @@ public sealed class ShellViewModel : ViewModelBase, IDisposable
     private void OnNavigated(object? sender, string pageId)
     {
         CurrentPageId = pageId;
+        UpdateActiveItem();
         if (_navigation is NavigationService service)
         {
             CurrentContent = service.CurrentViewModel;
@@ -233,10 +332,91 @@ public sealed class ShellViewModel : ViewModelBase, IDisposable
 
     private void RebuildSidebar()
     {
-        SidebarItems.Clear();
-        foreach (string id in _registry.GetAllowedPages(Role))
+        Groups.Clear();
+        IReadOnlyList<string> allowed = _registry.GetAllowedPages(Role);
+
+        if (allowed.Contains(SidebarMenu.HomePageId, StringComparer.OrdinalIgnoreCase))
         {
-            SidebarItems.Add(new SidebarItem(id, _localizer.GetString($"Nav.{id}")));
+            Groups.Add(new SidebarGroup(
+                "home",
+                SidebarMenu.HomeGlyph,
+                _localizer.GetString("Nav.group.home"),
+                _localizer.GetString("Nav.group.home.short"),
+                [new SidebarItem(SidebarMenu.HomePageId, _localizer.GetString("Nav.group.home"))],
+                isDirect: true));
+        }
+
+        foreach (SidebarSection section in SidebarMenu.Build(allowed))
+        {
+            Groups.Add(new SidebarGroup(
+                section.Id,
+                section.Glyph,
+                _localizer.GetString($"Nav.group.{section.Id}"),
+                _localizer.GetString($"Nav.group.{section.Id}.short"),
+                [.. section.PageIds.Select(id => new SidebarItem(id, _localizer.GetString($"Nav.{id}")))]));
+        }
+
+        UpdateActiveItem();
+    }
+
+    /// <summary>Marks the current page and opens its section (accordion: one open at a time).</summary>
+    private void UpdateActiveItem()
+    {
+        foreach (SidebarGroup group in Groups)
+        {
+            bool hasActive = false;
+            foreach (SidebarItem item in group.Items)
+            {
+                item.IsActive = string.Equals(item.PageId, CurrentPageId, StringComparison.OrdinalIgnoreCase);
+                hasActive |= item.IsActive;
+            }
+
+            group.HasActive = hasActive;
+        }
+
+        SidebarGroup? active = Groups.FirstOrDefault(g => g.HasActive && !g.IsDirect);
+        if (active is not null)
+        {
+            ExpandOnly(active);
+        }
+    }
+
+    private void OnGroupInvoked(SidebarGroup? group)
+    {
+        if (group is null)
+        {
+            return;
+        }
+
+        if (group.IsDirect)
+        {
+            NavigateCommand.Execute(group.Items[0].PageId);
+            return;
+        }
+
+        if (IsSidebarCollapsed)
+        {
+            // Icon rail: first click widens the sidebar and opens that section.
+            IsSidebarCollapsed = false;
+            ExpandOnly(group);
+            return;
+        }
+
+        if (group.IsExpanded)
+        {
+            group.IsExpanded = false;
+        }
+        else
+        {
+            ExpandOnly(group);
+        }
+    }
+
+    private void ExpandOnly(SidebarGroup target)
+    {
+        foreach (SidebarGroup group in Groups)
+        {
+            group.IsExpanded = ReferenceEquals(group, target);
         }
     }
 }

@@ -5,4 +5,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Pencil2.Domain\Pencil2.Domain.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="ImportCenter\massar-templates.json" />
+  </ItemGroup>
 </Project>

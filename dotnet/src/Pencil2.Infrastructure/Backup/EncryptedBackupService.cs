@@ -54,10 +54,17 @@ public sealed class EncryptedBackupService : IBackupService
             await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        if (key != null)
+        // Pooled connections keep the new file open; release them before hashing/rekeying.
+        SqliteConnection.ClearAllPools();
+
+        // SQLCipher's VACUUM INTO writes the copy with the source database's key, so the
+        // file is normally already encrypted. Only rekey if a provider produced plaintext.
+        if (key != null && !SqliteConnectionFactory.TryValidateKey(path, key))
         {
             SqliteConnectionFactory.Rekey(path, oldKey: null, newKey: key);
         }
+
+        SqliteConnection.ClearAllPools();
 
         var manifest = new BackupManifest(
             FileName: fileName,
@@ -83,6 +90,9 @@ public sealed class EncryptedBackupService : IBackupService
             return new BackupValidationResult(false, "Backup file not found.", null, null);
         }
 
+        // Earlier probes (integrity/schema reads) leave pooled handles on the file: drop them
+        // so hashing and a following restore swap are not blocked by our own connections.
+        SqliteConnection.ClearAllPools();
         BackupManifest? manifest = null;
         string manifestPath = ManifestPath(backupPath);
         if (File.Exists(manifestPath))
@@ -110,6 +120,7 @@ public sealed class EncryptedBackupService : IBackupService
         }
 
         string? schema = ReadSchemaVersion(backupPath, key);
+        SqliteConnection.ClearAllPools();
         return new BackupValidationResult(true, null, manifest, schema);
     }
 

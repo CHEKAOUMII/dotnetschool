@@ -1,0 +1,448 @@
+// Matcher and parser for Massar student exports.
+// Ported from js/import-center/students-import-parser.js and massar-templates.json.
+using System.Reflection;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace Pencil2.Application.ImportCenter;
+
+public sealed class TemplateDefinition
+{
+    public string Id { get; set; } = string.Empty;
+    public string Kind { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public List<string> SheetPatterns { get; set; } = new();
+    public int MaxHeaderScanRows { get; set; } = 60;
+    public Dictionary<string, List<string>> Metadata { get; set; } = new();
+    public Dictionary<string, List<string>> Columns { get; set; } = new();
+    public List<string> RequiredColumns { get; set; } = new();
+}
+
+public sealed class TemplatesCatalog
+{
+    public string Version { get; set; } = "1.0";
+    public List<TemplateDefinition> Templates { get; set; } = new();
+}
+
+public sealed record HeaderBinding(
+    int HeaderRowIndex,
+    IReadOnlyDictionary<string, int> ColumnPositions,
+    IReadOnlyList<string> MissingRequiredColumns,
+    IReadOnlyList<(string Role, string Owner, int Index)> Collisions);
+
+public sealed record SheetMetadata(
+    string SchoolName,
+    string Level,
+    string Section,
+    string SchoolYear);
+
+public sealed record ParsedSheetResult(
+    string SheetName,
+    SheetMetadata Metadata,
+    HeaderBinding Binding,
+    IReadOnlyList<ImportRow> Rows,
+    IReadOnlyList<RowReject> Diagnostics);
+
+public static class MassarTemplateMatcher
+{
+    private const int ExactMatchBonus = 1000;
+    private const int MaxHeaderScanRowsDefault = 60;
+
+    private static readonly Lazy<TemplatesCatalog> Catalog = new(LoadCatalog);
+
+    private static readonly IReadOnlyList<string> ComposedNameRoles = new[] { "familyName", "firstName" };
+
+    private static readonly Dictionary<string, string[]> DefaultMetadataAliases = new()
+    {
+        ["schoolName"] = new[] { "المؤسسة", "اسم المؤسسة", "school", "school name", "institution", "établissement", "etablissement", "nom établissement" },
+        ["level"] = new[] { "المستوى", "المستوى الدراسي", "level", "school level", "schoollevel", "niveau" },
+        ["section"] = new[] { "القسم", "الفصل", "section", "class", "classe", "group" },
+        ["schoolYear"] = new[] { "الموسم الدراسي", "السنة الدراسية", "السنة", "anné scolaire", "annee scolaire", "school year", "schoolyear" }
+    };
+
+    private static readonly Dictionary<string, string[]> DefaultColumnAliases = new()
+    {
+        ["code"] = new[] { "code", "studentcode", "massar", "massarcode", "codemassar", "codeeleve", "الرمز", "رمز", "رقم التلميذ", "cne" },
+        ["familyName"] = new[] { "familyname", "lastname", "nom", "النسب", "العائلي", "الاسم العائلي" },
+        ["firstName"] = new[] { "firstname", "name", "prenom", "الاسم", "الإسم", "الاسم الشخصي" },
+        ["fullName"] = new[] { "fullname", "studentname", "nomcomplet", "الاسم الكامل", "الاسم والنسب" },
+        ["gender"] = new[] { "gender", "sex", "genre", "النوع", "الجنس" },
+        ["birthDate"] = new[] { "birthdate", "dateofbirth", "datedenaissance", "تاريخ الازدياد", "تاريخ الميلاد" },
+        ["birthPlace"] = new[] { "birthplace", "placeofbirth", "lieudenaissance", "مكان الازدياد", "مكان الميلاد", "مسقط الرأس" },
+        ["section"] = new[] { "القسم", "الفصل", "section", "class", "classe", "group" },
+        ["level"] = new[] { "المستوى", "المستوى الدراسي", "level", "school level", "schoollevel", "niveau" },
+        ["schoolName"] = new[] { "المؤسسة", "اسم المؤسسة", "school", "school name", "institution", "établissement", "etablissement", "nom établissement" }
+    };
+
+    private static readonly JsonSerializerOptions CatalogJsonOptions = new() { PropertyNameCaseInsensitive = true };
+    private static readonly char[] ColonChars = new[] { ':', '：' };
+
+    private static TemplatesCatalog LoadCatalog()
+    {
+        try
+        {
+            var assembly = typeof(MassarTemplateMatcher).Assembly;
+            using var stream = assembly.GetManifestResourceStream("Pencil2.Application.ImportCenter.massar-templates.json");
+            if (stream is not null)
+            {
+                var loaded = JsonSerializer.Deserialize<TemplatesCatalog>(stream, CatalogJsonOptions);
+                if (loaded is not null)
+                {
+                    return loaded;
+                }
+            }
+        }
+        catch
+        {
+            // fallback to built-in dictionary
+        }
+
+        return new TemplatesCatalog();
+    }
+
+    public static TemplateDefinition GetStudentTemplate()
+    {
+        return Catalog.Value.Templates.FirstOrDefault(t => t.Kind == "MassarStudents")
+            ?? new TemplateDefinition
+            {
+                Id = "default",
+                Kind = "MassarStudents",
+                MaxHeaderScanRows = MaxHeaderScanRowsDefault,
+                Columns = DefaultColumnAliases.ToDictionary(k => k.Key, v => v.Value.ToList()),
+                Metadata = DefaultMetadataAliases.ToDictionary(k => k.Key, v => v.Value.ToList()),
+                RequiredColumns = new List<string> { "code" }
+            };
+    }
+
+    /// <summary>
+    /// Template for an import kind. Kinds without a dedicated template fall back to the
+    /// student-list template (header detection is anchored on the student code column).
+    /// </summary>
+    public static TemplateDefinition GetTemplate(ImportKind kind)
+    {
+        string name = kind.ToString();
+        return Catalog.Value.Templates.FirstOrDefault(t => t.Kind == name) ?? GetStudentTemplate();
+    }
+
+    public static int AliasScore(string? value, IEnumerable<string> aliases)
+    {
+        string key = ImportNormalizer.NormalizeKey(value);
+        if (string.IsNullOrEmpty(key))
+        {
+            return 0;
+        }
+
+        int best = 0;
+        foreach (string alias in aliases)
+        {
+            string aliasKey = ImportNormalizer.NormalizeKey(alias);
+            if (string.IsNullOrEmpty(aliasKey))
+            {
+                continue;
+            }
+
+            if (key == aliasKey)
+            {
+                best = Math.Max(best, ExactMatchBonus + aliasKey.Length);
+            }
+            else if (key.Contains(aliasKey, StringComparison.Ordinal))
+            {
+                best = Math.Max(best, aliasKey.Length);
+            }
+        }
+
+        return best;
+    }
+
+    public static bool MatchesAlias(string? value, IEnumerable<string> aliases) =>
+        AliasScore(value, aliases) > 0;
+
+    public static bool IsOnlyAlias(string? value, IEnumerable<string> aliases)
+    {
+        string key = Regex.Replace(ImportNormalizer.NormalizeKey(value), @"[:：]+$", string.Empty);
+        return aliases.Any(alias => key == ImportNormalizer.NormalizeKey(alias));
+    }
+
+    public static int FindHeaderIndex(IReadOnlyList<string?> row, IEnumerable<string> aliases)
+    {
+        int bestIndex = -1;
+        int bestScore = 0;
+        for (int i = 0; i < row.Count; i++)
+        {
+            int score = AliasScore(row[i], aliases);
+            if (score > bestScore)
+            {
+                bestScore = score;
+                bestIndex = i;
+            }
+        }
+        return bestIndex;
+    }
+
+    public static (int RowIndex, IReadOnlyList<string?> Headers) FindHeaderRow(
+        IReadOnlyList<IReadOnlyList<string?>> rows,
+        int maxScanRows = MaxHeaderScanRowsDefault)
+    {
+        int limit = Math.Min(rows.Count, maxScanRows);
+        int bestIndex = -1;
+        int bestScore = -1;
+        IReadOnlyList<string?> bestHeaders = Array.Empty<string?>();
+
+        string[] codeAliases = DefaultColumnAliases["code"];
+        string[] fullNameAliases = DefaultColumnAliases["fullName"];
+        string[] firstNameAliases = DefaultColumnAliases["firstName"];
+
+        for (int i = 0; i < limit; i++)
+        {
+            var row = rows[i] ?? Array.Empty<string?>();
+            int codeIdx = FindHeaderIndex(row, codeAliases);
+            if (codeIdx == -1)
+            {
+                continue;
+            }
+
+            bool hasName = FindHeaderIndex(row, fullNameAliases) != -1 ||
+                           FindHeaderIndex(row, firstNameAliases) != -1;
+            int score = 1 + (hasName ? 1 : 0);
+            if (score > bestScore)
+            {
+                bestScore = score;
+                bestIndex = i;
+                bestHeaders = row;
+            }
+        }
+
+        return (bestIndex, bestHeaders);
+    }
+
+    public static HeaderBinding MapHeaderPositions(IReadOnlyList<string?> headers, TemplateDefinition template)
+    {
+        var columnAliases = template.Columns.Count > 0 ? template.Columns : DefaultColumnAliases.ToDictionary(k => k.Key, v => v.Value.ToList());
+        var roles = columnAliases.Keys.ToList();
+
+        var candidates = new List<(string Role, int Index, int Score, int RoleOrder)>();
+        for (int r = 0; r < roles.Count; r++)
+        {
+            string role = roles[r];
+            var aliases = columnAliases[role];
+            for (int col = 0; col < headers.Count; col++)
+            {
+                int score = AliasScore(headers[col], aliases);
+                if (score > 0)
+                {
+                    candidates.Add((role, col, score, r));
+                }
+            }
+        }
+
+        candidates.Sort((a, b) =>
+        {
+            int diff = b.Score.CompareTo(a.Score);
+            if (diff != 0)
+            {
+                return diff;
+            }
+            diff = a.Index.CompareTo(b.Index);
+            if (diff != 0)
+            {
+                return diff;
+            }
+            return a.RoleOrder.CompareTo(b.RoleOrder);
+        });
+
+        var positions = roles.ToDictionary(role => role, _ => -1);
+        var columnOwner = new Dictionary<int, string>();
+        var blocked = new Dictionary<string, (string Owner, int Index)>();
+
+        foreach (var c in candidates)
+        {
+            if (positions[c.Role] != -1)
+            {
+                continue;
+            }
+
+            if (columnOwner.TryGetValue(c.Index, out string? owner))
+            {
+                if (!blocked.ContainsKey(c.Role))
+                {
+                    blocked[c.Role] = (owner, c.Index);
+                }
+                continue;
+            }
+
+            positions[c.Role] = c.Index;
+            columnOwner[c.Index] = c.Role;
+        }
+
+        var collisions = blocked
+            .Where(b => positions[b.Key] == -1 &&
+                        ComposedNameRoles.Contains(b.Key) &&
+                        ComposedNameRoles.Contains(b.Value.Owner))
+            .Select(b => (b.Key, b.Value.Owner, b.Value.Index))
+            .ToList();
+
+        var missing = new List<string>();
+        foreach (string req in template.RequiredColumns)
+        {
+            if (!positions.TryGetValue(req, out int idx) || idx == -1)
+            {
+                missing.Add(req);
+            }
+        }
+
+        return new HeaderBinding(
+            HeaderRowIndex: -1,
+            ColumnPositions: positions,
+            MissingRequiredColumns: missing,
+            Collisions: collisions);
+    }
+
+    public static string ReadInlineValue(string? value, IEnumerable<string> aliases)
+    {
+        string raw = ImportNormalizer.Text(value);
+        int colonIndex = raw.IndexOfAny(ColonChars);
+        if (string.IsNullOrEmpty(raw) || colonIndex == -1)
+        {
+            return string.Empty;
+        }
+
+        string prefix = raw.Substring(0, colonIndex);
+        if (!MatchesAlias(prefix, aliases))
+        {
+            return string.Empty;
+        }
+
+        return ImportNormalizer.Text(raw.Substring(colonIndex + 1));
+    }
+
+    public static string ReadLabeledValue(
+        IReadOnlyList<IReadOnlyList<string?>> rows,
+        IEnumerable<string> aliases,
+        int rowLimit)
+    {
+        int limit = Math.Min(rows.Count, rowLimit);
+        for (int r = 0; r < limit; r++)
+        {
+            var row = rows[r] ?? Array.Empty<string?>();
+            for (int col = 0; col < row.Count; col++)
+            {
+                string raw = ImportNormalizer.Text(row[col]);
+                if (string.IsNullOrEmpty(raw) || !MatchesAlias(raw, aliases))
+                {
+                    continue;
+                }
+
+                string inline = ReadInlineValue(raw, aliases);
+                if (!string.IsNullOrEmpty(inline))
+                {
+                    return inline;
+                }
+
+                if (!IsOnlyAlias(raw, aliases))
+                {
+                    continue;
+                }
+
+                int[] offsets = { 1, -1, 2, -2, 3, -3, 4, -4 };
+                foreach (int offset in offsets)
+                {
+                    int targetCol = col + offset;
+                    if (targetCol >= 0 && targetCol < row.Count)
+                    {
+                        string candidate = ImportNormalizer.Text(row[targetCol]);
+                        if (!string.IsNullOrEmpty(candidate) &&
+                            !MatchesAlias(candidate, aliases) &&
+                            !Regex.IsMatch(candidate, @"^[:：—\-]+$"))
+                        {
+                            return candidate;
+                        }
+                    }
+                }
+
+                for (int rowOffset = 1; rowOffset <= 2; rowOffset++)
+                {
+                    int targetRow = r + rowOffset;
+                    if (targetRow < rows.Count)
+                    {
+                        var targetRowCells = rows[targetRow];
+                        if (col < targetRowCells.Count)
+                        {
+                            string candidate = ImportNormalizer.Text(targetRowCells[col]);
+                            if (!string.IsNullOrEmpty(candidate) &&
+                                !MatchesAlias(candidate, aliases) &&
+                                !Regex.IsMatch(candidate, @"^[:：—\-]+$"))
+                            {
+                                return candidate;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        return string.Empty;
+    }
+
+    public static SheetMetadata ExtractMetadata(
+        IReadOnlyList<IReadOnlyList<string?>> rows,
+        int headerIndex,
+        TemplateDefinition template)
+    {
+        int limit = headerIndex == -1 ? Math.Min(rows.Count, template.MaxHeaderScanRows) : headerIndex;
+        var metadataAliases = template.Metadata.Count > 0 ? template.Metadata : DefaultMetadataAliases.ToDictionary(k => k.Key, v => v.Value.ToList());
+
+        string schoolName = ReadLabeledValue(rows, metadataAliases.GetValueOrDefault("schoolName", new List<string>()), limit);
+        string level = ReadLabeledValue(rows, metadataAliases.GetValueOrDefault("level", new List<string>()), limit);
+        string section = ReadLabeledValue(rows, metadataAliases.GetValueOrDefault("section", new List<string>()), limit);
+        string year = ReadLabeledValue(rows, metadataAliases.GetValueOrDefault("schoolYear", new List<string>()), limit);
+
+        return new SheetMetadata(schoolName, level, section, year);
+    }
+
+    public static string NormalizeLevel(string? value)
+    {
+        string raw = ImportNormalizer.ToLatinDigits(value);
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return string.Empty;
+        }
+
+        string upper = raw.ToUpperInvariant().Trim();
+        upper = Regex.Replace(upper, @"[-_\s]?\d+$", string.Empty).Trim();
+
+        // Standard Moroccan middle and high school levels
+        var mapping = new (string Code, string Name)[]
+        {
+            ("1APIC", "الأولى إعدادي مسار دولي"),
+            ("2APIC", "الثانية إعدادي مسار دولي"),
+            ("3APIC", "الثالثة إعدادي مسار دولي"),
+            ("1AC", "الأولى ثانوي إعدادي"),
+            ("2AC", "الثانية ثانوي إعدادي"),
+            ("3AC", "الثالثة ثانوي إعدادي"),
+            ("1BACSEG", "الأولى باكالوريا علوم الاقتصاد والتدبير"),
+            ("1BACSEF", "الأولى باكالوريا علوم تجريبية خيار فرنسية"),
+            ("1BACSMF", "الأولى باكالوريا علوم رياضية خيار فرنسية"),
+            ("1BACSM", "الأولى باكالوريا علوم رياضية"),
+            ("1BAC", "الأولى باكالوريا"),
+            ("2BACSPF", "الثانية باكالوريا علوم فيزيائية خيار فرنسية"),
+            ("2BACSE", "الثانية باكالوريا علوم تجريبية"),
+            ("2BAC", "الثانية باكالوريا"),
+            ("TCSF", "الجذع المشترك العلمي خيار فرنسية"),
+            ("TCSA", "الجذع المشترك العلمي خيار عربية"),
+            ("TCLSH", "الجذع المشترك للآداب والعلوم الإنسانية"),
+            ("TCS", "الجذع المشترك العلمي"),
+            ("TCL", "الجذع المشترك للآداب والعلوم الإنسانية"),
+            ("TC", "الجذع المشترك")
+        };
+
+        foreach (var (code, name) in mapping)
+        {
+            if (upper == code || upper.StartsWith(code, StringComparison.OrdinalIgnoreCase))
+            {
+                return name;
+            }
+        }
+
+        return raw.Trim();
+    }
+}

@@ -17,15 +17,6 @@ public partial class ShellWindow : Window
 
     private ShellViewModel? ViewModel => DataContext as ShellViewModel;
 
-    private void Sidebar_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (sender is ListBox list && list.SelectedItem is SidebarItem item &&
-            ViewModel?.NavigateCommand.CanExecute(item.PageId) == true)
-        {
-            ViewModel.NavigateCommand.Execute(item.PageId);
-        }
-    }
-
     private async void CycleSwitch_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (sender is ComboBox box && box.SelectedItem is CycleOption option &&
@@ -45,7 +36,8 @@ public partial class ShellWindow : Window
     {
         foreach (PageViewEntry entry in PageRegistrations.All)
         {
-            if (Resources.Contains(entry.ViewModelType))
+            DataTemplateKey key = new(entry.ViewModelType);
+            if (Resources.Contains(key))
             {
                 continue;
             }
@@ -62,7 +54,7 @@ public partial class ShellWindow : Window
 
             DataTemplate template = new() { DataType = entry.ViewModelType };
             template.VisualTree = new FrameworkElementFactory(entry.ViewType);
-            Resources.Add(entry.ViewModelType, template);
+            Resources.Add(key, template);
         }
     }
 }

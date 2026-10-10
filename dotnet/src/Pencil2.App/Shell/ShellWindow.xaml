@@ -1,55 +1,204 @@
 <Window x:Class="Pencil2.App.Shell.ShellWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:Pencil2.App.Shell"
         Title="{Binding SchoolTitle, FallbackValue='برنامج التدبير المدرسي'}"
         Width="1280" Height="800"
         FlowDirection="RightToLeft"
         Background="{StaticResource Pencil.Surface}"
         Foreground="{StaticResource Pencil.TextMain}"
         FontFamily="{StaticResource Pencil.FontMain}">
-  <DockPanel LastChildFill="True">
-    <!-- Top bar: school identity, stage switcher, theme toggle -->
-    <Border DockPanel.Dock="Top" Background="{StaticResource Pencil.Sidebar}" Padding="12,8">
+  <Window.Resources>
+    <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+
+    <!-- Sidebar buttons: flat, hover mist, active page gets a 3px accent bar on the
+         physical right edge (column 0 = start edge in the RTL sidebar). -->
+    <Style x:Key="Sidebar.Button" TargetType="Button">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{StaticResource Pencil.TextMain}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Root" Background="{TemplateBinding Background}" CornerRadius="6" Margin="6,1">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="3" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Rectangle Fill="{StaticResource Pencil.Primary}" RadiusX="1.5" RadiusY="1.5" Margin="0,6"
+                           Visibility="{Binding IsActive, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}" />
+                <ContentPresenter Grid.Column="1" Margin="{TemplateBinding Padding}"
+                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                  VerticalAlignment="Center" />
+              </Grid>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Root" Property="Background" Value="{StaticResource Pencil.PrimaryMist}" />
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Root" Property="Background" Value="{StaticResource Pencil.FocusRing}" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="Sidebar.Item" TargetType="Button" BasedOn="{StaticResource Sidebar.Button}">
+      <Setter Property="Padding" Value="30,7,10,7" />
+      <Setter Property="Foreground" Value="{StaticResource Pencil.TextMuted}" />
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding IsActive}" Value="True">
+          <Setter Property="Background" Value="{StaticResource Pencil.PrimaryMist}" />
+          <Setter Property="Foreground" Value="{StaticResource Pencil.Primary}" />
+          <Setter Property="FontWeight" Value="SemiBold" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+
+    <Style x:Key="Sidebar.Header" TargetType="Button" BasedOn="{StaticResource Sidebar.Button}">
+      <Setter Property="Padding" Value="8,9" />
+      <Setter Property="FontFamily" Value="{StaticResource Pencil.FontDisplay}" />
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding HasActive}" Value="True">
+          <Setter Property="Foreground" Value="{StaticResource Pencil.Primary}" />
+          <Setter Property="FontWeight" Value="Bold" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+
+    <!-- Expanded (230px): section header + chevron, items revealed under it. -->
+    <DataTemplate x:Key="Sidebar.GroupExpanded" DataType="{x:Type shell:SidebarGroup}">
+      <StackPanel>
+        <Button Style="{StaticResource Sidebar.Header}"
+                Command="{Binding DataContext.GroupCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                CommandParameter="{Binding}"
+                AutomationProperties.Name="{Binding Title}">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="28" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="{Binding Glyph}" FontFamily="Segoe MDL2 Assets" FontSize="16"
+                       VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="14" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="Chevron" Grid.Column="2" Text="&#xE70D;" FontFamily="Segoe MDL2 Assets"
+                       FontSize="10" VerticalAlignment="Center" Margin="4,0" Opacity="0.7" />
+          </Grid>
+        </Button>
+        <ItemsControl ItemsSource="{Binding Items}"
+                      Visibility="{Binding ShowItems, Converter={StaticResource BoolToVisibility}}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="{x:Type shell:SidebarItem}">
+              <Button Style="{StaticResource Sidebar.Item}"
+                      Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                      CommandParameter="{Binding PageId}"
+                      AutomationProperties.Name="{Binding Title}">
+                <TextBlock Text="{Binding Title}" FontSize="13" TextTrimming="CharacterEllipsis" />
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+      <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding IsExpanded}" Value="True">
+          <Setter TargetName="Chevron" Property="Text" Value="&#xE70E;" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding IsDirect}" Value="True">
+          <Setter TargetName="Chevron" Property="Visibility" Value="Collapsed" />
+        </DataTrigger>
+      </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <!-- Collapsed icon rail: glyph over short title, full title as tooltip. -->
+    <DataTemplate x:Key="Sidebar.GroupCollapsed" DataType="{x:Type shell:SidebarGroup}">
+      <Button Style="{StaticResource Sidebar.Header}" Padding="2,8"
+              Command="{Binding DataContext.GroupCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+              CommandParameter="{Binding}"
+              ToolTip="{Binding Title}"
+              AutomationProperties.Name="{Binding Title}">
+        <StackPanel HorizontalAlignment="Center">
+          <TextBlock Text="{Binding Glyph}" FontFamily="Segoe MDL2 Assets" FontSize="18"
+                     HorizontalAlignment="Center" />
+          <TextBlock Text="{Binding ShortTitle}" FontSize="10" Margin="0,3,0,0" HorizontalAlignment="Center"
+                     TextTrimming="CharacterEllipsis" MaxWidth="52" />
+        </StackPanel>
+      </Button>
+    </DataTemplate>
+
+    <Style x:Key="Sidebar.Groups" TargetType="ItemsControl">
+      <Setter Property="ItemTemplate" Value="{StaticResource Sidebar.GroupExpanded}" />
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding IsSidebarCollapsed}" Value="True">
+          <Setter Property="ItemTemplate" Value="{StaticResource Sidebar.GroupCollapsed}" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+  </Window.Resources>
+
+  <!-- The root grid is explicitly left-to-right so the sidebar is always pinned to the
+       physical RIGHT edge; each region restores right-to-left for its own content. -->
+  <Grid FlowDirection="LeftToRight">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="*" />
+      <ColumnDefinition Width="Auto" />
+    </Grid.ColumnDefinitions>
+
+    <!-- Top bar: sidebar toggle, school identity, stage switcher, theme toggle -->
+    <Border Grid.Row="0" Grid.ColumnSpan="2" FlowDirection="RightToLeft"
+            Background="{StaticResource Pencil.Sidebar}" Padding="12,8">
       <Grid>
         <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
-        <StackPanel Grid.Column="0" Orientation="Vertical">
+        <Button Grid.Column="0" Content="&#xE700;" FontFamily="Segoe MDL2 Assets" FontSize="16"
+                Command="{Binding ToggleSidebarCommand}" Margin="0,0,12,0" Padding="10,6"
+                ToolTip="{Binding ToggleSidebarLabel}"
+                AutomationProperties.Name="{Binding ToggleSidebarLabel}" />
+        <StackPanel Grid.Column="1" Orientation="Vertical">
           <TextBlock x:Name="SchoolTypeText" FontFamily="{StaticResource Pencil.FontDisplay}"
                      FontSize="12" Foreground="{StaticResource Pencil.TextMuted}" />
           <TextBlock x:Name="SchoolNameText" FontFamily="{StaticResource Pencil.FontDisplay}"
                      FontSize="16" FontWeight="Bold" Foreground="{StaticResource Pencil.TextMain}" />
         </StackPanel>
-        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+        <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
           <TextBlock Text="{Binding SwitcherLabel, FallbackValue='السلك'}" VerticalAlignment="Center" Margin="0,0,6,0" />
           <ComboBox x:Name="CycleSwitch" Width="220"
                     ItemsSource="{Binding CycleOptions}"
                     DisplayMemberPath="Label"
                     SelectionChanged="CycleSwitch_SelectionChanged" />
         </StackPanel>
-        <Button Grid.Column="3" Content="{Binding ThemeGlyph, FallbackValue='◐'}"
+        <Button Grid.Column="4" Content="{Binding ThemeGlyph, FallbackValue='◐'}"
                 Command="{Binding ToggleThemeCommand}" Margin="8,0,0,0" Padding="10,4"
                 ToolTip="Light / dark" />
       </Grid>
     </Border>
 
-    <!-- Sidebar -->
-    <Border DockPanel.Dock="Right" Width="240" Background="{StaticResource Pencil.Sidebar}">
-      <ListBox ItemsSource="{Binding SidebarItems}" BorderThickness="0"
-               Background="Transparent" SelectionChanged="Sidebar_SelectionChanged">
-        <ListBox.ItemTemplate>
-          <DataTemplate>
-            <TextBlock Text="{Binding Title}" Padding="8,6" />
-          </DataTemplate>
-        </ListBox.ItemTemplate>
-      </ListBox>
+    <!-- Sidebar: right edge, 230px expanded / 62px icon rail -->
+    <Border Grid.Row="1" Grid.Column="1" FlowDirection="RightToLeft"
+            Width="{Binding SidebarWidth}" Background="{StaticResource Pencil.Sidebar}">
+      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <ItemsControl ItemsSource="{Binding Groups}" Style="{StaticResource Sidebar.Groups}"
+                      Margin="0,8" />
+      </ScrollViewer>
     </Border>
 
     <!-- Toast area + page content -->
-    <Grid>
+    <Grid Grid.Row="1" Grid.Column="0" FlowDirection="RightToLeft">
       <ContentControl Content="{Binding CurrentContent}" Margin="16" />
       <ItemsControl ItemsSource="{Binding Toasts}" VerticalAlignment="Bottom"
                     HorizontalAlignment="Left" Margin="16">
@@ -63,5 +212,5 @@
         </ItemsControl.ItemTemplate>
       </ItemsControl>
     </Grid>
-  </DockPanel>
+  </Grid>
 </Window>

@@ -11,14 +11,14 @@ using Pencil2.Infrastructure.Data;
 namespace Pencil2.Infrastructure.Migrations
 {
     [DbContext(typeof(Pencil2DbContext))]
-    [Migration("20261008221509_0001_Baseline")]
+    [Migration("20261008223126_0001_Baseline")]
     partial class _0001_Baseline
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.0");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.12");
 
             modelBuilder.Entity("Pencil2.Domain.Absences.Absence", b =>
                 {
@@ -146,6 +146,146 @@ namespace Pencil2.Infrastructure.Migrations
                     b.HasIndex("SchoolYear", "CycleCode");
 
                     b.ToTable("correspondence", (string)null);
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Identity.LoginAttemptRow", b =>
+                {
+                    b.Property<long>("UserId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("user_id");
+
+                    b.Property<long>("Attempts")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("attempts");
+
+                    b.Property<long>("LockedUntilMs")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("locked_until_ms");
+
+                    b.Property<long>("UpdatedAtMs")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("updated_at_ms");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("login_attempts", (string)null);
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Identity.PageRoleAccessRow", b =>
+                {
+                    b.Property<string>("PageKey")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("page_key");
+
+                    b.Property<string>("Role")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("role");
+
+                    b.Property<bool>("Allowed")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("allowed");
+
+                    b.HasKey("PageKey", "Role");
+
+                    b.ToTable("page_role_access", (string)null);
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Identity.SchoolIdentityRow", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("key");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("value");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("school_identity", (string)null);
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Identity.SettingRow", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("key");
+
+                    b.Property<string>("Value")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("value");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("settings", (string)null);
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Identity.UserAccount", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("Disabled")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("disabled");
+
+                    b.Property<string>("Email")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("email");
+
+                    b.Property<string>("LastLoginAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("last_login_at");
+
+                    b.Property<bool>("MustChangePassword")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("must_change_password");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("name");
+
+                    b.Property<string>("PasswordHash")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("password_hash");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("role");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Email")
+                        .IsUnique();
+
+                    b.HasIndex("Name");
+
+                    b.ToTable("users", (string)null);
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Identity.UserCycleAccessRow", b =>
+                {
+                    b.Property<long>("UserId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("user_id");
+
+                    b.Property<string>("CycleCode")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cycle_code");
+
+                    b.HasKey("UserId", "CycleCode");
+
+                    b.ToTable("user_cycle_access", (string)null);
                 });
 
             modelBuilder.Entity("Pencil2.Domain.Students.Student", b =>
@@ -418,6 +558,15 @@ namespace Pencil2.Infrastructure.Migrations
                     b.HasIndex("EntityType", "EntityId");
 
                     b.ToTable("audit_log", (string)null);
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Identity.UserCycleAccessRow", b =>
+                {
+                    b.HasOne("Pencil2.Domain.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Pencil2.Domain.Students.StudentFile", b =>

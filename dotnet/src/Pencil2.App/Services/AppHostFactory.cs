@@ -22,6 +22,9 @@ public sealed record Pencil2Options(
         config.GetValue("Encryption:Enabled", true),
         config.GetValue("Backup:Keep", 10));
 
+    /// <summary>Folder holding the DB, key file and backups (derived from <see cref="DbPath"/>).</summary>
+    public string DataDir => Path.GetDirectoryName(Path.GetFullPath(DbPath)) ?? DataDirectory();
+
     public static string DataDirectory() =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Pencil2");
 
@@ -53,39 +56,49 @@ public static class AppHostFactory
                     retainedFileCountLimit: 14,
                     shared: false,
                     formatProvider: System.Globalization.CultureInfo.InvariantCulture))
-            .ConfigureServices((context, services) =>
-            {
-                var options = Pencil2Options.FromConfiguration(context.Configuration);
-                services.AddSingleton(options);
-                services.AddSingleton<ILocalizer, ResxLocalizer>();
-                services.AddSingleton<IMessageService, WpfMessageService>();
-                services.AddSingleton<IPrintService, NotConfiguredPrintService>();
-                services.AddSingleton<IShortcutService, ShortcutService>();
-                services.AddSingleton<IFilterManager, FilterManager>();
-                services.AddSingleton<Navigation.PageRegistry>();
-                services.AddSingleton<Navigation.INavigationService, Navigation.NavigationService>();
-                services.AddSingleton<Theming.ThemeManager>();
-                services.AddSingleton<SingleInstanceService>();
-                // Key provisioning: login/first-run unlocks via DatabaseKeyManager
-                // and provisions the result into this shared source (null until
-                // unlock; encrypted opens fail closed while it is null).
-                DatabaseKeySource keySource = new();
-                services.AddSingleton(keySource);
-                EncryptionOptions encryptionOptions = new();
-                context.Configuration.GetSection(EncryptionOptions.SectionName).Bind(encryptionOptions);
-                services.AddSingleton(encryptionOptions);
-                services.AddSingleton(new DatabaseKeyManager(Pencil2Options.DataDirectory(), encryptionOptions));
-                services.AddSingleton<IBackupService>(provider => new EncryptedBackupService(
-                    options.DbPath,
-                    Pencil2Options.DataDirectory(),
-                    () => keySource.Key,
-                    new BackupOptions { KeepCount = options.BackupKeepCount },
-                    provider.GetRequiredService<TimeProvider>()));
-                services.AddPencil2Data(options.DbPath, () => keySource.Key, options.EncryptionEnabled);
-            })
+            .ConfigureServices((context, services) => ConfigureServices(services, context.Configuration))
             .Build();
 
         return host;
+    }
+
+    /// <summary>
+    /// Registers every service of the app. Public so tests can build the exact production
+    /// container (with a temp <c>DbPath</c>) without starting WPF or Serilog.
+    /// </summary>
+    public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
+    {
+        var options = Pencil2Options.FromConfiguration(configuration);
+        Directory.CreateDirectory(options.DataDir);
+
+        services.AddSingleton(options);
+        services.AddSingleton<ILocalizer, ResxLocalizer>();
+        services.AddSingleton<IMessageService, WpfMessageService>();
+        services.AddSingleton<IPrintService, NotConfiguredPrintService>();
+        services.AddSingleton<IShortcutService, ShortcutService>();
+        services.AddSingleton<IFilterManager, FilterManager>();
+        services.AddSingleton<Navigation.PageRegistry>();
+        services.AddSingleton<Navigation.INavigationService, Navigation.NavigationService>();
+        services.AddSingleton<Theming.ThemeManager>();
+        services.AddSingleton<SingleInstanceService>();
+        // Key provisioning: login/first-run unlocks via DatabaseKeyManager
+        // and provisions the result into this shared source (null until
+        // unlock; encrypted opens fail closed while it is null).
+        DatabaseKeySource keySource = new();
+        services.AddSingleton(keySource);
+        EncryptionOptions encryptionOptions = new();
+        configuration.GetSection(EncryptionOptions.SectionName).Bind(encryptionOptions);
+        services.AddSingleton(encryptionOptions);
+        services.AddSingleton(new DatabaseKeyManager(options.DataDir, encryptionOptions));
+        services.AddSingleton<IBackupService>(provider => new EncryptedBackupService(
+            options.DbPath,
+            options.DataDir,
+            () => keySource.Key,
+            new BackupOptions { KeepCount = options.BackupKeepCount },
+            provider.GetRequiredService<TimeProvider>()));
+        services.AddPencil2Session();
+        services.AddPencil2Data(options.DbPath, () => keySource.Key, options.EncryptionEnabled);
+        services.AddPencil2Application();
     }
 
     /// <summary>

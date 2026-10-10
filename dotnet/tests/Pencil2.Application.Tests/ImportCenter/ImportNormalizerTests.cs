@@ -1,0 +1,82 @@
+using Pencil2.Application.ImportCenter;
+using Xunit;
+
+namespace Pencil2.Application.Tests.ImportCenter;
+
+public sealed class ImportNormalizerTests
+{
+    [Fact]
+    public void NormalizeDigitsConvertsEasternArabicAndPersianDigitsToLatin()
+    {
+        string easternArabic = "٠١٢٣٤٥٦٧٨٩";
+        string persian = "۰۱۲۳۴۵۶۷۸۹";
+        string mixed = "Code: ١٢٣-۴۵";
+
+        Assert.Equal("0123456789", ImportNormalizer.ToLatinDigits(easternArabic));
+        Assert.Equal("0123456789", ImportNormalizer.ToLatinDigits(persian));
+        Assert.Equal("Code: 123-45", ImportNormalizer.ToLatinDigits(mixed));
+    }
+
+    [Fact]
+    public void NormalizeDigitsReturnsNullOrEmptyForNullOrEmptyInput()
+    {
+        Assert.Equal(string.Empty, ImportNormalizer.ToLatinDigits(null));
+        Assert.Equal(string.Empty, ImportNormalizer.ToLatinDigits(string.Empty));
+    }
+
+    [Fact]
+    public void NormalizeKeyStripsTashkeelDiacriticsAndNormalizesAlef()
+    {
+        // Alef with hamza above, below, madda -> bare Alef, and alef maksura -> yaa
+        Assert.Equal("الاسم", ImportNormalizer.NormalizeKey("الإسم"));
+        Assert.Equal("الاسم", ImportNormalizer.NormalizeKey("الْإِسْمُ"));
+        Assert.Equal("اولي", ImportNormalizer.NormalizeKey("أُولَى"));
+        Assert.Equal("اخر", ImportNormalizer.NormalizeKey("آخر"));
+    }
+
+    [Fact]
+    public void NormalizeStudentCodePreservesStringAndUppercases()
+    {
+        Assert.Equal("G140130899", ImportNormalizer.NormalizeStudentCode(" g140130899 "));
+        Assert.Equal("R123456789", ImportNormalizer.NormalizeStudentCode("r123456789"));
+        Assert.Equal("0012345", ImportNormalizer.NormalizeStudentCode("0012345"));
+        Assert.Equal(string.Empty, ImportNormalizer.NormalizeStudentCode(null));
+    }
+
+    [Fact]
+    public void ParseDateSupportsIsoFormats()
+    {
+        var date1 = ImportNormalizer.ParseDateOnly("2008-03-12");
+        Assert.NotNull(date1);
+        Assert.Equal(2008, date1.Value.Year);
+        Assert.Equal(3, date1.Value.Month);
+        Assert.Equal(12, date1.Value.Day);
+
+        var date2 = ImportNormalizer.ParseDateOnly("12/03/2008");
+        Assert.NotNull(date2);
+        Assert.Equal(2008, date2.Value.Year);
+        Assert.Equal(3, date2.Value.Month);
+        Assert.Equal(12, date2.Value.Day);
+    }
+
+    [Fact]
+    public void ParseDateSupportsExcelSerialNumbers()
+    {
+        // 39519 is 2008-03-12 in Excel 1900 date system
+        var date = ImportNormalizer.ParseDateOnly("39519");
+        Assert.NotNull(date);
+        Assert.Equal(2008, date.Value.Year);
+        Assert.Equal(3, date.Value.Month);
+        Assert.Equal(12, date.Value.Day);
+    }
+
+    [Fact]
+    public void ParseDecimalSupportsCommaAndDotSeparators()
+    {
+        Assert.Equal(15.5, ImportNormalizer.ParseStrictNumber("15.5"));
+        Assert.Equal(15.5, ImportNormalizer.ParseStrictNumber("15,5"));
+        Assert.Equal(10.0, ImportNormalizer.ParseStrictNumber("10"));
+        Assert.Null(ImportNormalizer.ParseStrictNumber("not-a-number"));
+        Assert.Null(ImportNormalizer.ParseStrictNumber(null));
+    }
+}

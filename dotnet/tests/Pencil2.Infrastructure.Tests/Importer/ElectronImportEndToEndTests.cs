@@ -1,0 +1,175 @@
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Pencil2.Application.Auth;
+using Pencil2.Infrastructure.Auth;
+using Pencil2.Infrastructure.Data;
+using Pencil2.Infrastructure.Importer;
+using Pencil2.Infrastructure.Repositories;
+using Xunit;
+
+namespace Pencil2.Infrastructure.Tests.Importer;
+
+/// <summary>
+/// F10 on a synthetic Electron DB (no real data): counts, timestamp normalization, rejects,
+/// idempotent re-run, and a legacy scrypt user that can log in on the encrypted target.
+/// </summary>
+public sealed class ElectronImportEndToEndTests : IDisposable
+{
+    private const string Password = "legacy-Passw0rd";
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "pencil2-import-" + Guid.NewGuid().ToString("N"));
+    private readonly byte[] _key = RandomNumberGenerator.GetBytes(32);
+
+    public ElectronImportEndToEndTests() => Directory.CreateDirectory(_dir);
+
+    public void Dispose()
+    {
+        SqliteConnection.ClearAllPools();
+        try
+        {
+            Directory.Delete(_dir, true);
+        }
+        catch (IOException)
+        {
+        }
+    }
+
+    [Fact]
+    public async Task ImportsSyntheticElectronDbIntoEncryptedTargetAndLegacyUserCanLogIn()
+    {
+        string source = CreateSyntheticSource();
+        Pencil2DbContextFactory factory = new(Path.Combine(_dir, "target.db"), () => _key, true);
+        await using (Pencil2DbContext migrate = factory.CreateDbContext())
+        {
+            await migrate.Database.MigrateAsync();
+        }
+
+        ImportOptions options = new() { SourceDbPath = source, ExpectedSchemaVersion = 1, ReportDirectory = _dir };
+        ImportReport report;
+        SqliteImportTarget target = new(factory, TimeProvider.System);
+        await using (target)
+        {
+            report = await new ElectronDbImporter(TimeProvider.System).ImportAsync(options, target);
+        }
+
+        Assert.Equal(3, report.Tables.Single(t => t.Table == "students").ImportedRows);
+        Assert.Equal(1, report.Tables.Single(t => t.Table == "users").ImportedRows);
+        // The bad-timestamp absence is rejected, never guessed.
+        TableImportResult absences = report.Tables.Single(t => t.Table == "absences");
+        Assert.Equal(2, absences.SourceRows);
+        Assert.Equal(1, absences.RejectedRows);
+        Assert.Contains(report.Rejects, r => r.Table == "absences");
+        // Sync/licensing tables are dropped, not reported as unknown.
+        Assert.DoesNotContain(report.Rejects, r => r.Table == "sync_outbox");
+        // Tables with no target yet are surfaced, not silently lost.
+        Assert.Equal(1, target.SkippedTables["grades"]);
+        Assert.Contains("legacy_only_column", target.DroppedColumns["students"]);
+        Assert.Contains("firebase_uid", target.DroppedColumns["users"]);
+        Assert.True(target.NullCoercions["students"] > 0, "NOT NULL target columns absent from the source are filled and counted");
+        Assert.True(File.Exists(Path.Combine(_dir, "import-report.json")));
+
+        await using (Pencil2DbContext db = factory.CreateDbContext())
+        {
+            Assert.Equal(3, await db.Students.CountAsync());
+            string created = await db.Database.SqlQueryRaw<string>("SELECT created_at AS Value FROM students WHERE code = 'A1'").SingleAsync();
+            Assert.Equal("2025-09-01T08:30:00.000Z", created);
+            string updated = await db.Database.SqlQueryRaw<string>("SELECT updated_at AS Value FROM students WHERE code = 'A1'").SingleAsync();
+            Assert.Equal(created, updated);
+            Assert.Equal(0, await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM students WHERE deleted_at IS NOT NULL").SingleAsync());
+        }
+
+        // Legacy scrypt hash verifies, then is re-hashed to PBKDF2 on login.
+        PasswordHasher hasher = new();
+        EfUserCredentialStore store = new(factory, TimeProvider.System);
+        LoginService login = new(hasher, store, new SessionContext(), TimeProvider.System);
+        LoginResult result = await login.LoginAsync("legacy.admin", Password);
+        Assert.True(result.Succeeded);
+        UserCredential? after = await store.FindByNameAsync("legacy.admin");
+        Assert.StartsWith("pbkdf2$", after!.PasswordHash, StringComparison.Ordinal);
+        Assert.False((await login.LoginAsync("legacy.admin", "nope")).Succeeded);
+    }
+
+    [Fact]
+    public async Task RerunIsIdempotentAndDryRunWritesNothing()
+    {
+        string source = CreateSyntheticSource();
+        Pencil2DbContextFactory factory = new(Path.Combine(_dir, "target.db"), () => _key, true);
+        await using (Pencil2DbContext migrate = factory.CreateDbContext())
+        {
+            await migrate.Database.MigrateAsync();
+        }
+
+        ElectronDbImporter importer = new(TimeProvider.System);
+        ImportOptions dry = new() { SourceDbPath = source, ExpectedSchemaVersion = 1, DryRun = true };
+        await importer.ImportAsync(dry, new SqliteImportTarget(factory, TimeProvider.System));
+        await using (Pencil2DbContext db = factory.CreateDbContext())
+        {
+            Assert.Equal(0, await db.Students.CountAsync());
+        }
+
+        for (int i = 0; i < 2; i++)
+        {
+            SqliteImportTarget target = new(factory, TimeProvider.System);
+            await using (target)
+            {
+                await importer.ImportAsync(new ImportOptions { SourceDbPath = source, ExpectedSchemaVersion = 1 }, target);
+            }
+        }
+
+        await using (Pencil2DbContext db = factory.CreateDbContext())
+        {
+            Assert.Equal(3, await db.Students.CountAsync());
+            Assert.Equal(1, await db.Users.CountAsync());
+        }
+    }
+
+    [Fact]
+    public async Task SourceBelowExpectedSchemaVersionIsRefused()
+    {
+        string source = CreateSyntheticSource();
+        Pencil2DbContextFactory factory = new(Path.Combine(_dir, "target.db"), () => _key, true);
+        await using SqliteImportTarget target = new(factory, TimeProvider.System);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new ElectronDbImporter(TimeProvider.System).ImportAsync(
+                new ImportOptions { SourceDbPath = source, ExpectedSchemaVersion = 999 }, target));
+    }
+
+    private string CreateSyntheticSource()
+    {
+        string path = Path.Combine(_dir, "electron-" + Guid.NewGuid().ToString("N") + ".db");
+        string saltHex = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+        byte[] derived = Scrypt.DeriveKey(Encoding.UTF8.GetBytes(Password), Encoding.UTF8.GetBytes(saltHex), 16384, 8, 1, 64);
+        string hash = $"scrypt${saltHex}${Convert.ToHexString(derived).ToLowerInvariant()}";
+
+        SqliteConnectionStringBuilder csb = new() { DataSource = path, Pooling = false };
+        using SqliteConnection connection = new(csb.ToString());
+        connection.Open();
+        string[] statements =
+        [
+            "CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY);",
+            "INSERT INTO schema_migrations VALUES (93);",
+            "CREATE TABLE users(id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT, role TEXT, password_hash TEXT, firebase_uid TEXT, disabled INTEGER DEFAULT 0, must_change_password INTEGER DEFAULT 0, created_at DATETIME);",
+            $"INSERT INTO users(id,name,email,role,password_hash,firebase_uid,created_at) VALUES (10,'legacy.admin','legacy@example.test','admin','{hash}','x','2025-09-01 08:30:00');",
+            "CREATE TABLE students(id INTEGER PRIMARY KEY, code TEXT NOT NULL, full_name TEXT NOT NULL, school_year TEXT, level TEXT, school_name TEXT, cycle_code TEXT, status TEXT, created_at DATETIME, legacy_only_column TEXT);",
+            "INSERT INTO students(id,code,full_name,school_year,level,school_name,cycle_code,status,created_at,legacy_only_column) VALUES (1,'A1','Student One','2025/2026','1','S','secondary_collegial','active','2025-09-01 08:30:00','x');",
+            "INSERT INTO students(id,code,full_name,school_year,level,school_name,cycle_code,status,created_at) VALUES (2,'A2','Student Two','2025/2026','1','S','secondary_collegial','active','2025-09-02 09:00:00');",
+            "INSERT INTO students(id,code,full_name,school_year,level,school_name,cycle_code,status,created_at) VALUES (3,'A3','Student Three','2025/2026','2','S','secondary_qualifiant','active','2025-09-03 10:00:00');",
+            "CREATE TABLE absences(id INTEGER PRIMARY KEY, student_id INTEGER, student_code TEXT, month TEXT, absence_type TEXT, hours REAL, days REAL, school_year TEXT, cycle_code TEXT, created_at DATETIME);",
+            "INSERT INTO absences VALUES (1,1,'A1','2025-10','unjustified',2,0,'2025/2026','secondary_collegial','2025-10-05 07:00:00');",
+            "INSERT INTO absences VALUES (2,2,'A2','2025-10','unjustified',1,0,'2025/2026','secondary_collegial','not-a-date');",
+            "CREATE TABLE grades(id INTEGER PRIMARY KEY, student_id INTEGER, value REAL);",
+            "INSERT INTO grades VALUES (1,1,15.5);",
+            "CREATE TABLE sync_outbox(id INTEGER PRIMARY KEY, payload TEXT);",
+            "INSERT INTO sync_outbox VALUES (1,'{}');",
+        ];
+        foreach (string sql in statements)
+        {
+            using SqliteCommand cmd = connection.CreateCommand();
+            cmd.CommandText = sql;
+            cmd.ExecuteNonQuery();
+        }
+
+        return path;
+    }
+}
