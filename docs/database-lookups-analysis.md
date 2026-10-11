@@ -4,7 +4,7 @@
 
 Scope: reference tables (`education_levels`, `education_subjects`, `sections`, cycles, profiles, aliases, rule sets) plus the query patterns that resolve them (owner joins, section/level maps, name matching). Non-lookup hygiene found along the way moved to §6.
 
-*File:line references match the working tree as of 2026-10-11 — not commit `c6e3300`, which predates uncommitted changes in cited files (`EfStudentRepository.cs` modified, `StudentListQuery.cs` untracked). Re-pin after a commit. Revision history: §7 Changelog.*
+*File:line references verified against commit `eab1bfb2faab13bc4110744310d7385a8dddbfae` (2026-10-11). Revision history: §7 Changelog.*
 
 ## Plan at a glance
 
