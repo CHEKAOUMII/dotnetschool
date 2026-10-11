@@ -173,6 +173,16 @@ public sealed class EfStudentRepository : IStudentRepository
             .ToList();
     }
 
+    public async Task<IReadOnlyList<string>> ListSchoolYearsAsync(CancellationToken ct = default)
+    {
+        using Pencil2DbContext context = _factory.CreateDbContext();
+        return await context.Students
+            .Where(s => !string.IsNullOrEmpty(s.SchoolYear))
+            .Select(s => s.SchoolYear)
+            .Distinct()
+            .ToListAsync(ct).ConfigureAwait(false);
+    }
+
     public async Task<long> InsertAsync(Student student, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(student);

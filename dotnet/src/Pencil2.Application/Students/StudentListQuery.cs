@@ -1,0 +1,389 @@
+// M5 students-list — list/search/filter/sort/paging for the read-only roster page.
+// Ports js/pages/students-list.js: one free-text box (name / Massar code, with a
+// birth-date fallback when nothing matches), exact section match, client level
+// filter (official level, else section→level map), M/F gender filter
+// (js/shared/gender.js), header sort with the 'ar' locale ('#' unsortable),
+// PAGE_SIZE 25, totalPages 1 when empty (PQ-4).
+
+using System.Globalization;
+using Pencil2.Domain.Students;
+
+namespace Pencil2.Application.Students;
+
+/// <summary>Legacy sort keys (th[data-sort]) for the students-list grid.</summary>
+public static class StudentListSortColumns
+{
+    public const string Index = "index";
+    public const string Code = "massar_code";
+    public const string FullName = "full_name";
+    public const string ClassName = "class_name";
+    public const string Gender = "gender";
+    public const string BirthDate = "birth_date";
+
+    /// <summary>Index (#) is a row number, not a data column: sorting by it is a no-op.</summary>
+    public static bool IsSortable(string? column) =>
+        column is Code or FullName or ClassName or Gender or BirthDate;
+}
+
+/// <summary>Gender predicates for student string values, ported from js/shared/gender.js.</summary>
+public static class StudentGender
+{
+    public const string MaleFilter = "M";
+    public const string FemaleFilter = "F";
+
+    public static bool IsMale(string? gender) =>
+        Normalize(gender) is "m" or "male" or "ذكر";
+
+    public static bool IsFemale(string? gender) =>
+        Normalize(gender) is "f" or "female" or "أنثى";
+
+    public static string Label(string? gender)
+    {
+        if (IsMale(gender))
+        {
+            return "ذكر";
+        }
+
+        if (IsFemale(gender))
+        {
+            return "أنثى";
+        }
+
+        return "-";
+    }
+
+    /// <summary>Legacy client filter: M → male, F → female, anything else → all rows.</summary>
+    public static bool Matches(string? gender, string? filter) => filter switch
+    {
+        MaleFilter => IsMale(gender),
+        FemaleFilter => IsFemale(gender),
+        _ => true,
+    };
+
+    private static string Normalize(string? gender) =>
+        (gender ?? string.Empty).Trim().ToLowerInvariant();
+}
+
+/// <summary>Grade colour bands, ported from gradeColor() in students-list.js.</summary>
+public enum StudentGradeBand
+{
+    Excellent,
+    Good,
+    Average,
+    Pass,
+    Poor,
+}
+
+public static class StudentGradeBands
+{
+    /// <summary>Thresholds: ≥16 excellent, ≥14 good, ≥12 average, ≥10 pass, else poor.</summary>
+    public static StudentGradeBand Classify(double value)
+    {
+        if (value >= 16)
+        {
+            return StudentGradeBand.Excellent;
+        }
+
+        if (value >= 14)
+        {
+            return StudentGradeBand.Good;
+        }
+
+        if (value >= 12)
+        {
+            return StudentGradeBand.Average;
+        }
+
+        if (value >= 10)
+        {
+            return StudentGradeBand.Pass;
+        }
+
+        return StudentGradeBand.Poor;
+    }
+}
+
+/// <summary>One students-list query: filters + sort + page (empty string = "all").</summary>
+public sealed record StudentListFilter(
+    string Text = "",
+    string Level = "",
+    string ClassName = "",
+    string Gender = "",
+    string? SortColumn = null,
+    bool SortDescending = false,
+    int Page = 1,
+    int PageSize = StudentListQueryService.DefaultListPageSize);
+
+/// <summary>Level/class dropdown content derived from the year roster.</summary>
+public sealed record StudentListFilterOptions(
+    IReadOnlyList<string> Levels,
+    IReadOnlyList<string> Classes,
+    IReadOnlyDictionary<string, string> SectionToLevel);
+
+/// <summary>Pure filter/sort/page helpers shared by the service and its tests.</summary>
+public static class StudentListFiltering
+{
+    private static readonly CultureInfo ArabicCulture = CultureInfo.GetCultureInfo("ar");
+
+    private static readonly string[] DateFormats =
+    [
+        "yyyy-MM-dd", "yyyy-M-d", "yyyy/MM/dd", "yyyy/M/d",
+        "dd-MM-yyyy", "d-M-yyyy", "dd/MM/yyyy", "d/M/yyyy",
+    ];
+
+    /// <summary>
+    /// Legacy searchStudents(): exact section match, free text over name/family/code
+    /// with a birth-date fallback when no name/code row matches, official-level
+    /// match (else section→level map), M/F gender match.
+    /// </summary>
+    public static IReadOnlyList<StudentDto> Apply(
+        IReadOnlyList<StudentDto> rows,
+        string text,
+        string level,
+        string className,
+        string gender,
+        IReadOnlyDictionary<string, string> sectionToLevel)
+    {
+        string query = (text ?? string.Empty).Trim();
+        string levelName = (level ?? string.Empty).Trim();
+        string section = (className ?? string.Empty).Trim();
+        string genderFilter = (gender ?? string.Empty).Trim();
+
+        List<StudentDto> scoped = rows
+            .Where(s => section.Length == 0 || string.Equals((s.Section ?? string.Empty).Trim(), section, StringComparison.Ordinal))
+            .ToList();
+
+        List<StudentDto> matched = scoped;
+        if (query.Length > 0)
+        {
+            List<StudentDto> nameMatches = scoped.Where(s => MatchesText(s, query)).ToList();
+            matched = nameMatches.Count > 0
+                ? nameMatches
+                : scoped.Where(s => MatchesBirthDate(s, query)).ToList();
+        }
+
+        if (levelName.Length > 0)
+        {
+            matched = matched.Where(s => MatchesLevel(s, levelName, sectionToLevel)).ToList();
+        }
+
+        if (genderFilter.Length > 0)
+        {
+            matched = matched.Where(s => StudentGender.Matches(s.Gender, genderFilter)).ToList();
+        }
+
+        return matched;
+    }
+
+    /// <summary>Legacy applySortToData(): 'ar' compare, '#' and unknown columns are no-ops.</summary>
+    public static List<StudentDto> Sort(IEnumerable<StudentDto> rows, string? column, bool descending)
+    {
+        List<StudentDto> list = rows.ToList();
+        if (!StudentListSortColumns.IsSortable(column))
+        {
+            return list;
+        }
+
+        CompareInfo compare = ArabicCulture.CompareInfo;
+        string key = column!;
+        list.Sort((a, b) =>
+        {
+            int result = compare.Compare(SortKey(a, key), SortKey(b, key), CompareOptions.IgnoreCase);
+            return descending ? -result : result;
+        });
+        return list;
+    }
+
+    /// <summary>Legacy renderStudents(): clamps the page into range, PQ-4 empty total.</summary>
+    public static PagedResult<StudentDto> Page(IReadOnlyList<StudentDto> rows, int page, int pageSize)
+    {
+        int size = pageSize <= 0 ? StudentListQueryService.DefaultListPageSize : pageSize;
+        size = Math.Min(StudentValidation.MaxPageSize, Math.Max(1, size));
+        int total = rows.Count;
+        int totalPages = total == 0 ? 1 : (int)Math.Ceiling(total / (double)size);
+        int current = Math.Min(Math.Max(1, page <= 0 ? 1 : page), totalPages);
+        List<StudentDto> slice = rows.Skip((current - 1) * size).Take(size).ToList();
+        return new PagedResult<StudentDto>(slice, total, current, size, totalPages);
+    }
+
+    /// <summary>section → level map from roster rows (first non-empty level wins).</summary>
+    public static Dictionary<string, string> SectionLevelMap(IEnumerable<StudentDto> rows)
+    {
+        Dictionary<string, string> map = new(StringComparer.Ordinal);
+        foreach (StudentDto row in rows)
+        {
+            string section = (row.Section ?? string.Empty).Trim();
+            string level = (row.Level ?? string.Empty).Trim();
+            if (section.Length > 0 && level.Length > 0 && !map.ContainsKey(section))
+            {
+                map[section] = level;
+            }
+        }
+
+        return map;
+    }
+
+    public static IReadOnlyList<string> DistinctLevels(
+        IEnumerable<StudentDto> rows, IReadOnlyDictionary<string, string> sectionToLevel)
+    {
+        CompareInfo compare = ArabicCulture.CompareInfo;
+        return rows
+            .Select(s => EffectiveLevel(s, sectionToLevel))
+            .Where(l => l.Length > 0)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(l => l, Comparer<string>.Create((a, b) => compare.Compare(a, b, CompareOptions.IgnoreCase)))
+            .ToList();
+    }
+
+    public static IReadOnlyList<string> DistinctClasses(
+        IEnumerable<StudentDto> rows, string level, IReadOnlyDictionary<string, string> sectionToLevel)
+    {
+        string levelName = (level ?? string.Empty).Trim();
+        CompareInfo compare = ArabicCulture.CompareInfo;
+        return rows
+            .Where(s => levelName.Length == 0 || string.Equals(EffectiveLevel(s, sectionToLevel), levelName, StringComparison.Ordinal))
+            .Select(s => (s.Section ?? string.Empty).Trim())
+            .Where(c => c.Length > 0)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(c => c, Comparer<string>.Create((a, b) => compare.Compare(a, b, CompareOptions.IgnoreCase)))
+            .ToList();
+    }
+
+    private static string EffectiveLevel(StudentDto row, IReadOnlyDictionary<string, string> sectionToLevel)
+    {
+        string official = (row.Level ?? string.Empty).Trim();
+        if (official.Length > 0)
+        {
+            return official;
+        }
+
+        string section = (row.Section ?? string.Empty).Trim();
+        return sectionToLevel.TryGetValue(section, out string? mapped) ? mapped : string.Empty;
+    }
+
+    private static bool MatchesText(StudentDto row, string query) =>
+        Contains(row.FullName, query) || Contains(row.FamilyName, query) || Contains(row.Code, query);
+
+    private static bool Contains(string? value, string query) =>
+        !string.IsNullOrEmpty(value) &&
+        value.Contains(query, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Birth-date fallback (PF-4): normalized date equality when the query parses
+    /// as a date, plain substring match otherwise (legacy behavior).
+    /// </summary>
+    private static bool MatchesBirthDate(StudentDto row, string query)
+    {
+        if (string.IsNullOrEmpty(row.BirthDate))
+        {
+            return false;
+        }
+
+        if (TryParseDate(query, out DateOnly wanted) && TryParseDate(row.BirthDate, out DateOnly actual))
+        {
+            return wanted == actual;
+        }
+
+        return Contains(row.BirthDate, query);
+    }
+
+    private static bool TryParseDate(string value, out DateOnly date) =>
+        DateOnly.TryParseExact(value, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out date);
+
+    private static bool MatchesLevel(
+        StudentDto row, string level, IReadOnlyDictionary<string, string> sectionToLevel) =>
+        string.Equals(EffectiveLevel(row, sectionToLevel), level, StringComparison.Ordinal);
+
+    private static string SortKey(StudentDto row, string column) => column switch
+    {
+        StudentListSortColumns.Code => row.Code ?? string.Empty,
+        StudentListSortColumns.FullName => row.FullName ?? string.Empty,
+        StudentListSortColumns.ClassName => row.Section ?? string.Empty,
+        StudentListSortColumns.Gender => row.Gender ?? string.Empty,
+        StudentListSortColumns.BirthDate => row.BirthDate ?? string.Empty,
+        _ => string.Empty,
+    };
+}
+
+public interface IStudentListQueryService
+{
+    Task<PagedResult<StudentDto>> QueryAsync(
+        StudentListFilter filter, string schoolYear, ActorContext actor, CancellationToken ct = default);
+
+    /// <summary>All filtered + sorted rows (print preview prints every filtered row).</summary>
+    Task<IReadOnlyList<StudentDto>> ListAllAsync(
+        StudentListFilter filter, string schoolYear, ActorContext actor, CancellationToken ct = default);
+
+    Task<StudentListFilterOptions> GetFilterOptionsAsync(
+        string schoolYear, ActorContext actor, CancellationToken ct = default);
+}
+
+/// <summary>
+/// students-list queries over the year roster. Filtering/sorting/paging mirror
+/// the legacy client logic exactly (see <see cref="StudentListFiltering"/>);
+/// roster loads stay cycle-scoped through the repository.
+/// </summary>
+public sealed class StudentListQueryService : IStudentListQueryService
+{
+    /// <summary>Legacy PAGE_SIZE (PQ): the list pages by 25, not the default 20.</summary>
+    public const int DefaultListPageSize = 25;
+
+    private readonly IStudentRepository? _repo;
+    private readonly StudentQueryService? _queries;
+
+    public StudentListQueryService(IStudentRepository repo) => _repo = repo;
+
+    /// <summary>Loads the roster through <see cref="StudentQueryService"/> (same scope).</summary>
+    public StudentListQueryService(StudentQueryService queries) => _queries = queries;
+
+    public async Task<PagedResult<StudentDto>> QueryAsync(
+        StudentListFilter filter, string schoolYear, ActorContext actor, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        List<StudentDto> sorted = await QuerySortedAsync(filter, schoolYear, actor, ct).ConfigureAwait(false);
+        return StudentListFiltering.Page(sorted, filter.Page, filter.PageSize);
+    }
+
+    public async Task<IReadOnlyList<StudentDto>> ListAllAsync(
+        StudentListFilter filter, string schoolYear, ActorContext actor, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        return await QuerySortedAsync(filter, schoolYear, actor, ct).ConfigureAwait(false);
+    }
+
+    public async Task<StudentListFilterOptions> GetFilterOptionsAsync(
+        string schoolYear, ActorContext actor, CancellationToken ct = default)
+    {
+        List<StudentDto> roster = await LoadRosterAsync(schoolYear, actor, ct).ConfigureAwait(false);
+        Dictionary<string, string> map = StudentListFiltering.SectionLevelMap(roster);
+        return new StudentListFilterOptions(
+            StudentListFiltering.DistinctLevels(roster, map),
+            StudentListFiltering.DistinctClasses(roster, string.Empty, map),
+            map);
+    }
+
+    private async Task<List<StudentDto>> QuerySortedAsync(
+        StudentListFilter filter, string schoolYear, ActorContext actor, CancellationToken ct)
+    {
+        List<StudentDto> roster = await LoadRosterAsync(schoolYear, actor, ct).ConfigureAwait(false);
+        Dictionary<string, string> map = StudentListFiltering.SectionLevelMap(roster);
+        IReadOnlyList<StudentDto> filtered = StudentListFiltering.Apply(
+            roster, filter.Text, filter.Level, filter.ClassName, filter.Gender, map);
+        return StudentListFiltering.Sort(filtered, filter.SortColumn, filter.SortDescending);
+    }
+
+    private async Task<List<StudentDto>> LoadRosterAsync(
+        string schoolYear, ActorContext actor, CancellationToken ct)
+    {
+        if (_repo is not null)
+        {
+            string cycle = actor.RequireCycle();
+            IReadOnlyList<Student> rows = await _repo
+                .ListByYearAsync(StudentValidation.NormalizeYear(schoolYear), cycle, ct)
+                .ConfigureAwait(false);
+            return rows.Select(StudentMapper.ToDto).ToList();
+        }
+
+        return (await _queries!.ListByYearAsync(schoolYear, actor, ct).ConfigureAwait(false)).ToList();
+    }
+}
