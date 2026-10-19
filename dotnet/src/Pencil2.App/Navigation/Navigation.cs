@@ -191,13 +191,25 @@ public sealed class PageRegistry
             P("settings-school", ["principal", "external-guardian"], PageCycleScope.All),
             P("settings-imports", ["principal", "supervisor", "external-guardian"], PageCycleScope.All),
             P("settings-users", ["principal"], PageCycleScope.All),
-            P("settings-defaults", []),
+            P("settings-defaults", ["principal"], PageCycleScope.All),
             P("app-admin", []),
             P("settings-license", []),
             P("settings-logs", []),
             P("settings-sync", ["principal", "supervisor", "external-guardian"], PageCycleScope.All),
         ];
     }
+}
+
+/// <summary>
+/// Page view-models that load their own data when shown. The shell calls
+/// <see cref="ActivateAsync"/> after every navigation, including the
+/// re-navigation that follows a school-year / cycle switch. Loading must not
+/// hang off the view's Loaded event: WPF reuses the existing view when the next
+/// content has the same view-model type, so Loaded never fires for the new VM.
+/// </summary>
+public interface IPageActivation
+{
+    Task ActivateAsync(CancellationToken ct = default);
 }
 
 /// <summary>Implemented by view-models with unsaved edits; blocks navigation until confirmed.</summary>
@@ -233,6 +245,27 @@ public interface ICycleProvider
     Task<IReadOnlyList<(string CycleCode, string LabelAr, bool IsActive, string Capability)>> ListAsync(CancellationToken ct = default);
     Task<string?> GetActiveAsync(CancellationToken ct = default);
     Task SetActiveAsync(string cycleCode, CancellationToken ct = default);
+}
+
+/// <summary>Active school-year source; shell and import center consume it.</summary>
+public interface ISchoolYearProvider
+{
+    Task<IReadOnlyList<string>> ListAsync(CancellationToken ct = default);
+    Task<string?> GetActiveAsync(CancellationToken ct = default);
+    Task SetActiveAsync(string schoolYear, CancellationToken ct = default);
+    event Action<string>? ActiveYearChanged;
+}
+
+/// <summary>
+/// Awaited work that must finish before a school-year switch completes (e.g. the
+/// official stage rules of the new year). Handlers run inside
+/// <see cref="ISchoolYearProvider.SetActiveAsync"/>, before
+/// <see cref="ISchoolYearProvider.ActiveYearChanged"/> is raised, so pages the
+/// shell re-opens after the switch already see the provisioned data.
+/// </summary>
+public interface ISchoolYearActivationHooks
+{
+    void AddActivationHandler(Func<string, CancellationToken, Task> handler);
 }
 
 /// <summary>
@@ -280,9 +313,18 @@ public sealed class NavigationService : INavigationService
             return false;
         }
 
+        object? previous = CurrentViewModel;
         CurrentViewModel = factory();
         CurrentPageId = id;
         Navigated?.Invoke(this, id);
+
+        // The replaced page is unreachable from now on: release its pending
+        // loads / subscriptions instead of leaving them alive in the background.
+        if (previous is IDisposable disposable && !ReferenceEquals(previous, CurrentViewModel))
+        {
+            disposable.Dispose();
+        }
+
         return true;
     }
 }

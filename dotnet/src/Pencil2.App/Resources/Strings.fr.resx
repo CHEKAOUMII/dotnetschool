@@ -16,6 +16,7 @@
   <data name="Nav.UnsavedMessage" xml:space="preserve"><value>Vous avez des modifications non enregistrées. Quitter sans enregistrer ?</value></data>
   <data name="Switcher.PreviewSuffix" xml:space="preserve"><value>en préparation</value></data>
   <data name="Switcher.Label" xml:space="preserve"><value>Cycle</value></data>
+  <data name="Switcher.SchoolYearLabel" xml:space="preserve"><value>Année scolaire</value></data>
   <data name="Filter.Level" xml:space="preserve"><value>Tous les niveaux</value></data>
   <data name="Filter.Class" xml:space="preserve"><value>Toutes les classes</value></data>
   <data name="Filter.Subject" xml:space="preserve"><value>Toutes les matières</value></data>
@@ -39,6 +40,7 @@
   <data name="Nav.timetable" xml:space="preserve"><value>Emploi du temps</value></data>
   <data name="Nav.settings-school" xml:space="preserve"><value>Établissement</value></data>
   <data name="Nav.settings-users" xml:space="preserve"><value>Utilisateurs</value></data>
+  <data name="Nav.settings-defaults" xml:space="preserve"><value>Données de référence</value></data>
   <data name="Nav.group.students" xml:space="preserve"><value>Gestion des élèves</value></data>
   <data name="Nav.group.students.short" xml:space="preserve"><value>Élèves</value></data>
   <data name="Nav.group.sessions" xml:space="preserve"><value>Gestion des séances</value></data>
@@ -109,7 +111,7 @@
   <data name="Import_Error_INSTITUTION_CODE_MISMATCH" xml:space="preserve"><value>Le code ou nom de l'établissement dans le fichier ne correspond pas.</value></data>
   <data name="Import_Error_CYCLE_MISMATCH" xml:space="preserve"><value>Le cycle d'enseignement dans le fichier ne correspond pas au cycle actif.</value></data>
   <data name="Import_Error_CYCLE_SELECTION_REQUIRED" xml:space="preserve"><value>Plusieurs cycles disponibles. Veuillez sélectionner le cycle actif dans la barre supérieure.</value></data>
-  <data name="Import_Error_NO_USABLE_CYCLE" xml:space="preserve"><value>Aucun cycle actif disponible pour l'importation.</value></data>
+  <data name="Import_Error_NO_USABLE_CYCLE" xml:space="preserve"><value>Aucun cycle autorisé pour cet utilisateur.</value></data>
   <data name="Import_Error_UNKNOWN_STUDENT_CODES" xml:space="preserve"><value>Le fichier contient des codes élèves inexistants dans le cycle actif.</value></data>
   <data name="Import_Error_STUDENTS_REQUIRED" xml:space="preserve"><value>Aucune liste d'élèves pour ce cycle et cette année. Importez d'abord la liste des élèves.</value></data>
   <data name="Import_Error_STUDENTS_UNAVAILABLE" xml:space="preserve"><value>Impossible de charger la liste des élèves.</value></data>
@@ -117,7 +119,9 @@
   <data name="Import_Error_TIMETABLE_UNAVAILABLE" xml:space="preserve"><value>Service emploi du temps non disponible dans cette version.</value></data>
   <data name="Import_Error_ASSESSMENT_UNRESOLVED" xml:space="preserve"><value>Impossible d'identifier l'évaluation dans le fichier de notes.</value></data>
   <data name="Import_Error_INVALID_GRADE" xml:space="preserve"><value>Note non valide dans le fichier (doit être comprise entre 0 et 20).</value></data>
-  <data name="Import_Error_DESTINATION_CONTEXT_UNAVAILABLE" xml:space="preserve"><value>Impossible de déterminer la destination d'enregistrement.</value></data>
+  <data name="Import_Error_DESTINATION_CONTEXT_UNAVAILABLE" xml:space="preserve"><value>Impossible de déterminer la destination d'enregistrement (année scolaire et cycle non spécifiés).</value></data>
+  <data name="Import_Error_DESTINATION_YEAR_MISSING" xml:space="preserve"><value>Impossible de déterminer la destination d'enregistrement (année scolaire non spécifiée).</value></data>
+  <data name="Import_Error_DESTINATION_CYCLE_MISSING" xml:space="preserve"><value>Impossible de déterminer la destination d'enregistrement (cycle d'enseignement non spécifié).</value></data>
   <data name="Import_Error_TEMPLATE_UNKNOWN" xml:space="preserve"><value>Structure de modèle inconnue pour ce fichier.</value></data>
   <data name="Import_Error_TEMPLATE_MISMATCH" xml:space="preserve"><value>Le modèle du fichier ne correspond pas au type de données attendu.</value></data>
   <data name="Import_Error_SEMESTER_UNRESOLVED" xml:space="preserve"><value>Semestre non identifié dans le fichier.</value></data>

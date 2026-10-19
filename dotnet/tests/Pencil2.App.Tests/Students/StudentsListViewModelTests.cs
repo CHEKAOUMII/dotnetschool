@@ -1,0 +1,525 @@
+using Pencil2.App.Navigation;
+using Pencil2.App.Students;
+using Pencil2.Application.Students;
+using Pencil2.Domain.Students;
+using Xunit;
+
+namespace Pencil2.App.Tests.Students;
+
+public sealed class StudentsListViewModelTests
+{
+    private static StudentDto Dto(
+        long id,
+        string code,
+        string fullName,
+        string? gender = null,
+        string? section = null,
+        string level = "",
+        string? birthDate = null)
+    {
+        return new StudentDto(id, code, fullName, null, birthDate, "", gender, section,
+            level, "", "2025/2026", "active", "new", "C");
+    }
+
+    private static StudentsListViewModel Create(
+        List<StudentDto> roster,
+        out FakeListQueries? queries,
+        out FakeFilterStore? store,
+        out FakePrinter? printer,
+        out FakeNavigation? navigation,
+        out FakePrompts? prompts,
+        StudentListFilterState? saved = null,
+        bool listThrows = false,
+        ISchoolYearProvider? yearProvider = null,
+        string schoolYear = "2025/2026",
+        IReadOnlyDictionary<string, string>? derivedLevels = null)
+    {
+        queries = new FakeListQueries(roster, listThrows, derivedLevels);
+        store = new FakeFilterStore(saved ?? new StudentListFilterState());
+        printer = new FakePrinter();
+        navigation = new FakeNavigation();
+        prompts = new FakePrompts();
+        FakeStudentRepository repo = new();
+        return new StudentsListViewModel(
+            new StudentQueryService(repo),
+            new StudentCommandService(repo),
+            new FakeActor(),
+            prompts,
+            listQueries: queries,
+            cardQuery: new FakeCardQuery(),
+            filterStore: store,
+            printer: printer,
+            navigation: navigation,
+            yearProvider: yearProvider)
+        {
+            SchoolYear = schoolYear,
+        };
+    }
+
+    [Fact]
+    public async Task LoadAsyncRestoresPersistedFiltersAndRendersPageOne()
+    {
+        List<StudentDto> roster =
+        [
+            Dto(1, "M1", "أحمد", "m", "S1", "الأولى"),
+            Dto(2, "M2", "بدر", "f", "S2", "الثانية"),
+        ];
+        StudentsListViewModel vm = Create(roster, out _, out _, out _, out _, out _, new StudentListFilterState("أحمد", "", "", ""));
+
+        await vm.LoadAsync();
+
+        Assert.Equal("أحمد", vm.SearchText);
+        Assert.Equal(1, vm.Total);
+        Assert.Equal(1, vm.Page);
+        Assert.Equal("1-1 من 1", vm.RangeText);
+        Assert.Equal("أحمد", vm.Rows.Single().Student.FullName);
+        Assert.Equal(1, vm.Rows.Single().Index);
+        Assert.Equal(["", "الأولى", "الثانية"], vm.Levels.ToList());
+        Assert.Equal(["", "S1", "S2"], vm.Classes.ToList());
+        Assert.True(vm.HasRows);
+        Assert.False(vm.IsEmpty);
+        Assert.Null(vm.ErrorMessage);
+        Assert.Equal("تم عرض 1 تلميذ(ة).", vm.FeedbackMessage);
+    }
+
+    [Fact]
+    public async Task LoadAsyncFailureShowsErrorState()
+    {
+        StudentsListViewModel vm = Create([], out _, out _, out _, out _, out FakePrompts? prompts, null, true);
+
+        await vm.LoadAsync();
+
+        Assert.Equal("تعذر جلب بيانات التلاميذ. حاول مرة أخرى.", vm.ErrorMessage);
+        Assert.Equal(0, vm.Total);
+        Assert.False(vm.IsEmpty);
+        Assert.NotEmpty(prompts!.Toasts);
+    }
+
+    [Fact]
+    public async Task SearchNowAsyncResetsToPageOne()
+    {
+        List<StudentDto> roster = Enumerable.Range(1, 30)
+            .Select(i => Dto(i, $"M{i}", $"طالب {i}", "m", "S1", "الأولى"))
+            .ToList();
+        StudentsListViewModel vm = Create(roster, out _, out _, out _, out _, out _);
+        await vm.LoadAsync();
+        vm.NextPageCommand.Execute(null);
+        Assert.Equal(2, vm.Page);
+
+        vm.SearchText = "طالب 1";
+        await vm.SearchNowAsync();
+
+        Assert.Equal(1, vm.Page);
+        Assert.Equal(11, vm.Total); // طالب 1, طالب 10..19
+    }
+
+    [Fact]
+    public async Task SortCommandTogglesDirectionAndKeepsPage()
+    {
+        List<StudentDto> roster = Enumerable.Range(1, 30)
+            .Select(i => Dto(i, $"M{i:00}", $"طالب {i}", "m", "S1", "الأولى"))
+            .ToList();
+        StudentsListViewModel vm = Create(roster, out _, out _, out _, out _, out _);
+        await vm.LoadAsync();
+        vm.NextPageCommand.Execute(null);
+
+        vm.SortCommand.Execute("full_name");
+        Assert.Equal("full_name", vm.SortColumn);
+        Assert.False(vm.SortDescending);
+        Assert.Equal(2, vm.Page);
+
+        vm.SortCommand.Execute("full_name");
+        Assert.True(vm.SortDescending);
+        Assert.Equal(2, vm.Page);
+
+        vm.SortCommand.Execute("index");
+        Assert.Equal("full_name", vm.SortColumn);
+    }
+
+    [Fact]
+    public async Task PagingNavigatesAndReportsRanges()
+    {
+        List<StudentDto> roster = Enumerable.Range(1, 30)
+            .Select(i => Dto(i, $"M{i}", $"طالب {i}", "m", "S1", "الأولى"))
+            .ToList();
+        StudentsListViewModel vm = Create(roster, out _, out _, out _, out _, out _);
+        await vm.LoadAsync();
+
+        Assert.Equal(25, StudentsListViewModel.ListPageSize);
+        Assert.Equal(2, vm.TotalPages);
+        Assert.Equal([1, 2], vm.PageNumbers.Select(p => p.Number).ToList());
+        Assert.Equal("1-25 من 30", vm.RangeText);
+
+        vm.NextPageCommand.Execute(null);
+        Assert.Equal(2, vm.Page);
+        Assert.Equal(5, vm.Rows.Count);
+        Assert.Equal(26, vm.Rows[0].Index);
+        Assert.Equal("26-30 من 30", vm.RangeText);
+
+        Assert.False(vm.GoToPageCommand.CanExecute(99));
+        Assert.True(vm.GoToPageCommand.CanExecute(1));
+        vm.GoToPageCommand.Execute(1);
+        Assert.Equal(1, vm.Page);
+
+        vm.LastPageCommand.Execute(null);
+        Assert.Equal(2, vm.Page);
+        vm.FirstPageCommand.Execute(null);
+        Assert.Equal(1, vm.Page);
+    }
+
+    [Fact]
+    public async Task PrintCommandSendsEveryFilteredRow()
+    {
+        List<StudentDto> roster = Enumerable.Range(1, 30)
+            .Select(i => Dto(i, $"M{i}", $"طالب {i}", "m", "S1", "الأولى"))
+            .ToList();
+        StudentsListViewModel vm = Create(roster, out _, out _, out FakePrinter? printer, out _, out _);
+        await vm.LoadAsync();
+
+        Assert.True(vm.PrintCommand.CanExecute(null));
+        vm.PrintCommand.Execute(null);
+
+        // PrintDialog is UI-only; the fake records the request instead.
+        await Task.Delay(50);
+        Assert.NotNull(printer!.LastRequest);
+        Assert.Equal(30, printer.LastRequest.Rows.Count);
+        Assert.Equal("كل الأقسام", printer.LastRequest.ClassLabel);
+        Assert.Equal("2025/2026", printer.LastRequest.SchoolYear);
+    }
+
+    [Fact]
+    public async Task PrintCommandDisabledWhenNoRows()
+    {
+        StudentsListViewModel vm = Create([], out _, out _, out _, out _, out FakePrompts? prompts);
+        await vm.LoadAsync();
+
+        Assert.False(vm.PrintCommand.CanExecute(null));
+        await vm.PrintAsync();
+        Assert.Contains(prompts!.Toasts, t => t.Contains("لا توجد بيانات للطباعة"));
+    }
+
+    [Fact]
+    public async Task LevelChangeCascadesClasses()
+    {
+        List<StudentDto> roster =
+        [
+            Dto(1, "M1", "أ", "m", "S1", "الأولى"),
+            Dto(2, "M2", "ب", "f", "S2", "الثانية"),
+        ];
+        StudentsListViewModel vm = Create(roster, out _, out _, out _, out _, out _);
+        await vm.LoadAsync();
+        vm.SelectedClass = "S2";
+
+        vm.SelectedLevel = "الأولى";
+
+        Assert.Equal(["", "S1"], vm.Classes.ToList());
+        Assert.Equal(string.Empty, vm.SelectedClass);
+        await vm.SearchNowAsync();
+        Assert.Equal(1, vm.Total);
+    }
+
+    [Fact]
+    public async Task LoadAsyncShowsSectionsDerivedLevelsWhenStoredLevelIsEmpty()
+    {
+        // Step 3: students.level stays empty; the level lives only in the
+        // sections table (section -> level). The page must still offer the
+        // level/class filters and show each row's effective level.
+        List<StudentDto> roster =
+        [
+            Dto(1, "M1", "أ", "m", "S1", ""),
+            Dto(2, "M2", "ب", "f", "S2", ""),
+        ];
+        Dictionary<string, string> derived = new() { ["S1"] = "الأولى", ["S2"] = "الثانية" };
+        StudentsListViewModel vm = Create(
+            roster, out _, out _, out _, out _, out _, derivedLevels: derived);
+
+        await vm.LoadAsync();
+
+        Assert.Equal(["", "الأولى", "الثانية"], vm.Levels.ToList());
+        Assert.Equal(["", "S1", "S2"], vm.Classes.ToList());
+        Assert.Equal("الأولى", vm.Rows.Single(r => r.Student.Code == "M1").Level);
+        Assert.Equal("الثانية", vm.Rows.Single(r => r.Student.Code == "M2").Level);
+
+        vm.SelectedLevel = "الأولى";
+        await vm.SearchNowAsync();
+
+        Assert.Equal(["", "S1"], vm.Classes.ToList());
+        Assert.Equal(1, vm.Total);
+        Assert.Equal("M1", vm.Rows.Single().Student.Code);
+    }
+
+    [Fact]
+    public async Task CardOpenLoadsAndCloseResets()
+    {
+        StudentDto student = Dto(1, "M1", "أحمد", "m", "S1", "الأولى");
+        StudentsListViewModel vm = Create([student], out _, out _, out _, out _, out _);
+        await vm.LoadAsync();
+
+        await vm.OpenCardAsync(student);
+
+        Assert.True(vm.IsCardOpen);
+        Assert.False(vm.IsCardLoading);
+        Assert.Equal(student, vm.CardStudent);
+        Assert.NotNull(vm.Card);
+        Assert.Equal(3.5, vm.Card.JustifiedHours);
+
+        await vm.OpenCardAsync(null);
+        Assert.True(vm.IsCardOpen);
+
+        vm.CloseCard();
+        Assert.False(vm.IsCardOpen);
+        Assert.Null(vm.Card);
+        Assert.Null(vm.CardStudent);
+    }
+
+    [Fact]
+    public async Task NavigateToProfileUsesCardThenSelection()
+    {
+        StudentDto student = Dto(1, "M1", "أحمد");
+        StudentsListViewModel vm = Create([student], out _, out _, out _, out FakeNavigation? navigation, out _);
+        await vm.LoadAsync();
+
+        await vm.NavigateToProfileAsync();
+        Assert.Empty(navigation!.Pages);
+
+        vm.Selected = vm.Rows.Single();
+        await vm.NavigateToProfileAsync();
+        Assert.Equal(["student-profile-prototype"], navigation.Pages);
+
+        await vm.OpenImportCenterAsync();
+        Assert.Equal(["student-profile-prototype", "settings-imports"], navigation.Pages);
+    }
+
+    [Fact]
+    public async Task ClearFiltersAsyncResetsEverything()
+    {
+        List<StudentDto> roster =
+        [
+            Dto(1, "M1", "أحمد", "m", "S1", "الأولى"),
+            Dto(2, "M2", "بدر", "f", "S2", "الثانية"),
+        ];
+        StudentsListViewModel vm = Create(roster, out _, out FakeFilterStore? store, out _, out _, out _);
+        await vm.LoadAsync();
+        vm.SearchText = "أحمد";
+        vm.SortCommand.Execute("full_name");
+
+        await vm.ClearFiltersAsync();
+
+        Assert.Equal(string.Empty, vm.SearchText);
+        Assert.Null(vm.SortColumn);
+        Assert.Equal(2, vm.Total);
+        Assert.Equal(new StudentListFilterState(), store!.LastSaved);
+    }
+
+    [Fact]
+    public async Task LoadAsyncResolvesActiveYearWhenUnset()
+    {
+        List<StudentDto> roster = [Dto(1, "M1", "أحمد")];
+        StudentsListViewModel vm = Create(roster, out FakeListQueries? queries, out _, out _, out _, out _,
+            yearProvider: new FakeYearProvider("2024/2025"), schoolYear: string.Empty);
+
+        await vm.LoadAsync();
+
+        Assert.Equal("2024/2025", vm.SchoolYear);
+        Assert.Equal("2024/2025", queries!.LastSchoolYear);
+        Assert.Equal(1, vm.Total);
+    }
+
+    [Fact]
+    public async Task DeleteSelectedAsyncKeepsWorking()
+    {
+        StudentDto student = Dto(1, "M1", "أحمد");
+        StudentsListViewModel vm = Create([student], out _, out _, out _, out _, out FakePrompts? prompts);
+        await vm.LoadAsync();
+        vm.Selected = vm.Rows.Single();
+
+        await vm.DeleteSelectedAsync();
+
+        Assert.Contains(prompts!.Toasts, t => t.Contains("تم حذف التلميذ"));
+    }
+
+    private sealed class FakeActor : IActorProvider
+    {
+        public ActorContext Current { get; } = new(7, "C", new HashSet<string> { "admin" });
+    }
+
+    private sealed class FakePrompts : IUserPrompts
+    {
+        public List<string> Toasts { get; } = [];
+
+        public Task<bool> ConfirmAsync(string title, string message, CancellationToken ct = default) =>
+            Task.FromResult(true);
+
+        public void Toast(string message, bool isError = false) => Toasts.Add(message);
+    }
+
+    private sealed class FakeListQueries : IStudentListQueryService
+    {
+        private readonly List<StudentDto> _roster;
+        private readonly bool _throw;
+        private readonly IReadOnlyDictionary<string, string>? _derivedLevels;
+
+        public FakeListQueries(
+            List<StudentDto> roster, bool listThrows = false,
+            IReadOnlyDictionary<string, string>? derivedLevels = null)
+        {
+            _roster = roster;
+            _throw = listThrows;
+            _derivedLevels = derivedLevels;
+        }
+
+        public Task<PagedResult<StudentDto>> QueryAsync(StudentListFilter filter, string schoolYear, ActorContext actor, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+
+        public string? LastSchoolYear { get; private set; }
+
+        public Task<IReadOnlyList<StudentDto>> ListAllAsync(StudentListFilter filter, string schoolYear, ActorContext actor, CancellationToken ct = default)
+        {
+            if (_throw)
+            {
+                throw new InvalidOperationException("store down");
+            }
+
+            LastSchoolYear = schoolYear;
+            return Task.FromResult<IReadOnlyList<StudentDto>>(_roster);
+        }
+
+        public Task<StudentListFilterOptions> GetFilterOptionsAsync(string schoolYear, ActorContext actor, CancellationToken ct = default)
+        {
+            Dictionary<string, string> map = StudentListFiltering.SectionLevelMap(_roster);
+            return Task.FromResult(new StudentListFilterOptions(
+                StudentListFiltering.DistinctLevels(_roster, map, _derivedLevels),
+                StudentListFiltering.DistinctClasses(_roster, string.Empty, map, _derivedLevels),
+                map,
+                _derivedLevels));
+        }
+    }
+
+    private sealed class FakeCardQuery : IStudentCardQuery
+    {
+        public Task<StudentCardDto> BuildAsync(StudentDto student, string schoolYear, ActorContext actor, CancellationToken ct = default) =>
+            Task.FromResult(new StudentCardDto(
+                student, 3.5, 1, true,
+                new StudentCardGradeKpis(14.25, false, 2, 4, 16, 10),
+                [], true, null));
+    }
+
+    private sealed class FakeFilterStore : IStudentListFilterStore
+    {
+        public FakeFilterStore(StudentListFilterState initial) => LastSaved = initial;
+
+        public StudentListFilterState LastSaved { get; private set; }
+
+        public StudentListFilterState Load() => LastSaved;
+
+        public void Save(StudentListFilterState state) => LastSaved = state;
+    }
+
+    private sealed class FakePrinter : IStudentListPrintService
+    {
+        public StudentListPrintRequest? LastRequest { get; private set; }
+
+        public Task PrintAsync(StudentListPrintRequest request, CancellationToken ct = default)
+        {
+            LastRequest = request;
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class FakeNavigation : INavigationService
+    {
+        public List<string> Pages { get; } = [];
+
+        public string? CurrentPageId => Pages.Count == 0 ? null : Pages[^1];
+
+        public event EventHandler<string>? Navigated;
+
+        public void RegisterFactory(string pageId, Func<object> viewModelFactory) =>
+            throw new NotImplementedException();
+
+        public Task<bool> NavigateAsync(string pageId, CancellationToken ct = default)
+        {
+            Pages.Add(pageId);
+            Navigated?.Invoke(this, pageId);
+            return Task.FromResult(true);
+        }
+    }
+
+    private sealed class FakeYearProvider : ISchoolYearProvider
+    {
+        private readonly string? _active;
+
+        public FakeYearProvider(string? active) => _active = active;
+
+        public event Action<string>? ActiveYearChanged;
+
+        public Task<IReadOnlyList<string>> ListAsync(CancellationToken ct = default) =>
+            throw new NotImplementedException();
+
+        public Task<string?> GetActiveAsync(CancellationToken ct = default) =>
+            Task.FromResult(_active);
+
+        public Task SetActiveAsync(string schoolYear, CancellationToken ct = default)
+        {
+            ActiveYearChanged?.Invoke(schoolYear);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class FakeStudentRepository : IStudentRepository
+    {
+        public Task<int> SoftDeleteByIdAsync(long id, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult(1);
+
+        public Task<(IReadOnlyList<Student> Rows, int Total)> ListPagedAsync(string schoolYear, string cycleCode, int pageSize, int offset, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<Student>> ListByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<Student>> GetActiveCodesAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<Student?> GetByCodeAsync(string code, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<Student?> GetByIdAsync(long id, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<Student>> SearchAsync(string schoolYear, string cycleCode, string name, string className, string code, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<long> InsertAsync(Student student, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<BulkUpsertResult> UpsertBulkAsync(IReadOnlyList<Student> students, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<int> UpdateFieldsAsync(long id, string cycleCode, IReadOnlyDictionary<string, object?> fields, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<int> SoftDeleteByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<StudentsByStatusResult> GetByStatusAsync(string schoolYear, string cycleCode, string status, string section, string searchTerm, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<int> UpdateStatusBulkAsync(IReadOnlyList<(long StudentId, string Status)> items, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<CodeIndexEntry>> ListCodeIndexAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlySet<string>> ListCodesAnyCycleAsync(string schoolYear, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<StudentMovementRow>> ListMovementsAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<MovementStats> GetMovementStatsAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task AddMovementAsync(StudentMovement movement, string studentCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<StudentFileRow>> ListFilesByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task SetDocumentStatusAsync(string studentCode, string schoolYear, string cycleCode, string docKey, bool isPresent, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<FilesBulkResult> UpsertFilesBulkAsync(IReadOnlyList<FileUpsertItem> items, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<int> CountTotalAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<(string? Gender, int Count)>> CountByGenderAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<(string? Section, int Count)>> CountBySectionAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<(string Section, string? Level)>> ListSectionLevelsAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<string>> ListSchoolYearsAsync(CancellationToken ct = default) =>
+            throw new NotImplementedException();
+    }
+}

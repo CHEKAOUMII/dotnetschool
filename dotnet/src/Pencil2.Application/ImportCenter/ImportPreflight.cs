@@ -1,6 +1,8 @@
 // Preflight policy and context validation before file validation.
 // Ported from js/import-center/import-preflight-policy.js and import-context.js.
 
+using Pencil2.Domain.Grading;
+
 namespace Pencil2.Application.ImportCenter;
 
 public enum PreflightDecision
@@ -108,7 +110,8 @@ public static class ImportPreflight
         SheetMetadata? fileMetadata = null,
         IReadOnlyList<ImportRow>? parsedRows = null,
         DateTime? fileLastModifiedUtc = null,
-        DateTime? lastImportUtc = null)
+        DateTime? lastImportUtc = null,
+        Func<string, string>? localize = null)
     {
         var checks = new List<PreflightCheck>();
         string action = kind.ToString();
@@ -116,11 +119,16 @@ public static class ImportPreflight
         // 1. Destination context availability
         if (string.IsNullOrWhiteSpace(context.SchoolYear) || string.IsNullOrWhiteSpace(context.CycleCode))
         {
+            var details = ImportPipeline.DestinationUnavailableDetails(context, localize);
+            string message = details.Count > 0
+                ? details[0]
+                : "تعذر التحقق من وجهة الحفظ الحالية (السنة الدراسية أو السلك التعليمي غير محدد).";
+
             var check = new PreflightCheck(
                 Key: "destinationContext",
                 Status: "missing",
                 Code: ImportErrorCodes.DestinationContextUnavailable,
-                Message: "تعذر التحقق من وجهة الحفظ الحالية (السنة الدراسية أو السلك التعليمي غير محدد).",
+                Message: message,
                 Decision: PreflightDecision.Block,
                 IsBlocking: true);
             return new PreflightResult(
@@ -192,7 +200,7 @@ public static class ImportPreflight
             if (detectedCycles.Count == 1)
             {
                 string detectedCycle = detectedCycles.First();
-                if (!string.Equals(detectedCycle, context.CycleCode, StringComparison.OrdinalIgnoreCase))
+                if (!string.Equals(detectedCycle, CanonicalCycle(context.CycleCode), StringComparison.OrdinalIgnoreCase))
                 {
                     var dec = Decide(action, "cycle", "mismatch", "high", "derived");
                     checks.Add(new PreflightCheck(
@@ -246,18 +254,26 @@ public static class ImportPreflight
                 string key = ImportNormalizer.NormalizeKey(levelVal);
                 if (key.Contains("اعدادي") || key.Contains("apic") || key.Contains("1ac") || key.Contains("2ac") || key.Contains("3ac"))
                 {
-                    cycles.Add("collegial");
+                    cycles.Add(CycleCodes.Collegial);
                 }
                 else if (key.Contains("تاهيلي") || key.Contains("باكالوريا") || key.Contains("bac") || key.Contains("جذع") || key.Contains("tc"))
                 {
-                    cycles.Add("qualifiant");
+                    cycles.Add(CycleCodes.Qualifiant);
                 }
                 else if (key.Contains("ابتدائي") || key.Contains("primary"))
                 {
-                    cycles.Add("primary");
+                    cycles.Add(CycleCodes.Primary);
                 }
             }
         }
         return cycles;
     }
+
+    // Accepts legacy short codes ("collegial"/"qualifiant") as well as the canonical ones.
+    private static string CanonicalCycle(string? cycleCode) => cycleCode?.Trim().ToLowerInvariant() switch
+    {
+        "collegial" => CycleCodes.Collegial,
+        "qualifiant" => CycleCodes.Qualifiant,
+        var other => other ?? string.Empty
+    };
 }

@@ -1,11 +1,14 @@
 // Startup sequence (plan G1): unlock DB key -> migrate -> first-run? -> login.
 // Keeps all key/DB orchestration out of App.xaml.cs and out of the views.
 using Microsoft.EntityFrameworkCore;
+using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Settings;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Domain.Grading;
 using Pencil2.Infrastructure.Data;
+using Pencil2.Infrastructure.Data.Lookups;
+using Pencil2.Infrastructure.Data.StageRules;
 using Pencil2.Infrastructure.Encryption;
 using Serilog;
 
@@ -26,17 +29,29 @@ public sealed class StartupCoordinator
     private readonly DatabaseKeyManager _keys;
     private readonly DatabaseKeySource _keySource;
     private readonly IDbContextFactory<Pencil2DbContext> _factory;
+    private readonly ISchoolYearProvider _schoolYearProvider;
+    private readonly ISchoolIdentityStore _identityStore;
 
     public StartupCoordinator(
         Pencil2Options options,
         DatabaseKeyManager keys,
         DatabaseKeySource keySource,
-        IDbContextFactory<Pencil2DbContext> factory)
+        IDbContextFactory<Pencil2DbContext> factory,
+        ISchoolYearProvider schoolYearProvider,
+        ISchoolYearActivationHooks activationHooks,
+        ISchoolIdentityStore identityStore)
     {
+        ArgumentNullException.ThrowIfNull(activationHooks);
         _options = options;
         _keys = keys;
         _keySource = keySource;
         _factory = factory;
+        _schoolYearProvider = schoolYearProvider;
+        _identityStore = identityStore;
+
+        // Awaited inside the year switch (before ActiveYearChanged and before the
+        // shell re-opens the page), so the new year's rules exist when it loads.
+        activationHooks.AddActivationHandler(EnsureYearRulesAsync);
     }
 
     public bool EncryptionEnabled => _options.EncryptionEnabled;
@@ -93,6 +108,98 @@ public sealed class StartupCoordinator
     {
         await using Pencil2DbContext db = await _factory.CreateDbContextAsync().ConfigureAwait(false);
         await db.Database.MigrateAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Idempotent lookup upsert (cycles, levels, subjects, streams): run after
+    /// migrate, before any user or student writes (user_cycle_access and
+    /// students both carry cycle FKs). Once the catalogs exist, the official rule
+    /// seeds are provisioned for the active school year; that step is best-effort
+    /// and never blocks startup (a missing/invalid year is not an error).
+    /// </summary>
+    public async Task SeedLookupsAsync()
+    {
+        await using Pencil2DbContext db = await _factory.CreateDbContextAsync().ConfigureAwait(false);
+        await LookupSeeder.SeedAsync(db).ConfigureAwait(false);
+
+        string? year;
+        try
+        {
+            year = await _schoolYearProvider.GetActiveAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Reading the active school year after lookup seeding failed");
+            return;
+        }
+
+        await EnsureYearRulesAsync(year, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Provisions the official stage-rule rows for the currently active school
+    /// year (no lookup re-seed). A blank/missing year is a silent no-op, and a
+    /// failure is logged, never thrown: rules are best-effort at startup.
+    /// </summary>
+    public async Task EnsureYearRulesAsync(CancellationToken ct = default)
+    {
+        string? year;
+        try
+        {
+            year = await _schoolYearProvider.GetActiveAsync(ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.Warning(ex, "Reading the active school year for stage-rule provisioning failed");
+            return;
+        }
+
+        await EnsureYearRulesAsync(year, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Only the school's persisted year (school_identity) is synced to a newer
+    /// seed; any other year (a session-only switch, e.g. browsing last year) is
+    /// created when missing but never rewritten, so past rules stay as they were.
+    /// Never throws: a failed provisioning is logged and the caller carries on
+    /// (missing rules then surface as MISSING_RULE).
+    /// </summary>
+    private async Task EnsureYearRulesAsync(string? schoolYear, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(schoolYear))
+        {
+            return;
+        }
+
+        string year = schoolYear.Trim();
+        try
+        {
+            RuleProvisionMode mode = await ResolveProvisionModeAsync(year, ct).ConfigureAwait(false);
+            await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+            RuleProvisionResult result = await RuleProvisioner.EnsureYearAsync(db, year, mode, ct).ConfigureAwait(false);
+            if (result.SkipReason == RuleProvisionSkips.Unmanaged)
+            {
+                Log.Information(
+                    "Stage rules for {SchoolYear} were not provisioned by this app (no seed_version); left untouched",
+                    year);
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Stage-rule provisioning failed for {SchoolYear}", year);
+        }
+    }
+
+    private async Task<RuleProvisionMode> ResolveProvisionModeAsync(string year, CancellationToken ct)
+    {
+        SchoolIdentity identity = await _identityStore.GetAsync(ct).ConfigureAwait(false);
+        return string.Equals(identity.SchoolYear?.Trim(), year, StringComparison.OrdinalIgnoreCase)
+            ? RuleProvisionMode.CreateOrSync
+            : RuleProvisionMode.CreateOnly;
     }
 
     public async Task<bool> HasAnyUserAsync()
@@ -159,6 +266,7 @@ public sealed class FirstRunSetupService : IFirstRunSetup
         }
 
         await _startup.MigrateAsync().ConfigureAwait(false);
+        await _startup.SeedLookupsAsync().ConfigureAwait(false);
         if (await _startup.HasAnyUserAsync().ConfigureAwait(false))
         {
             throw new InvalidOperationException("الإعداد الأولي تم مسبقا");

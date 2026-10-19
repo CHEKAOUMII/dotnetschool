@@ -1,0 +1,19 @@
+cycle_code,stream_code,label_ar,is_wildcard
+primary,*,*,true
+secondary_collegial,*,*,true
+secondary_qualifiant,*,*,true
+secondary_qualifiant,TCS,الجذع المشترك العلمي,false
+secondary_qualifiant,TCLSH,الجذع المشترك للآداب والعلوم الإنسانية,false
+secondary_qualifiant,1BACSM,الأولى باكالوريا العلوم الرياضية,false
+secondary_qualifiant,1BACSE,الأولى باكالوريا علوم تجريبية,false
+secondary_qualifiant,1BACSEG,الأولى باكالوريا علوم الإقتصاد والتدبير,false
+secondary_qualifiant,1BACSH,الأولى باكالوريا آداب وعلوم إنسانية,false
+secondary_qualifiant,2BACSMA,الثانية باكالوريا علوم رياضية أ,false
+secondary_qualifiant,2BACSMB,الثانية باكالوريا علوم رياضية ب,false
+secondary_qualifiant,2BACSVT,الثانية باكالوريا علوم الحياة والأرض,false
+secondary_qualifiant,2BACSP,الثانية باكالوريا علوم فيزيائية,false
+secondary_qualifiant,2BACSH,الثانية باكالوريا علوم إنسانية,false
+secondary_qualifiant,2BACLET,الثانية باكالوريا آداب,false
+secondary_qualifiant,2BACSEC,الثانية باكالوريا علوم الإقتصاد والتدبير,false
+secondary_qualifiant,2BACSGC,الثانية باكالوريا علوم التدبير المحاسباتي,false
+secondary_qualifiant,2BACAO,الثانية باكالوريا تعليم أصيل,false

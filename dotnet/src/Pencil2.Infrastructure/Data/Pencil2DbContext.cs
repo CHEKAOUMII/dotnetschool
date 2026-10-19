@@ -63,9 +63,15 @@ public partial class Pencil2DbContext : DbContext
         return base.SaveChangesAsync(cancellationToken);
     }
 
+    /// <summary>
+    /// UTC "now" from the same clock that stamps created_at/updated_at, so rows
+    /// written alongside an auditable entity (e.g. rule_change_log) share its time source.
+    /// </summary>
+    public DateTime UtcNow => _clock.GetUtcNow().UtcDateTime;
+
     private void StampTimestamps()
     {
-        DateTime now = _clock.GetUtcNow().UtcDateTime;
+        DateTime now = UtcNow;
         foreach (EntityEntry<AuditableEntity> entry in ChangeTracker.Entries<AuditableEntity>())
         {
             switch (entry.State)

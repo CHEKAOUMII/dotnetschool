@@ -3,6 +3,7 @@
 using Microsoft.EntityFrameworkCore;
 using Pencil2.Domain.Absences;
 using Pencil2.Domain.Identity;
+using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Students;
 
 namespace Pencil2.Infrastructure.Data;
@@ -22,6 +23,28 @@ public sealed partial class Pencil2DbContext
     public DbSet<PageRoleAccessRow> PageRoleAccess => Set<PageRoleAccessRow>();
     public DbSet<LoginAttemptRow> LoginAttempts => Set<LoginAttemptRow>();
 
+    #region LOOKUPS-2A (step 2a owns this region)
+    public DbSet<Cycle> Cycles => Set<Cycle>();
+    public DbSet<EducationLevel> EducationLevels => Set<EducationLevel>();
+    public DbSet<EducationSubject> EducationSubjects => Set<EducationSubject>();
+    public DbSet<Section> Sections => Set<Section>();
+    public DbSet<StreamMaster> StreamMasters => Set<StreamMaster>();
+    public DbSet<LevelAlias> LevelAliases => Set<LevelAlias>();
+    public DbSet<SubjectAlias> SubjectAliases => Set<SubjectAlias>();
+    public DbSet<TeacherAlias> TeacherAliases => Set<TeacherAlias>();
+    public DbSet<SectionAlias> SectionAliases => Set<SectionAlias>();
+    public DbSet<CycleProfile> CycleProfiles => Set<CycleProfile>();
+    public DbSet<CycleProfileAssignment> CycleProfileAssignments => Set<CycleProfileAssignment>();
+    public DbSet<RuleSet> RuleSets => Set<RuleSet>();
+    public DbSet<CoefficientRule> CoefficientRules => Set<CoefficientRule>();
+    public DbSet<ExamCountRule> ExamCountRules => Set<ExamCountRule>();
+    public DbSet<SubjectWeightRule> SubjectWeightRules => Set<SubjectWeightRule>();
+    public DbSet<RuleChangeLog> RuleChangeLogs => Set<RuleChangeLog>();
+    #region UNRESOLVED-2B (step 2b owns this region: UnresolvedReference only)
+    public DbSet<UnresolvedReference> UnresolvedReferences => Set<UnresolvedReference>();
+    #endregion
+    #endregion
+
     static partial void ConfigureModuleEntities(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfiguration(new StudentEntityConfiguration());
@@ -35,6 +58,45 @@ public sealed partial class Pencil2DbContext
         modelBuilder.ApplyConfiguration(new SchoolIdentityRowConfiguration());
         modelBuilder.ApplyConfiguration(new PageRoleAccessConfiguration());
         modelBuilder.ApplyConfiguration(new LoginAttemptConfiguration());
+
+        #region LOOKUPS-2A (step 2a owns this region)
+        modelBuilder.ApplyConfiguration(new Lookups.CycleEntityConfiguration());
+        modelBuilder.ApplyConfiguration(new Lookups.EducationLevelEntityConfiguration());
+        modelBuilder.ApplyConfiguration(new Lookups.EducationSubjectEntityConfiguration());
+        modelBuilder.ApplyConfiguration(new Lookups.SectionEntityConfiguration());
+        modelBuilder.ApplyConfiguration(new Lookups.StreamMasterEntityConfiguration());
+        modelBuilder.ApplyConfiguration(new Lookups.LevelAliasEntityConfiguration());
+        modelBuilder.ApplyConfiguration(new Lookups.SubjectAliasEntityConfiguration());
+        modelBuilder.ApplyConfiguration(new Lookups.TeacherAliasEntityConfiguration());
+        modelBuilder.ApplyConfiguration(new Lookups.SectionAliasEntityConfiguration());
+        modelBuilder.ApplyConfiguration(new Lookups.CycleProfileEntityConfiguration());
+        modelBuilder.ApplyConfiguration(new Lookups.CycleProfileAssignmentEntityConfiguration());
+        modelBuilder.ApplyConfiguration(new Lookups.RuleSetEntityConfiguration());
+        modelBuilder.ApplyConfiguration(new Lookups.CoefficientRuleEntityConfiguration());
+        modelBuilder.ApplyConfiguration(new Lookups.ExamCountRuleEntityConfiguration());
+        modelBuilder.ApplyConfiguration(new Lookups.SubjectWeightRuleEntityConfiguration());
+        modelBuilder.ApplyConfiguration(new Lookups.RuleChangeLogEntityConfiguration());
+        #region UNRESOLVED-2B (step 2b owns this region: UnresolvedReference only)
+        modelBuilder.ApplyConfiguration(new UnresolvedReferenceEntityConfiguration());
+        #endregion
+        #endregion
+        #region MODEL3 (step 3 owns this region)
+        modelBuilder.ApplyConfiguration(new StudentLookupIndexConfiguration());
+        modelBuilder.ApplyConfiguration(new AbsenceLookupIndexConfiguration());
+        modelBuilder.ApplyConfiguration(new CorrespondenceLookupIndexConfiguration());
+        modelBuilder.ApplyConfiguration(new StudentLookupForeignKeyConfiguration());
+        modelBuilder.ApplyConfiguration(new GradeLookupConfiguration());
+        modelBuilder.ApplyConfiguration(new TeacherAssignmentLookupConfiguration());
+        modelBuilder.ApplyConfiguration(new TeacherAffiliationLookupConfiguration());
+        modelBuilder.ApplyConfiguration(new CoefficientRuleLookupConfiguration());
+        modelBuilder.ApplyConfiguration(new ExamCountRuleLookupConfiguration());
+        modelBuilder.ApplyConfiguration(new SubjectWeightRuleLookupConfiguration());
+        modelBuilder.ApplyConfiguration(new SectionLookupConfiguration());
+        modelBuilder.ApplyConfiguration(new LevelAliasLookupConfiguration());
+        modelBuilder.ApplyConfiguration(new SubjectAliasLookupConfiguration());
+        modelBuilder.ApplyConfiguration(new UserCycleAccessLookupConfiguration());
+        modelBuilder.ApplyConfiguration(new CycleProfileAssignmentLookupConfiguration());
+        #endregion
         modelBuilder.ApplyUtcTextConventions();
     }
 }

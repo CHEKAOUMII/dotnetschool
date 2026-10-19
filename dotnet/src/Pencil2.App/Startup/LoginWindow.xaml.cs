@@ -7,12 +7,32 @@ namespace Pencil2.App.Startup;
 public partial class LoginWindow : Window
 {
     private readonly LoginService _login;
+    private readonly RememberedLogin _remembered;
 
-    public LoginWindow(LoginService login)
+    public LoginWindow(LoginService login, RememberedLogin? remembered = null)
     {
         _login = login;
+        _remembered = remembered ?? new RememberedLogin();
         InitializeComponent();
-        Loaded += (_, _) => UserBox.Focus();
+
+        string? savedUser = _remembered.Load();
+        if (savedUser is not null)
+        {
+            UserBox.Text = savedUser;
+            RememberCheck.IsChecked = true;
+        }
+
+        Loaded += (_, _) =>
+        {
+            if (savedUser is null)
+            {
+                UserBox.Focus();
+            }
+            else
+            {
+                PasswordBox.Focus();
+            }
+        };
     }
 
     private async void Login_Click(object sender, RoutedEventArgs e)
@@ -23,6 +43,7 @@ public partial class LoginWindow : Window
             LoginResult result = await _login.LoginAsync(UserBox.Text, PasswordBox.Password).ConfigureAwait(true);
             if (result.Succeeded)
             {
+                _remembered.Save(RememberCheck.IsChecked == true ? UserBox.Text : null);
                 DialogResult = true;
                 return;
             }

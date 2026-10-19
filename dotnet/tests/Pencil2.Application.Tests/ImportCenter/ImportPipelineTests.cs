@@ -143,4 +143,74 @@ public sealed class ImportPipelineTests
             File.Delete(path);
         }
     }
+
+    [Theory]
+    [InlineData("", "", "والسلك التعليمي غير محددين")]
+    [InlineData("", "collegial", "السنة الدراسية غير محددة")]
+    [InlineData("2025/2026", "", "السلك التعليمي غير محدد")]
+    public async Task PreviewFailsClosedWhenDestinationContextIsMissing(string schoolYear, string cycleCode, string expectedDetailSubstring)
+    {
+        var pipeline = new ImportPipeline(new[] { new FakeReader() }, new[] { new FakeValidator() }, Array.Empty<IImportCommitter>());
+        var context = new ImportContext(schoolYear, "INST1", cycleCode, 1, Writer);
+
+        ImportPreview preview = await pipeline.PreviewWithRowsAsync(ImportKind.MassarStudents, "f.csv", context);
+
+        Assert.Null(preview.Review);
+        Assert.NotNull(preview.Failure);
+        Assert.Equal(ImportErrorCodes.DestinationContextUnavailable, preview.Failure.Code);
+        Assert.Equal(ImportSaveState.NoneSaved, preview.Failure.SaveState);
+        string detail = Assert.Single(preview.Failure.Details);
+        Assert.Contains(expectedDetailSubstring, detail);
+    }
+
+    [Fact]
+    public void DestinationUnavailableDetailsReturnsEmptyWhenContextIsComplete()
+    {
+        var context = new ImportContext("2025/2026", "INST1", "collegial", 1);
+        IReadOnlyList<string> details = ImportPipeline.DestinationUnavailableDetails(context);
+        Assert.Empty(details);
+    }
+
+    [Theory]
+    [InlineData("", "", "année scolaire et cycle non spécifiés")]
+    [InlineData("", "collegial", "année scolaire non spécifiée")]
+    [InlineData("2025/2026", "", "cycle d'enseignement non spécifié")]
+    public void DestinationUnavailableDetailsUsesLocalizeDelegateWhenSupplied(string schoolYear, string cycleCode, string expectedSubstring)
+    {
+        var frMap = new Dictionary<string, string>
+        {
+            ["Import_Error_DESTINATION_CONTEXT_UNAVAILABLE"] = "Impossible de déterminer la destination d'enregistrement (année scolaire et cycle non spécifiés).",
+            ["Import_Error_DESTINATION_YEAR_MISSING"] = "Impossible de déterminer la destination d'enregistrement (année scolaire non spécifiée).",
+            ["Import_Error_DESTINATION_CYCLE_MISSING"] = "Impossible de déterminer la destination d'enregistrement (cycle d'enseignement non spécifié).",
+        };
+
+        var context = new ImportContext(schoolYear, "INST1", cycleCode, 1);
+        IReadOnlyList<string> details = ImportPipeline.DestinationUnavailableDetails(context, key => frMap.GetValueOrDefault(key, string.Empty));
+
+        string detail = Assert.Single(details);
+        Assert.Contains(expectedSubstring, detail);
+    }
+
+    [Fact]
+    public async Task PreviewWithRowsAsyncUsesPipelineLocalizeDelegate()
+    {
+        var frMap = new Dictionary<string, string>
+        {
+            ["Import_Error_DESTINATION_YEAR_MISSING"] = "Impossible de déterminer la destination d'enregistrement (année scolaire non spécifiée).",
+        };
+
+        var pipeline = new ImportPipeline(
+            new[] { new FakeReader() },
+            new[] { new FakeValidator() },
+            Array.Empty<IImportCommitter>(),
+            key => frMap.GetValueOrDefault(key, string.Empty));
+
+        var context = new ImportContext("", "INST1", "collegial", 1, Writer);
+        ImportPreview preview = await pipeline.PreviewWithRowsAsync(ImportKind.MassarStudents, "f.csv", context);
+
+        Assert.NotNull(preview.Failure);
+        string detail = Assert.Single(preview.Failure.Details);
+        Assert.Contains("année scolaire non spécifiée", detail);
+    }
 }
+

@@ -2,7 +2,14 @@ using Microsoft.Extensions.DependencyInjection;
 using Pencil2.App.ImportCenter;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
+using Pencil2.Application.Auth;
 using Pencil2.Application.ImportCenter;
+using Pencil2.Application.SettingsMin;
+using Pencil2.Application.Students;
+using Pencil2.App.Settings;
+using Pencil2.App.Students;
+using Pencil2.Domain.Common;
+using Pencil2.Domain.Grading;
 using Xunit;
 
 namespace Pencil2.App.Tests.ImportCenter;
@@ -111,5 +118,221 @@ public sealed class ImportCenterViewModelTests
         vm.AcknowledgeStaleFile = true;
         // Still false because Review is null
         Assert.False(vm.CanCommit);
+    }
+
+    private const string Password = "Adm1n-passw0rd!";
+
+    private static async Task<TestHost> CreateSignedInHostAsync()
+    {
+        TestHost host = new();
+        await host.Services.GetRequiredService<IFirstRunSetup>()
+            .CreateInitialAdminAsync("admin", string.Empty, Password);
+        Assert.True((await host.Services.GetRequiredService<LoginService>().LoginAsync("admin", Password)).Succeeded);
+        await host.Services.GetRequiredService<AppSession>().InitializeAfterLoginAsync();
+        return host;
+    }
+
+    [Fact]
+    public async Task ContextBuiltFromSchoolYearProviderAndReflectsActiveYear()
+    {
+        using TestHost host = await CreateSignedInHostAsync();
+
+        ISchoolYearProvider yearProvider = host.Services.GetRequiredService<ISchoolYearProvider>();
+        await yearProvider.SetActiveAsync("2024/2025");
+
+        ImportCenterViewModel vm = (ImportCenterViewModel)PageViewModelFactory.Create(host.Services, typeof(ImportCenterViewModel));
+        await vm.RefreshStateAsync();
+
+        Assert.Equal("2024/2025", vm.Context.SchoolYear);
+        Assert.Equal(CycleCodes.Collegial, vm.Context.CycleCode);
+        Assert.Equal("Import_Idle", vm.StatusKey);
+        Assert.Null(vm.FailureMessage);
+    }
+
+    [Fact]
+    public async Task MissingYearMissingCycleAndBothMissingProduceDistinctMessages()
+    {
+        using TestHost host = await CreateSignedInHostAsync();
+        ILocalizer localizer = host.Services.GetRequiredService<ILocalizer>();
+        string yearMissingMsg = localizer.GetString("Import_Error_DESTINATION_YEAR_MISSING");
+        string cycleMissingMsg = localizer.GetString("Import_Error_NO_USABLE_CYCLE");
+        string bothMissingMsg = localizer.GetString("Import_Error_DESTINATION_CONTEXT_UNAVAILABLE");
+
+        // Assert all 3 messages are distinct
+        Assert.NotEqual(yearMissingMsg, cycleMissingMsg);
+        Assert.NotEqual(yearMissingMsg, bothMissingMsg);
+        Assert.NotEqual(cycleMissingMsg, bothMissingMsg);
+
+        TrackingYearProvider emptyYearProvider = new() { ActiveYear = null };
+        TrackingYearProvider validYearProvider = new() { ActiveYear = "2024/2025" };
+
+        // Case 1: missing cycle (actor has no cycle)
+        TrackingActorProvider noCycleActor = new(new ActorContext(1, string.Empty, new HashSet<string> { "admin" }));
+        ImportCenterViewModel vmCycleMissing = new(
+            host.Services.GetRequiredService<ImportPipeline>(),
+            host.Services.GetRequiredService<IStudentRepository>(),
+            host.Services.GetRequiredService<ISchoolIdentityStore>(),
+            noCycleActor,
+            host.Services.GetRequiredService<Pencil2.Infrastructure.Audit.IAuditReader>(),
+            host.Services.GetRequiredService<IUserPrompts>(),
+            localizer,
+            validYearProvider);
+
+        await vmCycleMissing.RefreshStateAsync();
+
+        Assert.Equal("Import_Failed", vmCycleMissing.StatusKey);
+        Assert.Equal(cycleMissingMsg, vmCycleMissing.FailureMessage);
+        Assert.All(vmCycleMissing.Cards, c =>
+        {
+            Assert.False(c.IsEnabled);
+            Assert.Equal(cycleMissingMsg, c.DisabledReason);
+        });
+
+        // Case 2: missing year
+        TrackingActorProvider validActor = new(new ActorContext(1, CycleCodes.Collegial, new HashSet<string> { "admin" }));
+        ImportCenterViewModel vmYearMissing = new(
+            host.Services.GetRequiredService<ImportPipeline>(),
+            host.Services.GetRequiredService<IStudentRepository>(),
+            host.Services.GetRequiredService<ISchoolIdentityStore>(),
+            validActor,
+            host.Services.GetRequiredService<Pencil2.Infrastructure.Audit.IAuditReader>(),
+            host.Services.GetRequiredService<IUserPrompts>(),
+            localizer,
+            emptyYearProvider);
+
+        await vmYearMissing.RefreshStateAsync();
+        Assert.Equal("Import_Failed", vmYearMissing.StatusKey);
+        Assert.Equal(yearMissingMsg, vmYearMissing.FailureMessage);
+        Assert.All(vmYearMissing.Cards, c =>
+        {
+            Assert.False(c.IsEnabled);
+            Assert.Equal(yearMissingMsg, c.DisabledReason);
+        });
+
+        // Case 3: both missing
+        TrackingActorProvider emptyActorProvider = new(new ActorContext(1, string.Empty, new HashSet<string> { "admin" }));
+        ImportCenterViewModel vmBothMissing = new(
+            host.Services.GetRequiredService<ImportPipeline>(),
+            host.Services.GetRequiredService<IStudentRepository>(),
+            host.Services.GetRequiredService<ISchoolIdentityStore>(),
+            emptyActorProvider,
+            host.Services.GetRequiredService<Pencil2.Infrastructure.Audit.IAuditReader>(),
+            host.Services.GetRequiredService<IUserPrompts>(),
+            localizer,
+            emptyYearProvider);
+
+        await vmBothMissing.RefreshStateAsync();
+        Assert.Equal("Import_Failed", vmBothMissing.StatusKey);
+        Assert.Equal(bothMissingMsg, vmBothMissing.FailureMessage);
+        Assert.All(vmBothMissing.Cards, c =>
+        {
+            Assert.False(c.IsEnabled);
+            Assert.Equal(bothMissingMsg, c.DisabledReason);
+        });
+    }
+
+    [Fact]
+    public async Task RecoveryFromDestinationFailureResetsStatusToIdle()
+    {
+        using TestHost host = await CreateSignedInHostAsync();
+        TrackingYearProvider yearProvider = new() { ActiveYear = null };
+        TrackingActorProvider actor = new(new ActorContext(1, CycleCodes.Collegial, new HashSet<string> { "admin" }));
+
+        ImportCenterViewModel vm = new(
+            host.Services.GetRequiredService<ImportPipeline>(),
+            host.Services.GetRequiredService<IStudentRepository>(),
+            host.Services.GetRequiredService<ISchoolIdentityStore>(),
+            actor,
+            host.Services.GetRequiredService<Pencil2.Infrastructure.Audit.IAuditReader>(),
+            host.Services.GetRequiredService<IUserPrompts>(),
+            host.Services.GetRequiredService<ILocalizer>(),
+            yearProvider);
+
+        await vm.RefreshStateAsync();
+        Assert.Equal("Import_Failed", vm.StatusKey);
+        Assert.NotNull(vm.FailureMessage);
+
+        // Recover: year becomes available
+        yearProvider.ActiveYear = "2025/2026";
+        await vm.RefreshStateAsync();
+
+        Assert.Equal("Import_Idle", vm.StatusKey);
+        Assert.Null(vm.FailureMessage);
+    }
+
+    [Fact]
+    public async Task CommitPreservesCommittedStatusWithoutBeingOverwrittenByRefresh()
+    {
+        using TestHost host = await CreateSignedInHostAsync();
+        ISchoolYearProvider yearProvider = host.Services.GetRequiredService<ISchoolYearProvider>();
+        await yearProvider.SetActiveAsync("2024/2025");
+
+        ImportCenterViewModel vm = (ImportCenterViewModel)PageViewModelFactory.Create(host.Services, typeof(ImportCenterViewModel));
+        await vm.RefreshStateAsync();
+
+        vm.SelectedCard = vm.Cards.First(c => c.Kind == ImportKind.MassarStudents);
+        vm.SetPreviewForTesting(new ImportReviewReport(
+            ImportKind.MassarStudents, "test.xlsx", 1, 1, Array.Empty<RowReject>(), Array.Empty<string>(), CanCommit: true));
+
+        await vm.CommitAsync(default);
+
+        Assert.Equal("Import_Committed", vm.StatusKey);
+        Assert.Null(vm.FailureMessage);
+    }
+
+    [Fact]
+    public async Task HasReviewReflectsPreviewAndNotifiesView()
+    {
+        using TestHost host = await CreateSignedInHostAsync();
+        ImportCenterViewModel vm = (ImportCenterViewModel)PageViewModelFactory.Create(host.Services, typeof(ImportCenterViewModel));
+        await vm.RefreshStateAsync();
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        Assert.False(vm.HasReview);
+
+        vm.SetPreviewForTesting(new ImportReviewReport(
+            ImportKind.MassarStudents, "test.xlsx", 1, 1, Array.Empty<RowReject>(), Array.Empty<string>(), CanCommit: true));
+
+        Assert.True(vm.HasReview);
+        Assert.Contains(nameof(vm.HasReview), changed);
+    }
+
+    [Fact]
+    public async Task YearSwitchChangesContextOnNextNavigation()
+    {
+        using TestHost host = await CreateSignedInHostAsync();
+
+        ISchoolYearProvider yearProvider = host.Services.GetRequiredService<ISchoolYearProvider>();
+        await yearProvider.SetActiveAsync("2024/2025");
+
+        ImportCenterViewModel vm1 = (ImportCenterViewModel)PageViewModelFactory.Create(host.Services, typeof(ImportCenterViewModel));
+        await vm1.RefreshStateAsync();
+        Assert.Equal("2024/2025", vm1.Context.SchoolYear);
+
+        await yearProvider.SetActiveAsync("2026/2027");
+
+        ImportCenterViewModel vm2 = (ImportCenterViewModel)PageViewModelFactory.Create(host.Services, typeof(ImportCenterViewModel));
+        await vm2.RefreshStateAsync();
+        Assert.Equal("2026/2027", vm2.Context.SchoolYear);
+    }
+
+    private sealed class TrackingYearProvider : ISchoolYearProvider
+    {
+        public string? ActiveYear { get; set; }
+        public event Action<string>? ActiveYearChanged;
+        public Task<string?> GetActiveAsync(CancellationToken ct = default) => Task.FromResult(ActiveYear);
+        public Task<IReadOnlyList<string>> ListAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<string>>([]);
+        public Task SetActiveAsync(string schoolYear, CancellationToken ct = default)
+        {
+            ActiveYear = schoolYear;
+            ActiveYearChanged?.Invoke(schoolYear);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class TrackingActorProvider : IActorProvider
+    {
+        public ActorContext Current { get; }
+        public TrackingActorProvider(ActorContext current) => Current = current;
     }
 }

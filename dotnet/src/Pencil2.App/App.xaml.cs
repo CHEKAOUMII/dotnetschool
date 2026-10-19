@@ -53,12 +53,18 @@ public partial class App : System.Windows.Application
                 services.GetRequiredService<ThemeManager>(),
                 localizer,
                 session,
+                session,
                 session.User?.Role ?? "viewer");
             ShellWindow window = new() { DataContext = shellViewModel };
             MainWindow = window;
             ShutdownMode = ShutdownMode.OnMainWindowClose;
             window.Show();
             await shellViewModel.LoadCyclesAsync().ConfigureAwait(true);
+            await shellViewModel.LoadSchoolYearsAsync().ConfigureAwait(true);
+
+            // Open the home page once the year/cycle context exists; without
+            // this the content area stays empty until a sidebar click.
+            await shellViewModel.NavigateHomeAsync().ConfigureAwait(true);
         }
         catch (Exception ex)
         {
@@ -88,6 +94,7 @@ public partial class App : System.Windows.Application
         if (!startup.KeyFileMissing)
         {
             await startup.MigrateAsync().ConfigureAwait(true);
+            await startup.SeedLookupsAsync().ConfigureAwait(true);
         }
 
         if (await setup.IsSetupRequiredAsync().ConfigureAwait(true))
@@ -107,6 +114,7 @@ public partial class App : System.Windows.Application
 
         AppSession session = services.GetRequiredService<AppSession>();
         await session.InitializeAfterLoginAsync().ConfigureAwait(true);
+        await startup.EnsureYearRulesAsync().ConfigureAwait(true);
         if (session.User is { } user)
         {
             await services.GetRequiredService<EfUserCredentialStore>().TouchLastLoginAsync(user.Id).ConfigureAwait(true);

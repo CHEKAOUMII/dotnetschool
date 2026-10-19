@@ -103,22 +103,77 @@ public sealed class ImportPipeline
     private readonly IReadOnlyList<IImportReader> _readers;
     private readonly IReadOnlyList<IImportValidator> _validators;
     private readonly IReadOnlyList<IImportCommitter> _committers;
+    private readonly Func<string, string>? _localize;
 
     public ImportPipeline(
         IEnumerable<IImportReader> readers,
         IEnumerable<IImportValidator> validators,
-        IEnumerable<IImportCommitter> committers)
+        IEnumerable<IImportCommitter> committers,
+        Func<string, string>? localize = null)
     {
         _readers = readers.ToList();
         _validators = validators.ToList();
         _committers = committers.ToList();
+        _localize = localize;
     }
 
     public IReadOnlyList<IImportReader> Readers => _readers;
     public IReadOnlyList<IImportValidator> Validators => _validators;
     public IReadOnlyList<IImportCommitter> Committers => _committers;
 
-    private static readonly string[] DestinationUnavailableDetails = new[] { "Destination school year or cycle is not specified." };
+    public static string DestinationUnavailableReasonCode(ImportContext context)
+    {
+        bool yearMissing = string.IsNullOrWhiteSpace(context.SchoolYear);
+        bool cycleMissing = string.IsNullOrWhiteSpace(context.CycleCode);
+
+        if (yearMissing && cycleMissing)
+        {
+            return ImportErrorCodes.DestinationContextUnavailable;
+        }
+
+        if (yearMissing)
+        {
+            return ImportErrorCodes.DestinationYearMissing;
+        }
+
+        if (cycleMissing)
+        {
+            return ImportErrorCodes.DestinationCycleMissing;
+        }
+
+        return string.Empty;
+    }
+
+    public static string DestinationUnavailableMessageKey(ImportContext context)
+    {
+        string code = DestinationUnavailableReasonCode(context);
+        return string.IsNullOrEmpty(code) ? string.Empty : ImportErrorCodes.MessageKey(code);
+    }
+
+    public static IReadOnlyList<string> DestinationUnavailableDetails(ImportContext context, Func<string, string>? localize = null)
+    {
+        string key = DestinationUnavailableMessageKey(context);
+        if (string.IsNullOrEmpty(key))
+        {
+            return Array.Empty<string>();
+        }
+
+        if (localize is not null)
+        {
+            string localized = localize(key);
+            if (!string.IsNullOrEmpty(localized) && !localized.StartsWith('!'))
+            {
+                return [localized];
+            }
+        }
+
+        return key switch
+        {
+            "Import_Error_DESTINATION_YEAR_MISSING" => ["تعذر التحقق من وجهة الحفظ الحالية (السنة الدراسية غير محددة)."],
+            "Import_Error_DESTINATION_CYCLE_MISSING" => ["تعذر التحقق من وجهة الحفظ الحالية (السلك التعليمي غير محدد)."],
+            _ => ["تعذر التحقق من وجهة الحفظ الحالية (السنة الدراسية والسلك التعليمي غير محددين)."]
+        };
+    }
 
     public async Task<(ImportReviewReport? Review, ImportFailure? Failure)> PreviewAsync(
         ImportKind kind,
@@ -141,7 +196,7 @@ public sealed class ImportPipeline
         {
             return Failed(new ImportFailure(
                 ImportErrorCodes.DestinationContextUnavailable, ImportSaveState.NoneSaved,
-                System.IO.Path.GetFileName(path), DestinationUnavailableDetails));
+                System.IO.Path.GetFileName(path), DestinationUnavailableDetails(context, _localize)));
         }
 
         var reader = _readers.FirstOrDefault(r => r.CanRead(path));
@@ -200,7 +255,7 @@ public sealed class ImportPipeline
             fileMetadata = new SheetMetadata(schoolName ?? string.Empty, level ?? string.Empty, section ?? string.Empty, schoolYear ?? string.Empty);
         }
 
-        var preflight = ImportPreflight.Evaluate(kind, path, context, fileMetadata, rows, fileMtime, context.LastImportUtc);
+        var preflight = ImportPreflight.Evaluate(kind, path, context, fileMetadata, rows, fileMtime, context.LastImportUtc, _localize);
         if (preflight.IsBlocked)
         {
             return Failed(new ImportFailure(

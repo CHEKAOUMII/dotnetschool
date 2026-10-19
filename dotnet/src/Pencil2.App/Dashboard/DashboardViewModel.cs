@@ -1,30 +1,69 @@
-// M13: dashboard KPIs + charts data (index.html). Chart rendering is the view's
-// job (LiveCharts2 per §9.2 default); this VM exposes async-loaded series with
-// busy/empty states and never touches the DB thread directly.
+// Home page view-model (index.html "Student Journey"). Exposes ready-to-bind bar
+// geometry and summary text; the view stays declarative. Loads asynchronously with
+// busy/empty/error states and never touches the DB thread directly. The shell
+// re-navigates on school-year / cycle change, so no event subscription is needed.
 using System.Collections.ObjectModel;
+using System.Globalization;
+using Pencil2.App.Navigation;
 using Pencil2.App.Timetable;
 
 namespace Pencil2.App.Dashboard;
 
-public sealed record KpiTile(string TitleKey, double Value, string? DeltaKey);
-public sealed record ChartSeries(string TitleKey, IReadOnlyList<double> Values, IReadOnlyList<string> Labels);
+/// <summary>One column of a two-series bar chart; heights are device-independent pixels.</summary>
+public sealed record BarPair(
+    string Label, string ValueText, double FirstHeight, double SecondHeight,
+    string FirstTip, string SecondTip, string Description);
 
-public sealed class DashboardViewModel : ObservableObject
+public sealed class DashboardViewModel : ObservableObject, IPageActivation
 {
-    private readonly IDashboardQuery _query;
-    private bool _isBusy;
+    public const double MaxBarHeight = 142;
+    private const double MinVisibleBarHeight = 8;
 
-    public DashboardViewModel(IDashboardQuery query)
+    private readonly IDashboardQuery _query;
+    private readonly ISchoolYearProvider _years;
+    private readonly ICycleProvider _cycles;
+
+    private bool _isBusy;
+    private bool _isLoaded;
+    private string _schoolYear = string.Empty;
+    private string _cycleCode = string.Empty;
+    private string? _errorMessage;
+    private string _totalText = "—";
+    private string _activeText = "—";
+    private string _sectionsText = "—";
+    private string _totalFoot = "المسجلون في الموسم الحالي";
+    private string _activeFoot = "المواظبون على الدراسة";
+    private string _sectionsFoot = "موزعون على المستويات";
+
+    public DashboardViewModel(IDashboardQuery query, ISchoolYearProvider years, ICycleProvider cycles)
     {
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentNullException.ThrowIfNull(years);
+        ArgumentNullException.ThrowIfNull(cycles);
         _query = query;
+        _years = years;
+        _cycles = cycles;
         RefreshCommand = new AsyncRelayCommand(RefreshAsync, () => !IsBusy);
     }
 
-    public ObservableCollection<KpiTile> Kpis { get; } = new();
-    public ObservableCollection<ChartSeries> Series { get; } = new();
+    public ObservableCollection<BarPair> AgeBars { get; } = new();
+    public ObservableCollection<BarPair> RatioBars { get; } = new();
+    public ObservableCollection<RiskCohort> Risks { get; } = new();
+    public ObservableCollection<Milestone> Milestones { get; } = new();
 
-    public string SchoolYear { get; set; } = string.Empty;
-    public string? CycleCode { get; set; }
+    public AsyncRelayCommand RefreshCommand { get; }
+
+    public string SchoolYear
+    {
+        get => _schoolYear;
+        private set => Set(ref _schoolYear, value);
+    }
+
+    public string CycleCode
+    {
+        get => _cycleCode;
+        private set => Set(ref _cycleCode, value);
+    }
 
     public bool IsBusy
     {
@@ -33,44 +72,145 @@ public sealed class DashboardViewModel : ObservableObject
         {
             if (Set(ref _isBusy, value))
             {
+                RaisePropertyChanged(nameof(IsLoading));
                 RefreshCommand.RaiseCanExecuteChanged();
             }
         }
     }
 
-    public AsyncRelayCommand RefreshCommand { get; }
+    public bool IsLoaded
+    {
+        get => _isLoaded;
+        private set
+        {
+            if (Set(ref _isLoaded, value))
+            {
+                RaisePropertyChanged(nameof(IsLoading));
+            }
+        }
+    }
+
+    /// <summary>Shows the loading note until the first snapshot (or error) arrives.</summary>
+    public bool IsLoading => IsBusy && !IsLoaded;
+
+    public string? ErrorMessage
+    {
+        get => _errorMessage;
+        private set
+        {
+            if (Set(ref _errorMessage, value))
+            {
+                RaisePropertyChanged(nameof(HasError));
+            }
+        }
+    }
+
+    public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
+
+    public bool HasAgeData => AgeBars.Count > 0;
+    public bool HasRatioData => RatioBars.Count > 0;
+
+    public string TotalText { get => _totalText; private set => Set(ref _totalText, value); }
+    public string ActiveText { get => _activeText; private set => Set(ref _activeText, value); }
+    public string SectionsText { get => _sectionsText; private set => Set(ref _sectionsText, value); }
+    public string TotalFoot { get => _totalFoot; private set => Set(ref _totalFoot, value); }
+    public string ActiveFoot { get => _activeFoot; private set => Set(ref _activeFoot, value); }
+    public string SectionsFoot { get => _sectionsFoot; private set => Set(ref _sectionsFoot, value); }
+
+    /// <summary>Called by the shell each time the page is shown.</summary>
+    public Task ActivateAsync(CancellationToken ct = default) =>
+        IsBusy ? Task.CompletedTask : RefreshAsync(ct);
 
     private async Task RefreshAsync(CancellationToken ct)
     {
         IsBusy = true;
+        ErrorMessage = null;
         try
         {
-            var snapshot = await _query.GetSnapshotAsync(SchoolYear, CycleCode, ct).ConfigureAwait(true);
-            Kpis.Clear();
-            foreach (var kpi in snapshot.Kpis)
+            SchoolYear = await _years.GetActiveAsync(ct).ConfigureAwait(true) ?? string.Empty;
+            CycleCode = await _cycles.GetActiveAsync(ct).ConfigureAwait(true) ?? string.Empty;
+            if (SchoolYear.Length == 0 || CycleCode.Length == 0)
             {
-                Kpis.Add(kpi);
+                throw new InvalidOperationException("الموسم الدراسي أو السلك التعليمي غير محدد.");
             }
 
-            Series.Clear();
-            foreach (var series in snapshot.Series)
-            {
-                Series.Add(series);
-            }
+            // Microsoft.Data.Sqlite "async" calls run synchronously, so the
+            // query is pushed to the thread pool to keep the UI responsive;
+            // the continuation returns to the UI thread before Apply().
+            string year = SchoolYear;
+            string cycle = CycleCode;
+            DashboardSnapshot snapshot = await Task.Run(() => _query.GetSnapshotAsync(year, cycle, ct), ct)
+                .ConfigureAwait(true);
+            Apply(snapshot);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            ErrorMessage = ex.Message;
         }
         finally
         {
+            IsLoaded = true;
             IsBusy = false;
         }
     }
-}
 
-public sealed record DashboardSnapshot(
-    IReadOnlyList<KpiTile> Kpis,
-    IReadOnlyList<ChartSeries> Series);
+    private void Apply(DashboardSnapshot snapshot)
+    {
+        JourneySummary s = snapshot.Summary;
+        TotalText = s.Total.ToString(CultureInfo.CurrentCulture);
+        ActiveText = s.Active.ToString(CultureInfo.CurrentCulture);
+        SectionsText = s.Sections.ToString(CultureInfo.CurrentCulture);
+        TotalFoot = s.Total > 0
+            ? $"موزعون على {s.Sections} {(s.Sections == 1 ? "قسم" : "أقسام")}"
+            : "المسجلون في الموسم الحالي";
+        ActiveFoot = s.Total > 0 ? $"معدل {s.AveragePerSection} تلميذ/قسم" : "المواظبون على الدراسة";
+        SectionsFoot = s.Levels > 0
+            ? $"في {s.Levels} {(s.Levels == 1 ? "مستوى" : "مستويات")}"
+            : "موزعون على المستويات";
 
-public interface IDashboardQuery
-{
-    Task<DashboardSnapshot> GetSnapshotAsync(
-        string schoolYear, string? cycleCode, CancellationToken ct = default);
+        Replace(AgeBars, BuildAgeBars(snapshot.Ages));
+        Replace(RatioBars, BuildRatioBars(snapshot.Ratios));
+        Replace(Risks, snapshot.Risks);
+        Replace(Milestones, snapshot.Milestones);
+        RaisePropertyChanged(nameof(HasAgeData));
+        RaisePropertyChanged(nameof(HasRatioData));
+    }
+
+    private static List<BarPair> BuildAgeBars(IReadOnlyList<AgeBucket> ages)
+    {
+        double max = Math.Max(ages.Select(a => Math.Max(a.Males, a.Females)).DefaultIfEmpty(0).Max(), 1);
+        return ages.Select(a => new BarPair(
+            $"{a.Age} سنة",
+            $"{a.Males} / {a.Females}",
+            Height(a.Males, max),
+            Height(a.Females, max),
+            $"ذكور: {a.Males}",
+            $"إناث: {a.Females}",
+            $"{a.Age} سنة: {a.Males} ذكور، {a.Females} إناث")).ToList();
+    }
+
+    private static List<BarPair> BuildRatioBars(IReadOnlyList<SubjectRatio> ratios)
+    {
+        double max = Math.Max(ratios.Select(r => r.Ratio).DefaultIfEmpty(0).Max(), 1);
+        return ratios.Select(r => new BarPair(
+            r.Subject,
+            $"{r.Ratio} / {r.FemaleRatio}",
+            Height(r.Ratio, max),
+            Height(r.FemaleRatio, max),
+            $"المجموع: {r.Ratio} لكل أستاذ",
+            $"إناث: {r.FemaleRatio} لكل أستاذ",
+            $"{r.Subject}: المجموع {r.Ratio} لكل أستاذ، إناث {r.FemaleRatio} لكل أستاذ — {r.TeacherCount} أستاذ")).ToList();
+    }
+
+    private static double Height(int value, double max) =>
+        value <= 0 ? 0 : Math.Max(value / max * MaxBarHeight, MinVisibleBarHeight);
+
+    private static void Replace<T>(ObservableCollection<T> target, IEnumerable<T> items)
+    {
+        target.Clear();
+        foreach (T item in items)
+        {
+            target.Add(item);
+        }
+    }
 }

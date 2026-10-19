@@ -170,6 +170,11 @@ public interface IStudentRepository
         string schoolYear, string cycleCode, CancellationToken ct = default);
     Task<IReadOnlyList<(string Section, string? Level)>> ListSectionLevelsAsync(
         string schoolYear, string cycleCode, CancellationToken ct = default);
+
+    /// <summary>
+    /// Distinct non-empty school years across all non-deleted students in any cycle.
+    /// </summary>
+    Task<IReadOnlyList<string>> ListSchoolYearsAsync(CancellationToken ct = default);
 }
 
 /// <summary>

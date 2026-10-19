@@ -2,46 +2,81 @@ namespace Pencil2.Infrastructure.Importer;
 
 /// <summary>
 /// Canonical import table order (parents before children) and the DROP
-/// whitelist per §7. Refined by P0.3/P0.19; unknown source tables are
-/// skipped with a reject entry, never silently copied.
+/// whitelist per §7. Refined by P0.3/P0.19; step 2a fixed the names to the real
+/// legacy schema (schema.final.sql) and added every lookup table. Unknown source
+/// tables are skipped with a reject entry, never silently copied.
 /// </summary>
 public static class ImportTables
 {
-    /// <summary>Tables copied in order. FK children always come after parents.</summary>
+    /// <summary>
+    /// Tables copied in order. FK children always come after parents. Entries that
+    /// exist only in the target model (cycles, stream_master, section_aliases) are
+    /// position markers: a source without them simply skips them.
+    /// </summary>
     public static readonly IReadOnlyList<string> OrderedTables = new[]
     {
-        "cycles",
+        // Lookup masters (step 2a): parents before children.
+        "cycles", // canonical master; target-only unless a source carries it
+        "institution_cycles", // legacy source, renamed to cycles on write
+        "education_levels",
+        "education_subjects",
+        "stream_master", // target-only (new master)
+        "level_aliases",
+        "subject_aliases",
+        "sections",
+        "section_aliases", // target-only (new; lookup-time resolution)
+        // Identity / access / singletons.
         "users",
         "user_cycle_access",
         "page_role_access",
+        "page_visibility",
         "school_identity",
+        "institution_config",
+        "app_meta",
+        "settings",
+        // Staff.
+        "teachers",
+        "teacher_absences",
+        "teacher_cycle_affiliations",
+        "teacher_teaching_assignments",
+        "teacher_aliases",
+        // Stage rules.
+        "stage_rule_sets",
+        "cycle_profiles",
+        "cycle_profile_assignments",
+        "subject_coefficients",
+        "subject_weight_rules",
+        "exam_count_rules",
+        // Students + children.
         "students",
-        "student_cycle",
-        "student_movements",
         "student_files",
-        "student_profile",
+        "student_movements",
+        "student_profile_data",
+        "student_profile_data_v2",
+        "student_risk_snapshot",
+        "student_orientation",
+        "student_stage_transitions",
+        // Assessment.
+        "grades",
         "absences",
         "correspondence",
-        "teachers",
-        "teacher_affiliations",
-        "teacher_absences",
-        "staff",
-        "staff_attendance",
-        "inspectors",
-        "stage_rules",
-        "subject_coefficients",
-        "subject_weights",
-        "exam_counts",
-        "grades",
         "exams",
-        "timetable",
-        "orientation",
-        "stage_transitions",
+        "exam_rooms",
+        "exam_proctors",
+        "exam_attendance",
+        "exam_invitations",
+        "exam_config_data",
+        "tests",
+        // Operations.
+        "timetable_data",
+        "inspectors",
+        "staff_attendance",
+        "compensation_tracking",
         "school_events",
         "system_tags",
+        "system_tags_v3",
+        "name_aliases",
         "notifications",
-        "compensation",
-        "daily_reports",
         "system_logs",
     };
 
@@ -54,6 +89,7 @@ public static class ImportTables
         "licenses", "license_activations", "linked_devices", "device_otp",
         "support_sessions", "schema_migrations",
         "students_new", "student_movements_quarantine",
+        "login_attempts",
     };
 
     /// <summary>True when a table name matches the DROP set (incl. sync_/license_ prefixes).</summary>
@@ -62,6 +98,35 @@ public static class ImportTables
         || table.StartsWith("sync_", StringComparison.Ordinal)
         || table.StartsWith("owner_sync_", StringComparison.Ordinal)
         || table.StartsWith("license", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Source-to-target table renames (step-2a cycles decision: ADOPT rows, new
+    /// name). The legacy institution_cycles rows migrate into the cycles master;
+    /// seed_profile_version_hint and the surrogate id do not carry over (profile
+    /// bindings live in cycle_profile_assignments).
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> TargetTableOverrides =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["institution_cycles"] = "cycles",
+        };
+
+    /// <summary>Source-to-target column renames, keyed by (source table, source column).</summary>
+    public static readonly IReadOnlyDictionary<(string Table, string Column), string> TargetColumnOverrides =
+        new Dictionary<(string Table, string Column), string>
+        {
+            [("institution_cycles", "cycle_code")] = "code",
+        };
+
+    /// <summary>Target table for a source table (identity when no rename applies).</summary>
+    public static string TargetTableFor(string sourceTable) =>
+        TargetTableOverrides.TryGetValue(sourceTable, out string? target) ? target : sourceTable;
+
+    /// <summary>Target column for a source column (identity when no rename applies).</summary>
+    public static string TargetColumnFor(string sourceTable, string sourceColumn) =>
+        TargetColumnOverrides.TryGetValue((sourceTable, sourceColumn), out string? target)
+            ? target
+            : sourceColumn;
 
     /// <summary>
     /// Columns treated as timestamps per table (P0.19 refines this list).

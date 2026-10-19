@@ -15,6 +15,9 @@ public static class StageRuleErrorCodes
     public const string ExamCountOutOfRange = "EXAM_COUNT_OUT_OF_RANGE";
     public const string SubjectWeightOutOfRange = "SUBJECT_WEIGHT_OUT_OF_RANGE";
     public const string InvalidAverage = "INVALID_AVERAGE";
+
+    /// <summary>Task 6: the signed-in role may not edit reference data.</summary>
+    public const string Forbidden = "RULE_EDIT_FORBIDDEN";
     public const string UnknownMessage = "حدث خطأ في إدارة قواعد المرحلة.";
 
     private static readonly Dictionary<string, string> Messages = new()
@@ -29,6 +32,7 @@ public static class StageRuleErrorCodes
         [ExamCountOutOfRange] = "عدد الفروض خارج النطاق المسموح (من 1 إلى 12).",
         [SubjectWeightOutOfRange] = "يجب أن تكون نسبتا الفروض والأنشطة بين 0 و100% ومجموعهما 100%.",
         [InvalidAverage] = "المعدل خارج النطاق المسموح (0–20).",
+        [Forbidden] = "لا تملك صلاحية تعديل المعطيات المرجعية.",
     };
 
     public static string GetMessage(string? code) =>

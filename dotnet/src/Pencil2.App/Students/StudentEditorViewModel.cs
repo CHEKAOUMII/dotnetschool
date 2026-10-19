@@ -4,8 +4,12 @@
 
 using System.Windows.Input;
 using Pencil2.Application.Students;
+using Pencil2.Domain.Students;
 
 namespace Pencil2.App.Students;
+
+/// <summary>Value/label pair for fixed-vocabulary editor dropdowns.</summary>
+public sealed record FormChoice(string Value, string Label);
 
 public sealed class StudentEditorViewModel : ViewModelBase
 {
@@ -31,6 +35,35 @@ public sealed class StudentEditorViewModel : ViewModelBase
     public ICommand NewCommand { get; }
 
     public bool IsNew => _editingId is null;
+
+    /// <summary>Gender dropdown: blank + M/F (labels via the gender.js port).</summary>
+    public IReadOnlyList<FormChoice> GenderChoices { get; } =
+    [
+        new(string.Empty, "—"),
+        new("M", "ذكر"),
+        new("F", "أنثى"),
+    ];
+
+    /// <summary>Status dropdown labels verbatim from students-status.html.</summary>
+    public IReadOnlyList<FormChoice> StatusChoices { get; } =
+    [
+        new(string.Empty, "—"),
+        new(StudentStatusCodes.Active, "نشط (عودة للدراسة)"),
+        new(StudentStatusCodes.Dropout, "منقطع عن الدراسة"),
+        new(StudentStatusCodes.Expelled, "مفصول"),
+        new(StudentStatusCodes.NotEnrolled, "غير ملتحق"),
+        new(StudentStatusCodes.TransferredIn, "وافد"),
+    ];
+
+    private string _title = "تسجيل تلميذ";
+    public string Title { get => _title; private set => SetProperty(ref _title, value); }
+
+    private string? _validationError;
+    public string? ValidationError
+    {
+        get => _validationError;
+        private set => SetProperty(ref _validationError, value);
+    }
 
     private string _schoolYear = string.Empty;
     public string SchoolYear { get => _schoolYear; set => SetTracked(ref _schoolYear, value); }
@@ -76,12 +109,51 @@ public sealed class StudentEditorViewModel : ViewModelBase
         }
     }
 
+    /// <summary>
+    /// Client-side validation mirroring the Application contracts (required
+    /// code/full_name/school_year, year + birth-date shapes, known gender and
+    /// status codes). The Application layer re-validates; this only surfaces
+    /// errors inline before the round trip.
+    /// </summary>
+    public bool Validate()
+    {
+        string? error = null;
+        try
+        {
+            var fields = new Dictionary<string, object?>
+            {
+                ["code"] = Code, ["full_name"] = FullName, ["school_year"] = SchoolYear,
+            };
+            StudentValidation.RequireFields(fields, "code", "full_name", "school_year");
+            StudentValidation.RequireSchoolYear(SchoolYear);
+            StudentValidation.OptionalDate("birth_date", BirthDate);
+            if (Gender is { Length: > 0 } gender && StudentGender.Label(gender) == "-")
+            {
+                throw new StudentValidationException("الجنس يجب أن يكون ذكراً أو أنثى");
+            }
+
+            if (Status is { Length: > 0 } status && !StudentStatusCodes.IsValid(status))
+            {
+                throw new StudentValidationException("وضعية التلميذ غير صالحة");
+            }
+        }
+        catch (StudentValidationException ex)
+        {
+            error = ex.Message;
+        }
+
+        ValidationError = error;
+        return error is null;
+    }
+
     public void BeginNew(string schoolYear)
     {
         _editingId = null;
         SchoolYear = schoolYear;
         Code = FullName = string.Empty;
         FamilyName = BirthDate = BirthPlace = Gender = Section = Level = SchoolName = Status = RegistrationType = null;
+        Title = "تسجيل تلميذ";
+        ValidationError = null;
         MarkClean();
     }
 
@@ -91,12 +163,34 @@ public sealed class StudentEditorViewModel : ViewModelBase
         try
         {
             var rows = await _queries.ListCodeIndexAsync(SchoolYear, _actor.Current, ct);
-            if (!rows.Any(r => r.Id == id))
+            var entry = rows.FirstOrDefault(r => r.Id == id);
+            if (entry is null)
             {
                 _prompts.Toast("التلميذ غير موجود", isError: true);
                 return;
             }
+
+            var student = await _queries.GetByCodeAsync(entry.Code, SchoolYear, _actor.Current, ct);
+            if (student is null)
+            {
+                _prompts.Toast("التلميذ غير موجود", isError: true);
+                return;
+            }
+
             _editingId = id;
+            Code = student.Code;
+            FullName = student.FullName;
+            FamilyName = student.FamilyName;
+            BirthDate = student.BirthDate;
+            BirthPlace = student.BirthPlace;
+            Gender = NormalizeGenderCode(student.Gender);
+            Section = student.Section;
+            Level = student.Level;
+            SchoolName = student.SchoolName;
+            Status = student.Status;
+            RegistrationType = student.RegistrationType;
+            Title = "تعديل تلميذ";
+            ValidationError = null;
             MarkClean();
         }
         catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
@@ -105,14 +199,22 @@ public sealed class StudentEditorViewModel : ViewModelBase
 
     public async Task SaveAsync(CancellationToken ct = default)
     {
+        if (!Validate())
+        {
+            _prompts.Toast(ValidationError ?? "تعذر الحفظ", isError: true);
+            return;
+        }
+
         IsBusy = true;
         try
         {
             if (_editingId is null)
             {
                 await _commands.CreateAsync(new CreateStudentRequest(
-                    Code, FullName, FamilyName, BirthDate, BirthPlace, Gender,
-                    Section, Level, SchoolName, SchoolYear, Status, RegistrationType),
+                    Code.Trim(), FullName.Trim(), BlankToNull(FamilyName), BirthDate,
+                    BlankToNull(BirthPlace), BlankToNull(Gender), BlankToNull(Section),
+                    BlankToNull(Level), BlankToNull(SchoolName), SchoolYear.Trim(),
+                    BlankToNull(Status), BlankToNull(RegistrationType)),
                     _actor.Current, ct);
                 _prompts.Toast("تم تسجيل التلميذ");
             }
@@ -120,11 +222,13 @@ public sealed class StudentEditorViewModel : ViewModelBase
             {
                 var fields = new Dictionary<string, object?>
                 {
-                    ["code"] = Code, ["full_name"] = FullName, ["family_name"] = FamilyName,
-                    ["birth_date"] = BirthDate, ["birth_place"] = BirthPlace, ["gender"] = Gender,
-                    ["section"] = Section, ["level"] = Level, ["school_name"] = SchoolName,
-                    ["school_year"] = SchoolYear, ["status"] = Status,
-                    ["registration_type"] = RegistrationType,
+                    ["code"] = Code.Trim(), ["full_name"] = FullName.Trim(),
+                    ["family_name"] = BlankToNull(FamilyName), ["birth_date"] = BirthDate,
+                    ["birth_place"] = BlankToNull(BirthPlace), ["gender"] = BlankToNull(Gender),
+                    ["section"] = BlankToNull(Section), ["level"] = BlankToNull(Level),
+                    ["school_name"] = BlankToNull(SchoolName), ["school_year"] = SchoolYear.Trim(),
+                    ["status"] = BlankToNull(Status),
+                    ["registration_type"] = BlankToNull(RegistrationType),
                 };
                 var (success, error, _) = await _commands.UpdateAsync(_editingId.Value, fields, _actor.Current, ct);
                 if (!success) { _prompts.Toast(error ?? "تعذر الحفظ", isError: true); return; }
@@ -135,4 +239,19 @@ public sealed class StudentEditorViewModel : ViewModelBase
         catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
         finally { IsBusy = false; }
     }
+
+    private static string? BlankToNull(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    /// <summary>
+    /// Normalizes any known gender spelling to the M/F editor codes
+    /// (unknown/blank → empty string).
+    /// </summary>
+    private static string NormalizeGenderCode(string? gender) =>
+        StudentGender.Label(gender) switch
+        {
+            "ذكر" => "M",
+            "أنثى" => "F",
+            _ => string.Empty,
+        };
 }

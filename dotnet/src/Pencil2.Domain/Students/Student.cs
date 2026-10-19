@@ -75,6 +75,23 @@ public sealed class Student : AuditableEntity, IAudited
 
     public string FullName { get; set; } = string.Empty;
     public string? FamilyName { get; set; }
+
+    /// <summary>
+    /// Step-4 search column: the step-0 <c>LookupNormalizer</c> output for
+    /// <see cref="FullName"/>, stamped by repository writes. Prefix queries hit
+    /// the (school_year, cycle_code, normalized_full_name) index. NULL for rows
+    /// that predate the column or bypass the repository (importer raw writes);
+    /// those rows miss normalized-prefix search until re-stamped.
+    /// </summary>
+    public string? NormalizedFullName { get; set; }
+
+    /// <summary>
+    /// <c>LookupNormalizer.Version</c> stamped alongside
+    /// <see cref="NormalizedFullName"/>; NULL when unstamped. Recompute the
+    /// normalized value whenever this differs from the current version.
+    /// </summary>
+    public int? NormalizerVersion { get; set; }
+
     public DateOnly? BirthDate { get; set; }
     public string BirthPlace { get; set; } = string.Empty;
     public string? Gender { get; set; }
@@ -96,10 +113,13 @@ public sealed class Student : AuditableEntity, IAudited
     public string CycleCode { get; set; } = string.Empty;
 
     /// <summary>Fields a field-edit may touch. cycle_code is deliberately excluded.</summary>
+    // --- STEP3-LEVEL-FREEZE (owned by Step 3; keep at merge): "level" removed —
+    // students.level is derived from sections at read time; the column stays
+    // read-only (the importer still populates it during transition).
     public static readonly IReadOnlySet<string> UpdatableFields = new HashSet<string>
     {
         "code", "full_name", "family_name", "birth_date", "birth_place", "gender",
-        "section", "level", "school_name", "school_year", "status", "registration_type",
+        "section", "school_name", "school_year", "status", "registration_type",
     };
 
     /// <summary>students:addBulk batch ceiling (Electron: 5000).</summary>

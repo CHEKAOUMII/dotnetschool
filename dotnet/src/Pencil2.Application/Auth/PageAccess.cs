@@ -59,7 +59,9 @@ public static class PageAccess
             ["settings-school"] = new[] { Roles.Principal, Roles.ExternalGuardian },
             ["settings-imports"] = new[] { Roles.Principal, Roles.Supervisor, Roles.ExternalGuardian },
             ["settings-users"] = new[] { Roles.Principal },
-            ["settings-defaults"] = Array.Empty<string>(),
+            // Task 7: reference-data edits are limited to the school principal
+            // (admin/developer still bypass); keep in sync with App/Navigation.
+            ["settings-defaults"] = new[] { Roles.Principal },
             ["app-admin"] = Array.Empty<string>(),
             ["settings-license"] = Array.Empty<string>(),
             ["settings-logs"] = Array.Empty<string>(),

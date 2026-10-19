@@ -81,6 +81,8 @@ namespace Pencil2.Infrastructure.Migrations
 
                     b.HasIndex("SchoolYear", "CycleCode");
 
+                    b.HasIndex("SchoolYear", "StudentCode");
+
                     b.HasIndex("StudentCode", "Month", "SchoolYear", "AbsenceType")
                         .IsUnique()
                         .HasFilter("deleted_at IS NULL");
@@ -142,7 +144,63 @@ namespace Pencil2.Infrastructure.Migrations
 
                     b.HasIndex("SchoolYear", "CycleCode");
 
+                    b.HasIndex("SchoolYear", "StudentCode");
+
                     b.ToTable("correspondence", (string)null);
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Grading.GradeRecord", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CycleCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cycle_code");
+
+                    b.Property<double?>("Grade")
+                        .HasColumnType("REAL")
+                        .HasColumnName("grade");
+
+                    b.Property<string>("SchoolYear")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("school_year");
+
+                    b.Property<string>("Section")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("section");
+
+                    b.Property<string>("Semester")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("semester");
+
+                    b.Property<string>("StudentCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("student_code");
+
+                    b.Property<int?>("StudentId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("student_id");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("subject");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CycleCode");
+
+                    b.HasIndex("Subject");
+
+                    b.HasIndex("SchoolYear", "CycleCode");
+
+                    b.ToTable("grades", (string)null);
                 });
 
             modelBuilder.Entity("Pencil2.Domain.Identity.LoginAttemptRow", b =>
@@ -282,7 +340,1172 @@ namespace Pencil2.Infrastructure.Migrations
 
                     b.HasKey("UserId", "CycleCode");
 
+                    b.HasIndex("CycleCode", "UserId");
+
                     b.ToTable("user_cycle_access", (string)null);
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Lookups.CoefficientRule", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Coefficient")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("coefficient");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CycleCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cycle_code");
+
+                    b.Property<string>("DeletedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("LevelCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("level_code");
+
+                    b.Property<string>("Reason")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("reason");
+
+                    b.Property<int>("RuleSetId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("rule_set_id");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("source");
+
+                    b.Property<string>("StreamCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("stream_code");
+
+                    b.Property<string>("SubjectCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("subject_code");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CycleCode");
+
+                    b.HasIndex("SubjectCode");
+
+                    b.HasIndex("LevelCode", "CycleCode");
+
+                    b.HasIndex("StreamCode", "CycleCode");
+
+                    b.HasIndex("RuleSetId", "CycleCode", "LevelCode", "StreamCode", "SubjectCode", "Source")
+                        .IsUnique();
+
+                    b.ToTable("subject_coefficients", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_subject_coefficients_range", "coefficient BETWEEN 1 AND 20");
+
+                            t.HasCheckConstraint("CK_subject_coefficients_source", "source IN ('official','custom')");
+                        });
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Lookups.Cycle", b =>
+                {
+                    b.Property<string>("Code")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("code");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DeletedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("LabelAr")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("label_ar");
+
+                    b.Property<string>("LabelFr")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("label_fr");
+
+                    b.Property<int?>("SeedVersion")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("seed_version");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("sort_order");
+
+                    b.Property<string>("Source")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("source");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Code");
+
+                    b.HasIndex("IsActive", "SortOrder");
+
+                    b.ToTable("cycles", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_cycles_is_active", "is_active IN (0, 1)");
+
+                            t.HasCheckConstraint("CK_cycles_source", "source IS NULL OR source IN ('official','custom')");
+                        });
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Lookups.CycleProfile", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AssessmentModel")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("assessment_model");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CycleCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cycle_code");
+
+                    b.Property<string>("DeletedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<bool>("IsOfficial")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("is_official");
+
+                    b.Property<string>("ProfileVersion")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("profile_version");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.Property<bool>("UsesCoefficients")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("uses_coefficients");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("cycle_profiles", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_cycle_profiles_assessment_model", "assessment_model IN ('exams','continuous','exams_activities')");
+
+                            t.HasCheckConstraint("CK_cycle_profiles_is_official", "is_official IN (0, 1)");
+
+                            t.HasCheckConstraint("CK_cycle_profiles_uses_coefficients", "uses_coefficients IN (0, 1)");
+                        });
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Lookups.CycleProfileAssignment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CycleCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cycle_code");
+
+                    b.Property<string>("DeletedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("ProfileVersion")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("profile_version");
+
+                    b.Property<int?>("RuleSetId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("rule_set_id");
+
+                    b.Property<string>("SchoolYear")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("school_year");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RuleSetId");
+
+                    b.HasIndex("CycleCode", "ProfileVersion");
+
+                    b.HasIndex("SchoolYear", "CycleCode")
+                        .IsUnique();
+
+                    b.ToTable("cycle_profile_assignments", (string)null);
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Lookups.EducationLevel", b =>
+                {
+                    b.Property<string>("LevelCode")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("level_code");
+
+                    b.Property<string>("CycleCode")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cycle_code");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DeletedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("is_active");
+
+                    b.Property<bool>("IsWildcard")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("is_wildcard");
+
+                    b.Property<string>("LabelAr")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("label_ar");
+
+                    b.Property<string>("LabelFr")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("label_fr");
+
+                    b.Property<int?>("SeedVersion")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("seed_version");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("sort_order");
+
+                    b.Property<string>("Source")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("source");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("LevelCode", "CycleCode");
+
+                    b.HasIndex("CycleCode", "IsActive", "SortOrder");
+
+                    b.ToTable("education_levels", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_education_levels_is_active", "is_active IN (0, 1)");
+
+                            t.HasCheckConstraint("CK_education_levels_source", "source IS NULL OR source IN ('official','custom')");
+                        });
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Lookups.EducationSubject", b =>
+                {
+                    b.Property<string>("SubjectCode")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("subject_code");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DeletedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("LabelAr")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("label_ar");
+
+                    b.Property<string>("LabelFr")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("label_fr");
+
+                    b.Property<int?>("SeedVersion")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("seed_version");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("sort_order");
+
+                    b.Property<string>("Source")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("source");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("SubjectCode");
+
+                    b.ToTable("education_subjects", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_education_subjects_is_active", "is_active IN (0, 1)");
+
+                            t.HasCheckConstraint("CK_education_subjects_source", "source IS NULL OR source IN ('official','custom')");
+                        });
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Lookups.ExamCountRule", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CycleCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cycle_code");
+
+                    b.Property<string>("DeletedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<int>("ExamCount")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("exam_count");
+
+                    b.Property<string>("LevelCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("level_code");
+
+                    b.Property<string>("Reason")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("reason");
+
+                    b.Property<int>("RuleSetId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("rule_set_id");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("source");
+
+                    b.Property<string>("SubjectCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("subject_code");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CycleCode");
+
+                    b.HasIndex("SubjectCode");
+
+                    b.HasIndex("LevelCode", "CycleCode");
+
+                    b.HasIndex("RuleSetId", "CycleCode", "LevelCode", "SubjectCode", "Source")
+                        .IsUnique();
+
+                    b.ToTable("exam_count_rules", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_exam_count_rules_range", "exam_count BETWEEN 1 AND 12");
+
+                            t.HasCheckConstraint("CK_exam_count_rules_source", "source IN ('official','custom')");
+                        });
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Lookups.LevelAlias", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CycleCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cycle_code");
+
+                    b.Property<string>("DeletedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("LevelCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("level_code");
+
+                    b.Property<string>("NormalizedAlias")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("normalized_alias");
+
+                    b.Property<int>("NormalizerVersion")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("normalizer_version");
+
+                    b.Property<string>("RawAlias")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("raw_alias");
+
+                    b.Property<string>("Source")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("source");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CycleCode", "NormalizedAlias")
+                        .IsUnique();
+
+                    b.HasIndex("LevelCode", "CycleCode");
+
+                    b.ToTable("level_aliases", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_level_aliases_level_no_wildcard", "level_code <> '*'");
+                        });
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Lookups.RuleChangeLog", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("action");
+
+                    b.Property<string>("ChangedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("changed_at");
+
+                    b.Property<string>("ChangedBy")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("changed_by");
+
+                    b.Property<string>("EntityKey")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("entity_key");
+
+                    b.Property<string>("MemoRef")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("memo_ref");
+
+                    b.Property<string>("NewValue")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("new_value");
+
+                    b.Property<string>("OldValue")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("old_value");
+
+                    b.Property<string>("Reason")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("reason");
+
+                    b.Property<int?>("RuleSetId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("rule_set_id");
+
+                    b.Property<string>("TableName")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("table_name");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChangedAt");
+
+                    b.HasIndex("RuleSetId");
+
+                    b.HasIndex("TableName");
+
+                    b.ToTable("rule_change_log", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_rule_change_log_action", "action IN ('upsert_custom','reset_official','seed_update','label_update','label_reset')");
+                        });
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Lookups.RuleSet", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("DeletedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("reason");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("SchoolYear")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("school_year");
+
+                    b.Property<int?>("SeedVersion")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("seed_version");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("status");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SchoolYear");
+
+                    b.HasIndex("SchoolYear", "Revision")
+                        .IsUnique();
+
+                    b.ToTable("stage_rule_sets", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_stage_rule_sets_status", "status IN ('draft','active','closed')");
+                        });
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Lookups.Section", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CycleCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cycle_code");
+
+                    b.Property<string>("DeletedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("LevelCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("level_code");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("normalized_name");
+
+                    b.Property<int>("NormalizerVersion")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("normalizer_version");
+
+                    b.Property<string>("RawName")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("raw_name");
+
+                    b.Property<string>("SchoolYear")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("school_year");
+
+                    b.Property<string>("SectionCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("section_code");
+
+                    b.Property<string>("StreamCode")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("stream_code");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LevelCode", "CycleCode");
+
+                    b.HasIndex("SchoolYear", "CycleCode");
+
+                    b.HasIndex("StreamCode", "CycleCode");
+
+                    b.HasIndex("CycleCode", "LevelCode", "SchoolYear");
+
+                    b.ToTable("sections", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_sections_is_active", "is_active IN (0, 1)");
+
+                            t.HasCheckConstraint("CK_sections_level_no_wildcard", "level_code IS NULL OR level_code <> '*'");
+
+                            t.HasCheckConstraint("CK_sections_stream_no_wildcard", "stream_code IS NULL OR stream_code <> '*'");
+                        });
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Lookups.SectionAlias", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CycleCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cycle_code");
+
+                    b.Property<string>("DeletedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("NormalizedAlias")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("normalized_alias");
+
+                    b.Property<int>("NormalizerVersion")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("normalizer_version");
+
+                    b.Property<string>("RawAlias")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("raw_alias");
+
+                    b.Property<string>("SectionCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("section_code");
+
+                    b.Property<string>("Source")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("source");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CycleCode", "NormalizedAlias")
+                        .IsUnique();
+
+                    b.ToTable("section_aliases", (string)null);
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Lookups.StreamMaster", b =>
+                {
+                    b.Property<string>("CycleCode")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cycle_code");
+
+                    b.Property<string>("StreamCode")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("stream_code");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DeletedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("is_active");
+
+                    b.Property<bool>("IsWildcard")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("is_wildcard");
+
+                    b.Property<string>("LabelAr")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("label_ar");
+
+                    b.Property<int?>("SeedVersion")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("seed_version");
+
+                    b.Property<string>("Source")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("source");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("CycleCode", "StreamCode");
+
+                    b.ToTable("stream_master", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_stream_master_is_active", "is_active IN (0, 1)");
+
+                            t.HasCheckConstraint("CK_stream_master_source", "source IS NULL OR source IN ('official','custom')");
+                        });
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Lookups.SubjectAlias", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CycleCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cycle_code");
+
+                    b.Property<string>("DeletedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("NormalizedAlias")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("normalized_alias");
+
+                    b.Property<int>("NormalizerVersion")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("normalizer_version");
+
+                    b.Property<string>("RawAlias")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("raw_alias");
+
+                    b.Property<string>("Source")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("source");
+
+                    b.Property<string>("SubjectCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("subject_code");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedAlias");
+
+                    b.HasIndex("SubjectCode");
+
+                    b.HasIndex("CycleCode", "NormalizedAlias")
+                        .IsUnique();
+
+                    b.ToTable("subject_aliases", (string)null);
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Lookups.SubjectWeightRule", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<int>("ActivityWeightBps")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("activity_weight_bps");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CycleCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cycle_code");
+
+                    b.Property<string>("DeletedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<int>("ExamWeightBps")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("exam_weight_bps");
+
+                    b.Property<string>("Reason")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("reason");
+
+                    b.Property<int>("RuleSetId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("rule_set_id");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("source");
+
+                    b.Property<string>("SubjectCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("subject_code");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CycleCode");
+
+                    b.HasIndex("SubjectCode");
+
+                    b.HasIndex("RuleSetId", "CycleCode", "SubjectCode", "Source")
+                        .IsUnique();
+
+                    b.ToTable("subject_weight_rules", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_subject_weight_rules_range", "exam_weight_bps BETWEEN 0 AND 10000 AND activity_weight_bps BETWEEN 0 AND 10000");
+
+                            t.HasCheckConstraint("CK_subject_weight_rules_source", "source IN ('official','custom')");
+
+                            t.HasCheckConstraint("CK_subject_weight_rules_sum", "exam_weight_bps + activity_weight_bps = 10000");
+                        });
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Lookups.TeacherAlias", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AliasName")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("alias_name");
+
+                    b.Property<string>("AliasNormalized")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("alias_normalized");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DeletedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<int>("NormalizerVersion")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("normalizer_version");
+
+                    b.Property<string>("SchoolYear")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("school_year");
+
+                    b.Property<string>("Source")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("source");
+
+                    b.Property<int>("TeacherId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("teacher_id");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SchoolYear", "AliasNormalized");
+
+                    b.HasIndex("TeacherId", "SchoolYear");
+
+                    b.HasIndex("TeacherId", "SchoolYear", "AliasNormalized")
+                        .IsUnique();
+
+                    b.ToTable("teacher_aliases", (string)null);
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Lookups.TeacherTeachingAssignment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CycleCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cycle_code");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("LevelCode")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("level_code");
+
+                    b.Property<string>("SchoolYear")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("school_year");
+
+                    b.Property<string>("Section")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("section");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("source");
+
+                    b.Property<string>("SubjectCode")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("subject_code");
+
+                    b.Property<string>("SubjectLabel")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("subject_label");
+
+                    b.Property<int>("TeacherId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("teacher_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CycleCode");
+
+                    b.HasIndex("SubjectCode");
+
+                    b.HasIndex("CycleCode", "SchoolYear");
+
+                    b.HasIndex("LevelCode", "CycleCode");
+
+                    b.HasIndex("TeacherId", "SchoolYear");
+
+                    b.HasIndex("Section", "CycleCode", "SchoolYear");
+
+                    b.HasIndex("TeacherId", "SchoolYear", "CycleCode", "LevelCode", "Section", "SubjectCode")
+                        .IsUnique();
+
+                    b.ToTable("teacher_teaching_assignments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_teacher_teaching_assignments_level_no_wildcard", "level_code <> '*'");
+                        });
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Lookups.UnresolvedReference", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ColumnName")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("column_name");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DeletedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<long>("EntityRowId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("entity_row_id");
+
+                    b.Property<string>("EntityType")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("entity_type");
+
+                    b.Property<string>("RawText")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("raw_text");
+
+                    b.Property<string>("ReviewedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("reviewed_at");
+
+                    b.Property<string>("ReviewedBy")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("reviewed_by");
+
+                    b.Property<double?>("Score")
+                        .HasColumnType("REAL")
+                        .HasColumnName("score");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("status");
+
+                    b.Property<string>("SuggestedCanonical")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("suggested_canonical");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Status");
+
+                    b.HasIndex("EntityType", "EntityRowId", "ColumnName")
+                        .IsUnique();
+
+                    b.ToTable("unresolved_reference", (string)null);
                 });
 
             modelBuilder.Entity("Pencil2.Domain.Students.Student", b =>
@@ -338,6 +1561,14 @@ namespace Pencil2.Infrastructure.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("level");
 
+                    b.Property<string>("NormalizedFullName")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("normalized_full_name");
+
+                    b.Property<int?>("NormalizerVersion")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("normalizer_version");
+
                     b.Property<string>("RegistrationType")
                         .IsRequired()
                         .HasColumnType("TEXT")
@@ -369,11 +1600,19 @@ namespace Pencil2.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CycleCode");
+
                     b.HasIndex("Code", "SchoolYear")
                         .IsUnique()
                         .HasFilter("deleted_at IS NULL");
 
-                    b.HasIndex("SchoolYear", "CycleCode");
+                    b.HasIndex("SchoolYear", "CycleCode", "NormalizedFullName");
+
+                    b.HasIndex("SchoolYear", "CycleCode", "Section");
+
+                    b.HasIndex("SchoolYear", "CycleCode", "Status");
+
+                    b.HasIndex("Section", "CycleCode", "SchoolYear");
 
                     b.ToTable("students", (string)null);
                 });
@@ -496,6 +1735,54 @@ namespace Pencil2.Infrastructure.Migrations
                     b.ToTable("student_movements", (string)null);
                 });
 
+            modelBuilder.Entity("Pencil2.Domain.Teachers.TeacherCycleAffiliation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CycleCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cycle_code");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("note");
+
+                    b.Property<string>("Reason")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("SchoolYear")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("school_year");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("source");
+
+                    b.Property<int>("TeacherId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("teacher_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CycleCode");
+
+                    b.HasIndex("TeacherId", "SchoolYear", "CycleCode")
+                        .IsUnique();
+
+                    b.ToTable("teacher_cycle_affiliations", (string)null);
+                });
+
             modelBuilder.Entity("Pencil2.Infrastructure.Audit.AuditLogEntry", b =>
                 {
                     b.Property<int>("Id")
@@ -557,13 +1844,216 @@ namespace Pencil2.Infrastructure.Migrations
                     b.ToTable("audit_log", (string)null);
                 });
 
+            modelBuilder.Entity("Pencil2.Domain.Grading.GradeRecord", b =>
+                {
+                    b.HasOne("Pencil2.Domain.Lookups.Cycle", null)
+                        .WithMany()
+                        .HasForeignKey("CycleCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Pencil2.Domain.Lookups.EducationSubject", null)
+                        .WithMany()
+                        .HasForeignKey("Subject")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Pencil2.Domain.Identity.UserCycleAccessRow", b =>
                 {
+                    b.HasOne("Pencil2.Domain.Lookups.Cycle", null)
+                        .WithMany()
+                        .HasForeignKey("CycleCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("Pencil2.Domain.Identity.UserAccount", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Lookups.CoefficientRule", b =>
+                {
+                    b.HasOne("Pencil2.Domain.Lookups.Cycle", null)
+                        .WithMany()
+                        .HasForeignKey("CycleCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Pencil2.Domain.Lookups.RuleSet", null)
+                        .WithMany()
+                        .HasForeignKey("RuleSetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Pencil2.Domain.Lookups.EducationSubject", null)
+                        .WithMany()
+                        .HasForeignKey("SubjectCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Pencil2.Domain.Lookups.EducationLevel", null)
+                        .WithMany()
+                        .HasForeignKey("LevelCode", "CycleCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Pencil2.Domain.Lookups.StreamMaster", null)
+                        .WithMany()
+                        .HasForeignKey("StreamCode", "CycleCode")
+                        .HasPrincipalKey("StreamCode", "CycleCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Lookups.CycleProfileAssignment", b =>
+                {
+                    b.HasOne("Pencil2.Domain.Lookups.RuleSet", null)
+                        .WithMany()
+                        .HasForeignKey("RuleSetId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Pencil2.Domain.Lookups.CycleProfile", null)
+                        .WithMany()
+                        .HasForeignKey("CycleCode", "ProfileVersion")
+                        .HasPrincipalKey("CycleCode", "ProfileVersion")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Lookups.ExamCountRule", b =>
+                {
+                    b.HasOne("Pencil2.Domain.Lookups.Cycle", null)
+                        .WithMany()
+                        .HasForeignKey("CycleCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Pencil2.Domain.Lookups.RuleSet", null)
+                        .WithMany()
+                        .HasForeignKey("RuleSetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Pencil2.Domain.Lookups.EducationSubject", null)
+                        .WithMany()
+                        .HasForeignKey("SubjectCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Pencil2.Domain.Lookups.EducationLevel", null)
+                        .WithMany()
+                        .HasForeignKey("LevelCode", "CycleCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Lookups.LevelAlias", b =>
+                {
+                    b.HasOne("Pencil2.Domain.Lookups.EducationLevel", null)
+                        .WithMany()
+                        .HasForeignKey("LevelCode", "CycleCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Lookups.Section", b =>
+                {
+                    b.HasOne("Pencil2.Domain.Lookups.Cycle", null)
+                        .WithMany()
+                        .HasForeignKey("CycleCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Pencil2.Domain.Lookups.EducationLevel", null)
+                        .WithMany()
+                        .HasForeignKey("LevelCode", "CycleCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Pencil2.Domain.Lookups.StreamMaster", null)
+                        .WithMany()
+                        .HasForeignKey("StreamCode", "CycleCode")
+                        .HasPrincipalKey("StreamCode", "CycleCode")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Lookups.SubjectAlias", b =>
+                {
+                    b.HasOne("Pencil2.Domain.Lookups.Cycle", null)
+                        .WithMany()
+                        .HasForeignKey("CycleCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Pencil2.Domain.Lookups.EducationSubject", null)
+                        .WithMany()
+                        .HasForeignKey("SubjectCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Lookups.SubjectWeightRule", b =>
+                {
+                    b.HasOne("Pencil2.Domain.Lookups.Cycle", null)
+                        .WithMany()
+                        .HasForeignKey("CycleCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Pencil2.Domain.Lookups.RuleSet", null)
+                        .WithMany()
+                        .HasForeignKey("RuleSetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Pencil2.Domain.Lookups.EducationSubject", null)
+                        .WithMany()
+                        .HasForeignKey("SubjectCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Lookups.TeacherTeachingAssignment", b =>
+                {
+                    b.HasOne("Pencil2.Domain.Lookups.Cycle", null)
+                        .WithMany()
+                        .HasForeignKey("CycleCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Pencil2.Domain.Lookups.EducationSubject", null)
+                        .WithMany()
+                        .HasForeignKey("SubjectCode")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Pencil2.Domain.Lookups.EducationLevel", null)
+                        .WithMany()
+                        .HasForeignKey("LevelCode", "CycleCode")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Pencil2.Domain.Lookups.Section", null)
+                        .WithMany()
+                        .HasForeignKey("Section", "CycleCode", "SchoolYear")
+                        .HasPrincipalKey("SectionCode", "CycleCode", "SchoolYear")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Students.Student", b =>
+                {
+                    b.HasOne("Pencil2.Domain.Lookups.Cycle", null)
+                        .WithMany()
+                        .HasForeignKey("CycleCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Pencil2.Domain.Lookups.Section", null)
+                        .WithMany()
+                        .HasForeignKey("Section", "CycleCode", "SchoolYear")
+                        .HasPrincipalKey("SectionCode", "CycleCode", "SchoolYear")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Pencil2.Domain.Students.StudentFile", b =>
@@ -580,6 +2070,15 @@ namespace Pencil2.Infrastructure.Migrations
                     b.HasOne("Pencil2.Domain.Students.Student", null)
                         .WithMany()
                         .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Teachers.TeacherCycleAffiliation", b =>
+                {
+                    b.HasOne("Pencil2.Domain.Lookups.Cycle", null)
+                        .WithMany()
+                        .HasForeignKey("CycleCode")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

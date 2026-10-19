@@ -145,7 +145,7 @@ public sealed class AliasesParityTests
     public void ResolveFuzzySingleMatch()
     {
         NameResolver resolver = new(new List<NameCandidate> { new(9, "Jonathan Smith") });
-        NameMatch match = resolver.Resolve("Jonathyn Smyth");
+        NameMatch match = resolver.Resolve("Jonathyn Smyth", allowFuzzy: true);
         Assert.Equal(9, match.CandidateId);
         Assert.Equal(1.0 - (2.0 / 14.0), match.Confidence);
         Assert.Equal(NameMatchTypes.Fuzzy, match.MatchType);
@@ -162,7 +162,7 @@ public sealed class AliasesParityTests
             new(1, "abcdefgh"),
             new(2, "abcdefgi"),
         });
-        NameMatch match = resolver.Resolve("abcdefgx");
+        NameMatch match = resolver.Resolve("abcdefgx", allowFuzzy: true);
         Assert.Null(match.CandidateId);
         Assert.Equal(NameMatchTypes.Fuzzy, match.MatchType);
         Assert.True(match.NeedsReview);

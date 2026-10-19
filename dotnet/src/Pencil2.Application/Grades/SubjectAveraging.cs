@@ -51,16 +51,76 @@ public static class SubjectAveraging
     }
 
     /// <summary>
-    /// Weighted subject average. Only entered grades count (raw-value check first).
-    /// Missing sides degrade: no activities → pure exam mean; no exams → activity mean.
+    /// PROVISIONAL weighted subject average (Electron computeSubjectAverage parity).
+    /// When the active rule set has no weight for the subject this falls back to the
+    /// legacy 75/25 table, so the number may be a guess: never use it for an
+    /// official result. Official paths use <see cref="ComputeOfficialSubjectAverage"/>.
+    /// Only entered grades count; no activities → exam mean; no exams → activity mean.
     /// </summary>
     public static double ComputeSubjectAverage(
         string? baseSubjectName, IEnumerable<(string? Subject, object? Grade)> grades, GradingContextInput? context)
     {
+        var (exams, activities) = SplitEntered(grades);
+        if (exams.Count == 0 && activities.Count == 0)
+        {
+            return 0;
+        }
+
+        if (activities.Count == 0)
+        {
+            return exams.Average();
+        }
+
+        if (exams.Count == 0)
+        {
+            return activities.Average();
+        }
+
         var weights = GetWeights(baseSubjectName, context);
+        return exams.Average() * weights.ExamWeight + activities.Average() * weights.ActivityWeight;
+    }
+
+    /// <summary>
+    /// Fail-closed subject average for official results. Identical to
+    /// <see cref="ComputeSubjectAverage"/> whenever no exam/activity split is needed
+    /// (only exams, or only activities). When both sides are present, the split must
+    /// come from the active rule set: a missing weight returns Ok = false with the
+    /// resolver code (MISSING_RULE / RULES_UNAVAILABLE) and no value, never 75/25.
+    /// </summary>
+    public static SubjectAverageResult ComputeOfficialSubjectAverage(
+        string? baseSubjectName, IEnumerable<(string? Subject, object? Grade)> grades, GradingContextInput? context)
+    {
+        var (exams, activities) = SplitEntered(grades);
+        if (exams.Count == 0 && activities.Count == 0)
+        {
+            return new SubjectAverageResult(true, 0);
+        }
+
+        if (activities.Count == 0)
+        {
+            return new SubjectAverageResult(true, exams.Average());
+        }
+
+        if (exams.Count == 0)
+        {
+            return new SubjectAverageResult(true, activities.Average());
+        }
+
+        var resolution = StageRuleResolver.ResolveWeights(baseSubjectName, context);
+        if (!resolution.Ok)
+        {
+            return new SubjectAverageResult(false, null, resolution.Code ?? StageRuleErrorCodes.MissingRule);
+        }
+
+        return new SubjectAverageResult(
+            true, exams.Average() * resolution.ExamWeight + activities.Average() * resolution.ActivityWeight);
+    }
+
+    private static (List<double> Exams, List<double> Activities) SplitEntered(
+        IEnumerable<(string? Subject, object? Grade)>? grades)
+    {
         var exams = new List<double>();
         var activities = new List<double>();
-
         foreach (var (subject, grade) in grades ?? Enumerable.Empty<(string?, object?)>())
         {
             double? entered = GradeValues.CoerceEntered(grade);
@@ -79,24 +139,12 @@ public static class SubjectAveraging
             }
         }
 
-        if (exams.Count == 0 && activities.Count == 0)
-        {
-            return 0;
-        }
-
-        if (activities.Count == 0)
-        {
-            return exams.Average();
-        }
-
-        if (exams.Count == 0)
-        {
-            return activities.Average();
-        }
-
-        return exams.Average() * weights.ExamWeight + activities.Average() * weights.ActivityWeight;
+        return (exams, activities);
     }
 }
+
+/// <summary>Fail-closed subject average: <see cref="Value"/> is null whenever <see cref="Ok"/> is false.</summary>
+public sealed record SubjectAverageResult(bool Ok, double? Value, string? Code = null);
 
 /// <summary>
 /// Legacy per-subject exam/activity fallback weights (CC_SUBJECT_WEIGHTS +

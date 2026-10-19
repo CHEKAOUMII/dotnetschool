@@ -1,5 +1,7 @@
 // Pencil2 — M3/M4 stage rules + grades (package rules-grades-core).
 // Canonical subject codes mirror STAGE_RULES_SUBJECT_CODE_LABELS in js/cc-rules.js.
+using Pencil2.Domain.Lookups;
+
 namespace Pencil2.Domain.Grading;
 
 /// <summary>Canonical subject-code catalog (code → Arabic label) with reverse lookup.</summary>
@@ -27,6 +29,7 @@ public static class SubjectCatalog
             ["ISLAMIC_EDUCATION"] = "التربية الإسلامية",
             ["PHYSICAL_EDUCATION"] = "التربية البدنية",
             ["PHYSICAL_EDUCATION_SPORT"] = "التربية البدنية والرياضية",
+            ["CONDUCT"] = "المواظبة والسلوك",
             ["COMPUTER_SCIENCE"] = "المعلوميات",
             ["PHILOSOPHY"] = "الفلسفة",
             ["TRANSLATION"] = "الترجمة",
@@ -59,12 +62,26 @@ public static class SubjectCatalog
             ["HAIRDRESSING"] = "الحلاقة والتجميل",
         };
 
+    /// <summary>
+    /// Subjects that carry a CC coefficient but are not assessed by exams, so no
+    /// exam count applies to them. «المواظبة والسلوك» is a component of the CC
+    /// total (reference document §1), given as one mark per term; no source gives
+    /// it an exam count, and none is guessed. A count can still be added later
+    /// through exam-counts.csv if an official memo defines one.
+    /// </summary>
+    public static readonly IReadOnlySet<string> NonExamSubjects =
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "CONDUCT" };
+
+    /// <summary>True when <paramref name="subjectCode"/> has no exam count by nature (see <see cref="NonExamSubjects"/>).</summary>
+    public static bool IsNonExamSubject(string? subjectCode) =>
+        subjectCode is not null && NonExamSubjects.Contains(subjectCode.Trim());
+
     private static readonly Lazy<IReadOnlyDictionary<string, string>> LabelToCodeLazy = new(() =>
     {
         var index = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (code, label) in CodeToLabel)
         {
-            index[ArabicText.NormalizeKey(label)] = code;
+            index[LookupNormalizer.Normalize(label)] = code;
         }
         return (IReadOnlyDictionary<string, string>)index;
     });
@@ -82,7 +99,7 @@ public static class SubjectCatalog
             return subjectName.Trim().ToUpperInvariant();
         }
 
-        return LabelToCodeLazy.Value.TryGetValue(ArabicText.NormalizeKey(subjectName), out string? code)
+        return LabelToCodeLazy.Value.TryGetValue(LookupNormalizer.Normalize(subjectName), out string? code)
             ? code
             : null;
     }

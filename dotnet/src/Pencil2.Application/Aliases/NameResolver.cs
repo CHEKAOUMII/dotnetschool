@@ -6,9 +6,9 @@
 // NOTE: Arabic code points below use integer literals because the authoring
 // path cannot emit backslash-u escapes. Ranges mirror the JS regexes:
 // diacritics U+0610-U+061A and U+064B-U+065F, kept block U+0600-U+06FF.
-using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Pencil2.Domain.Lookups;
 
 namespace Pencil2.Application.Aliases;
 
@@ -95,55 +95,10 @@ public sealed class NameResolver
     }
 
     /// <summary>
-    /// Lowercase, strip Arabic diacritics, fold alef/ta marbuta/alef maqsura
-    /// variants, keep Arabic + Latin + digits + whitespace, collapse spaces.
+    /// Canonical lookup normalization; delegates to
+    /// <see cref="LookupNormalizer.Normalize"/> (step 0 convergence).
     /// </summary>
-    public static string NormalizeName(string? value)
-    {
-        if (string.IsNullOrEmpty(value))
-        {
-            return string.Empty;
-        }
-
-        string lowered = value.ToLower(CultureInfo.InvariantCulture);
-        StringBuilder kept = new(lowered.Length);
-        foreach (char ch in lowered)
-        {
-            int code = ch;
-            if ((code >= 0x0610 && code <= 0x061A) || (code >= 0x064B && code <= 0x065F))
-            {
-                continue;
-            }
-
-            int mapped = code;
-            if (code == 0x0623 || code == 0x0625 || code == 0x0622)
-            {
-                mapped = 0x0627;
-            }
-            else if (code == 0x0629)
-            {
-                mapped = 0x0647;
-            }
-            else if (code == 0x0649)
-            {
-                mapped = 0x064A;
-            }
-
-            if ((mapped >= 0x0600 && mapped <= 0x06FF)
-                || (mapped >= 'a' && mapped <= 'z')
-                || (mapped >= '0' && mapped <= '9')
-                || IsJsWhitespace(mapped))
-            {
-                kept.Append((char)mapped);
-            }
-            else
-            {
-                kept.Append(' ');
-            }
-        }
-
-        return CollapseWhitespace(kept.ToString());
-    }
+    public static string NormalizeName(string? value) => LookupNormalizer.Normalize(value);
 
     /// <summary>
     /// Remove honorific titles as standalone tokens. The input is always an
@@ -232,8 +187,13 @@ public sealed class NameResolver
         return CollapseWhitespace(skeleton.ToString());
     }
 
-    /// <summary>Synchronous resolution: steps 1-5 only (no alias table).</summary>
-    public NameMatch Resolve(string? rawName)
+    /// <summary>
+    /// Synchronous resolution: steps 1-5 only (no alias table). Fuzzy matches
+    /// never auto-apply by default (analysis §4): pass
+    /// <paramref name="allowFuzzy"/> to opt in per caller — opt-in callers
+    /// treat fuzzy verdicts as suggestions, never as auto-applied matches.
+    /// </summary>
+    public NameMatch Resolve(string? rawName, bool allowFuzzy = false)
     {
         if (string.IsNullOrEmpty(rawName))
         {
@@ -267,7 +227,7 @@ public sealed class NameResolver
         if (stripped.Length > 0 && !string.Equals(stripped, norm, StringComparison.Ordinal))
         {
             NameResolver inner = new(_candidates);
-            NameMatch innerMatch = inner.Resolve(stripped);
+            NameMatch innerMatch = inner.Resolve(stripped, allowFuzzy);
             if (string.Equals(innerMatch.MatchType, NameMatchTypes.Exact, StringComparison.Ordinal)
                 || string.Equals(innerMatch.MatchType, NameMatchTypes.Swapped, StringComparison.Ordinal))
             {
@@ -291,37 +251,40 @@ public sealed class NameResolver
             }
         }
 
-        List<(NameCandidate Candidate, double Score)> scored = new();
-        foreach ((NameCandidate candidate, string normalized) in _normalized)
+        if (allowFuzzy)
         {
-            double score = Similarity(norm, normalized);
-            if (score >= 0.85)
+            List<(NameCandidate Candidate, double Score)> scored = new();
+            foreach ((NameCandidate candidate, string normalized) in _normalized)
             {
-                scored.Add((candidate, score));
-            }
-        }
-
-        List<(NameCandidate Candidate, double Score)> ordered = scored.OrderByDescending(e => e.Score).ToList();
-        if (ordered.Count == 1)
-        {
-            return new NameMatch(
-                ordered[0].Candidate.Id,
-                ordered[0].Score,
-                NameMatchTypes.Fuzzy,
-                ordered[0].Candidate.Name,
-                false,
-                null);
-        }
-
-        if (ordered.Count > 1)
-        {
-            List<FuzzyCandidateMatch> fuzzy = new(ordered.Count);
-            foreach ((NameCandidate candidate, double score) in ordered)
-            {
-                fuzzy.Add(new FuzzyCandidateMatch(candidate.Id, score, candidate.Name));
+                double score = Similarity(norm, normalized);
+                if (score >= 0.85)
+                {
+                    scored.Add((candidate, score));
+                }
             }
 
-            return new NameMatch(null, 0.0, NameMatchTypes.Fuzzy, null, true, fuzzy);
+            List<(NameCandidate Candidate, double Score)> ordered = scored.OrderByDescending(e => e.Score).ToList();
+            if (ordered.Count == 1)
+            {
+                return new NameMatch(
+                    ordered[0].Candidate.Id,
+                    ordered[0].Score,
+                    NameMatchTypes.Fuzzy,
+                    ordered[0].Candidate.Name,
+                    false,
+                    null);
+            }
+
+            if (ordered.Count > 1)
+            {
+                List<FuzzyCandidateMatch> fuzzy = new(ordered.Count);
+                foreach ((NameCandidate candidate, double score) in ordered)
+                {
+                    fuzzy.Add(new FuzzyCandidateMatch(candidate.Id, score, candidate.Name));
+                }
+
+                return new NameMatch(null, 0.0, NameMatchTypes.Fuzzy, null, true, fuzzy);
+            }
         }
 
         return new NameMatch(null, 0.0, NameMatchTypes.Unmatched, null, true, null);
@@ -330,8 +293,10 @@ public sealed class NameResolver
     /// <summary>
     /// Step 6: alias-table lookup over caller-supplied rows, falling back to
     /// <see cref="Resolve"/>. The JS original fetches the rows from the DB.
+    /// <paramref name="allowFuzzy"/> is forwarded to the <see cref="Resolve"/>
+    /// fallback (default off, per analysis §4).
     /// </summary>
-    public NameMatch ResolveWithAliases(string? rawName, IEnumerable<NameAlias>? aliases)
+    public NameMatch ResolveWithAliases(string? rawName, IEnumerable<NameAlias>? aliases, bool allowFuzzy = false)
     {
         if (aliases is not null)
         {
@@ -360,7 +325,7 @@ public sealed class NameResolver
             }
         }
 
-        return Resolve(rawName);
+        return Resolve(rawName, allowFuzzy);
     }
 
     private static List<string> NormalizeTitles()
@@ -375,49 +340,7 @@ public sealed class NameResolver
     }
 
     /// <summary>JS whitespace class, no unicode flag: ASCII blanks plus the listed Unicode spaces.</summary>
-    private static bool IsJsWhitespace(int code)
-    {
-        if (code == 0x0009 || code == 0x000A || code == 0x000B || code == 0x000C || code == 0x000D || code == 0x0020)
-        {
-            return true;
-        }
+    private static bool IsJsWhitespace(int code) => LookupNormalizer.IsJsWhitespace(code);
 
-        if (code == 0x00A0 || code == 0x1680 || code == 0x2028 || code == 0x2029
-            || code == 0x202F || code == 0x205F || code == 0x3000 || code == 0xFEFF)
-        {
-            return true;
-        }
-
-        return code >= 0x2000 && code <= 0x200A;
-    }
-
-    private static string CollapseWhitespace(string value)
-    {
-        StringBuilder collapsed = new(value.Length);
-        bool pendingSpace = false;
-        bool hasContent = false;
-        foreach (char ch in value)
-        {
-            if (IsJsWhitespace(ch))
-            {
-                if (hasContent)
-                {
-                    pendingSpace = true;
-                }
-
-                continue;
-            }
-
-            if (pendingSpace)
-            {
-                collapsed.Append(' ');
-                pendingSpace = false;
-            }
-
-            collapsed.Append(ch);
-            hasContent = true;
-        }
-
-        return collapsed.ToString();
-    }
+    private static string CollapseWhitespace(string value) => LookupNormalizer.CollapseWhitespace(value);
 }

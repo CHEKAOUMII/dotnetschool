@@ -57,7 +57,8 @@ public sealed class StudentQueryService
     }
 
     /// <summary>
-    /// students:search — name matches full_name/family_name/code (LIKE),
+    /// students:search — name is a normalized-prefix match over full_name
+    /// (step 4: sargable, via the indexed normalized_full_name column),
     /// className is an exact section match, code is LIKE.
     /// </summary>
     public async Task<IReadOnlyList<StudentDto>> SearchAsync(

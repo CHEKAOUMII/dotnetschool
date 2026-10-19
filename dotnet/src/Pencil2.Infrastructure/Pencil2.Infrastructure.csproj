@@ -15,6 +15,9 @@
     <ProjectReference Include="..\Pencil2.Application\Pencil2.Application.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="reference-data\*.csv" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Pencil2.Infrastructure.Tests" />
   </ItemGroup>
 </Project>

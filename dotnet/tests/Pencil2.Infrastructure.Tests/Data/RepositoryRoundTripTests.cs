@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Absences;
+using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Students;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Infrastructure.Repositories;
@@ -25,6 +26,7 @@ public sealed class RepositoryRoundTripTests
             using (Pencil2DbContext context = factory.CreateDbContext())
             {
                 await context.Database.MigrateAsync();
+                await SeedLookupParentsAsync(context);
             }
 
             EfStudentRepository students = new(factory);
@@ -517,9 +519,43 @@ public sealed class RepositoryRoundTripTests
         using (Pencil2DbContext context = factory.CreateDbContext())
         {
             await context.Database.MigrateAsync();
+            await SeedLookupParentsAsync(context);
         }
 
         return (factory, dbPath);
+    }
+
+    private static async Task SeedLookupParentsAsync(Pencil2DbContext context)
+    {
+        // FK parents for every (section, cycle, year) students in this fixture use.
+        context.Cycles.AddRange(
+            new Cycle { Code = "C", LabelAr = "C" },
+            new Cycle { Code = "Q", LabelAr = "Q" });
+        context.EducationLevels.AddRange(
+            new EducationLevel { LevelCode = "L1", CycleCode = "C", LabelAr = "L1" },
+            new EducationLevel { LevelCode = "L1", CycleCode = "Q", LabelAr = "L1" });
+        context.Sections.AddRange(
+            new Section
+            {
+                SectionCode = "S1", RawName = "S1", NormalizedName = "s1",
+                CycleCode = "C", LevelCode = "L1", SchoolYear = "2025-2026",
+            },
+            new Section
+            {
+                SectionCode = "S2", RawName = "S2", NormalizedName = "s2",
+                CycleCode = "C", LevelCode = "L1", SchoolYear = "2025-2026",
+            },
+            new Section
+            {
+                SectionCode = "S1", RawName = "S1", NormalizedName = "s1",
+                CycleCode = "Q", LevelCode = "L1", SchoolYear = "2025-2026",
+            },
+            new Section
+            {
+                SectionCode = "S1", RawName = "S1", NormalizedName = "s1",
+                CycleCode = "C", LevelCode = "L1", SchoolYear = "2026-2027",
+            });
+        await context.SaveChangesAsync();
     }
 
     private static Student NewStudent(string code, string year = "2025-2026", string cycle = "C", string section = "S1")

@@ -1,8 +1,10 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Pencil2.Application.Students;
+using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Students;
 using Pencil2.Infrastructure.Data;
+using Pencil2.Infrastructure.Importer.LookupResolve;
 
 namespace Pencil2.Infrastructure.Repositories;
 
@@ -14,11 +16,15 @@ namespace Pencil2.Infrastructure.Repositories;
 public sealed class EfStudentRepository : IStudentRepository
 {
     private readonly IDbContextFactory<Pencil2DbContext> _factory;
+    private readonly IUnresolvedReferenceSink? _unresolved;
 
-    public EfStudentRepository(IDbContextFactory<Pencil2DbContext> factory)
+    public EfStudentRepository(
+        IDbContextFactory<Pencil2DbContext> factory,
+        IUnresolvedReferenceSink? unresolved = null)
     {
         ArgumentNullException.ThrowIfNull(factory);
         _factory = factory;
+        _unresolved = unresolved;
     }
 
     public async Task<(IReadOnlyList<Student> Rows, int Total)> ListPagedAsync(
@@ -77,11 +83,17 @@ public sealed class EfStudentRepository : IStudentRepository
             .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode);
         if (!string.IsNullOrWhiteSpace(name))
         {
-            string pattern = "%" + EscapeLike(name.Trim()) + "%";
-            query = query.Where(s =>
-                EF.Functions.Like(s.FullName, pattern) ||
-                (s.FamilyName != null && EF.Functions.Like(s.FamilyName, pattern)) ||
-                EF.Functions.Like(s.Code, pattern));
+            // Step 4: normalized-prefix search over the indexed normalized_full_name
+            // column (sargable). Replaces the leading-% LIKE across three columns;
+            // family-name/code substring matches now go through className/code.
+            string normalized = LookupNormalizer.Normalize(name);
+            if (normalized.Length == 0)
+            {
+                normalized = name.Trim();
+            }
+
+            string pattern = EscapeLike(normalized) + "%";
+            query = query.Where(s => EF.Functions.Like(s.NormalizedFullName, pattern));
         }
 
         if (!string.IsNullOrWhiteSpace(className))
@@ -186,8 +198,10 @@ public sealed class EfStudentRepository : IStudentRepository
     public async Task<long> InsertAsync(Student student, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(student);
+        StampNormalizedName(student);
         using Pencil2DbContext context = _factory.CreateDbContext();
         context.Students.Add(student);
+        await EnsureSectionsAsync(context, [student], student.CycleCode, ct).ConfigureAwait(false);
         await context.SaveChangesAsync(ct).ConfigureAwait(false);
         return student.Id;
     }
@@ -206,6 +220,7 @@ public sealed class EfStudentRepository : IStudentRepository
             if (existing == null)
             {
                 item.CycleCode = cycleCode;
+                StampNormalizedName(item);
                 context.Students.Add(item);
                 applied++;
             }
@@ -216,6 +231,7 @@ public sealed class EfStudentRepository : IStudentRepository
             else
             {
                 existing.FullName = item.FullName;
+                StampNormalizedName(existing);
                 existing.FamilyName = item.FamilyName;
                 existing.BirthDate = item.BirthDate;
                 existing.BirthPlace = item.BirthPlace;
@@ -241,8 +257,116 @@ public sealed class EfStudentRepository : IStudentRepository
             }
         }
 
+        await EnsureSectionsAsync(context, students, cycleCode, ct).ConfigureAwait(false);
         await context.SaveChangesAsync(ct).ConfigureAwait(false);
         return new BulkUpsertResult(applied, skipped);
+    }
+
+    /// <summary>
+    /// students (section, cycle, year) is an FK to sections: create any missing
+    /// section rows (and restore soft-deleted ones) so imported students can be saved.
+    /// sections.level_code is NOT NULL (FK to education_levels): it is resolved from the
+    /// section prefix, then the level label, else a custom level row is created.
+    /// </summary>
+    private static async Task EnsureSectionsAsync(
+        Pencil2DbContext context, IEnumerable<Student> students, string cycleCode, CancellationToken ct)
+    {
+        List<IGrouping<(string Section, string Year), Student>> groups = students
+            .Where(s => !string.IsNullOrWhiteSpace(s.Section) && !string.IsNullOrWhiteSpace(s.SchoolYear))
+            .GroupBy(s => (Section: s.Section!.Trim(), Year: s.SchoolYear))
+            .ToList();
+        if (groups.Count == 0)
+        {
+            return;
+        }
+
+        HashSet<string> years = groups.Select(g => g.Key.Year).ToHashSet(StringComparer.Ordinal);
+        List<Section> existing = await context.Sections.IgnoreQueryFilters()
+            .Where(s => s.CycleCode == cycleCode && years.Contains(s.SchoolYear))
+            .ToListAsync(ct).ConfigureAwait(false);
+        Dictionary<(string, string), Section> byKey = existing
+            .ToDictionary(s => (s.SectionCode, s.SchoolYear));
+        List<EducationLevel> levels = await context.EducationLevels.IgnoreQueryFilters()
+            .Where(l => l.CycleCode == cycleCode && !l.IsWildcard)
+            .ToListAsync(ct).ConfigureAwait(false);
+        Dictionary<string, EducationLevel> levelsByCode = levels
+            .GroupBy(l => l.LevelCode, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        foreach (IGrouping<(string Section, string Year), Student> group in groups)
+        {
+            if (byKey.TryGetValue((group.Key.Section, group.Key.Year), out Section? found))
+            {
+                if (found.DeletedAt.HasValue)
+                {
+                    found.DeletedAt = null;
+                    found.IsActive = true;
+                }
+
+                continue;
+            }
+
+            string levelCode = ResolveLevel(context, levels, levelsByCode, cycleCode, group.Key.Section, group);
+
+            context.Sections.Add(new Section
+            {
+                SectionCode = group.Key.Section,
+                RawName = group.Key.Section,
+                NormalizedName = LookupNormalizer.Normalize(group.Key.Section),
+                CycleCode = cycleCode,
+                LevelCode = levelCode,
+                SchoolYear = group.Key.Year,
+                IsActive = true,
+                NormalizerVersion = LookupNormalizer.Version,
+            });
+        }
+    }
+
+    private static string ResolveLevel(
+        Pencil2DbContext context,
+        List<EducationLevel> levels,
+        Dictionary<string, EducationLevel> levelsByCode,
+        string cycleCode,
+        string section,
+        IEnumerable<Student> sectionStudents)
+    {
+        string prefix = System.Text.RegularExpressions.Regex
+            .Replace(section.ToUpperInvariant(), @"[-_\s]?\d+$", string.Empty).Trim();
+        if (prefix.Length == 0 || prefix == "*")
+        {
+            prefix = section.ToUpperInvariant();
+        }
+
+        string label = sectionStudents
+            .Select(s => s.Level?.Trim() ?? string.Empty)
+            .FirstOrDefault(level => level.Length > 0) ?? string.Empty;
+
+        EducationLevel? match = levelsByCode.GetValueOrDefault(prefix)
+            ?? levelsByCode.GetValueOrDefault(section)
+            ?? (label.Length == 0
+                ? null
+                : levels.FirstOrDefault(l => string.Equals(l.LabelAr, label, StringComparison.Ordinal)));
+        if (match is null)
+        {
+            match = new EducationLevel
+            {
+                LevelCode = prefix,
+                CycleCode = cycleCode,
+                LabelAr = label.Length > 0 ? label : prefix,
+                SortOrder = 99,
+                IsActive = true,
+                Source = Domain.Grading.RuleSource.Custom,
+            };
+            context.EducationLevels.Add(match);
+            levels.Add(match);
+            levelsByCode[prefix] = match;
+        }
+        else if (match.DeletedAt.HasValue)
+        {
+            match.DeletedAt = null;
+        }
+
+        return match.LevelCode;
     }
 
     public async Task<int> UpdateFieldsAsync(
@@ -262,6 +386,11 @@ public sealed class EfStudentRepository : IStudentRepository
             ApplyField(student, field.Key, field.Value);
         }
 
+        if (TouchesFullName(fields))
+        {
+            StampNormalizedName(student);
+        }
+
         await context.SaveChangesAsync(ct).ConfigureAwait(false);
         return 1;
     }
@@ -277,6 +406,11 @@ public sealed class EfStudentRepository : IStudentRepository
 
         context.Students.Remove(student);
         await context.SaveChangesAsync(ct).ConfigureAwait(false);
+        if (_unresolved is not null)
+        {
+            await _unresolved.WithdrawForOwnerAsync("students", student.Id, ct).ConfigureAwait(false);
+        }
+
         return 1;
     }
 
@@ -303,6 +437,14 @@ public sealed class EfStudentRepository : IStudentRepository
         context.CorrespondenceLetters.RemoveRange(letters);
         context.Students.RemoveRange(students);
         await context.SaveChangesAsync(ct).ConfigureAwait(false);
+        if (_unresolved is not null)
+        {
+            foreach (Student student in students)
+            {
+                await _unresolved.WithdrawForOwnerAsync("students", student.Id, ct).ConfigureAwait(false);
+            }
+        }
+
         return students.Count;
     }
 
@@ -419,17 +561,22 @@ public sealed class EfStudentRepository : IStudentRepository
         ArgumentNullException.ThrowIfNull(movement);
         string requestedCycle = movement.CycleCode;
         using Pencil2DbContext context = _factory.CreateDbContext();
+        // --- STEP3-CYCLE-WHERE-BEGIN (owned by Step 3; keep at merge) ---
         Student? student = await context.Students.FirstOrDefaultAsync(
-            s => s.Code == studentCode && s.SchoolYear == movement.SchoolYear, ct).ConfigureAwait(false);
+            s => s.Code == studentCode && s.SchoolYear == movement.SchoolYear && s.CycleCode == requestedCycle,
+            ct).ConfigureAwait(false);
         if (student == null)
         {
+            bool existsInAnotherCycle = await context.Students.AnyAsync(
+                s => s.Code == studentCode && s.SchoolYear == movement.SchoolYear, ct).ConfigureAwait(false);
+            if (existsInAnotherCycle)
+            {
+                throw new UnauthorizedAccessException("Movement write for a foreign-cycle student.");
+            }
+
             throw new StudentValidationException($"Unknown student code: {studentCode}");
         }
-
-        if (!string.Equals(student.CycleCode, requestedCycle, StringComparison.Ordinal))
-        {
-            throw new UnauthorizedAccessException("Movement write for a foreign-cycle student.");
-        }
+        // --- STEP3-CYCLE-WHERE-END ---
 
         movement.StudentId = student.Id;
         movement.CycleCode = student.CycleCode;
@@ -453,21 +600,27 @@ public sealed class EfStudentRepository : IStudentRepository
     public async Task<IReadOnlyList<StudentFileRow>> ListFilesByYearAsync(
         string schoolYear, string cycleCode, CancellationToken ct = default)
     {
+        // Step 4: single LEFT JOIN query instead of the O(students x files)
+        // in-memory join (two full scans + per-student scan). Same filters,
+        // same ordering, same docs-map semantics; grouping stays in memory
+        // over one round trip.
         using Pencil2DbContext context = _factory.CreateDbContext();
-        List<Student> students = await context.Students
-            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode)
-            .OrderBy(s => s.Section).ThenBy(s => s.FullName)
+        var flat = await (
+            from s in context.Students.Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode)
+            join f in context.StudentFiles.Where(f => f.SchoolYear == schoolYear && f.CycleCode == cycleCode)
+                on s.Id equals f.StudentId into files
+            orderby s.Section, s.FullName
+            select new { Student = s, Files = files })
             .ToListAsync(ct).ConfigureAwait(false);
-        List<StudentFile> files = await context.StudentFiles
-            .Where(f => f.SchoolYear == schoolYear && f.CycleCode == cycleCode)
-            .ToListAsync(ct).ConfigureAwait(false);
-        return students.Select(s =>
-        {
-            Dictionary<string, bool> docs = files
-                .Where(f => f.StudentId == s.Id)
-                .ToDictionary(f => f.DocKey, f => f.IsPresent, StringComparer.Ordinal);
-            return new StudentFileRow(StudentMapper.ToDto(s), docs, docs.Values.Count(p => p));
-        }).ToList();
+        return flat
+            .OrderBy(x => x.Student.Section, StringComparer.Ordinal)
+            .ThenBy(x => x.Student.FullName, StringComparer.Ordinal)
+            .Select(x =>
+            {
+                Dictionary<string, bool> docs = x.Files
+                    .ToDictionary(f => f.DocKey, f => f.IsPresent, StringComparer.Ordinal);
+                return new StudentFileRow(StudentMapper.ToDto(x.Student), docs, docs.Values.Count(p => p));
+            }).ToList();
     }
 
     public async Task SetDocumentStatusAsync(
@@ -475,17 +628,22 @@ public sealed class EfStudentRepository : IStudentRepository
         CancellationToken ct = default)
     {
         using Pencil2DbContext context = _factory.CreateDbContext();
+        // --- STEP3-CYCLE-WHERE-BEGIN (owned by Step 3; keep at merge) ---
         Student? student = await context.Students.FirstOrDefaultAsync(
-            s => s.Code == studentCode && s.SchoolYear == schoolYear, ct).ConfigureAwait(false);
+            s => s.Code == studentCode && s.SchoolYear == schoolYear && s.CycleCode == cycleCode,
+            ct).ConfigureAwait(false);
         if (student == null)
         {
+            bool existsInAnotherCycle = await context.Students.AnyAsync(
+                s => s.Code == studentCode && s.SchoolYear == schoolYear, ct).ConfigureAwait(false);
+            if (existsInAnotherCycle)
+            {
+                throw new UnauthorizedAccessException("Document write for a foreign-cycle student.");
+            }
+
             throw new StudentValidationException($"Unknown student code: {studentCode}");
         }
-
-        if (!string.Equals(student.CycleCode, cycleCode, StringComparison.Ordinal))
-        {
-            throw new UnauthorizedAccessException("Document write for a foreign-cycle student.");
-        }
+        // --- STEP3-CYCLE-WHERE-END ---
 
         StudentFile? row = await context.StudentFiles.FirstOrDefaultAsync(
             f => f.StudentId == student.Id && f.DocKey == docKey && f.SchoolYear == schoolYear, ct)
@@ -685,4 +843,23 @@ public sealed class EfStudentRepository : IStudentRepository
         value.Replace("[", "[[]", StringComparison.Ordinal)
             .Replace("%", "[%]", StringComparison.Ordinal)
             .Replace("_", "[_]", StringComparison.Ordinal);
+
+    private static void StampNormalizedName(Student student)
+    {
+        student.NormalizedFullName = LookupNormalizer.Normalize(student.FullName);
+        student.NormalizerVersion = LookupNormalizer.Version;
+    }
+
+    private static bool TouchesFullName(IReadOnlyDictionary<string, object?> fields)
+    {
+        foreach (string key in fields.Keys)
+        {
+            if (string.Equals(key.Trim(), "full_name", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }

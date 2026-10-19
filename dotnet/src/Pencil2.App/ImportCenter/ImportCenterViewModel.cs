@@ -7,6 +7,7 @@ using System.Text;
 using System.Windows;
 using System.Globalization;
 using Microsoft.Win32;
+using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Students;
 using Pencil2.App.Timetable;
@@ -26,6 +27,7 @@ public sealed class ImportCenterViewModel : ObservableObject
     private readonly IStudentRepository _studentRepo;
     private readonly ISchoolIdentityStore _schoolIdentityStore;
     private readonly IActorProvider _actorProvider;
+    private readonly ISchoolYearProvider _schoolYearProvider;
     private readonly IAuditReader _auditReader;
     private readonly IUserPrompts _prompts;
     private readonly ILocalizer _localizer;
@@ -38,6 +40,7 @@ public sealed class ImportCenterViewModel : ObservableObject
 
     private string _statusKey = "Import_Idle";
     private string? _failureMessage;
+    private bool _destinationContextFailed;
     private bool _isBusy;
     private string _rejectFilter = string.Empty;
 
@@ -52,12 +55,14 @@ public sealed class ImportCenterViewModel : ObservableObject
         IActorProvider actorProvider,
         IAuditReader auditReader,
         IUserPrompts prompts,
-        ILocalizer localizer)
+        ILocalizer localizer,
+        ISchoolYearProvider schoolYearProvider)
     {
         _pipeline = pipeline;
         _studentRepo = studentRepo;
         _schoolIdentityStore = schoolIdentityStore;
         _actorProvider = actorProvider;
+        _schoolYearProvider = schoolYearProvider;
         _auditReader = auditReader;
         _prompts = prompts;
         _localizer = localizer;
@@ -128,12 +133,23 @@ public sealed class ImportCenterViewModel : ObservableObject
         {
             if (Set(ref _review, value))
             {
+                RaisePropertyChanged(nameof(HasReview));
                 RaisePropertyChanged(nameof(CanCommit));
                 CommitCommand.RaiseCanExecuteChanged();
                 ExportReportCommand.RaiseCanExecuteChanged();
                 CopyReportCommand.RaiseCanExecuteChanged();
             }
         }
+    }
+
+    public bool HasReview => _review is not null;
+
+    internal void SetPreviewForTesting(ImportReviewReport review, IReadOnlyList<ImportRow>? rows = null)
+    {
+        Review = review;
+        _keptRows = rows ?? Array.Empty<ImportRow>();
+        RaisePropertyChanged(nameof(CanCommit));
+        CommitCommand.RaiseCanExecuteChanged();
     }
 
     public ImportContext Context { get; set; } = new(string.Empty, string.Empty, string.Empty, 0);
@@ -335,9 +351,10 @@ public sealed class ImportCenterViewModel : ObservableObject
         {
             SchoolIdentity identity = await _schoolIdentityStore.GetAsync(ct).ConfigureAwait(true);
             ActorContext actor = _actorProvider.Current;
+            string? activeYear = await _schoolYearProvider.GetActiveAsync(ct).ConfigureAwait(true);
 
             Context = new ImportContext(
-                SchoolYear: identity.SchoolYear,
+                SchoolYear: activeYear ?? string.Empty,
                 InstitutionCode: identity.SchoolCode,
                 CycleCode: actor.CycleCode,
                 ActorUserId: checked((int)actor.UserId),
@@ -346,13 +363,55 @@ public sealed class ImportCenterViewModel : ObservableObject
             RaisePropertyChanged(nameof(CanCommit));
             CommitCommand.RaiseCanExecuteChanged();
 
-            int studentCount = await _studentRepo.CountTotalAsync(identity.SchoolYear, actor.CycleCode, ct).ConfigureAwait(true);
+            bool yearMissing = string.IsNullOrWhiteSpace(Context.SchoolYear);
+            bool cycleMissing = string.IsNullOrWhiteSpace(Context.CycleCode);
+
+            if (yearMissing || cycleMissing)
+            {
+                _destinationContextFailed = true;
+                StatusKey = "Import_Failed";
+                if (cycleMissing && !yearMissing)
+                {
+                    FailureMessage = _localizer.GetString("Import_Error_NO_USABLE_CYCLE");
+                }
+                else
+                {
+                    var details = ImportPipeline.DestinationUnavailableDetails(Context, _localizer.GetString);
+                    FailureMessage = details.Count > 0 ? details[0] : _localizer.GetString("Import_Error_DESTINATION_CONTEXT_UNAVAILABLE");
+                }
+
+                foreach (var card in Cards)
+                {
+                    card.IsEnabled = false;
+                    card.DisabledReason = FailureMessage;
+                }
+
+                // Load recent audit entries for imports even if destination is unavailable
+                RecentImports.Clear();
+                var auditLogs = await _auditReader.ListAsync(entityType: "Student", pageSize: 15, cancellationToken: ct).ConfigureAwait(true);
+                foreach (var log in auditLogs)
+                {
+                    RecentImports.Add(log);
+                }
+                return;
+            }
+
+            if (_destinationContextFailed)
+            {
+                _destinationContextFailed = false;
+                StatusKey = "Import_Idle";
+                FailureMessage = null;
+            }
+
+            int studentCount = await _studentRepo.CountTotalAsync(Context.SchoolYear, Context.CycleCode, ct).ConfigureAwait(true);
 
             var studentCard = Cards.FirstOrDefault(c => c.Kind == ImportKind.MassarStudents);
             if (studentCard is not null)
             {
                 studentCard.RecordCount = studentCount;
                 studentCard.Status = studentCount > 0 ? ImportCardStatus.Imported : ImportCardStatus.NotImported;
+                studentCard.IsEnabled = true;
+                studentCard.DisabledReason = null;
             }
 
             // Prerequisites update

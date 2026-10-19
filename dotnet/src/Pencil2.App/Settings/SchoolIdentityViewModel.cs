@@ -3,9 +3,11 @@
 // Admin-only save (settings:set policy); reads are open to the session.
 
 using System.Windows.Input;
+using Pencil2.App.Navigation;
 using Pencil2.App.Students;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
+using Pencil2.Domain.Students;
 
 namespace Pencil2.App.Settings;
 
@@ -14,12 +16,18 @@ public sealed class SchoolIdentityViewModel : ViewModelBase
     private readonly ISchoolIdentityStore _store;
     private readonly IActorProvider _actor;
     private readonly IUserPrompts _prompts;
+    private readonly ISchoolYearProvider? _schoolYears;
 
-    public SchoolIdentityViewModel(ISchoolIdentityStore store, IActorProvider actor, IUserPrompts prompts)
+    public SchoolIdentityViewModel(
+        ISchoolIdentityStore store,
+        IActorProvider actor,
+        IUserPrompts prompts,
+        ISchoolYearProvider? schoolYears = null)
     {
         _store = store;
         _actor = actor;
         _prompts = prompts;
+        _schoolYears = schoolYears;
         LoadCommand = new AsyncRelayCommand(_ => LoadAsync(_));
         SaveCommand = new AsyncRelayCommand(_ => SaveAsync(_));
     }
@@ -109,6 +117,17 @@ public sealed class SchoolIdentityViewModel : ViewModelBase
                 DirectorName = DirectorName, DirectorTitle = DirectorTitle,
                 City = City, Commune = Commune, SchoolYear = SchoolYear, FooterText = FooterText,
             }, ct);
+            if (_schoolYears is not null && !string.IsNullOrWhiteSpace(SchoolYear))
+            {
+                try
+                {
+                    await _schoolYears.SetActiveAsync(SchoolYear.Trim(), ct);
+                }
+                catch (StudentValidationException)
+                {
+                    // Free-form text permitted in identity store
+                }
+            }
             _prompts.Toast("تم حفظ هوية المؤسسة");
             MarkClean();
         }

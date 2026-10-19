@@ -18,6 +18,8 @@ public sealed class StudentEntityConfiguration : IEntityTypeConfiguration<Studen
         builder.Property(e => e.Code).HasColumnName("code").IsRequired();
         builder.Property(e => e.FullName).HasColumnName("full_name").IsRequired();
         builder.Property(e => e.FamilyName).HasColumnName("family_name");
+        builder.Property(e => e.NormalizedFullName).HasColumnName("normalized_full_name");
+        builder.Property(e => e.NormalizerVersion).HasColumnName("normalizer_version");
         builder.Property(e => e.BirthDate).HasColumnName("birth_date");
         builder.Property(e => e.BirthPlace).HasColumnName("birth_place");
         builder.Property(e => e.Gender).HasColumnName("gender");
@@ -33,6 +35,8 @@ public sealed class StudentEntityConfiguration : IEntityTypeConfiguration<Studen
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at");
         builder.Property(e => e.DeletedAt).HasColumnName("deleted_at");
         builder.HasIndex(e => new { e.Code, e.SchoolYear }).IsUnique().HasFilter("deleted_at IS NULL");
-        builder.HasIndex(e => new { e.SchoolYear, e.CycleCode });
+        // (school_year, cycle_code) removed at merge: leftmost-subsumed by the
+        // step-3 (school_year, cycle_code, section) composite.
+        builder.HasIndex(e => new { e.SchoolYear, e.CycleCode, e.NormalizedFullName });
     }
 }

@@ -1,4 +1,4 @@
-<UserControl x:Class="Pencil2.App.Absences.Views.AbsenceAnalyticsView"
+﻿<UserControl x:Class="Pencil2.App.Absences.Views.AbsenceAnalyticsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <Grid Margin="16">
@@ -18,7 +18,7 @@
     </StackPanel>
     <TextBlock Grid.Row="2" Margin="0,0,0,8">
       <Run Text="مجموع الساعات: " />
-      <Run Text="{Binding Stats.TotalHours, FallbackValue=0}" />
+      <Run Text="{Binding Stats.TotalHours, Mode=OneWay, FallbackValue=0}" />
     </TextBlock>
     <TextBlock Grid.Row="3" Text="فئات النسب" FontWeight="Bold" Margin="0,0,0,4" />
     <DataGrid Grid.Row="4" ItemsSource="{Binding RatioBuckets}" AutoGenerateColumns="False" IsReadOnly="True" Margin="0,0,0,8">

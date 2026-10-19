@@ -37,15 +37,22 @@ public static class AppComposition
         services.AddSingleton<AppSession>(sp =>
         {
             IDbContextFactory<Pencil2DbContext> factory = sp.GetRequiredService<IDbContextFactory<Pencil2DbContext>>();
-            return new AppSession(sp.GetRequiredService<SessionContext>(), async userId =>
-            {
-                await using Pencil2DbContext db = await factory.CreateDbContextAsync().ConfigureAwait(false);
-                return await db.UserCycleAccess.AsNoTracking().Where(a => a.UserId == userId)
-                    .Select(a => a.CycleCode).ToListAsync().ConfigureAwait(false);
-            });
+            return new AppSession(
+                sp.GetRequiredService<SessionContext>(),
+                async userId =>
+                {
+                    await using Pencil2DbContext db = await factory.CreateDbContextAsync().ConfigureAwait(false);
+                    return await db.UserCycleAccess.AsNoTracking().Where(a => a.UserId == userId)
+                        .Select(a => a.CycleCode).ToListAsync().ConfigureAwait(false);
+                },
+                sp.GetRequiredService<ISchoolIdentityStore>(),
+                sp.GetRequiredService<IStudentRepository>(),
+                sp.GetService<TimeProvider>() ?? TimeProvider.System);
         });
         services.AddSingleton<IActorProvider>(sp => sp.GetRequiredService<AppSession>());
         services.AddSingleton<ICycleProvider>(sp => sp.GetRequiredService<AppSession>());
+        services.AddSingleton<ISchoolYearProvider>(sp => sp.GetRequiredService<AppSession>());
+        services.AddSingleton<ISchoolYearActivationHooks>(sp => sp.GetRequiredService<AppSession>());
         return services;
     }
 
@@ -58,6 +65,13 @@ public static class AppComposition
 
         // Real, persistence-backed application services.
         services.AddTransient<StudentQueryService>();
+        services.AddTransient<ISectionLevelProvider, SectionLevelProvider>();
+        services.AddTransient<IStudentListQueryService>(sp => new StudentListQueryService(
+            sp.GetRequiredService<StudentQueryService>(),
+            sp.GetRequiredService<ISectionLevelProvider>()));
+        // Unresolved-reference worklist (re-resolve callback unwired: no runtime
+        // re-import API exists; Accept/Reject/Refresh are fully functional).
+        services.AddTransient<Pencil2.Infrastructure.Importer.LookupResolve.UnresolvedWorklistService>();
         services.AddTransient<StudentCommandService>();
         services.AddTransient<AbsenceService>();
         services.AddTransient<CorrespondenceService>(sp =>
@@ -69,6 +83,10 @@ public static class AppComposition
         services.AddTransient<SettingsMinService>();
         services.AddTransient<UserAdminService>();
         services.AddTransient<LoginService>();
+        services.AddTransient<IDashboardQuery, StudentDashboardQuery>();
+
+        // Reference-data reads/writes + the admin/principal edit gate (Tasks 6/7).
+        services.AddReferenceDataServices();
 
         // Services over ports with no adapter yet (fail closed).
         services.AddTransient<TeacherService>();
@@ -84,7 +102,16 @@ public static class AppComposition
         services.AddTransient<IImportValidator, StudentStatusValidator>();
         services.AddTransient<IImportCommitter, StudentsCommitter>();
         services.AddTransient<IImportCommitter, StudentStatusCommitter>();
-        services.AddTransient<ImportPipeline>();
+        services.AddTransient<ImportPipeline>(sp =>
+        {
+            ILocalizer localizer = sp.GetRequiredService<ILocalizer>();
+            return new ImportPipeline(
+                sp.GetServices<IImportReader>(),
+                sp.GetServices<IImportValidator>(),
+                sp.GetServices<IImportCommitter>(),
+                key => localizer.GetString(key));
+        });
+        services.AddTransient<Pencil2.App.ImportCenter.ImportCenterViewModel>();
 
         AddUnavailable<ITeacherRepository>(services);
         AddUnavailable<IAffiliationRepository>(services);
@@ -94,8 +121,7 @@ public static class AppComposition
         AddUnavailable<IOrientationRepository>(services);
         AddUnavailable<IStageTransitionRepository>(services);
         AddUnavailable<IGradeStore>(services);
-        AddUnavailable<IStageRuleSetStore>(services);
-        AddUnavailable<IDashboardQuery>(services);
+        services.AddSingleton<IStageRuleSetStore, Pencil2.Infrastructure.Data.StageRules.EfStageRuleSetStore>();
         AddUnavailable<ITimetableQuery>(services);
         AddUnavailable<IExamScheduleService>(services);
         AddUnavailable<IReportRenderer>(services);

@@ -3,8 +3,10 @@ using System.Text;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Pencil2.Application.Auth;
+using Pencil2.Domain.Lookups;
 using Pencil2.Infrastructure.Auth;
 using Pencil2.Infrastructure.Data;
+using Pencil2.Infrastructure.Encryption;
 using Pencil2.Infrastructure.Importer;
 using Pencil2.Infrastructure.Repositories;
 using Xunit;
@@ -21,7 +23,11 @@ public sealed class ElectronImportEndToEndTests : IDisposable
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "pencil2-import-" + Guid.NewGuid().ToString("N"));
     private readonly byte[] _key = RandomNumberGenerator.GetBytes(32);
 
-    public ElectronImportEndToEndTests() => Directory.CreateDirectory(_dir);
+    public ElectronImportEndToEndTests()
+    {
+        SqliteConnectionFactory.EnsureInitialized();
+        Directory.CreateDirectory(_dir);
+    }
 
     public void Dispose()
     {
@@ -43,6 +49,7 @@ public sealed class ElectronImportEndToEndTests : IDisposable
         await using (Pencil2DbContext migrate = factory.CreateDbContext())
         {
             await migrate.Database.MigrateAsync();
+            await SeedLookupParentsAsync(migrate);
         }
 
         ImportOptions options = new() { SourceDbPath = source, ExpectedSchemaVersion = 1, ReportDirectory = _dir };
@@ -62,8 +69,10 @@ public sealed class ElectronImportEndToEndTests : IDisposable
         Assert.Contains(report.Rejects, r => r.Table == "absences");
         // Sync/licensing tables are dropped, not reported as unknown.
         Assert.DoesNotContain(report.Rejects, r => r.Table == "sync_outbox");
-        // Tables with no target yet are surfaced, not silently lost.
-        Assert.Equal(1, target.SkippedTables["grades"]);
+        // Grades has a target table now: the subject-less synthetic row
+        // quarantines (lookup-bound NULL into NOT NULL) instead of landing.
+        Assert.False(target.SkippedTables.ContainsKey("grades"));
+        Assert.Equal(1, target.LookupQuarantinedRows["grades"]);
         Assert.Contains("legacy_only_column", target.DroppedColumns["students"]);
         Assert.Contains("firebase_uid", target.DroppedColumns["users"]);
         Assert.True(target.NullCoercions["students"] > 0, "NOT NULL target columns absent from the source are filled and counted");
@@ -98,6 +107,7 @@ public sealed class ElectronImportEndToEndTests : IDisposable
         await using (Pencil2DbContext migrate = factory.CreateDbContext())
         {
             await migrate.Database.MigrateAsync();
+            await SeedLookupParentsAsync(migrate);
         }
 
         ElectronDbImporter importer = new(TimeProvider.System);
@@ -133,6 +143,16 @@ public sealed class ElectronImportEndToEndTests : IDisposable
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             new ElectronDbImporter(TimeProvider.System).ImportAsync(
                 new ImportOptions { SourceDbPath = source, ExpectedSchemaVersion = 999 }, target));
+    }
+
+    private static async Task SeedLookupParentsAsync(Pencil2DbContext migrate)
+    {
+        // FK parents for the cycles the synthetic students reference (the
+        // source carries no cycles table; the target enforces the FK).
+        migrate.Cycles.AddRange(
+            new Cycle { Code = "secondary_collegial", LabelAr = "collegial" },
+            new Cycle { Code = "secondary_qualifiant", LabelAr = "qualifiant" });
+        await migrate.SaveChangesAsync();
     }
 
     private string CreateSyntheticSource()

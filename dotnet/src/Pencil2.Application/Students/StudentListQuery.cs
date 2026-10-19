@@ -115,10 +115,17 @@ public sealed record StudentListFilter(
     int PageSize = StudentListQueryService.DefaultListPageSize);
 
 /// <summary>Level/class dropdown content derived from the year roster.</summary>
+/// <param name="DerivedLevels">
+/// Section → level map from the sections table (Step 3 read-time derivation),
+/// or null when no provider is wired. Pages must thread this into filtering
+/// and row display: the stored <c>students.level</c> alone is empty for rows
+/// whose level only exists as a sections-table derivation.
+/// </param>
 public sealed record StudentListFilterOptions(
     IReadOnlyList<string> Levels,
     IReadOnlyList<string> Classes,
-    IReadOnlyDictionary<string, string> SectionToLevel);
+    IReadOnlyDictionary<string, string> SectionToLevel,
+    IReadOnlyDictionary<string, string>? DerivedLevels = null);
 
 /// <summary>Pure filter/sort/page helpers shared by the service and its tests.</summary>
 public static class StudentListFiltering
@@ -142,7 +149,8 @@ public static class StudentListFiltering
         string level,
         string className,
         string gender,
-        IReadOnlyDictionary<string, string> sectionToLevel)
+        IReadOnlyDictionary<string, string> sectionToLevel,
+        IReadOnlyDictionary<string, string>? sectionsDerived = null)
     {
         string query = (text ?? string.Empty).Trim();
         string levelName = (level ?? string.Empty).Trim();
@@ -164,7 +172,8 @@ public static class StudentListFiltering
 
         if (levelName.Length > 0)
         {
-            matched = matched.Where(s => MatchesLevel(s, levelName, sectionToLevel)).ToList();
+            // --- STEP3-DERIVE-LEVEL: thread the sections-derived map (null = legacy) ---
+            matched = matched.Where(s => MatchesLevel(s, levelName, sectionToLevel, sectionsDerived)).ToList();
         }
 
         if (genderFilter.Length > 0)
@@ -223,12 +232,38 @@ public static class StudentListFiltering
         return map;
     }
 
+    // --- STEP3-DERIVE-LEVEL-BEGIN (owned by Step 3; keep at merge) ---
+    /// <summary>
+    /// Builds a section → level map from <c>sections</c> rows (Step 3: level is
+    /// derived from the sections table at read time). First row wins per section;
+    /// blank codes are skipped. Scoping by year/cycle happens at the query site.
+    /// </summary>
+    public static Dictionary<string, string> SectionLevelMapFromSections(
+        IEnumerable<(string SectionCode, string LevelCode)> sections)
+    {
+        Dictionary<string, string> map = new(StringComparer.Ordinal);
+        foreach ((string sectionCode, string levelCode) in sections)
+        {
+            string section = (sectionCode ?? string.Empty).Trim();
+            string level = (levelCode ?? string.Empty).Trim();
+            if (section.Length > 0 && level.Length > 0 && !map.ContainsKey(section))
+            {
+                map[section] = level;
+            }
+        }
+
+        return map;
+    }
+    // --- STEP3-DERIVE-LEVEL-END ---
+
     public static IReadOnlyList<string> DistinctLevels(
-        IEnumerable<StudentDto> rows, IReadOnlyDictionary<string, string> sectionToLevel)
+        IEnumerable<StudentDto> rows,
+        IReadOnlyDictionary<string, string> sectionToLevel,
+        IReadOnlyDictionary<string, string>? sectionsDerived = null)
     {
         CompareInfo compare = ArabicCulture.CompareInfo;
         return rows
-            .Select(s => EffectiveLevel(s, sectionToLevel))
+            .Select(s => EffectiveLevel(s, sectionToLevel, sectionsDerived))
             .Where(l => l.Length > 0)
             .Distinct(StringComparer.Ordinal)
             .OrderBy(l => l, Comparer<string>.Create((a, b) => compare.Compare(a, b, CompareOptions.IgnoreCase)))
@@ -236,12 +271,15 @@ public static class StudentListFiltering
     }
 
     public static IReadOnlyList<string> DistinctClasses(
-        IEnumerable<StudentDto> rows, string level, IReadOnlyDictionary<string, string> sectionToLevel)
+        IEnumerable<StudentDto> rows,
+        string level,
+        IReadOnlyDictionary<string, string> sectionToLevel,
+        IReadOnlyDictionary<string, string>? sectionsDerived = null)
     {
         string levelName = (level ?? string.Empty).Trim();
         CompareInfo compare = ArabicCulture.CompareInfo;
         return rows
-            .Where(s => levelName.Length == 0 || string.Equals(EffectiveLevel(s, sectionToLevel), levelName, StringComparison.Ordinal))
+            .Where(s => levelName.Length == 0 || string.Equals(EffectiveLevel(s, sectionToLevel, sectionsDerived), levelName, StringComparison.Ordinal))
             .Select(s => (s.Section ?? string.Empty).Trim())
             .Where(c => c.Length > 0)
             .Distinct(StringComparer.Ordinal)
@@ -249,15 +287,36 @@ public static class StudentListFiltering
             .ToList();
     }
 
-    private static string EffectiveLevel(StudentDto row, IReadOnlyDictionary<string, string> sectionToLevel)
+    /// <summary>
+    /// The level a row effectively belongs to: sections-table derivation
+    /// first, then the stored official level, then the roster-built map.
+    /// Empty when no source knows the row's section.
+    /// </summary>
+    public static string EffectiveLevel(
+        StudentDto row,
+        IReadOnlyDictionary<string, string> sectionToLevel,
+        IReadOnlyDictionary<string, string>? sectionsDerived)
     {
+        // --- STEP3-DERIVE-LEVEL-BEGIN (owned by Step 3; keep at merge) ---
+        // Precedence: sections-table derivation (FK-backed truth) wins, then the
+        // stored official level, then the legacy roster-built map. A null map
+        // preserves legacy behavior exactly.
+        string section = (row.Section ?? string.Empty).Trim();
+        if (sectionsDerived is not null
+            && section.Length > 0
+            && sectionsDerived.TryGetValue(section, out string? derived)
+            && derived.Length > 0)
+        {
+            return derived;
+        }
+        // --- STEP3-DERIVE-LEVEL-END ---
+
         string official = (row.Level ?? string.Empty).Trim();
         if (official.Length > 0)
         {
             return official;
         }
 
-        string section = (row.Section ?? string.Empty).Trim();
         return sectionToLevel.TryGetValue(section, out string? mapped) ? mapped : string.Empty;
     }
 
@@ -291,8 +350,11 @@ public static class StudentListFiltering
         DateOnly.TryParseExact(value, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out date);
 
     private static bool MatchesLevel(
-        StudentDto row, string level, IReadOnlyDictionary<string, string> sectionToLevel) =>
-        string.Equals(EffectiveLevel(row, sectionToLevel), level, StringComparison.Ordinal);
+        StudentDto row,
+        string level,
+        IReadOnlyDictionary<string, string> sectionToLevel,
+        IReadOnlyDictionary<string, string>? sectionsDerived) =>
+        string.Equals(EffectiveLevel(row, sectionToLevel, sectionsDerived), level, StringComparison.Ordinal);
 
     private static string SortKey(StudentDto row, string column) => column switch
     {
@@ -304,6 +366,20 @@ public static class StudentListFiltering
         _ => string.Empty,
     };
 }
+
+// --- STEP3-DERIVE-LEVEL-BEGIN (owned by Step 3; keep at merge) ---
+/// <summary>
+/// Sections-table level source for read-time level derivation (Step 3).
+/// Returns section_code → level_code pairs scoped by year + cycle. The
+/// production implementation is <c>SectionLevelProvider</c> (Infrastructure),
+/// registered in AppComposition.
+/// </summary>
+public interface ISectionLevelProvider
+{
+    Task<IReadOnlyDictionary<string, string>> GetLevelsAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default);
+}
+// --- STEP3-DERIVE-LEVEL-END ---
 
 public interface IStudentListQueryService
 {
@@ -331,10 +407,22 @@ public sealed class StudentListQueryService : IStudentListQueryService
     private readonly IStudentRepository? _repo;
     private readonly StudentQueryService? _queries;
 
-    public StudentListQueryService(IStudentRepository repo) => _repo = repo;
+    // --- STEP3-DERIVE-LEVEL-BEGIN (owned by Step 3; keep at merge) ---
+    private readonly ISectionLevelProvider? _sections;
+
+    public StudentListQueryService(IStudentRepository repo, ISectionLevelProvider? sections = null)
+    {
+        _repo = repo;
+        _sections = sections;
+    }
 
     /// <summary>Loads the roster through <see cref="StudentQueryService"/> (same scope).</summary>
-    public StudentListQueryService(StudentQueryService queries) => _queries = queries;
+    public StudentListQueryService(StudentQueryService queries, ISectionLevelProvider? sections = null)
+    {
+        _queries = queries;
+        _sections = sections;
+    }
+    // --- STEP3-DERIVE-LEVEL-END ---
 
     public async Task<PagedResult<StudentDto>> QueryAsync(
         StudentListFilter filter, string schoolYear, ActorContext actor, CancellationToken ct = default)
@@ -356,10 +444,13 @@ public sealed class StudentListQueryService : IStudentListQueryService
     {
         List<StudentDto> roster = await LoadRosterAsync(schoolYear, actor, ct).ConfigureAwait(false);
         Dictionary<string, string> map = StudentListFiltering.SectionLevelMap(roster);
+        // --- STEP3-DERIVE-LEVEL: sections-derived map when a provider is wired ---
+        IReadOnlyDictionary<string, string>? derived = await LoadDerivedLevelsAsync(schoolYear, actor, ct).ConfigureAwait(false);
         return new StudentListFilterOptions(
-            StudentListFiltering.DistinctLevels(roster, map),
-            StudentListFiltering.DistinctClasses(roster, string.Empty, map),
-            map);
+            StudentListFiltering.DistinctLevels(roster, map, derived),
+            StudentListFiltering.DistinctClasses(roster, string.Empty, map, derived),
+            map,
+            derived);
     }
 
     private async Task<List<StudentDto>> QuerySortedAsync(
@@ -367,10 +458,27 @@ public sealed class StudentListQueryService : IStudentListQueryService
     {
         List<StudentDto> roster = await LoadRosterAsync(schoolYear, actor, ct).ConfigureAwait(false);
         Dictionary<string, string> map = StudentListFiltering.SectionLevelMap(roster);
+        // --- STEP3-DERIVE-LEVEL: sections-derived map when a provider is wired ---
+        IReadOnlyDictionary<string, string>? derived = await LoadDerivedLevelsAsync(schoolYear, actor, ct).ConfigureAwait(false);
         IReadOnlyList<StudentDto> filtered = StudentListFiltering.Apply(
-            roster, filter.Text, filter.Level, filter.ClassName, filter.Gender, map);
+            roster, filter.Text, filter.Level, filter.ClassName, filter.Gender, map, derived);
         return StudentListFiltering.Sort(filtered, filter.SortColumn, filter.SortDescending);
     }
+
+    // --- STEP3-DERIVE-LEVEL-BEGIN (owned by Step 3; keep at merge) ---
+    private async Task<IReadOnlyDictionary<string, string>?> LoadDerivedLevelsAsync(
+        string schoolYear, ActorContext actor, CancellationToken ct)
+    {
+        if (_sections is null)
+        {
+            return null;
+        }
+
+        string year = StudentValidation.NormalizeYear(schoolYear);
+        string cycle = actor.RequireCycle();
+        return await _sections.GetLevelsAsync(year, cycle, ct).ConfigureAwait(false);
+    }
+    // --- STEP3-DERIVE-LEVEL-END ---
 
     private async Task<List<StudentDto>> LoadRosterAsync(
         string schoolYear, ActorContext actor, CancellationToken ct)

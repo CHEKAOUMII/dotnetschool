@@ -1,0 +1,42 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Shared staff/students reconstruction (§4 + §7): opt-in styles for the
+       reconstructed pages. Pages merge this dictionary explicitly; every
+       brush reference is DynamicResource so the dark theme keeps working. -->
+
+  <!-- Section heading inside filter/stats areas (legacy .gs-form-section h3). -->
+  <Style x:Key="Pencil.Shared.SectionTitle" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{DynamicResource Pencil.FontDisplay}" />
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
+    <Setter Property="Margin" Value="0,0,0,8" />
+  </Style>
+
+  <!-- Filter panel container (legacy .gs-form-section). -->
+  <Style x:Key="Pencil.Shared.FilterPanel" TargetType="Border">
+    <Setter Property="Background" Value="{DynamicResource Pencil.Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Accent}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource Pencil.RadiusMd}" />
+    <Setter Property="Padding" Value="12" />
+    <Setter Property="Margin" Value="0,0,0,12" />
+  </Style>
+
+  <!-- Empty / loading / error state line under grids. -->
+  <Style x:Key="Pencil.Shared.StateLine" TargetType="TextBlock">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMuted}" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="Margin" Value="0,12" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+
+  <!-- Field label used by filter bars and inline forms. -->
+  <Style x:Key="Pencil.Shared.FieldLabel" TargetType="TextBlock">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMuted}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Margin" Value="0,0,4,0" />
+  </Style>
+</ResourceDictionary>

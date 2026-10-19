@@ -8,6 +8,9 @@ namespace Pencil2.Application.Tests.Golden;
 // Parity with main/auth/permissions.js via fixtures/golden/permissions.json
 // (F13 GoldenGen: canAccessPage(role, page) plus getAllowedPages(role),
 // code defaults only — no page_role_access overrides in the gen context).
+// Intentional divergence: settings-defaults is granted to principal by product
+// decision (docs/reference-data-core-plan.md, Task 7, 2026-10-18); the golden
+// fixture was updated for that one page only.
 public sealed class PermissionsParityTests
 {
     [Fact]

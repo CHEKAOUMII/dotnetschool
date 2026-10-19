@@ -17,7 +17,21 @@ public sealed class ElectronDbImporter : IElectronDbImporter
 
     private readonly TimeProvider _clock;
 
-    public ElectronDbImporter(TimeProvider clock) => _clock = clock;
+    public ElectronDbImporter(TimeProvider clock) : this(clock, null) { }
+
+    public ElectronDbImporter(TimeProvider clock, LookupResolve.ILookupResolveStage? resolveStage)
+    {
+        _clock = clock;
+        ResolveStage = resolveStage;
+    }
+
+    // RESOLVE-2B-START (step 2b owns this block: C5 resolve-stage hook)
+    /// <summary>
+    /// Optional step-2b lookup resolve stage (aliases, resolve, report, worklist).
+    /// Null (default) preserves legacy behavior exactly.
+    /// </summary>
+    public LookupResolve.ILookupResolveStage? ResolveStage { get; set; }
+    // RESOLVE-2B-END
 
     public async Task<ImportReport> ImportAsync(
         ImportOptions options, IImportTarget target, CancellationToken ct = default)
@@ -82,8 +96,26 @@ public sealed class ElectronDbImporter : IElectronDbImporter
             }
         }
 
+        // RESOLVE-2B-START (step 2b owns this block: C5 resolve-stage hook).
+        // The stage runs after lookups/sections/aliases load, before child rows.
+        // Table order is untouched; the hook fires at the first non-lookup table.
+        // (Per-table alias migration + section backfill run in OnTableCopiedAsync,
+        // so they are order-independent; lookups-only sources skip only the
+        // order-free globals, which real full-DB sources always reach.)
+        bool resolveHookRan = false;
+        // RESOLVE-2B-END
         foreach (string table in ImportTables.OrderedTables)
         {
+            // RESOLVE-2B-START (step 2b owns this block)
+            if (!resolveHookRan && !LookupResolve.LookupResolveTables.IsLookupPhase(table))
+            {
+                resolveHookRan = true;
+                if (ResolveStage is not null)
+                {
+                    await ResolveStage.OnLookupsLoadedAsync(connection, target, options.DryRun, ct).ConfigureAwait(false);
+                }
+            }
+            // RESOLVE-2B-END
             ct.ThrowIfCancellationRequested();
             if (!sourceTables.Contains(table))
             {
@@ -91,7 +123,7 @@ public sealed class ElectronDbImporter : IElectronDbImporter
             }
 
             tableResults.Add(await ImportTableAsync(
-                connection, table, options, target, rejects, importTime, ct).ConfigureAwait(false));
+                connection, table, options, target, rejects, importTime, ct, ResolveStage).ConfigureAwait(false));
         }
 
         if (!options.DryRun)
@@ -99,6 +131,13 @@ public sealed class ElectronDbImporter : IElectronDbImporter
             await target.CommitAsync(ct).ConfigureAwait(false);
         }
 
+        // RESOLVE-2B-START (step 2b owns this block: flush unresolved rows +
+        // mapping report; runs in dry-run too).
+        if (ResolveStage is not null)
+        {
+            await ResolveStage.CompleteAsync(options.ReportDirectory, ct).ConfigureAwait(false);
+        }
+        // RESOLVE-2B-END
         var report = new ImportReport(
             started, _clock.GetUtcNow(), options.SourceDbPath, sourceVersion, options.DryRun,
             tableResults, rejects);
@@ -113,7 +152,8 @@ public sealed class ElectronDbImporter : IElectronDbImporter
 
     private static async Task<TableImportResult> ImportTableAsync(
         SqliteConnection connection, string table, ImportOptions options,
-        IImportTarget target, List<ImportReject> rejects, string importTime, CancellationToken ct)
+        IImportTarget target, List<ImportReject> rejects, string importTime, CancellationToken ct,
+        LookupResolve.ILookupResolveStage? resolveStage = null)
     {
         var columns = await GetColumnsAsync(connection, table, ct).ConfigureAwait(false);
         string? legacyKey = columns.Contains("id") ? "id" : (columns.Count > 0 ? columns[0] : null);
@@ -157,6 +197,19 @@ public sealed class ElectronDbImporter : IElectronDbImporter
             }
 
             checksum = FoldRow(checksum, row);
+            // RESOLVE-2B-START (step 2b owns this block: per-row lookup resolution;
+            // the checksum above still covers the pristine source row).
+            if (resolveStage is not null && LookupResolve.LookupResolveTables.IsBoundTable(table) && !LookupResolve.LookupResolveTables.IsLookupPhase(table))
+            {
+                LookupResolve.LookupRowOutcome outcome = resolveStage.ResolveRow(table, row);
+                if (!outcome.Keep)
+                {
+                    rejected++;
+                    rejects.Add(outcome.Reject!);
+                    continue;
+                }
+            }
+            // RESOLVE-2B-END
             imported++;
             if (!options.DryRun)
             {
@@ -179,6 +232,13 @@ public sealed class ElectronDbImporter : IElectronDbImporter
             await target.CompleteTableAsync(table, ct).ConfigureAwait(false);
         }
 
+        // RESOLVE-2B-START (step 2b owns this block: order-independent post-copy
+        // hook — per-table alias migration + section backfill).
+        if (resolveStage is not null)
+        {
+            await resolveStage.OnTableCopiedAsync(connection, table, target, options.DryRun, ct).ConfigureAwait(false);
+        }
+        // RESOLVE-2B-END
         return new TableImportResult(table, sourceRows, options.DryRun ? 0 : imported, rejected, checksum);
     }
 

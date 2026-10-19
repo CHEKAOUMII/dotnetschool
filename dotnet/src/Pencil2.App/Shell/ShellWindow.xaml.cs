@@ -26,6 +26,15 @@ public partial class ShellWindow : Window
         }
     }
 
+    private async void SchoolYearSwitch_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ComboBox box && box.SelectedItem is string year &&
+            !string.IsNullOrWhiteSpace(year) && ViewModel is not null)
+        {
+            await ViewModel.SwitchSchoolYearAsync(year);
+        }
+    }
+
     /// <summary>
     /// Implicit DataTemplates mapping every registered view-model type to its
     /// view (read from the PageRegistrations API). Entries without a

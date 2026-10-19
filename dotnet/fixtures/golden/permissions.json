@@ -685,7 +685,7 @@
         "role": "principal",
         "page": "settings-defaults"
       },
-      "output": false
+      "output": true
     },
     {
       "input": {
@@ -758,6 +758,7 @@
         "settings-school",
         "settings-imports",
         "settings-users",
+        "settings-defaults",
         "settings-sync"
       ]
     },
@@ -4335,7 +4336,7 @@
         "role": "director",
         "page": "settings-defaults"
       },
-      "output": false
+      "output": true
     },
     {
       "input": {
@@ -4408,6 +4409,7 @@
         "settings-school",
         "settings-imports",
         "settings-users",
+        "settings-defaults",
         "settings-sync"
       ]
     },
@@ -4710,7 +4712,7 @@
         "role": "staff",
         "page": "settings-defaults"
       },
-      "output": false
+      "output": true
     },
     {
       "input": {
@@ -4783,6 +4785,7 @@
         "settings-school",
         "settings-imports",
         "settings-users",
+        "settings-defaults",
         "settings-sync"
       ]
     },

@@ -9,6 +9,7 @@ using Pencil2.Infrastructure.Audit;
 using Pencil2.Infrastructure.Auth;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Infrastructure.Importer;
+using Pencil2.Infrastructure.Importer.LookupResolve;
 using Pencil2.Infrastructure.Repositories;
 
 namespace Microsoft.Extensions.DependencyInjection;
@@ -43,6 +44,8 @@ public static class Pencil2ServiceCollectionExtensions
         // Repositories are transient: they only hold the (singleton) context factory
         // and open a short-lived DbContext per operation; the WPF host has no request scope.
         services.AddTransient<IStudentRepository, EfStudentRepository>();
+        services.AddTransient<IUnresolvedReferenceSink, EfUnresolvedReferenceStore>();
+        services.AddTransient<IAliasWriter, EfAliasWriter>();
         services.AddTransient<IAbsenceRepository, EfAbsenceRepository>();
         services.AddTransient<ICorrespondenceRepository, EfCorrespondenceRepository>();
         services.AddTransient<EfAbsenceStudentResolver>();
@@ -55,6 +58,9 @@ public static class Pencil2ServiceCollectionExtensions
         services.AddTransient<EfPageRoleAccessRepository>();
         services.AddTransient<IAuditReader, AuditReader>();
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
+        services.TryAddSingleton(LookupResolvePolicy.Default);
+        services.AddTransient<ILookupResolveStage, LookupResolveStage>();
+        services.AddTransient<UnresolvedWorklistService>();
         services.AddTransient<IElectronDbImporter, ElectronDbImporter>();
         services.AddTransient<SqliteImportTarget>();
         return services;

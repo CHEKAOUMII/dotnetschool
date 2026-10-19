@@ -12,7 +12,9 @@
     <TextBlock Text="اسم المستخدم أو البريد" Margin="0,0,0,4" />
     <TextBox x:Name="UserBox" Margin="0,0,0,8" AutomationProperties.Name="اسم المستخدم" />
     <TextBlock Text="كلمة المرور" Margin="0,0,0,4" />
-    <PasswordBox x:Name="PasswordBox" Margin="0,0,0,12" AutomationProperties.Name="كلمة المرور" />
+    <PasswordBox x:Name="PasswordBox" Margin="0,0,0,8" AutomationProperties.Name="كلمة المرور" />
+    <CheckBox x:Name="RememberCheck" Content="تذكرني" Margin="0,0,0,12"
+              AutomationProperties.Name="تذكرني (حفظ اسم المستخدم فقط)" />
     <StackPanel Orientation="Horizontal">
       <Button x:Name="LoginButton" Content="دخول" IsDefault="True" Padding="24,4" Margin="0,0,8,0" Click="Login_Click" />
       <Button Content="خروج" IsCancel="True" Padding="24,4" />

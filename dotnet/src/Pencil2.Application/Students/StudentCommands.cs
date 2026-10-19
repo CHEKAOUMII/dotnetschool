@@ -34,7 +34,9 @@ public sealed class StudentCommandService
             BirthPlace = request.BirthPlace ?? string.Empty,
             Gender = request.Gender?.Trim(),
             Section = request.Section?.Trim(),
-            Level = request.Level ?? string.Empty,
+            // --- STEP3-LEVEL-FREEZE (owned by Step 3): create ignores inbound
+            // level — students.level is derived from sections at read time.
+            Level = string.Empty,
             SchoolName = request.SchoolName ?? string.Empty,
             SchoolYear = year,
             Status = request.Status is null
@@ -87,7 +89,9 @@ public sealed class StudentCommandService
                 BirthPlace = request.BirthPlace ?? string.Empty,
                 Gender = request.Gender?.Trim(),
                 Section = request.Section?.Trim(),
-                Level = request.Level ?? string.Empty,
+                // --- STEP3-LEVEL-FREEZE (owned by Step 3): bulk ignores inbound
+                // level — students.level is derived from sections at read time.
+                Level = string.Empty,
                 SchoolName = request.SchoolName ?? string.Empty,
                 SchoolYear = year,
                 Status = request.Status is null

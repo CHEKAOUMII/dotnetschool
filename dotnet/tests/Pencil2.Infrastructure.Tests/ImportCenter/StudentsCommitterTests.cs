@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Pencil2.Application.ImportCenter;
+using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Students;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Infrastructure.Repositories;
@@ -11,6 +12,29 @@ namespace Pencil2.Infrastructure.Tests.ImportCenter;
 
 public sealed class StudentsCommitterTests
 {
+    private static async Task SeedLookupParentsAsync(Pencil2DbContext context)
+    {
+        // FK parents for the (section, cycle, year) rows this fixture commits.
+        context.Cycles.AddRange(
+            new Cycle { Code = "qualifiant", LabelAr = "qualifiant" },
+            new Cycle { Code = "collegial", LabelAr = "collegial" });
+        context.EducationLevels.AddRange(
+            new EducationLevel { LevelCode = "1BAC", CycleCode = "qualifiant", LabelAr = "1BAC" },
+            new EducationLevel { LevelCode = "1AC", CycleCode = "collegial", LabelAr = "1AC" });
+        context.Sections.AddRange(
+            new Section
+            {
+                SectionCode = "1BACSE-1", RawName = "1BACSE-1", NormalizedName = "1bacse-1",
+                CycleCode = "qualifiant", LevelCode = "1BAC", SchoolYear = "2025-2026",
+            },
+            new Section
+            {
+                SectionCode = "1AC-1", RawName = "1AC-1", NormalizedName = "1ac-1",
+                CycleCode = "collegial", LevelCode = "1AC", SchoolYear = "2025-2026",
+            });
+        await context.SaveChangesAsync();
+    }
+
     private static void SafeDeleteDb(string dbPath)
     {
         SqliteConnection.ClearAllPools();
@@ -44,6 +68,7 @@ public sealed class StudentsCommitterTests
             using (Pencil2DbContext context = factory.CreateDbContext())
             {
                 await context.Database.MigrateAsync();
+                await SeedLookupParentsAsync(context);
             }
 
             EfStudentRepository repo = new(factory);
@@ -104,6 +129,65 @@ public sealed class StudentsCommitterTests
     }
 
     [Fact]
+    public async Task StudentsCommitterCreatesMissingSections()
+    {
+        byte[] key = RandomNumberGenerator.GetBytes(32);
+        string dbPath = Path.Combine(Path.GetTempPath(), $"pencil2-nosections-{Guid.NewGuid():N}.db");
+        Pencil2DbContextFactory factory = new(dbPath, () => key, true);
+
+        try
+        {
+            using (Pencil2DbContext context = factory.CreateDbContext())
+            {
+                await context.Database.MigrateAsync();
+                context.Cycles.Add(new Cycle { Code = "qualifiant", LabelAr = "qualifiant" });
+                context.EducationLevels.Add(
+                    new EducationLevel { LevelCode = "TCS", CycleCode = "qualifiant", LabelAr = "TCS" });
+                await context.SaveChangesAsync();
+            }
+
+            EfStudentRepository repo = new(factory);
+            StudentsCommitter committer = new(repo);
+            var importContext = new ImportContext("2026/2027", "LYCEE", "qualifiant", 1);
+
+            var rows = new List<ImportRow>
+            {
+                new(1, new Dictionary<string, string?>
+                {
+                    ["code"] = "S0002001", ["first_name"] = "أمين", ["family_name"] = "العلوي",
+                    ["section"] = "TCSF-1", ["level"] = "TC",
+                }),
+                new(2, new Dictionary<string, string?>
+                {
+                    ["code"] = "S0002002", ["first_name"] = "سلمى", ["family_name"] = "الإدريسي",
+                    ["section"] = "TCSF-1", ["level"] = "غير معروف",
+                }),
+            };
+            var review = new ImportReviewReport(
+                ImportKind.MassarStudents, "students.xlsx", 2, 2,
+                Array.Empty<RowReject>(), Array.Empty<string>(), true);
+
+            var result = await committer.CommitAsync(rows, review, importContext);
+
+            Assert.Equal(2, result.CommittedRows);
+            using Pencil2DbContext verify = factory.CreateDbContext();
+            Section section = await verify.Sections.SingleAsync(s => s.SectionCode == "TCSF-1");
+            Assert.Equal("qualifiant", section.CycleCode);
+            Assert.Equal("2026/2027", section.SchoolYear);
+            Assert.Equal("TCSF", section.LevelCode);
+            Assert.Equal(2, await repo.CountTotalAsync("2026/2027", "qualifiant"));
+
+            // Re-importing must not duplicate the section.
+            await committer.CommitAsync(rows, review, importContext);
+            Assert.Equal(1, await verify.Sections.CountAsync(s => s.SectionCode == "TCSF-1"));
+        }
+        finally
+        {
+            SafeDeleteDb(dbPath);
+        }
+    }
+
+    [Fact]
     public async Task StudentsCommitterReportsCrossCycleSkipped()
     {
         byte[] key = RandomNumberGenerator.GetBytes(32);
@@ -115,6 +199,7 @@ public sealed class StudentsCommitterTests
             using (Pencil2DbContext context = factory.CreateDbContext())
             {
                 await context.Database.MigrateAsync();
+                await SeedLookupParentsAsync(context);
             }
 
             EfStudentRepository repo = new(factory);

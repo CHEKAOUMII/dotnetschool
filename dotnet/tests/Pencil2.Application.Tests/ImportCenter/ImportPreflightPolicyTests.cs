@@ -40,15 +40,37 @@ public sealed class ImportPreflightPolicyTests
             ImportPreflight.Decide("students", "scope", "info"));
     }
 
-    [Fact]
-    public void EvaluateBlocksWhenDestinationContextMissing()
+    [Theory]
+    [InlineData("", "", "والسلك التعليمي غير محددين")]
+    [InlineData("", "college", "السنة الدراسية غير محددة")]
+    [InlineData("2025/2026", "", "السلك التعليمي غير محدد")]
+    public void EvaluateBlocksWhenDestinationContextMissing(string schoolYear, string cycleCode, string expectedMessageSubstring)
     {
-        var emptyContext = new ImportContext(string.Empty, string.Empty, string.Empty, 0);
-        var result = ImportPreflight.Evaluate(ImportKind.MassarStudents, "test.xlsx", emptyContext);
+        var context = new ImportContext(schoolYear, "INST001", cycleCode, 0);
+        var result = ImportPreflight.Evaluate(ImportKind.MassarStudents, "test.xlsx", context);
 
         Assert.False(result.CanProceed);
         Assert.True(result.IsBlocked);
         Assert.Equal(ImportErrorCodes.DestinationContextUnavailable, result.PrimaryErrorCode);
+        PreflightCheck check = Assert.Single(result.Checks);
+        Assert.Equal("destinationContext", check.Key);
+        Assert.Contains(expectedMessageSubstring, check.Message);
+    }
+
+    [Fact]
+    public void EvaluateBlocksWhenDestinationContextMissingWithLocalizeDelegate()
+    {
+        var frMap = new Dictionary<string, string>
+        {
+            ["Import_Error_DESTINATION_CYCLE_MISSING"] = "Impossible de déterminer la destination d'enregistrement (cycle d'enseignement non spécifié).",
+        };
+
+        var context = new ImportContext("2025/2026", "INST001", "", 0);
+        var result = ImportPreflight.Evaluate(ImportKind.MassarStudents, "test.xlsx", context, localize: key => frMap.GetValueOrDefault(key, string.Empty));
+
+        Assert.True(result.IsBlocked);
+        PreflightCheck check = Assert.Single(result.Checks);
+        Assert.Contains("cycle d'enseignement non spécifié", check.Message);
     }
 
     [Fact]
@@ -102,6 +124,24 @@ public sealed class ImportPreflightPolicyTests
         Assert.True(result.CanProceed);
         Assert.True(result.RequiresReview);
         Assert.Contains(result.WarningChecks, c => c.Key == "staleFile");
+    }
+
+    [Theory]
+    [InlineData("secondary_qualifiant", "الجذع المشترك العلمي – خيار فرنسية", true)]
+    [InlineData("secondary_qualifiant", "الأولى باكالوريا", true)]
+    [InlineData("secondary_collegial", "الأولى إعدادي", true)]
+    [InlineData("secondary_collegial", "الجذع المشترك العلمي", false)]
+    public void EvaluateComparesDetectedCycleWithCanonicalCycleCode(string cycleCode, string level, bool matches)
+    {
+        var context = new ImportContext("2026/2027", "INST001", cycleCode, 1);
+        var rows = new List<ImportRow>
+        {
+            new(1, new Dictionary<string, string?> { ["level"] = level })
+        };
+
+        var result = ImportPreflight.Evaluate(ImportKind.MassarStudents, "test.xlsx", context, parsedRows: rows);
+
+        Assert.Equal(matches, !result.Checks.Any(c => c.Key == "cycle" && c.Status == "mismatch"));
     }
 
     [Fact]

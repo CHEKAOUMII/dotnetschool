@@ -18,6 +18,8 @@ public static class ImportErrorCodes
     public const string AssessmentUnresolved = "ASSESSMENT_UNRESOLVED";
     public const string InvalidGrade = "INVALID_GRADE";
     public const string DestinationContextUnavailable = "DESTINATION_CONTEXT_UNAVAILABLE";
+    public const string DestinationYearMissing = "DESTINATION_YEAR_MISSING";
+    public const string DestinationCycleMissing = "DESTINATION_CYCLE_MISSING";
     public const string TemplateUnknown = "TEMPLATE_UNKNOWN";
     public const string TemplateMismatch = "TEMPLATE_MISMATCH";
     public const string SemesterUnresolved = "SEMESTER_UNRESOLVED";

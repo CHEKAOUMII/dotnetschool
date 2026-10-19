@@ -18,6 +18,29 @@ public sealed class Teacher
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     public DateTime? DeletedAt { get; set; }
+
+    // Staff-list columns (§5.2, schema.final.sql `teachers` L926-968).
+    // Dates stay TEXT-shaped strings for legacy parity; display only.
+    public string? FullNameFr { get; set; }
+    public string? Cin { get; set; }
+    public string? Gender { get; set; }
+    public string? Cadre { get; set; }
+    public string? Grade { get; set; }
+    public int? Echelon { get; set; }
+    public string? FunctionTitle { get; set; }
+    public string? SpecialtySubject { get; set; }
+    public string? BirthDate { get; set; }
+    public string? BirthPlace { get; set; }
+    public string? HireDate { get; set; }
+    public string? MaritalStatus { get; set; }
+    public string? Address { get; set; }
+    public string? Source { get; set; }
+    public bool IsSurplus { get; set; }
+    public string? Position { get; set; }
+    public string? Statut { get; set; }
+    public string? ScopeType { get; set; }
+    public bool IsAssigned { get; set; }
+    public bool Active { get; set; } = true;
 }
 
 /// <summary>Affiliation row source: ministry-owned (replaced on re-import) vs manual (director-owned).</summary>

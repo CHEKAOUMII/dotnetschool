@@ -132,12 +132,29 @@ public sealed class ShellViewModel : ViewModelBase, IDisposable
     private readonly IMessageService _messages;
     private readonly ThemeManager _themes;
     private readonly ICycleProvider? _cycles;
+    private readonly ISchoolYearProvider? _schoolYears;
     private readonly ILocalizer _localizer;
     private string _role;
     private object? _currentContent;
     private string? _currentPageId;
     private StageSwitcherState _switcherState;
     private bool _isSidebarCollapsed;
+    private bool _isLoadingSwitchers;
+    private bool _isSwitchingSchoolYear;
+    private string? _selectedSchoolYear;
+    private CycleOption? _selectedCycle;
+
+    public ShellViewModel(
+        PageRegistry registry,
+        INavigationService navigation,
+        IMessageService messages,
+        ThemeManager themes,
+        ILocalizer localizer,
+        ICycleProvider? cycles,
+        string role)
+        : this(registry, navigation, messages, themes, localizer, cycles, null, role)
+    {
+    }
 
     public ShellViewModel(
         PageRegistry registry,
@@ -146,6 +163,7 @@ public sealed class ShellViewModel : ViewModelBase, IDisposable
         ThemeManager themes,
         ILocalizer localizer,
         ICycleProvider? cycles = null,
+        ISchoolYearProvider? schoolYears = null,
         string role = "viewer")
     {
         _registry = registry;
@@ -154,10 +172,12 @@ public sealed class ShellViewModel : ViewModelBase, IDisposable
         _themes = themes;
         _localizer = localizer;
         _cycles = cycles;
+        _schoolYears = schoolYears;
         _role = PageRegistry.ResolveRole(role);
 
         Groups = [];
         CycleOptions = [];
+        SchoolYearOptions = [];
         Toasts = [];
         NavigateCommand = new RelayCommand(p => _ = NavigateAsync(p as string));
         ToggleThemeCommand = new RelayCommand(_ => _themes.Toggle());
@@ -173,6 +193,10 @@ public sealed class ShellViewModel : ViewModelBase, IDisposable
 
         _navigation.Navigated += OnNavigated;
         _messages.ToastRaised += OnToastRaised;
+        if (_schoolYears is not null)
+        {
+            _schoolYears.ActiveYearChanged += OnActiveSchoolYearChanged;
+        }
         RebuildSidebar();
     }
 
@@ -203,6 +227,24 @@ public sealed class ShellViewModel : ViewModelBase, IDisposable
     public ICommand GroupCommand { get; }
 
     public ObservableCollection<CycleOption> CycleOptions { get; }
+
+    public ObservableCollection<string> SchoolYearOptions { get; }
+
+    public CycleOption? SelectedCycle
+    {
+        get => _selectedCycle;
+        set => Set(ref _selectedCycle, value);
+    }
+
+    public string? SelectedSchoolYear
+    {
+        get => _selectedSchoolYear;
+        set => Set(ref _selectedSchoolYear, value);
+    }
+
+    public string SwitcherLabel => _localizer.GetString("Switcher.Label");
+
+    public string SchoolYearLabel => _localizer.GetString("Switcher.SchoolYearLabel");
 
     public ObservableCollection<ToastItem> Toasts { get; }
 
@@ -244,41 +286,130 @@ public sealed class ShellViewModel : ViewModelBase, IDisposable
 
     public async Task LoadCyclesAsync(CancellationToken ct = default)
     {
-        CycleOptions.Clear();
-        if (_cycles is null)
+        _isLoadingSwitchers = true;
+        try
         {
-            SwitcherState = StageSwitcherState.Hidden;
-            return;
-        }
+            CycleOptions.Clear();
+            SelectedCycle = null;
+            if (_cycles is null)
+            {
+                SwitcherState = StageSwitcherState.Hidden;
+                return;
+            }
 
-        var cycles = await _cycles.ListAsync(ct).ConfigureAwait(true);
-        string? active = await _cycles.GetActiveAsync(ct).ConfigureAwait(true);
-        var (state, options) = StageSwitcher.Build(cycles, active, _localizer.GetString);
-        foreach (var option in options)
+            var cycles = await _cycles.ListAsync(ct).ConfigureAwait(true);
+            string? active = await _cycles.GetActiveAsync(ct).ConfigureAwait(true);
+            var (state, options) = StageSwitcher.Build(cycles, active, _localizer.GetString);
+            foreach (var option in options)
+            {
+                CycleOptions.Add(option);
+            }
+
+            SelectedCycle = options.FirstOrDefault(o => o.IsSelected);
+            SwitcherState = state;
+        }
+        finally
         {
-            CycleOptions.Add(option);
+            _isLoadingSwitchers = false;
         }
-
-        SwitcherState = state;
     }
 
     public async Task SwitchCycleAsync(string cycleCode, CancellationToken ct = default)
     {
-        if (_cycles is null)
+        if (_isLoadingSwitchers || _cycles is null)
+        {
+            return;
+        }
+
+        string? current = await _cycles.GetActiveAsync(ct).ConfigureAwait(true);
+        if (string.Equals(current, cycleCode, StringComparison.OrdinalIgnoreCase))
         {
             return;
         }
 
         await _cycles.SetActiveAsync(cycleCode, ct).ConfigureAwait(true);
         await LoadCyclesAsync(ct).ConfigureAwait(true);
+        await RefreshCurrentPageAsync(ct).ConfigureAwait(true);
+    }
+
+    public async Task LoadSchoolYearsAsync(CancellationToken ct = default)
+    {
+        _isLoadingSwitchers = true;
+        try
+        {
+            SchoolYearOptions.Clear();
+            SelectedSchoolYear = null;
+            if (_schoolYears is null)
+            {
+                return;
+            }
+
+            IReadOnlyList<string> years = await _schoolYears.ListAsync(ct).ConfigureAwait(true);
+            string? active = await _schoolYears.GetActiveAsync(ct).ConfigureAwait(true);
+            foreach (string year in years)
+            {
+                SchoolYearOptions.Add(year);
+            }
+
+            SelectedSchoolYear = active;
+        }
+        finally
+        {
+            _isLoadingSwitchers = false;
+        }
+    }
+
+    public async Task SwitchSchoolYearAsync(string schoolYear, CancellationToken ct = default)
+    {
+        if (_isLoadingSwitchers || _schoolYears is null || string.IsNullOrWhiteSpace(schoolYear))
+        {
+            return;
+        }
+
+        string? current = await _schoolYears.GetActiveAsync(ct).ConfigureAwait(true);
+        if (string.Equals(current, schoolYear, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        // SetActiveAsync raises ActiveYearChanged; the shell reloads the list
+        // itself right after, so the event-driven reload is suppressed here to
+        // avoid two overlapping LoadSchoolYearsAsync runs (duplicate items and a
+        // reset re-entrancy guard).
+        _isSwitchingSchoolYear = true;
+        try
+        {
+            await _schoolYears.SetActiveAsync(schoolYear, ct).ConfigureAwait(true);
+        }
+        finally
+        {
+            _isSwitchingSchoolYear = false;
+        }
+
+        await LoadSchoolYearsAsync(ct).ConfigureAwait(true);
+        await RefreshCurrentPageAsync(ct).ConfigureAwait(true);
+    }
+
+    /// <summary>Opens the start page after login (home, or the first page the role may see).</summary>
+    public Task NavigateHomeAsync(CancellationToken ct = default)
+    {
+        IReadOnlyList<string> allowed = _registry.GetAllowedPages(Role);
+        string? start = allowed.Contains(SidebarMenu.HomePageId, StringComparer.OrdinalIgnoreCase)
+            ? SidebarMenu.HomePageId
+            : allowed.Count > 0 ? allowed[0] : null;
+        return start is null ? Task.CompletedTask : NavigateAsync(start, ct);
+    }
+
+    private async Task RefreshCurrentPageAsync(CancellationToken ct = default)
+    {
         // Hard barrier like the Electron reload: re-navigate to the current
-        // page so no cached rule set survives the switch.
+        // page so a fresh view-model is built for the new year/cycle. The old
+        // content stays on screen until the new one replaces it (no blank page
+        // if the dirty-page confirmation is cancelled); the new view-model is
+        // loaded through IPageActivation in OnNavigated.
         if (CurrentPageId is not null)
         {
-            string id = CurrentPageId;
-            CurrentContent = null;
-            CurrentPageId = null;
-            await NavigateAsync(id, ct).ConfigureAwait(true);
+            await NavigateAsync(CurrentPageId, ct).ConfigureAwait(true);
         }
     }
 
@@ -286,6 +417,20 @@ public sealed class ShellViewModel : ViewModelBase, IDisposable
     {
         _navigation.Navigated -= OnNavigated;
         _messages.ToastRaised -= OnToastRaised;
+        if (_schoolYears is not null)
+        {
+            _schoolYears.ActiveYearChanged -= OnActiveSchoolYearChanged;
+        }
+    }
+
+    private void OnActiveSchoolYearChanged(string newYear)
+    {
+        if (_isSwitchingSchoolYear)
+        {
+            return;
+        }
+
+        _ = LoadSchoolYearsAsync();
     }
 
     private async Task NavigateAsync(string? pageId, CancellationToken ct = default)
@@ -306,6 +451,27 @@ public sealed class ShellViewModel : ViewModelBase, IDisposable
         if (_navigation is NavigationService service)
         {
             CurrentContent = service.CurrentViewModel;
+            if (CurrentContent is IPageActivation page)
+            {
+                _ = ActivatePageAsync(page);
+            }
+        }
+    }
+
+    private async Task ActivatePageAsync(IPageActivation page)
+    {
+        try
+        {
+            await page.ActivateAsync().ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by a newer navigation.
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Error(ex, "Page activation failed for {Page}", page.GetType().Name);
+            _messages.Toast(ex.Message, MessageSeverity.Error);
         }
     }
 

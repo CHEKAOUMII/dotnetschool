@@ -1,0 +1,162 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Pencil2.App.Dashboard;
+using Pencil2.App.Navigation;
+using Pencil2.App.Services;
+using Pencil2.Application.Auth;
+using Pencil2.Application.Students;
+using Pencil2.Domain.Lookups;
+using Pencil2.Domain.Students;
+using Pencil2.Infrastructure.Data;
+using Xunit;
+
+namespace Pencil2.App.Tests;
+
+public sealed class DashboardTests
+{
+    private const string Password = "Adm1n-passw0rd!";
+
+    private sealed class ThrowingQuery : IDashboardQuery
+    {
+        public Task<DashboardSnapshot> GetSnapshotAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new InvalidOperationException("boom");
+    }
+
+    private static async Task<(TestHost Host, string Year, string Cycle)> SignedInHostAsync()
+    {
+        TestHost host = new();
+        await host.Services.GetRequiredService<Pencil2.App.Settings.IFirstRunSetup>()
+            .CreateInitialAdminAsync("admin", string.Empty, Password);
+        Assert.True((await host.Services.GetRequiredService<LoginService>().LoginAsync("admin", Password)).Succeeded);
+        AppSession session = host.Services.GetRequiredService<AppSession>();
+        await session.InitializeAfterLoginAsync();
+        await SeedSectionsAsync(host, session.ActiveSchoolYear!, session.ActiveCycle!);
+        return (host, session.ActiveSchoolYear!, session.ActiveCycle!);
+    }
+
+    private static async Task SeedSectionsAsync(TestHost host, string year, string cycle)
+    {
+        // FK parents for the 1A/2B sections this fixture inserts students into.
+        await using Pencil2DbContext db = await host.Services
+            .GetRequiredService<IDbContextFactory<Pencil2DbContext>>().CreateDbContextAsync();
+        db.EducationLevels.AddRange(
+            new EducationLevel { LevelCode = "1", CycleCode = cycle, LabelAr = "1" },
+            new EducationLevel { LevelCode = "2", CycleCode = cycle, LabelAr = "2" });
+        db.Sections.AddRange(
+            new Section
+            {
+                SectionCode = "1A", RawName = "1A", NormalizedName = "1a",
+                CycleCode = cycle, LevelCode = "1", SchoolYear = year,
+            },
+            new Section
+            {
+                SectionCode = "2B", RawName = "2B", NormalizedName = "2b",
+                CycleCode = cycle, LevelCode = "2", SchoolYear = year,
+            });
+        await db.SaveChangesAsync();
+    }
+
+    private static Student NewStudent(string code, string year, string cycle, string gender, int birthYear,
+        string section, StudentStatus status = StudentStatus.Active) => new()
+    {
+        Code = code,
+        FullName = "Student " + code,
+        Gender = gender,
+        BirthDate = new DateOnly(birthYear, 1, 1),
+        Section = section,
+        Level = section.Substring(0, 1),
+        SchoolName = "School",
+        SchoolYear = year,
+        CycleCode = cycle,
+        Status = status,
+    };
+
+    private static async Task WaitLoadedAsync(DashboardViewModel vm)
+    {
+        for (int i = 0; i < 200 && !vm.IsLoaded; i++)
+        {
+            await Task.Delay(25);
+        }
+
+        Assert.True(vm.IsLoaded);
+    }
+
+    [Fact]
+    public async Task HomePageAggregatesAgesSummaryAndRiskCohortsFromStudents()
+    {
+        (TestHost host, string year, string cycle) = await SignedInHostAsync();
+        using (host)
+        {
+            IStudentRepository repo = host.Services.GetRequiredService<IStudentRepository>();
+            int now = DateTime.UtcNow.Year;
+            await repo.InsertAsync(NewStudent("A1", year, cycle, "ذكر", now - 15, "1A"));
+            await repo.InsertAsync(NewStudent("A2", year, cycle, "أنثى", now - 15, "1A"));
+            await repo.InsertAsync(NewStudent("A3", year, cycle, "ذكر", now - 16, "2B", StudentStatus.Dropout));
+            await repo.InsertAsync(NewStudent("A4", year, cycle, "أنثى", now - 16, "2B", StudentStatus.NotEnrolled));
+
+            DashboardSnapshot snapshot = await host.Services.GetRequiredService<IDashboardQuery>()
+                .GetSnapshotAsync(year, cycle);
+
+            Assert.Equal(new JourneySummary(4, 2, 2, 2, 2), snapshot.Summary);
+            Assert.Equal([new AgeBucket(15, 1, 1), new AgeBucket(16, 1, 1)], snapshot.Ages);
+            Assert.Empty(snapshot.Ratios);
+            Assert.Equal(
+                [RiskLevel.Critical, RiskLevel.Warning, RiskLevel.Monitor, RiskLevel.Stable],
+                snapshot.Risks.Select(r => r.Level));
+            Assert.Equal(1, snapshot.Risks[0].Value);
+            Assert.Equal(25, snapshot.Risks[0].WidthPercent);
+            Assert.Equal(1, snapshot.Risks[1].Value);
+            Assert.Equal(3, snapshot.Milestones.Count);
+        }
+    }
+
+    [Fact]
+    public async Task ViewModelLoadsActiveYearAndCycleAndBuildsBarGeometry()
+    {
+        (TestHost host, string year, string cycle) = await SignedInHostAsync();
+        using (host)
+        {
+            IStudentRepository repo = host.Services.GetRequiredService<IStudentRepository>();
+            int now = DateTime.UtcNow.Year;
+            await repo.InsertAsync(NewStudent("B1", year, cycle, "ذكر", now - 15, "1A"));
+            await repo.InsertAsync(NewStudent("B2", year, cycle, "ذكر", now - 15, "1A"));
+            await repo.InsertAsync(NewStudent("B3", year, cycle, "أنثى", now - 15, "1A"));
+
+            var vm = (DashboardViewModel)PageViewModelFactory.Create(host.Services, typeof(DashboardViewModel));
+            Assert.False(vm.IsLoaded);
+            vm.RefreshCommand.Execute(null);
+            await WaitLoadedAsync(vm);
+
+            Assert.Equal(year, vm.SchoolYear);
+            Assert.Equal(cycle, vm.CycleCode);
+            Assert.False(vm.HasError);
+            Assert.Equal("3", vm.TotalText);
+            BarPair bar = Assert.Single(vm.AgeBars);
+            Assert.Equal(DashboardViewModel.MaxBarHeight, bar.FirstHeight);
+            Assert.Equal(DashboardViewModel.MaxBarHeight / 2, bar.SecondHeight);
+            Assert.True(vm.HasAgeData);
+            Assert.False(vm.HasRatioData);
+            Assert.Equal(4, vm.Risks.Count);
+        }
+    }
+
+    [Fact]
+    public async Task ViewModelSurfacesQueryFailureInsteadOfThrowing()
+    {
+        (TestHost host, _, _) = await SignedInHostAsync();
+        using (host)
+        {
+            DashboardViewModel vm = new(
+                new ThrowingQuery(),
+                host.Services.GetRequiredService<AppSession>(),
+                host.Services.GetRequiredService<AppSession>());
+            vm.RefreshCommand.Execute(null);
+            await WaitLoadedAsync(vm);
+
+            Assert.True(vm.HasError);
+            Assert.Equal("boom", vm.ErrorMessage);
+            Assert.False(vm.IsBusy);
+            Assert.Empty(vm.AgeBars);
+        }
+    }
+}

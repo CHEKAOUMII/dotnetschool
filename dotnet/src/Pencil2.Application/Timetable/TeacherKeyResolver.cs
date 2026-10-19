@@ -2,7 +2,7 @@
 // (ttResolveTeacherKeys). Phases: 1) by ID -> 2) exact name -> 3) normalized
 // (diacritics/articles stripped) -> 4) partial substring. First phase with any
 // hit wins; results are distinct keys.
-using System.Globalization;
+using Pencil2.Domain.Lookups;
 
 namespace Pencil2.Application.Timetable;
 
@@ -73,8 +73,9 @@ public static class TeacherKeyResolver
     }
 
     /// <summary>
-    /// Mirrors ttNormalizeName: underscores to spaces, strip Arabic diacritics
-    /// (U+064B-U+065F, U+0670) and the definite article, collapse whitespace.
+    /// Canonical lookup normalization plus the definite-article strip (kept as
+    /// a separate teacher-matching operation on top of
+    /// <see cref="LookupNormalizer.Normalize"/>, mirroring ttNormalizeName).
     /// </summary>
     public static string NormalizeName(string? name)
     {
@@ -83,26 +84,13 @@ public static class TeacherKeyResolver
             return string.Empty;
         }
 
-        string s = name.Replace('_', ' ');
-        var sb = new System.Text.StringBuilder(s.Length);
-        foreach (char ch in s)
-        {
-            if ((ch >= '\u064B' && ch <= '\u065F') || ch == '\u0670')
-            {
-                continue;
-            }
-
-            sb.Append(ch);
-        }
-
         // Strip definite article occurrences the way /\bال/g does for Arabic text.
-        s = sb.ToString().Replace(" ال", " ", StringComparison.Ordinal);
+        string s = LookupNormalizer.Normalize(name).Replace(" ال", " ", StringComparison.Ordinal);
         if (s.StartsWith("ال", StringComparison.Ordinal))
         {
             s = s.Substring(2);
         }
 
-        return string.Join(" ", s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
-            .ToLower(CultureInfo.InvariantCulture);
+        return string.Join(" ", s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     }
 }
