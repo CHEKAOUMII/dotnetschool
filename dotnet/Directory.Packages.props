@@ -16,10 +16,7 @@
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.12" />
     <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlcipher" Version="2.1.11" />
     <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="10.0.12" />
-    <!-- Auth (F9, owned by auth-import-tools) -->
-    <PackageVersion Include="Konscious.Security.Cryptography.Argon2" Version="1.3.1" />
     <!-- Reporting / Excel (F6/F11, owned by later packages) -->
-    <PackageVersion Include="QuestPDF" Version="2026.9.1" />
     <PackageVersion Include="ClosedXML" Version="0.105.1" />
     <PackageVersion Include="ExcelDataReader" Version="3.9.0" />
     <!-- Transitive pins: CVE fixes (NU1903 is an error via TreatWarningsAsErrors) -->
