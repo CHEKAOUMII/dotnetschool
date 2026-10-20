@@ -21,6 +21,9 @@ public sealed class StudentProfileViewModel : INotifyPropertyChanged, IDirtyAwar
     private bool _isBusy;
     private string? _statusMessage;
     private bool _hasUnsavedChanges;
+    private string _studentCode = string.Empty;
+    private string _schoolYear = string.Empty;
+    private string _cycleCode = string.Empty;
 
     public StudentProfileViewModel(ProfileTabService tabs)
     {
@@ -33,9 +36,23 @@ public sealed class StudentProfileViewModel : INotifyPropertyChanged, IDirtyAwar
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public string StudentCode { get; set; } = string.Empty;
-    public string SchoolYear { get; set; } = string.Empty;
-    public string CycleCode { get; set; } = string.Empty;
+    public string StudentCode
+    {
+        get => _studentCode;
+        set => SetProperty(ref _studentCode, value);
+    }
+
+    public string SchoolYear
+    {
+        get => _schoolYear;
+        set => SetProperty(ref _schoolYear, value);
+    }
+
+    public string CycleCode
+    {
+        get => _cycleCode;
+        set => SetProperty(ref _cycleCode, value);
+    }
 
     public Dictionary<string, string> TabJson { get; } = new(StringComparer.Ordinal);
 
