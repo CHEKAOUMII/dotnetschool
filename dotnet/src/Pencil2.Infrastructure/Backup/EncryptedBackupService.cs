@@ -45,8 +45,18 @@ public sealed class EncryptedBackupService : IBackupService
         Directory.CreateDirectory(_backupDir);
         byte[]? key = _keyProvider();
         string stamp = _clock.GetUtcNow().ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
-        string fileName = $"{_options.FilePrefix}-{stamp}.db";
+        string baseName = $"{_options.FilePrefix}-{stamp}";
+        string fileName = baseName + ".db";
         string path = Path.Combine(_backupDir, fileName);
+        // M32: the stamp has one-second resolution, so a second backup in the
+        // same second would make VACUUM INTO fail on an existing file. The
+        // zero-padded suffix also keeps filename order = creation order for
+        // rotation (_ sorts after .).
+        for (int sequence = 2; File.Exists(path); sequence++)
+        {
+            fileName = $"{baseName}_{sequence:000000}.db";
+            path = Path.Combine(_backupDir, fileName);
+        }
 
         using (var connection = SqliteConnectionFactory.Create(_dbPath))
         {
@@ -156,7 +166,30 @@ public sealed class EncryptedBackupService : IBackupService
             }
         }
 
-        File.Copy(backupPath, _dbPath, overwrite: true);
+        // M26: stage the restore beside the live DB, validate the staged file,
+        // then move it into place. A crash can no longer leave a half-copied
+        // live database.
+        string tempPath = $"{_dbPath}.restore-{Guid.NewGuid():N}";
+        try
+        {
+            File.Copy(backupPath, tempPath, overwrite: false);
+            SqliteConnection.ClearAllPools();
+            if (!SqliteConnectionFactory.TryValidateKey(tempPath, key))
+            {
+                throw new InvalidOperationException(
+                    "Restore refused: the backup cannot be opened with the current key.");
+            }
+
+            File.Move(tempPath, _dbPath, overwrite: true);
+        }
+        finally
+        {
+            foreach (string suffix in new[] { string.Empty, "-wal", "-shm", "-journal" })
+            {
+                TryDeleteFile(tempPath + suffix);
+            }
+        }
+
         foreach (string suffix in new[] { "-wal", "-shm", "-journal" })
         {
             string stale = _dbPath + suffix;
@@ -172,6 +205,21 @@ public sealed class EncryptedBackupService : IBackupService
             RollbackPreRestore(stamp, suffixes);
             throw new InvalidOperationException(
                 "Restore failed post-swap validation (wrong key or corrupt copy); the previous database was restored.");
+        }
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // best effort: the caller reports the primary failure
         }
     }
 
@@ -262,10 +310,20 @@ public sealed class EncryptedBackupService : IBackupService
 
     private void Rotate()
     {
-        var entries = ListBackups();
-        foreach (var stale in entries.Skip(_options.KeepCount))
+        if (!Directory.Exists(_backupDir))
         {
-            string stalePath = Path.Combine(_backupDir, stale.FileName);
+            return;
+        }
+
+        // M31: rotate every .db, not only those with a readable manifest, and
+        // always keep the backup that was just created (KeepCount <= 0 would
+        // otherwise delete it immediately).
+        int keep = Math.Max(1, _options.KeepCount);
+        string[] files = Directory.GetFiles(_backupDir, "*.db");
+        Array.Sort(files, (a, b) => string.Compare(
+            Path.GetFileName(b), Path.GetFileName(a), StringComparison.Ordinal));
+        foreach (string stalePath in files.Skip(keep))
+        {
             TryDelete(stalePath);
             TryDelete(ManifestPath(stalePath));
             TryDelete(BackupKeyPath(stalePath));
@@ -280,7 +338,7 @@ public sealed class EncryptedBackupService : IBackupService
                     File.Delete(path);
                 }
             }
-            catch (IOException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 // Best effort: a locked old backup must not fail the new one.
             }
