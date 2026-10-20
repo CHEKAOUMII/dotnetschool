@@ -149,27 +149,27 @@ public sealed class LookupBenchmarks
         (double upsertMean, double upsertMin, double upsertMax) =
             await LookupBenchmarkHarness.TimeAsync(async () =>
             {
-                List<Student> items = new(1000);
+                List<StudentBulkUpsert> items = new(1000);
                 for (int i = 0; i < 500; i++)
                 {
-                    items.Add(new Student
+                    items.Add(new StudentBulkUpsert(new Student
                     {
                         Code = LookupBenchmarkHarness.StudentCode(scale, i),
                         FullName = string.Concat("Updated Name ", i.ToString(CultureInfo.InvariantCulture)),
                         SchoolYear = year,
-                    });
+                    }, Status: null));
                 }
 
                 for (int i = 0; i < 500; i++)
                 {
-                    items.Add(new Student
+                    items.Add(new StudentBulkUpsert(new Student
                     {
                         Code = string.Concat("BENCHNEW-", i.ToString("D5", CultureInfo.InvariantCulture)),
                         FullName = string.Concat("New Student ", i.ToString(CultureInfo.InvariantCulture)),
                         Level = "TC",
                         SchoolName = "Benchmark School",
                         SchoolYear = year,
-                    });
+                    }, Status: null));
                 }
 
                 BulkUpsertResult result = await students.UpsertBulkAsync(items, cycle);

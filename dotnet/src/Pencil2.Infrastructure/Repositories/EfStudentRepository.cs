@@ -207,14 +207,15 @@ public sealed class EfStudentRepository : IStudentRepository
     }
 
     public async Task<BulkUpsertResult> UpsertBulkAsync(
-        IReadOnlyList<Student> students, string cycleCode, CancellationToken ct = default)
+        IReadOnlyList<StudentBulkUpsert> items, string cycleCode, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(students);
+        ArgumentNullException.ThrowIfNull(items);
         using Pencil2DbContext context = _factory.CreateDbContext();
         int applied = 0;
         List<SkippedRow> skipped = new();
-        foreach (Student item in students)
+        foreach (StudentBulkUpsert row in items)
         {
+            Student item = row.Student;
             Student? existing = await context.Students.FirstOrDefaultAsync(
                 s => s.Code == item.Code && s.SchoolYear == item.SchoolYear, ct).ConfigureAwait(false);
             if (existing == null)
@@ -247,9 +248,11 @@ public sealed class EfStudentRepository : IStudentRepository
                     existing.SchoolName = item.SchoolName;
                 }
 
-                if (item.Status != StudentStatus.Active || existing.Status == StudentStatus.Active)
+                // H10: null = the row did not provide a status, so keep the
+                // existing one. An explicit Active may re-activate a dropout.
+                if (row.Status is { } status)
                 {
-                    existing.Status = item.Status;
+                    existing.Status = status;
                 }
 
                 existing.RegistrationType = item.RegistrationType;
@@ -257,7 +260,7 @@ public sealed class EfStudentRepository : IStudentRepository
             }
         }
 
-        await EnsureSectionsAsync(context, students, cycleCode, ct).ConfigureAwait(false);
+        await EnsureSectionsAsync(context, items.Select(r => r.Student), cycleCode, ct).ConfigureAwait(false);
         await context.SaveChangesAsync(ct).ConfigureAwait(false);
         return new BulkUpsertResult(applied, skipped);
     }

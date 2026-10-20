@@ -64,8 +64,7 @@ public sealed class StudentCommandService
             throw new StudentValidationException("Batch size exceeds maximum of 5000");
         }
 
-        var students = new List<Student>(items.Count);
-        var statusesProvided = new List<bool>(items.Count);
+        var rows = new List<StudentBulkUpsert>(items.Count);
         foreach (var request in items)
         {
             var fields = new Dictionary<string, object?>
@@ -79,8 +78,12 @@ public sealed class StudentCommandService
                 throw new StudentValidationException("وضعية التلميذ غير صالحة");
             }
 
-            statusesProvided.Add(request.Status is not null);
-            students.Add(new Student
+            // H10: null means "not provided" and is carried to the repository as
+            // such; an explicit "active" must be able to re-activate a dropout.
+            StudentStatus? status = request.Status is null
+                ? null
+                : StudentStatusCodes.Parse(request.Status);
+            rows.Add(new StudentBulkUpsert(new Student
             {
                 Code = request.Code.Trim(),
                 FullName = request.FullName.Trim(),
@@ -94,17 +97,13 @@ public sealed class StudentCommandService
                 Level = string.Empty,
                 SchoolName = request.SchoolName ?? string.Empty,
                 SchoolYear = year,
-                Status = request.Status is null
-                    ? StudentStatus.Active
-                    : StudentStatusCodes.Parse(request.Status),
+                Status = status ?? StudentStatus.Active,
                 RegistrationType = request.RegistrationType ?? "new",
                 CycleCode = cycle,
-            });
+            }, status));
         }
 
-        // Items without an explicit status must not overwrite an existing status:
-        // the repository applies the provided-status-only rule per row.
-        return await _repo.UpsertBulkAsync(students, cycle, ct);
+        return await _repo.UpsertBulkAsync(rows, cycle, ct);
     }
 
     /// <summary>

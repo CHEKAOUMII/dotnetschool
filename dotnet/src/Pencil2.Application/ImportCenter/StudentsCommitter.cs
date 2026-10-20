@@ -33,7 +33,7 @@ public sealed class StudentsCommitter : IImportCommitter
                 SaveState: ImportSaveState.NoneSaved);
         }
 
-        var students = new List<Student>(validRows.Count);
+        var students = new List<StudentBulkUpsert>(validRows.Count);
 
         foreach (var row in validRows)
         {
@@ -73,7 +73,7 @@ public sealed class StudentsCommitter : IImportCommitter
                 schoolName = context.InstitutionCode;
             }
 
-            students.Add(new Student
+            students.Add(new StudentBulkUpsert(new Student
             {
                 Code = code,
                 FullName = resolvedFullName,
@@ -88,7 +88,7 @@ public sealed class StudentsCommitter : IImportCommitter
                 CycleCode = context.CycleCode,
                 Status = StudentStatus.Active,
                 RegistrationType = "new"
-            });
+            }, Status: null));
         }
 
         BulkUpsertResult result = await _studentRepo.UpsertBulkAsync(students, context.CycleCode, ct)

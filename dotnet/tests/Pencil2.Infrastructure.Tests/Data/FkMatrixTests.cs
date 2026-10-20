@@ -1106,7 +1106,7 @@ public sealed class FkMatrixTests
 
         public Student? Inserted { get; private set; }
 
-        public IReadOnlyList<Student>? Upserted { get; private set; }
+        public IReadOnlyList<StudentBulkUpsert>? Upserted { get; private set; }
 
         public IReadOnlyDictionary<string, object?>? UpdatedFields { get; private set; }
 
@@ -1121,10 +1121,10 @@ public sealed class FkMatrixTests
         }
 
         public Task<BulkUpsertResult> UpsertBulkAsync(
-            IReadOnlyList<Student> students, string cycleCode, CancellationToken ct = default)
+            IReadOnlyList<StudentBulkUpsert> items, string cycleCode, CancellationToken ct = default)
         {
-            Upserted = students;
-            return Task.FromResult(new BulkUpsertResult(students.Count, []));
+            Upserted = items;
+            return Task.FromResult(new BulkUpsertResult(items.Count, []));
         }
 
         public Task<int> UpdateFieldsAsync(
@@ -1304,6 +1304,6 @@ public sealed class FkMatrixTests
         ],
             actor);
         Assert.NotNull(repo.Upserted);
-        Assert.All(repo.Upserted, s => Assert.Equal(string.Empty, s.Level));
+        Assert.All(repo.Upserted, s => Assert.Equal(string.Empty, s.Student.Level));
     }
 }

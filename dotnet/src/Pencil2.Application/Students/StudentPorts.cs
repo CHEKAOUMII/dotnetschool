@@ -85,7 +85,7 @@ public interface IStudentRepository
     /// on blank input; cross-cycle codes are reported as skipped, never overwritten.
     /// </summary>
     Task<BulkUpsertResult> UpsertBulkAsync(
-        IReadOnlyList<Student> students, string cycleCode, CancellationToken ct = default);
+        IReadOnlyList<StudentBulkUpsert> items, string cycleCode, CancellationToken ct = default);
 
     /// <returns>Number of rows updated (0 or 1).</returns>
     Task<int> UpdateFieldsAsync(

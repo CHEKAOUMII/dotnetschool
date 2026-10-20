@@ -123,6 +123,36 @@ public sealed class RepositoryRoundTripTests
     }
 
     [Fact]
+    public async Task BulkUpsertAppliesStatusOnlyWhenProvided()
+    {
+        (Pencil2DbContextFactory factory, string dbPath) = await CreateDatabaseAsync();
+        try
+        {
+            EfStudentRepository students = new(factory);
+            long id = await students.InsertAsync(NewStudent("ST-H10"));
+            Assert.Equal(1, await students.UpdateStatusBulkAsync([(id, StudentStatusCodes.Dropout)], "C"));
+
+            // H10: no status on the row = keep the dropout.
+            BulkUpsertResult kept = await students.UpsertBulkAsync(
+                [new StudentBulkUpsert(NewStudent("ST-H10"), Status: null)], "C");
+            Assert.Equal(1, kept.Applied);
+            Assert.Equal(StudentStatus.Dropout,
+                (await students.GetByCodeAsync("ST-H10", "2025-2026", "C"))!.Status);
+
+            // Explicit "active" = re-activate the dropout.
+            BulkUpsertResult reactivated = await students.UpsertBulkAsync(
+                [new StudentBulkUpsert(NewStudent("ST-H10"), StudentStatus.Active)], "C");
+            Assert.Equal(1, reactivated.Applied);
+            Assert.Equal(StudentStatus.Active,
+                (await students.GetByCodeAsync("ST-H10", "2025-2026", "C"))!.Status);
+        }
+        finally
+        {
+            DeleteDatabase(dbPath);
+        }
+    }
+
+    [Fact]
     public async Task StudentMovementRoundTrip()
     {
         (Pencil2DbContextFactory factory, string dbPath) = await CreateDatabaseAsync();

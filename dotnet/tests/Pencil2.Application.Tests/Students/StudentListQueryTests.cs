@@ -395,7 +395,7 @@ public sealed class StudentListQueryServiceTests
             throw new NotImplementedException();
         public Task<long> InsertAsync(Student student, CancellationToken ct = default) =>
             throw new NotImplementedException();
-        public Task<BulkUpsertResult> UpsertBulkAsync(IReadOnlyList<Student> students, string cycleCode, CancellationToken ct = default) =>
+        public Task<BulkUpsertResult> UpsertBulkAsync(IReadOnlyList<StudentBulkUpsert> items, string cycleCode, CancellationToken ct = default) =>
             throw new NotImplementedException();
         public Task<int> UpdateFieldsAsync(long id, string cycleCode, IReadOnlyDictionary<string, object?> fields, CancellationToken ct = default) =>
             throw new NotImplementedException();
