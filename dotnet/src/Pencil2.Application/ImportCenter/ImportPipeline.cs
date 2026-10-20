@@ -27,7 +27,8 @@ public sealed record ImportContext(
     string CycleCode,
     int ActorUserId,
     IReadOnlySet<string>? Roles = null,
-    DateTime? LastImportUtc = null)
+    DateTime? LastImportUtc = null,
+    string InstitutionName = "")
 {
     public bool CanWrite =>
         Roles is { Count: > 0 } && !(Roles.Count == 1 && Roles.Contains("viewer"));

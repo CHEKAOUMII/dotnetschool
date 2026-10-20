@@ -180,8 +180,10 @@ public static class ImportPreflight
         // 3. Institution Code / Name check
         if (!string.IsNullOrWhiteSpace(fileMetadata?.SchoolName))
         {
+            // M4: compare the file's school *name* with the configured school
+            // name, never with the institution code.
             string fileSchool = ImportNormalizer.NormalizeSchoolName(fileMetadata.SchoolName);
-            string ctxSchool = ImportNormalizer.NormalizeSchoolName(context.InstitutionCode);
+            string ctxSchool = ImportNormalizer.NormalizeSchoolName(context.InstitutionName);
             if (!string.IsNullOrEmpty(ctxSchool) && !string.IsNullOrEmpty(fileSchool) && fileSchool != ctxSchool)
             {
                 var dec = Decide(action, "institutionName", "mismatch", "medium", "explicit");

@@ -105,11 +105,13 @@ public sealed class ImportPreflightPolicyTests
     }
 
     [Fact]
-    public void EvaluateBlocksOnInstitutionCodeMismatch()
+    public void EvaluateBlocksOnInstitutionNameMismatch()
     {
-        var context = new ImportContext(SchoolYear: "2025/2026", InstitutionCode: "INST001", CycleCode: "college", ActorUserId: 1);
+        var context = new ImportContext(
+            SchoolYear: "2025/2026", InstitutionCode: "INST001", CycleCode: "college",
+            ActorUserId: 1, InstitutionName: "ثانوية ابن سينا");
         var metadata = new SheetMetadata(
-            SchoolName: "WRONG_INST",
+            SchoolName: "ثانوية أخرى",
             Level: "1AC",
             Section: "1",
             SchoolYear: "2025/2026");
@@ -119,6 +121,25 @@ public sealed class ImportPreflightPolicyTests
         // Institution name mismatch requires review / warns
         Assert.True(result.RequiresReview);
         Assert.Contains(result.Checks, c => c.Key == "institutionName" && c.Status == "mismatch");
+    }
+
+    [Fact]
+    public void EvaluateDoesNotCompareTheSchoolNameWithTheInstitutionCode()
+    {
+        // M4: a matching name must not warn just because it differs from the code.
+        var context = new ImportContext(
+            SchoolYear: "2025/2026", InstitutionCode: "INST001", CycleCode: "college",
+            ActorUserId: 1, InstitutionName: "ثانوية ابن سينا");
+        var metadata = new SheetMetadata(
+            SchoolName: "ثانوية ابن سينا",
+            Level: "1AC",
+            Section: "1",
+            SchoolYear: "2025/2026");
+
+        var result = ImportPreflight.Evaluate(ImportKind.MassarStudents, "test.xlsx", context, fileMetadata: metadata);
+
+        Assert.True(result.CanProceed);
+        Assert.DoesNotContain(result.Checks, c => c.Key == "institutionName");
     }
 
     [Fact]
@@ -161,9 +182,11 @@ public sealed class ImportPreflightPolicyTests
     [Fact]
     public void EvaluatePassesWhenContextAndMetadataMatch()
     {
-        var context = new ImportContext(SchoolYear: "2025/2026", InstitutionCode: "INST001", CycleCode: "college", ActorUserId: 1);
+        var context = new ImportContext(
+            SchoolYear: "2025/2026", InstitutionCode: "INST001", CycleCode: "college",
+            ActorUserId: 1, InstitutionName: "ثانوية ابن سينا");
         var metadata = new SheetMetadata(
-            SchoolName: "INST001",
+            SchoolName: "ثانوية ابن سينا",
             Level: "1AC",
             Section: "1",
             SchoolYear: "2025/2026");

@@ -70,7 +70,9 @@ public sealed class StudentsCommitter : IImportCommitter
             row.Values.TryGetValue("school_name", out string? schoolName);
             if (string.IsNullOrWhiteSpace(schoolName))
             {
-                schoolName = context.InstitutionCode;
+                // M5: never stamp the institution *code* into the school-name
+                // field; use the configured name when there is one.
+                schoolName = context.InstitutionName;
             }
 
             students.Add(new StudentBulkUpsert(new Student

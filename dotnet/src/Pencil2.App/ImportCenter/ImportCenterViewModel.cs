@@ -365,7 +365,8 @@ public sealed class ImportCenterViewModel : ObservableObject
                 InstitutionCode: identity.SchoolCode,
                 CycleCode: actor.CycleCode,
                 ActorUserId: checked((int)actor.UserId),
-                Roles: actor.Roles);
+                Roles: actor.Roles,
+                InstitutionName: identity.SchoolName);
             RaisePropertyChanged(nameof(CanWrite));
             RaisePropertyChanged(nameof(CanCommit));
             CommitCommand.RaiseCanExecuteChanged();

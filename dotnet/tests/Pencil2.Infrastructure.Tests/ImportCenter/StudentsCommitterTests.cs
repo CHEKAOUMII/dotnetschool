@@ -78,7 +78,8 @@ public sealed class StudentsCommitterTests
                 SchoolYear: "2025-2026",
                 InstitutionCode: "LYCEE_IBN_SINA",
                 CycleCode: "qualifiant",
-                ActorUserId: 1);
+                ActorUserId: 1,
+                InstitutionName: "ثانوية ابن سينا");
 
             var validRows = new List<ImportRow>
             {
@@ -121,6 +122,8 @@ public sealed class StudentsCommitterTests
             Assert.NotNull(fetched);
             Assert.Equal("يوسف بنعلي", fetched.FullName);
             Assert.Equal("1BACSE-1", fetched.Section);
+            // M5: the blank school_name falls back to the school's name, not its code.
+            Assert.Equal("ثانوية ابن سينا", fetched.SchoolName);
         }
         finally
         {
