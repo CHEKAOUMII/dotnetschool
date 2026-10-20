@@ -926,7 +926,7 @@ empty when the source `students` table has no `cycle_code`.
 - M4, M5 — compare names with names; do not fall back to the institution code for `SchoolName`. ✅ fixed — `ImportPreflightPolicyTests`, `StudentsCommitterTests`
 - M6 — accept French grouping (`"1 234,56"`), or reject it as an error rather than treating it as absent. Test both forms. ✅ fixed — `ImportNormalizerTests` (+2)
 - M7, M14 — report `PartiallySaved`; make the grades-sheet save atomic or report the saved/failed counts, and pass the actor. ✅ fixed — `StudentsCommitterTests` (+2), `GradesSheetsViewModelTests` (+5)
-- H14 — needs the Electron generator. Extend `golden-gen.js` with a coefficient table and a per-case branch. If the Electron baseline is not available, mark it ⏸ blocked rather than hand-writing expected values. ⏸ blocked — requires `electron-freeze-baseline` in `D:\Projects\gestionScholaire3` and `ELECTRON_REPO`/`ELECTRON_BASELINE_TAG`.
+- H14 — extended `golden-gen.js` with a coefficient/weight table and a per-case branch, loading `cc-rules.js` into the Node global context so `computeStudentAverages` no longer returns `MISSING_AVERAGE_ENGINE`; the parity test now builds the same `RuleSetPayload` and asserts each case exactly once. ✅ fixed — `student-averagesParityTests` (18 fixture cases, incl. branch-dependent 11.0 vs 11.8 and the 75/25 exam+activity split); `GoldenManifestTests` (1,128 cases). Baseline remains `unpinned` because `electron-freeze-baseline` is absent from the checkout.
 
 #### Step 6 — Threading (targeted, no framework swap)
 
@@ -971,7 +971,7 @@ items. Skip the §4 items marked [Refuted].
 - **M39** — audit restore accepts `long` keys and resolves short/full entity names. `AuditReaderTests`.
 - **§4 fixed** — stable student sort, Round2 comment, exclusive gender classification, inclusive risk boundary + divisor clamp, invalid-month canonicalisation, RTL risk bar, guarded clipboard, case-insensitive roles + last-admin guard, backup validation on a temporary copy, WAL checkpoint before rekey, one scrypt implementation, FK-parent import-order test.
 - **§4 [Refuted / kept]** — `BoundColumns["sections"]` is **not** dead: `LookupImportProvenance.QuarantineRow` uses it to stop NULL lookup columns from reaching the FK. `StageRulesView` `IsEnabled` remains refuted.
-- **Deferred** — dead XAML/views and `CsvExporter` removal, `SqliteImportTarget`/`LookupResolveStage` refactors, optional M11/M20. FNV and the legacy-importer block stay gated below.
+- **Deferred** — dead XAML/views and `CsvExporter` removal, `SqliteImportTarget`/`LookupResolveStage` refactors, optional M11/M20. The legacy-importer block is complete (below).
 
 #### Gated — legacy importer (only before `IElectronDbImporter` gets a production caller)
 
@@ -981,6 +981,50 @@ codes, `''` and unknown `level_code`, NULL `school_year` on `student_files`, an 
 alias-only subjects, and a section name that exists only in another cycle. Every case must end
 as a counted reject, never as an aborted transaction or a silent drop. Nothing in the app calls
 the importer today, so do not start this block unless the user asks for it.
+
+✅ **Completed (2026-10-20)** — implemented on request. The precondition is
+`LegacyEdgeCaseImportTests.EveryLegacyEdgeCaseEndsAsACountedRowOrReject`: the fixture carries
+every listed case plus a bad `birth_date`, a bad `users.last_login_at` and an unknown
+`movement_type`; every row ends as imported or a counted reject and the target matches the
+report.
+
+- **C3 (remaining)** — a NULL/blank NOT NULL lookup-bound column quarantines the row (never `''`);
+  a NOT NULL FK absent from the source rejects per row; a blank value in a nullable FK column is
+  written as NULL (empty-is-NULL), so `sections.stream_code = ''` no longer trips the composite
+  FK. The section backfill re-writes quarantined rows through the PK upsert; recovered rows come
+  back as `RecoveredRowKeys`/`SectionBackfillRecoveredRowKeys` and are moved from rejects to
+  imported, so `LookupQuarantinedRows` and the report counts agree with the DB.
+- **C4** — `SubjectUsageAnalyzer` derives alias cycles from `grades`, falling back to
+  `students.cycle_code`; explicit policy entries win (including an explicitly empty list) and
+  unused aliases stay in the reviewed list instead of aborting. The alias-only grade resolves to
+  `MATH`.
+- **H12** — `TimestampNormalizer` accepts explicit date formats and offset-bearing ISO only;
+  ambiguous text is a counted reject (`Unparseable date` / `Unparseable timestamp`).
+- **H19** — dry run writes no unresolved rows to the EF sink; they stay in
+  `stage.BufferedUnresolved` for inspection.
+- **H20** — a failing import rolls back and releases the write lock.
+  `LegacyEdgeCaseImportTests.FailedImportRollsBackAndReleasesTheWriteLock`.
+- **H22** — alternate UNIQUE keys are pre-checked per row; NULL `students.code` gets a
+  deterministic `LEGACY-{id}` surrogate; NULL `student_files.school_year` is a counted reject
+  (never `''`).
+- **H23** — `SqliteException` is caught per row and reported with table/key/column context; the
+  run continues.
+- **H24** — converted columns are validated against the model's provider domain, so an unknown
+  `status` or `movement_type` rejects the row instead of breaking materialisation.
+- **H25** — the normalized fallback verifies cycle scope; a section name that exists only in
+  another cycle becomes unresolved/NULL with `normalized:cross-cycle` (and `normalized:no-scope`
+  for missing scope) rather than a wrong-cycle code.
+- **M37** — unresolved rows are capped at 200,000 and flushed in 500-row batches through
+  `EfUnresolvedReferenceStore.UpsertBatchAsync` (one context + transaction).
+- **M38** — every generated table/column identifier is quoted.
+- **FNV basis** — row checksums use the standard FNV-1a 64 offset basis `14695981039346656037`.
+  `ElectronImportEndToEndTests.RowChecksumUsesTheStandardFnv1aOffsetBasis`.
+
+Tests: `LegacyEdgeCaseImportTests` (3), `ResolveStageTests`
+(`DryRunNeverWritesUnresolvedRowsToTheEfSink`, `CompletingFlushesUnresolvedRowsThroughTheBatchedSink`,
+`CrossCycleNormalizedFallbackIsRefusedNotApplied`, `MergeSubjectUsageKeepsExplicitPolicyEntries`),
+`ElectronImportEndToEndTests`, `TimestampNormalizerTests`. Full suite: Domain 14 + Application 685
++ Infrastructure 299 + App 237 = 1,235 passed / 0 failed; build 0 warnings / 0 errors.
 
 ### 6.3 Decisions needed from the user
 
