@@ -17,6 +17,11 @@ internal static class TestDb
 
     public static void ClearPoolsIn(string directory)
     {
+        if (!Directory.Exists(directory))
+        {
+            return;
+        }
+
         foreach (string dbPath in Directory.EnumerateFiles(directory, "*.db", SearchOption.AllDirectories))
         {
             ClearPool(dbPath);

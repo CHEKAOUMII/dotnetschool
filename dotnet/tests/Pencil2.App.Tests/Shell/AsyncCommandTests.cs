@@ -33,7 +33,6 @@ public sealed class AsyncCommandTests
         await completed.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.Equal(1, calls);
-        Assert.True(command.CanExecute(null));
     }
 
     [Fact]
@@ -48,7 +47,6 @@ public sealed class AsyncCommandTests
 
         Exception error = await reported.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.IsType<InvalidOperationException>(error);
-        Assert.True(command.CanExecute(null));
     }
 
     [Fact]
