@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using Pencil2.Application.Grades;
+using Pencil2.Application.StageRules;
 using Pencil2.Domain.Grading;
 using Xunit;
 
@@ -11,7 +12,7 @@ namespace Pencil2.Application.Tests.Golden;
 public sealed class StudentAveragesParityTests
 {
     private const string FixturePath = "fixtures/golden/student-averages.json";
-    private const int ExpectedCaseCount = 16;
+    private const int ExpectedCaseCount = 18;
 
     [Fact]
     public void FixtureHasExpectedCaseCount()
@@ -30,6 +31,7 @@ public sealed class StudentAveragesParityTests
     public void GoldenCasesMatchElectronOutputs()
     {
         using JsonDocument fixture = LoadFixture();
+        GradingContextInput context = ReadContext(fixture.RootElement);
         int index = 0;
         foreach (JsonElement kase in fixture.RootElement.GetProperty("cases").EnumerateArray())
         {
@@ -37,13 +39,16 @@ public sealed class StudentAveragesParityTests
             JsonElement expected = kase.GetProperty("output");
             if (input.ValueKind == JsonValueKind.Array)
             {
+                Assert.True(kase.TryGetProperty("branch", out JsonElement branchElement), string.Format(
+                    CultureInfo.InvariantCulture,
+                    "Case {0}: a student-averages case must record its branch (null allowed).",
+                    index));
+                string? branch = branchElement.ValueKind == JsonValueKind.Null
+                    ? null
+                    : branchElement.GetString();
                 List<GradeRecord> grades = ToGradeRecords(input, index);
-                string?[] branches = new string?[] { null, "sciences" };
-                foreach (string? branch in branches)
-                {
-                    StudentAveragesResult actual = StudentAverages.ComputeStudentAverages(grades, branch, null);
-                    AssertStudentAveragesEqual(expected, actual, index, branch);
-                }
+                StudentAveragesResult actual = StudentAverages.ComputeStudentAverages(grades, branch, context);
+                AssertStudentAveragesEqual(expected, actual, index, branch);
             }
             else if (input.ValueKind == JsonValueKind.Object)
             {
@@ -61,6 +66,69 @@ public sealed class StudentAveragesParityTests
             index++;
         }
     }
+
+    /// <summary>
+    /// Builds the same rule-set context the Electron generator used. Without it
+    /// the port returns RULES_UNAVAILABLE and no computed average is asserted (H14).
+    /// </summary>
+    private static GradingContextInput ReadContext(JsonElement root)
+    {
+        JsonElement context = root.GetProperty("context");
+        JsonElement payload = context.GetProperty("ruleSet");
+        JsonElement rows = payload.GetProperty("rows");
+
+        List<CoefficientRuleRow> coefficients = new();
+        foreach (JsonElement row in rows.GetProperty("coefficients").EnumerateArray())
+        {
+            coefficients.Add(new CoefficientRuleRow
+            {
+                CycleCode = Text(row, "cycle_code") ?? string.Empty,
+                LevelCode = Text(row, "level_code"),
+                StreamCode = Text(row, "stream_code"),
+                SubjectCode = Text(row, "subject_code"),
+                Coefficient = row.GetProperty("coefficient").GetInt32(),
+                Source = RuleSourceExtensions.Parse(Text(row, "source")),
+            });
+        }
+
+        List<SubjectWeightRuleRow> weights = new();
+        foreach (JsonElement row in rows.GetProperty("weights").EnumerateArray())
+        {
+            weights.Add(new SubjectWeightRuleRow
+            {
+                CycleCode = Text(row, "cycle_code") ?? string.Empty,
+                SubjectCode = Text(row, "subject_code"),
+                ExamWeightBps = row.GetProperty("exam_weight_bps").GetInt32(),
+                ActivityWeightBps = row.GetProperty("activity_weight_bps").GetInt32(),
+                Source = RuleSourceExtensions.Parse(Text(row, "source")),
+            });
+        }
+
+        JsonElement ruleSetJson = payload.GetProperty("ruleSet");
+        return new GradingContextInput
+        {
+            CycleCode = Text(context, "cycleCode"),
+            LevelCode = Text(context, "levelCode"),
+            SchoolYear = Text(context, "schoolYear"),
+            RuleSet = new RuleSetPayload
+            {
+                RuleSet = new StageRuleSet
+                {
+                    Id = ruleSetJson.GetProperty("id").GetInt32(),
+                    Revision = ruleSetJson.GetProperty("revision").GetInt32(),
+                    SchoolYear = Text(context, "schoolYear") ?? string.Empty,
+                    Status = RuleSetStatuses.Active,
+                },
+                Coefficients = coefficients,
+                Weights = weights,
+            },
+        };
+    }
+
+    private static string? Text(JsonElement element, string name) =>
+        element.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
 
     private static void AssertRound2Case(JsonElement input, JsonElement expected, int index)
     {

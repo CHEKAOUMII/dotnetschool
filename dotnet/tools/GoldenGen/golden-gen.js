@@ -17,6 +17,9 @@ const path = require('path');
 const ELECTRON_REPO = process.env.ELECTRON_REPO || 'D:/Projects/gestionScholaire3';
 const BASELINE_TAG = process.env.ELECTRON_BASELINE_TAG || 'unpinned';
 const OUT_DIR = path.resolve(process.argv[2] || path.join(__dirname, '..', '..', 'fixtures', 'golden'));
+const ONLY = process.env.GOLDEN_ONLY
+    ? new Set(process.env.GOLDEN_ONLY.split(',').map((name) => name.trim()).filter(Boolean))
+    : null;
 
 const manifest = {
     generatedAtUtc: new Date().toISOString(),
@@ -25,14 +28,30 @@ const manifest = {
     engines: {},
 };
 
+// Regenerating one engine must not drop the other engines from the manifest.
+const existingManifestPath = path.join(OUT_DIR, 'manifest.json');
+if (ONLY && fs.existsSync(existingManifestPath)) {
+    try {
+        const previous = JSON.parse(fs.readFileSync(existingManifestPath, 'utf8'));
+        manifest.engines = previous.engines || {};
+        if (previous.baselineTag) manifest.baselineTag = previous.baselineTag;
+    } catch {
+        // A corrupt manifest is replaced wholesale by the current run.
+    }
+}
+
 function req(rel) {
     return require(path.join(ELECTRON_REPO, rel));
 }
 
-function emit(name, cases) {
+function emit(name, cases, extra) {
     fs.mkdirSync(OUT_DIR, { recursive: true });
     const file = path.join(OUT_DIR, `${name}.json`);
-    const json = JSON.stringify({ engine: name, baselineTag: BASELINE_TAG, cases }, null, 2);
+    const payload = Object.assign(
+        { engine: name, baselineTag: BASELINE_TAG },
+        extra || {},
+        { cases });
+    const json = JSON.stringify(payload, null, 2);
     fs.writeFileSync(file, json);
     manifest.engines[name] = {
         file: `${name}.json`,
@@ -49,10 +68,16 @@ function skip(name, reason) {
 }
 
 function run(name, fn) {
+    if (ONLY && !ONLY.has(name)) {
+        return;
+    }
+
     try {
-        const cases = fn();
+        const result = fn();
+        const cases = Array.isArray(result) ? result : result && result.cases;
+        const extra = Array.isArray(result) || !result ? null : result.extra;
         if (!cases || cases.length === 0) skip(name, 'no cases produced');
-        else emit(name, cases);
+        else emit(name, cases, extra);
     } catch (err) {
         skip(name, String((err && err.message) || err));
     }
@@ -135,43 +160,109 @@ run('bm', () => {
 
 // ── student-averages ──
 run('student-averages', () => {
+    // js/cc-rules.js is a browser script with no module.exports, so evaluate it
+    // in the current global context. student-averages.js resolves its helpers
+    // from globalThis, and without this it silently returns MISSING_AVERAGE_ENGINE
+    // (H14: the old fixture pinned only that fallback, never a computed average).
+    const labels = req('js/data/ma-education-labels.js');
+    if (labels && typeof labels.normalizeSubjectName === 'function') {
+        globalThis.normalizeSubjectName = labels.normalizeSubjectName;
+    }
+    const vm = require('vm');
+    vm.runInThisContext(fs.readFileSync(path.join(ELECTRON_REPO, 'js', 'cc-rules.js'), 'utf8'), {
+        filename: 'cc-rules.js'
+    });
+
     const avg = req('js/student-averages.js');
     if (typeof avg.computeStudentAverages !== 'function') throw new Error('computeStudentAverages missing');
-    const cases = [];
+
+    const math = '\u0627\u0644\u0631\u064a\u0627\u0636\u064a\u0627\u062a';
+    const arabic = '\u0627\u0644\u0644\u063a\u0629 \u0627\u0644\u0639\u0631\u0628\u064a\u0629';
+    const activity = ' (\u0627\u0644\u0623\u0646\u0634\u0637\u0629 \u0627\u0644\u0645\u0646\u062f\u0645\u062c\u0629)';
+
+    // Rule-set context: explicit cycle/level, branch-derived stream. The MATH
+    // coefficient differs by stream (7 for "sciences", 3 for the wildcard), so a
+    // port that ignores the branch cannot match both expectations.
+    const context = {
+        cycleCode: 'secondary_qualifiant',
+        levelCode: '2BAC',
+        schoolYear: '2024/2025',
+        ruleSet: {
+            ruleSet: { id: 1, revision: 1 },
+            rows: {
+                coefficients: [
+                    { cycle_code: 'secondary_qualifiant', level_code: '2BAC', stream_code: 'sciences', subject_code: 'MATH', coefficient: 7, source: 'official' },
+                    { cycle_code: 'secondary_qualifiant', level_code: '2BAC', stream_code: '*', subject_code: 'MATH', coefficient: 3, source: 'official' },
+                    { cycle_code: 'secondary_qualifiant', level_code: '2BAC', stream_code: '*', subject_code: 'ARABIC', coefficient: 3, source: 'official' }
+                ],
+                examCounts: [],
+                weights: [
+                    { cycle_code: 'secondary_qualifiant', subject_code: 'MATH', exam_weight_bps: 7500, activity_weight_bps: 2500, source: 'official' },
+                    { cycle_code: 'secondary_qualifiant', subject_code: 'ARABIC', exam_weight_bps: 7500, activity_weight_bps: 2500, source: 'official' }
+                ]
+            }
+        }
+    };
+
     const gradeSets = [
         [],
-        [{ subject: 'Math', grade: 15, semester: 1 }],
+        [{ subject: math, grade: 15, semester: 1 }],
         [
-            { subject: 'Math', grade: 12, semester: 1 },
-            { subject: 'Math', grade: 14, semester: 2 },
-            { subject: 'Arabic', grade: 10, semester: 1 },
-            { subject: 'Arabic', grade: 8, semester: 2 },
+            { subject: math, grade: 12, semester: 1 },
+            { subject: math, grade: 14, semester: 2 },
+            { subject: arabic, grade: 10, semester: 1 },
+            { subject: arabic, grade: 8, semester: 2 },
         ],
         // semester partition edges: excluded from both terms.
         [
-            { subject: 'Math', grade: 20, semester: 0 },
-            { subject: 'Math', grade: 20, semester: null },
-            { subject: 'Math', grade: 20 },
-            { subject: 'Math', grade: 20, semester: 3 },
-            { subject: 'Math', grade: 20, semester: 'x' },
+            { subject: math, grade: 20, semester: 0 },
+            { subject: math, grade: 20, semester: null },
+            { subject: math, grade: 20 },
+            { subject: math, grade: 20, semester: 3 },
+            { subject: math, grade: 20, semester: 'x' },
         ],
         // genuine zeros + out-of-range clamping.
         [
-            { subject: 'Math', grade: 0, semester: 1 },
-            { subject: 'Math', grade: 0, semester: 2 },
+            { subject: math, grade: 0, semester: 1 },
+            { subject: math, grade: 0, semester: 2 },
+        ],
+        // exam + activity split: the official weight (75/25) must be used.
+        [
+            { subject: math, grade: 10, semester: 1 },
+            { subject: math + activity, grade: 20, semester: 1 },
         ],
     ];
+
+    const cases = [];
     for (const grades of gradeSets) {
         for (const branch of [null, 'sciences']) {
-            cases.push(callToJson((g) => avg.computeStudentAverages(g, branch), grades));
+            try {
+                const output = avg.computeStudentAverages(grades, branch, context);
+                cases.push({
+                    input: grades,
+                    branch,
+                    output: JSON.parse(JSON.stringify(output === undefined ? null : output))
+                });
+            } catch (err) {
+                cases.push({
+                    input: grades,
+                    branch,
+                    error: {
+                        code: err && err.code ? String(err.code) : null,
+                        message: String((err && err.message) || err)
+                    }
+                });
+            }
         }
     }
+
     if (typeof avg.round2 === 'function') {
         for (const n of [0, 1.005, 2.675, 10.125, 19.995, 20]) {
             cases.push({ input: { fn: 'round2', n }, output: avg.round2(n) });
         }
     }
-    return cases;
+
+    return { cases, extra: { context } };
 });
 
 // ── stage-thresholds: partition property over [0,20] ──

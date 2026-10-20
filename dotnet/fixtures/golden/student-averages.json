@@ -1,9 +1,66 @@
 {
   "engine": "student-averages",
   "baselineTag": "unpinned",
+  "context": {
+    "cycleCode": "secondary_qualifiant",
+    "levelCode": "2BAC",
+    "schoolYear": "2024/2025",
+    "ruleSet": {
+      "ruleSet": {
+        "id": 1,
+        "revision": 1
+      },
+      "rows": {
+        "coefficients": [
+          {
+            "cycle_code": "secondary_qualifiant",
+            "level_code": "2BAC",
+            "stream_code": "sciences",
+            "subject_code": "MATH",
+            "coefficient": 7,
+            "source": "official"
+          },
+          {
+            "cycle_code": "secondary_qualifiant",
+            "level_code": "2BAC",
+            "stream_code": "*",
+            "subject_code": "MATH",
+            "coefficient": 3,
+            "source": "official"
+          },
+          {
+            "cycle_code": "secondary_qualifiant",
+            "level_code": "2BAC",
+            "stream_code": "*",
+            "subject_code": "ARABIC",
+            "coefficient": 3,
+            "source": "official"
+          }
+        ],
+        "examCounts": [],
+        "weights": [
+          {
+            "cycle_code": "secondary_qualifiant",
+            "subject_code": "MATH",
+            "exam_weight_bps": 7500,
+            "activity_weight_bps": 2500,
+            "source": "official"
+          },
+          {
+            "cycle_code": "secondary_qualifiant",
+            "subject_code": "ARABIC",
+            "exam_weight_bps": 7500,
+            "activity_weight_bps": 2500,
+            "source": "official"
+          }
+        ]
+      }
+    }
+  },
   "cases": [
     {
       "input": [],
+      "branch": null,
       "output": {
         "term1": null,
         "term2": null,
@@ -18,6 +75,7 @@
     },
     {
       "input": [],
+      "branch": "sciences",
       "output": {
         "term1": null,
         "term2": null,
@@ -33,19 +91,20 @@
     {
       "input": [
         {
-          "subject": "Math",
+          "subject": "الرياضيات",
           "grade": 15,
           "semester": 1
         }
       ],
+      "branch": null,
       "output": {
-        "term1": null,
+        "term1": 15,
         "term2": null,
-        "general": null,
-        "incomplete": true,
+        "general": 15,
+        "incomplete": false,
         "metadata": {
-          "status": "incomplete",
-          "officialExportBlocked": true,
+          "status": "complete",
+          "officialExportBlocked": false,
           "missingCoefficients": []
         }
       }
@@ -53,19 +112,20 @@
     {
       "input": [
         {
-          "subject": "Math",
+          "subject": "الرياضيات",
           "grade": 15,
           "semester": 1
         }
       ],
+      "branch": "sciences",
       "output": {
-        "term1": null,
+        "term1": 15,
         "term2": null,
-        "general": null,
-        "incomplete": true,
+        "general": 15,
+        "incomplete": false,
         "metadata": {
-          "status": "incomplete",
-          "officialExportBlocked": true,
+          "status": "complete",
+          "officialExportBlocked": false,
           "missingCoefficients": []
         }
       }
@@ -73,34 +133,35 @@
     {
       "input": [
         {
-          "subject": "Math",
+          "subject": "الرياضيات",
           "grade": 12,
           "semester": 1
         },
         {
-          "subject": "Math",
+          "subject": "الرياضيات",
           "grade": 14,
           "semester": 2
         },
         {
-          "subject": "Arabic",
+          "subject": "اللغة العربية",
           "grade": 10,
           "semester": 1
         },
         {
-          "subject": "Arabic",
+          "subject": "اللغة العربية",
           "grade": 8,
           "semester": 2
         }
       ],
+      "branch": null,
       "output": {
-        "term1": null,
-        "term2": null,
-        "general": null,
-        "incomplete": true,
+        "term1": 11,
+        "term2": 11,
+        "general": 11,
+        "incomplete": false,
         "metadata": {
-          "status": "incomplete",
-          "officialExportBlocked": true,
+          "status": "complete",
+          "officialExportBlocked": false,
           "missingCoefficients": []
         }
       }
@@ -108,34 +169,35 @@
     {
       "input": [
         {
-          "subject": "Math",
+          "subject": "الرياضيات",
           "grade": 12,
           "semester": 1
         },
         {
-          "subject": "Math",
+          "subject": "الرياضيات",
           "grade": 14,
           "semester": 2
         },
         {
-          "subject": "Arabic",
+          "subject": "اللغة العربية",
           "grade": 10,
           "semester": 1
         },
         {
-          "subject": "Arabic",
+          "subject": "اللغة العربية",
           "grade": 8,
           "semester": 2
         }
       ],
+      "branch": "sciences",
       "output": {
-        "term1": null,
-        "term2": null,
-        "general": null,
-        "incomplete": true,
+        "term1": 11.4,
+        "term2": 12.2,
+        "general": 11.8,
+        "incomplete": false,
         "metadata": {
-          "status": "incomplete",
-          "officialExportBlocked": true,
+          "status": "complete",
+          "officialExportBlocked": false,
           "missingCoefficients": []
         }
       }
@@ -143,30 +205,31 @@
     {
       "input": [
         {
-          "subject": "Math",
+          "subject": "الرياضيات",
           "grade": 20,
           "semester": 0
         },
         {
-          "subject": "Math",
+          "subject": "الرياضيات",
           "grade": 20,
           "semester": null
         },
         {
-          "subject": "Math",
+          "subject": "الرياضيات",
           "grade": 20
         },
         {
-          "subject": "Math",
+          "subject": "الرياضيات",
           "grade": 20,
           "semester": 3
         },
         {
-          "subject": "Math",
+          "subject": "الرياضيات",
           "grade": 20,
           "semester": "x"
         }
       ],
+      "branch": null,
       "output": {
         "term1": null,
         "term2": null,
@@ -182,30 +245,31 @@
     {
       "input": [
         {
-          "subject": "Math",
+          "subject": "الرياضيات",
           "grade": 20,
           "semester": 0
         },
         {
-          "subject": "Math",
+          "subject": "الرياضيات",
           "grade": 20,
           "semester": null
         },
         {
-          "subject": "Math",
+          "subject": "الرياضيات",
           "grade": 20
         },
         {
-          "subject": "Math",
+          "subject": "الرياضيات",
           "grade": 20,
           "semester": 3
         },
         {
-          "subject": "Math",
+          "subject": "الرياضيات",
           "grade": 20,
           "semester": "x"
         }
       ],
+      "branch": "sciences",
       "output": {
         "term1": null,
         "term2": null,
@@ -221,24 +285,25 @@
     {
       "input": [
         {
-          "subject": "Math",
+          "subject": "الرياضيات",
           "grade": 0,
           "semester": 1
         },
         {
-          "subject": "Math",
+          "subject": "الرياضيات",
           "grade": 0,
           "semester": 2
         }
       ],
+      "branch": null,
       "output": {
-        "term1": null,
-        "term2": null,
-        "general": null,
-        "incomplete": true,
+        "term1": 0,
+        "term2": 0,
+        "general": 0,
+        "incomplete": false,
         "metadata": {
-          "status": "incomplete",
-          "officialExportBlocked": true,
+          "status": "complete",
+          "officialExportBlocked": false,
           "missingCoefficients": []
         }
       }
@@ -246,24 +311,77 @@
     {
       "input": [
         {
-          "subject": "Math",
+          "subject": "الرياضيات",
           "grade": 0,
           "semester": 1
         },
         {
-          "subject": "Math",
+          "subject": "الرياضيات",
           "grade": 0,
           "semester": 2
         }
       ],
+      "branch": "sciences",
       "output": {
-        "term1": null,
-        "term2": null,
-        "general": null,
-        "incomplete": true,
+        "term1": 0,
+        "term2": 0,
+        "general": 0,
+        "incomplete": false,
         "metadata": {
-          "status": "incomplete",
-          "officialExportBlocked": true,
+          "status": "complete",
+          "officialExportBlocked": false,
+          "missingCoefficients": []
+        }
+      }
+    },
+    {
+      "input": [
+        {
+          "subject": "الرياضيات",
+          "grade": 10,
+          "semester": 1
+        },
+        {
+          "subject": "الرياضيات (الأنشطة المندمجة)",
+          "grade": 20,
+          "semester": 1
+        }
+      ],
+      "branch": null,
+      "output": {
+        "term1": 12.5,
+        "term2": null,
+        "general": 12.5,
+        "incomplete": false,
+        "metadata": {
+          "status": "complete",
+          "officialExportBlocked": false,
+          "missingCoefficients": []
+        }
+      }
+    },
+    {
+      "input": [
+        {
+          "subject": "الرياضيات",
+          "grade": 10,
+          "semester": 1
+        },
+        {
+          "subject": "الرياضيات (الأنشطة المندمجة)",
+          "grade": 20,
+          "semester": 1
+        }
+      ],
+      "branch": "sciences",
+      "output": {
+        "term1": 12.5,
+        "term2": null,
+        "general": 12.5,
+        "incomplete": false,
+        "metadata": {
+          "status": "complete",
+          "officialExportBlocked": false,
           "missingCoefficients": []
         }
       }

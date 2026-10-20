@@ -1,5 +1,5 @@
 {
-  "generatedAtUtc": "2026-10-08T20:57:32.809Z",
+  "generatedAtUtc": "2026-10-20T20:33:52.463Z",
   "electronRepo": "D:\\Projects\\gestionScholaire3",
   "baselineTag": "unpinned",
   "engines": {
@@ -17,9 +17,9 @@
     },
     "student-averages": {
       "file": "student-averages.json",
-      "cases": 16,
+      "cases": 18,
       "skipped": false,
-      "sha256": "c6a56d34d95b4cf6be53d8f76a41463be962bec86b1cc2a5d87f51887dcc395e"
+      "sha256": "d5b9c037f358905b7bdb8e18cd44a08dbf1636b622b6cb73af13621ea915a4fe"
     },
     "thresholds": {
       "file": "thresholds.json",

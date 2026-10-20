@@ -8,7 +8,7 @@ namespace Pencil2.Application.Tests.Golden;
 public sealed class GoldenManifestTests
 {
     [Fact]
-    public void ManifestListsTenEnginesAnd1126Cases()
+    public void ManifestListsTenEnginesAnd1128Cases()
     {
         string path = Path.Combine("fixtures", "golden", "manifest.json");
         Assert.True(File.Exists(path), "Run dotnet/tools/GoldenGen (npm run gen) to emit fixtures.");
@@ -25,7 +25,7 @@ public sealed class GoldenManifestTests
         }
 
         Assert.Equal(10, engineCount);
-        Assert.Equal(1126, totalCases);
+        Assert.Equal(1128, totalCases);
     }
 
     /// <summary>
