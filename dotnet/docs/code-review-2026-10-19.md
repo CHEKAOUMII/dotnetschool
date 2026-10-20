@@ -24,6 +24,9 @@ Paths are relative to `dotnet/`.
 >   **Domain.Tests 10 · Application.Tests 620 · Infrastructure.Tests 219 · App.Tests 192 = 1 041
 >   passed, 0 failed** (App.Tests 6 m 08 s, Infrastructure.Tests 1 m 58 s). The earlier 1 039 figure
 >   is superseded.
+> * **Final re-run (2026-10-20, Steps 0-8):** `dotnet build` → 0 warnings, 0 errors;
+>   **Domain.Tests 14 · Application.Tests 685 · Infrastructure.Tests 285 · App.Tests 237 =
+>   1 221 passed, 0 failed** (App.Tests 5 m 34 s, Infrastructure.Tests 2 m 05 s).
 
 **Totals (after verification): 3 Critical · 26 High · 38 Medium · ~24 Low/design.**
 
@@ -773,7 +776,7 @@ empty when the source `students` table has no `cycle_code`.
 | M27 | **Accepting a worklist suggestion never updates the entity row.** `UnresolvedWorklistService` is registered with a `null` re-resolve callback, so `_reResolve` is always null → `AcceptSuggestionAsync` creates the alias and marks the row `accepted`, but the entity's lookup column stays NULL (until a later re-import resolves it through the new alias) — the worklist reports success on an unresolved problem. | `src/Pencil2.Infrastructure/Importer/LookupResolve/UnresolvedWorklistService.cs:59-101`; `Data/ServiceCollectionExtensions.cs:63` |
 | M28 | **`section` can be set to a value with no `sections` row → FK violation.** `EnsureSectionsAsync` is only called from `InsertAsync`/`UpsertBulkAsync`, not from `UpdateFieldsAsync` or `AddMovementAsync`, so editing a student's section to a non-existent class throws `DbUpdateException` at `SaveChanges` instead of raising a validation message. | `src/Pencil2.Infrastructure/Repositories/EfStudentRepository.cs:584-587,799-801` |
 | M29 | **The login lookup is case-sensitive and assumes lower-cased e-mails.** `u.Name == name` uses the raw input, and `u.Email == lowered` only matches a stored e-mail that is already lower-case — true for accounts created through `UserAdmin.cs:107`, which lower-cases before calling `EfUserAdminStore.CreateAsync`; **not** guaranteed for accounts imported from the legacy DB (the legacy casing was not verified). | `src/Pencil2.Infrastructure/Repositories/EfIdentityStores.cs:97-100` |
-| M30 | **The lookup seeder wipes `label_fr` on adoption and on every seed-version bump.** Every `ApplySeed` call passes `labelFr: null`, and the Cycle/Level/Subject overloads assign it (`:189,199,209`). **[Corrected: not every run.]** `ApplySeedCore` (`:156-182`) applies an update only when a legacy row is first adopted as Official, or when an active Official row's `seed_version` is below `LookupSeedData.SeedVersion` (2). Custom, soft-deleted and inactive rows are never touched. The `StreamMaster` overload ignores `labelFr`. | `src/Pencil2.Infrastructure/Data/Lookups/LookupSeeder.cs:44,186-191` |
+| M30 | **The lookup seeder wipes `label_fr` on adoption and on every seed-version bump.** Every `ApplySeed` call passes `labelFr: null`, and the Cycle/Level/Subject overloads assign it (`:189,199,209`). **[Corrected: not every run.]** `ApplySeedCore` (`:156-182`) applies an update only when a legacy row is first adopted as Official, or when an active Official row's `seed_version` is below `LookupSeedData.SeedVersion` (2). Custom, soft-deleted and inactive rows are never touched. The `StreamMaster` overload ignores `labelFr`. | `src/Pencil2.Infrastructure/Data/Lookups/LookupSeeder.cs:44,186-191` ✅ fixed — `labelFr ?? row.LabelFr` preserves translations; asserted in `LookupPlumbingTests.SeedVersionGateAndPolicies`. |
 | M31 | **`Rotate()` only deletes backups that have a readable manifest**, so a `.db` whose manifest is missing or corrupt is never rotated → unbounded growth of the backup folder. And `entries.Skip(_options.KeepCount)` with `KeepCount <= 0` deletes **every** backup, including the one just created. | `src/Pencil2.Infrastructure/Backup/EncryptedBackupService.cs:245-252` |
 | M32 | **The backup file name has 1-second resolution**, so two backups in the same second collide and `VACUUM INTO` fails with "output file already exists". | `src/Pencil2.Infrastructure/Backup/EncryptedBackupService.cs:42-44` |
 | M33 | **`DatabaseKeySource.Key` returns the internal buffer, not a copy** — a caller could mutate the live key. | `src/Pencil2.Infrastructure/Encryption/DatabaseKeySource.cs:14-22` |
@@ -788,26 +791,26 @@ empty when the source `students` table has no `cycle_code`.
 
 ## 4. Low / design
 
-* **Unstable sort vs the stable legacy sort** — `List<T>.Sort` is unstable; JS `Array.prototype.sort` is stable. Rows with equal keys can reorder between renders and in printed reports. `src/Pencil2.Application/Students/StudentListQuery.cs:198-203`
-* **`GradeValues.Round2`'s doc comment is wrong** — it says "half away from zero"; the implementation is half-up (towards +∞), which *is* the correct JS `Math.round` parity. Three different rounding helpers exist across the codebase. `src/Pencil2.Domain/Grading/GradeValues.cs:44`
-* **Two "canonical" normalizers with different whitespace semantics** — `ImportNormalizer.NormalizeKey` (drops spaces) vs `LookupNormalizer.Normalize` (collapses to one space). Consistent today, but a trap. `ImportCenter/ImportNormalizer.cs:74` vs `Domain/Lookups/LookupNormalizer.cs:90`
-* **Gender classification can count one teacher as male *and* female** — `IsMale`/`IsFemale` both use `Contains`, so `"12"` satisfies both and `Male + Female` can exceed `Total`. `src/Pencil2.Application/Teachers/TeacherService.cs:264-274`
-* **Risk thresholds mix `>` and `>=`**, and the catalog-size divisor is not clamped to ≥ 1 on two of three axes (a zero `EconomicCatalogSize` yields `NaN`/`Infinity` into the composite). `src/Pencil2.Application/Profile/StudentRiskEngine.cs:52-54,95-97,221,279`
-* **`AbsenceMonth.Canonicalize` accepts months that `Validate` rejects** (`"2024-13"` → `"13"`), and the canonical month is the key of the replace-by-year coverage guard. `src/Pencil2.Domain/Absences/AbsenceMonth.cs:66-71`
+* **Unstable sort vs the stable legacy sort** — `List<T>.Sort` is unstable; JS `Array.prototype.sort` is stable. Rows with equal keys can reorder between renders and in printed reports. `src/Pencil2.Application/Students/StudentListQuery.cs:198-203` ✅ fixed — stable `OrderBy`/`ThenBy`; `StudentListQueryTests.SortIsStableForEqualKeys`.
+* **`GradeValues.Round2`'s doc comment is wrong** — it says "half away from zero"; the implementation is half-up (towards +∞), which *is* the correct JS `Math.round` parity. Three different rounding helpers exist across the codebase. `src/Pencil2.Domain/Grading/GradeValues.cs:44` ✅ comment corrected to half-up / JS `Math.round`.
+* **Two "canonical" normalizers with different whitespace semantics** — `ImportNormalizer.NormalizeKey` (drops spaces) vs `LookupNormalizer.Normalize` (collapses to one space). Consistent today, but a trap. `ImportCenter/ImportNormalizer.cs:74` vs `Domain/Lookups/LookupNormalizer.cs:90` ✅ documented at both methods: they are different keys by design.
+* **Gender classification can count one teacher as male *and* female** — `IsMale`/`IsFemale` both use `Contains`, so `"12"` satisfies both and `Male + Female` can exceed `Total`. `src/Pencil2.Application/Teachers/TeacherService.cs:264-274` ✅ fixed — the first recognized digit decides; `TeachersClockTests.GenderClassificationIsExclusive`.
+* **Risk thresholds mix `>` and `>=`**, and the catalog-size divisor is not clamped to ≥ 1 on two of three axes (a zero `EconomicCatalogSize` yields `NaN`/`Infinity` into the composite). `src/Pencil2.Application/Profile/StudentRiskEngine.cs:52-54,95-97,221,279` ✅ fixed — critical threshold is inclusive and catalog divisors clamp to ≥ 1; `RiskThresholdTests`.
+* **`AbsenceMonth.Canonicalize` accepts months that `Validate` rejects** (`"2024-13"` → `"13"`), and the canonical month is the key of the replace-by-year coverage guard. `src/Pencil2.Domain/Absences/AbsenceMonth.cs:66-71` ✅ fixed — out-of-range months return the trimmed raw value; `ValueNormalizationTests`.
 * ~~**`StageRulesView` buttons override `CanExecute` with `IsEnabled="{Binding CanEdit}"`**, so they look enabled and silently do nothing.~~ **[Refuted]** WPF's `ButtonBase.IsEnabledCore` ANDs the local `IsEnabled` with `Command.CanExecute`, so a button cannot look enabled while `CanExecute` is false. The binding is at most redundant (also at `:435`). `src/Pencil2.App/StageRules/Views/StageRulesView.xaml:125,184,188,227,231,268,272,311,435`
-* **RTL defect** — the dashboard risk bar grows left→right inside an RTL page. `src/Pencil2.App/Dashboard/Views/DashboardView.xaml:92-95`
-* **`Clipboard.SetText` is unguarded** and copies a report containing student codes and names. `src/Pencil2.App/ImportCenter/ImportCenterViewModel.cs:782`
-* **Two live "canonical" role vocabularies** — `SettingsMin/UserAdmin.cs:14-41` duplicates `Auth/Roles.cs:7-27`. `UserAdminService.SetRoleAsync` has no "keep at least one admin" guard, so the last admin can lock everyone out.
-* **Role comparisons are case-sensitive** in `ActorContext.RequireWriteRole` (`StudentPorts.cs:36-42`) and `ImportContext.CanWrite` (`ImportPipeline.cs:31-33`). They use `Roles.Contains("viewer")`, so the comparison follows the set's comparer (default = ordinal). A stored `"Viewer"` bypasses the viewer-only guard (latent — slugs are stored lowercase today).
-* **Dead code** — `Common/PageScaffold.xaml`, `StatCard.xaml`, `StatCardRow.xaml`, `DetailDrawer.xaml`, `PagerControl.xaml` are referenced by no shipped view; `TeacherEditorView`/`TeacherDetailView`/`StudentCardDialog`/`UnresolvedWorklist` are not in `PageRegistrations`; `Application/Staff/CsvExporter.cs` has no production caller; `QuestPDF` and `Argon2` are pinned in `Directory.Packages.props` but referenced by no project.
-* **`PageViewModelFactory.RequiresCycleCode` keys off the parameter *name* `cycleCode`** — renaming it silently stops the cycle being injected and the page fails to construct. `src/Pencil2.App/Navigation/PageViewModelFactory.cs:25-27`
-* **`ValidateBackupAsync` mutates the artifact it validates** (it opens the backup with pragmas), so validation is not side-effect-free and would fail on a read-only medium. `src/Pencil2.Infrastructure/Backup/EncryptedBackupService.cs:83-125`
-* **`SqliteConnectionFactory.TryValidateKey` clears the pool in the wrong order** — `ClearPool(connection)` runs in the inner `finally`, i.e. **before** the `using var connection` is disposed, so the leased probe connection is returned to the pool afterwards. *(The ordering is confirmed. The consequence is unverified: Microsoft.Data.Sqlite's `ClearPool` is believed to also discard connections that are checked out when they come back, which would make this harmless.)* `src/Pencil2.Infrastructure/Encryption/SqliteConnectionFactory.cs:86-106`
-* **`Rekey` does not `wal_checkpoint(TRUNCATE)` first** — on a WAL database the sidecar can still be encrypted with the old key. The backup service checkpoints before `VACUUM INTO`, but `Rekey` itself is unsafe on a live WAL DB. `src/Pencil2.Infrastructure/Encryption/SqliteConnectionFactory.cs:113-153`
-* **`EfAliasWriter.InsertAsync` can emit `INSERT INTO "t" () VALUES ()`** when no column matches, which is a syntax error. `src/Pencil2.Infrastructure/Importer/LookupResolve/AliasMigration.cs:218-228`
-* **`BoundColumns["sections"]` is dead configuration** — `sections` is a lookup-phase table, so `ResolveRow` returns early and those bindings never run. `src/Pencil2.Infrastructure/Importer/LookupResolve/LookupResolveTables.cs:59-64`
-* **Two scrypt implementations** — `Encryption/ScryptKdf.cs` (test-only) and `Auth/Scrypt.cs` (production) — with duplicated parameter validation. Both are RFC 7914-correct (verified against the vector test), but they should be one. `src/Pencil2.Infrastructure/Encryption/ScryptKdf.cs`; `Auth/Scrypt.cs`
-* **`ImportTables.OrderedTables` is a hand-maintained list of ~60 table names** that must stay in sync with `LookupResolveTables.LookupPhaseTables` and `BoundColumns`. Three tables in three files describe the same import order, and **no test asserts "every FK parent precedes its child in `OrderedTables`"**. `src/Pencil2.Infrastructure/Importer/ImportTables.cs:16-81`
+* **RTL defect** — the dashboard risk bar grows left→right inside an RTL page. `src/Pencil2.App/Dashboard/Views/DashboardView.xaml:92-95` ✅ fixed — `FlowDirection` follows the page.
+* **`Clipboard.SetText` is unguarded** and copies a report containing student codes and names. `src/Pencil2.App/ImportCenter/ImportCenterViewModel.cs:782` ✅ fixed — the copy is guarded and reports a toast instead of crashing.
+* **Two live "canonical" role vocabularies** — `SettingsMin/UserAdmin.cs:14-41` duplicates `Auth/Roles.cs:7-27`. `UserAdminService.SetRoleAsync` has no "keep at least one admin" guard, so the last admin can lock everyone out. ✅ fixed — one vocabulary (`Auth.Roles`), last-admin role/disable guards; `UserAdminGuardTests`.
+* **Role comparisons are case-sensitive** in `ActorContext.RequireWriteRole` (`StudentPorts.cs:36-42`) and `ImportContext.CanWrite` (`ImportPipeline.cs:31-33`). They use `Roles.Contains("viewer")`, so the comparison follows the set's comparer (default = ordinal). A stored `"Viewer"` bypasses the viewer-only guard (latent — slugs are stored lowercase today). ✅ fixed — ordinal-ignore-case comparisons; `UserAdminGuardTests.ViewerChecksIgnoreCase`.
+* **Dead code** — `Common/PageScaffold.xaml`, `StatCard.xaml`, `StatCardRow.xaml`, `DetailDrawer.xaml`, `PagerControl.xaml` are referenced by no shipped view; `TeacherEditorView`/`TeacherDetailView`/`StudentCardDialog`/`UnresolvedWorklist` are not in `PageRegistrations`; `Application/Staff/CsvExporter.cs` has no production caller; `QuestPDF` and `Argon2` are pinned in `Directory.Packages.props` but referenced by no project. **[Partly fixed]** both unused package pins removed; the unused XAML/views/`CsvExporter` are kept for now (deferred cleanup).
+* **`PageViewModelFactory.RequiresCycleCode` keys off the parameter *name* `cycleCode`** — renaming it silently stops the cycle being injected and the page fails to construct. `src/Pencil2.App/Navigation/PageViewModelFactory.cs:25-27` ✅ fixed — `[CycleCode]` marks the parameter (name kept as a fallback); `PageViewModelFactoryTests`.
+* **`ValidateBackupAsync` mutates the artifact it validates** (it opens the backup with pragmas), so validation is not side-effect-free and would fail on a read-only medium. `src/Pencil2.Infrastructure/Backup/EncryptedBackupService.cs:83-125` ✅ fixed — validates a temporary copy (including `-wal`/`-shm`); `EncryptedBackupServiceRotationTests.ValidationProbesATemporaryCopyAndLeavesNoSidecars`.
+* **`SqliteConnectionFactory.TryValidateKey` clears the pool in the wrong order** — `ClearPool(connection)` runs in the inner `finally`, i.e. **before** the `using var connection` is disposed, so the leased probe connection is returned to the pool afterwards. *(The ordering is confirmed. The consequence is unverified: Microsoft.Data.Sqlite's `ClearPool` is believed to also discard connections that are checked out when they come back, which would make this harmless.)* `src/Pencil2.Infrastructure/Encryption/SqliteConnectionFactory.cs:86-106` ✅ fixed — the probe is disposed before `ClearPool`; `SqliteConnectionFactoryTests.TryValidateKeyLeavesNoPooledHandleBehind`.
+* **`Rekey` does not `wal_checkpoint(TRUNCATE)` first** — on a WAL database the sidecar can still be encrypted with the old key. The backup service checkpoints before `VACUUM INTO`, but `Rekey` itself is unsafe on a live WAL DB. `src/Pencil2.Infrastructure/Encryption/SqliteConnectionFactory.cs:113-153` ✅ fixed — `wal_checkpoint(TRUNCATE)` before `PRAGMA rekey`; `SqliteConnectionFactoryTests.RekeyCheckpointsTheWalSoCommittedRowsSurvive`.
+* **`EfAliasWriter.InsertAsync` can emit `INSERT INTO "t" () VALUES ()`** when no column matches, which is a syntax error. `src/Pencil2.Infrastructure/Importer/LookupResolve/AliasMigration.cs:218-228` ✅ fixed — a no-column row is skipped (defensive; the conflict target normally guarantees columns).
+* **`BoundColumns["sections"]` is dead configuration** — `sections` is a lookup-phase table, so `ResolveRow` returns early and those bindings never run. `src/Pencil2.Infrastructure/Importer/LookupResolve/LookupResolveTables.cs:59-64` **[Refuted in practice]** the bindings are used on the write side by `LookupImportProvenance.QuarantineRow`; removing them lets NULL `sections.level_code` reach the FK (full-import test fails with `FOREIGN KEY constraint failed`). Kept.
+* **Two scrypt implementations** — `Encryption/ScryptKdf.cs` (test-only) and `Auth/Scrypt.cs` (production) — with duplicated parameter validation. Both are RFC 7914-correct (verified against the vector test), but they should be one. `src/Pencil2.Infrastructure/Encryption/ScryptKdf.cs`; `Auth/Scrypt.cs` ✅ fixed — `Auth.Scrypt` delegates to `ScryptKdf`; vector tests still cover both call paths.
+* **`ImportTables.OrderedTables` is a hand-maintained list of ~60 table names** that must stay in sync with `LookupResolveTables.LookupPhaseTables` and `BoundColumns`. Three tables in three files describe the same import order, and **no test asserts "every FK parent precedes its child in `OrderedTables`"**. `src/Pencil2.Infrastructure/Importer/ImportTables.cs:16-81` ✅ fixed — `ImportTablesOrderTests` asserts the parent/child pairs and that every lookup-phase table is present.
 * **`SqliteImportTarget` is a stateful, order-dependent object** — `_targetTable`, `_writeColumns`, `_sourceByTarget` are instance fields mutated by `BeginTableAsync`; any caller that interleaves two tables corrupts the write. `src/Pencil2.Infrastructure/Importer/SqliteImportTarget.cs:22-34`
 * **`LookupResolveStage` is a god object** — catalog loading, alias migration, section backfill, per-row resolution, buffering and reporting in one 380-line class with 15 mutable fields. `src/Pencil2.Infrastructure/Importer/LookupResolve/LookupResolveStage.cs`
 * **The `Backup` service is not reachable from the app** — `EncryptedBackupService.RestoreBackupAsync`/`ValidateBackupAsync`/`ListBackups` and `IElectronDbImporter` are never invoked from production code (the import centre uses a different pipeline), so the restore path has no production coverage at all.
@@ -916,33 +919,59 @@ empty when the source `students` table has no `cycle_code`.
 
 #### Step 5 — Correctness cluster (one change per line)
 
-- H10 — carry the upsert status as `string?`; delete `statusesProvided`. Test: explicit `"active"` re-activates a Dropout; null leaves it unchanged.
-- H11 — `catch (OperationCanceledException) { throw; }` in the commit path. Test: a cancelled commit throws OCE and is not reported as a rollback.
-- H9 — normalise the decimal separator in `BmScoringEngine.ToDouble`. Test: `"1,5"` → 1.5; `"12.5"` → 12.5.
-- M3 — pass `CultureInfo.InvariantCulture` to `TryParseExact`. Test under `ar-SA` and `fr-FR` current culture.
-- M4, M5 — compare names with names; do not fall back to the institution code for `SchoolName`.
-- M6 — accept French grouping (`"1 234,56"`), or reject it as an error rather than treating it as absent. Test both forms.
-- M7, M14 — report `PartiallySaved`; make the grades-sheet save atomic or report the saved/failed counts, and pass the actor.
-- H14 — needs the Electron generator. Extend `golden-gen.js` with a coefficient table and a per-case branch. If the Electron baseline is not available, mark it ⏸ blocked rather than hand-writing expected values.
+- H10 — carry the upsert status as `string?`; delete `statusesProvided`. Test: explicit `"active"` re-activates a Dropout; null leaves it unchanged. ✅ fixed — `RepositoryRoundTripTests` (+ status round-trips)
+- H11 — `catch (OperationCanceledException) { throw; }` in the commit path. Test: a cancelled commit throws OCE and is not reported as a rollback. ✅ fixed — `ImportPipelineTests` (+2)
+- H9 — normalise the decimal separator in `BmScoringEngine.ToDouble`. Test: `"1,5"` → 1.5; `"12.5"` → 12.5. ✅ fixed — `BmScoringEngineTests` (+4)
+- M3 — pass `CultureInfo.InvariantCulture` to `TryParseExact`. Test under `ar-SA` and `fr-FR` current culture. ✅ fixed — `StudentValidationTests` (+3)
+- M4, M5 — compare names with names; do not fall back to the institution code for `SchoolName`. ✅ fixed — `ImportPreflightPolicyTests`, `StudentsCommitterTests`
+- M6 — accept French grouping (`"1 234,56"`), or reject it as an error rather than treating it as absent. Test both forms. ✅ fixed — `ImportNormalizerTests` (+2)
+- M7, M14 — report `PartiallySaved`; make the grades-sheet save atomic or report the saved/failed counts, and pass the actor. ✅ fixed — `StudentsCommitterTests` (+2), `GradesSheetsViewModelTests` (+5)
+- H14 — needs the Electron generator. Extend `golden-gen.js` with a coefficient table and a per-case branch. If the Electron baseline is not available, mark it ⏸ blocked rather than hand-writing expected values. ⏸ blocked — requires `electron-freeze-baseline` in `D:\Projects\gestionScholaire3` and `ELECTRON_REPO`/`ELECTRON_BASELINE_TAG`.
 
 #### Step 6 — Threading (targeted, no framework swap)
 
-- H6 — move the `ObservableCollection` mutations and the `PagedRows` reassignment back to the UI thread (`ConfigureAwait(true)` after `Task.Run`). Scalar property sets are lower priority.
-- M10 — add a `catch` (log and show a message) and a re-entrancy guard to the 4 unguarded `async void` commands.
-- M12 — keep the global handler, but log the full exception and show its message; do not change `Handled` semantics without asking.
-- M11 — optional.
+- H6 — move the `ObservableCollection` mutations and the `PagedRows` reassignment back to the UI thread (`ConfigureAwait(true)` after `Task.Run`). Scalar property sets are lower priority. ✅ fixed — `StaffViewModelActivationTests` (+2)
+- M10 — add a `catch` (log and show a message) and a re-entrancy guard to the 4 unguarded `async void` commands. ✅ fixed — `AsyncCommandTests` (5)
+- M12 — keep the global handler, but log the full exception and show its message; do not change `Handled` semantics without asking. ✅ fixed — `AppHostFactoryTests` (+1)
+- M11 — optional. ⏭ skipped (optional; remaining risk is low).
 
 #### Step 7 — Test-harness integrity
 
-- C2 ⚖ D2 — restore `permissions.json` to the generator output, move the `settings-defaults` decision into `permissions.divergences.json`, and pin a SHA-256 per fixture in `manifest.json` checked by `GoldenManifestTests`.
-- M19 — compare `Normalize(Normalize(x))` with `Normalize(x)`.
-- M21 — replace `ClearAllPools()` with scoped `ClearPool`, or disable parallelisation for the affected collections.
-- M20 — optional: one test that migrates an empty DB and compares it with the `EnsureCreated` schema.
+- C2 ⚖ D2 — restore `permissions.json` to the generator output, move the `settings-defaults` decision into `permissions.divergences.json`, and pin a SHA-256 per fixture in `manifest.json` checked by `GoldenManifestTests`. ✅ fixed — D2 recorded; `GoldenManifestTests`/`PermissionsParityTests`, 409/409 golden+normalizer tests.
+- M19 — compare `Normalize(Normalize(x))` with `Normalize(x)`. ✅ fixed — `NormalizerCorpusTests` idempotence assertion.
+- M21 — replace `ClearAllPools()` with scoped `ClearPool`, or disable parallelisation for the affected collections. ✅ fixed — all 22 test sites use `TestDb.ClearPool`/`ClearPoolsIn`.
+- M20 — optional: one test that migrates an empty DB and compares it with the `EnsureCreated` schema. ⏭ skipped (optional).
 
 #### Step 8 — Hygiene (any order, low risk)
 
 M1, M8, M9, M13, M15, M16, M17, M18, M24, M25 (comment only), M26-M29, M31-M36, M39, and the §4
 items. Skip the §4 items marked [Refuted].
+
+✅ **Step 8 completed (2026-10-20).**
+- **M1** — the saved theme is applied on startup and the shell repaints on toggle (`DynamicResource`). `ThemeManagerTests`.
+- **M8** — logs, theme, filter and remembered-login files follow `Pencil2Options.DataDir`; log folder is created. `AppHostFactoryTests`.
+- **M9** — version `0.1.0`, `app.manifest`, `win-x64.pubxml`, Windows CI, `latestFeature` roll-forward; unused `QuestPDF`/`Argon2` pins removed. `PackagingTests`.
+- **M13** — single-instance mutex acquired before the host opens the DB and released in `OnExit`. `SingleInstanceServiceTests`.
+- **M15** — `TryValidateKey` clears the pool after the probe is disposed. `SqliteConnectionFactoryTests`.
+- **M16** — all 27 missing `Nav.*` French keys added; key-set/empty-value parity test. `LocalizationParityTests`.
+- **M17** — the users-admin new-password field is a `PasswordBox`; the view model receives the entered value on save. `UsersAdminViewXamlTests`.
+- **Alias edge** — `EfAliasWriter` skips a row when no column matches (no `INSERT ... () VALUES ()`).
+- **M18** — profile key changes raise notifications. `StudentProfileViewModelTests` (+2).
+- **M24** — `TeacherService`/`SmallDomainService` take `TimeProvider`; `UserAccount.CreatedAt` is stamped by the context. `TeachersClockTests`, `ClockStampingTests`.
+- **M25** — **[Refuted]** the DI order was harmless; the misleading `AppComposition` comment now says why.
+- **M26 / M31 / M32** — staged restore, complete rotation, unique zero-padded backup names. `EncryptedBackupServiceRotationTests` (5).
+- **M27** — accepted canonical values are written back to the bound entity column before the status flips; unbound columns are rejected. `UnresolvedWorklistTests`.
+- **M28** — section rows are created/restored before an edit or internal movement hits the FK. `RepositoryRoundTripTests`.
+- **M29** — name/email login lookup is case-insensitive at SQL level (`NOCASE`). `EfUserCredentialStoreTests`.
+- **M30** — a seed update preserves an existing `label_fr`. `LookupPlumbingTests.SeedVersionGateAndPolicies`.
+- **M33** — DB-key copies are defensive (never the live buffer). `DatabaseKeyManagerHardeningTests`, key-copy tests.
+- **M34** — each lookup catalog is read once (4 SELECTs on a fresh DB). `LookupSeederQueryCountTests`.
+- **M35** — bulk student/status/file lookups batch in chunks of 500. Existing bulk suites.
+- **M36** — status summary is grouped in SQL and only filtered rows are materialized. `RepositoryRoundTripTests`.
+- **M39** — audit restore accepts `long` keys and resolves short/full entity names. `AuditReaderTests`.
+- **§4 fixed** — stable student sort, Round2 comment, exclusive gender classification, inclusive risk boundary + divisor clamp, invalid-month canonicalisation, RTL risk bar, guarded clipboard, case-insensitive roles + last-admin guard, backup validation on a temporary copy, WAL checkpoint before rekey, one scrypt implementation, FK-parent import-order test.
+- **§4 [Refuted / kept]** — `BoundColumns["sections"]` is **not** dead: `LookupImportProvenance.QuarantineRow` uses it to stop NULL lookup columns from reaching the FK. `StageRulesView` `IsEnabled` remains refuted.
+- **Deferred** — dead XAML/views and `CsvExporter` removal, `SqliteImportTarget`/`LookupResolveStage` refactors, optional M11/M20. FNV and the legacy-importer block stay gated below.
 
 #### Gated — legacy importer (only before `IElectronDbImporter` gets a production caller)
 
@@ -963,3 +992,4 @@ the importer today, so do not start this block unless the user asks for it.
 | D4 | Raise PBKDF2 to 600 000 (users) and re-wrap the KEK at 600 000? This costs login time on school PCs. | M23 |
 | D5 | Should `page_role_access` rows from an imported legacy DB override the built-in matrix? This can grant **or** remove access. | H5 |
 | D6 | Unbuilt pages in the sidebar: hide them, or show them as "coming soon"? | H1 |
+s "coming soon"? | H1 |
