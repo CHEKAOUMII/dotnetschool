@@ -102,7 +102,12 @@ public sealed class StudentsCommitter : IImportCommitter
             allRejects.Add(new RowReject(-1, "CYCLE_MISMATCH", $"التلميذ «{skipped.Code}» ينتمي لسلك آخر ولم يُحدّث."));
         }
 
-        var saveState = result.Applied > 0 ? ImportSaveState.FullySaved : ImportSaveState.NoneSaved;
+        // M7: a batch that applied only part of the file is not "fully saved".
+        ImportSaveState saveState = result.Applied == 0
+            ? ImportSaveState.NoneSaved
+            : result.Skipped.Count > 0 || review.Rejects.Count > 0
+                ? ImportSaveState.PartiallySaved
+                : ImportSaveState.FullySaved;
 
         return new ImportCommitResult(
             Kind: Kind,

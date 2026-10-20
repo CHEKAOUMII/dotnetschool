@@ -132,6 +132,53 @@ public sealed class StudentsCommitterTests
     }
 
     [Fact]
+    public async Task StudentsCommitterReportsPartiallySavedWhenSomeRowsAreRejected()
+    {
+        byte[] key = RandomNumberGenerator.GetBytes(32);
+        string dbPath = Path.Combine(Path.GetTempPath(), $"pencil2-partial-{Guid.NewGuid():N}.db");
+        Pencil2DbContextFactory factory = new(dbPath, () => key, true);
+
+        try
+        {
+            using (Pencil2DbContext context = factory.CreateDbContext())
+            {
+                await context.Database.MigrateAsync();
+                await SeedLookupParentsAsync(context);
+            }
+
+            EfStudentRepository repo = new(factory);
+            StudentsCommitter committer = new(repo);
+            var importContext = new ImportContext("2025-2026", "LYCEE", "qualifiant", 1);
+
+            var rows = new List<ImportRow>
+            {
+                new(1, new Dictionary<string, string?>
+                {
+                    ["code"] = "S0003001", ["first_name"] = "أمين", ["family_name"] = "العلوي",
+                    ["section"] = "1BACSE-1", ["level"] = "1BAC",
+                }),
+            };
+            var review = new ImportReviewReport(
+                Kind: ImportKind.MassarStudents,
+                FileName: "students.xlsx",
+                TotalRows: 2,
+                ValidRows: 1,
+                Rejects: [new RowReject(2, "INVALID_ROW", "bad row")],
+                UnmappableCodes: Array.Empty<string>(),
+                CanCommit: true);
+
+            var result = await committer.CommitAsync(rows, review, importContext);
+
+            Assert.Equal(1, result.CommittedRows);
+            Assert.Equal(ImportSaveState.PartiallySaved, result.SaveState);
+        }
+        finally
+        {
+            SafeDeleteDb(dbPath);
+        }
+    }
+
+    [Fact]
     public async Task StudentsCommitterCreatesMissingSections()
     {
         byte[] key = RandomNumberGenerator.GetBytes(32);
