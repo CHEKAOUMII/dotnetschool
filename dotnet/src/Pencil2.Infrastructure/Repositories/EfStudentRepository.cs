@@ -213,16 +213,28 @@ public sealed class EfStudentRepository : IStudentRepository
         using Pencil2DbContext context = _factory.CreateDbContext();
         int applied = 0;
         List<SkippedRow> skipped = new();
+        // M35: one batched SELECT per 500 codes instead of one per student.
+        Dictionary<(string Code, string Year), Student> existingByKey = new();
+        foreach (string[] chunk in items.Select(r => r.Student.Code).Distinct(StringComparer.Ordinal).Chunk(500))
+        {
+            List<Student> rows = await context.Students
+                .Where(s => chunk.Contains(s.Code)).ToListAsync(ct).ConfigureAwait(false);
+            foreach (Student row in rows)
+            {
+                existingByKey[(row.Code, row.SchoolYear)] = row;
+            }
+        }
+
         foreach (StudentBulkUpsert row in items)
         {
             Student item = row.Student;
-            Student? existing = await context.Students.FirstOrDefaultAsync(
-                s => s.Code == item.Code && s.SchoolYear == item.SchoolYear, ct).ConfigureAwait(false);
+            existingByKey.TryGetValue((item.Code, item.SchoolYear), out Student? existing);
             if (existing == null)
             {
                 item.CycleCode = cycleCode;
                 StampNormalizedName(item);
                 context.Students.Add(item);
+                existingByKey[(item.Code, item.SchoolYear)] = item;
                 applied++;
             }
             else if (!string.Equals(existing.CycleCode, cycleCode, StringComparison.Ordinal))
@@ -394,6 +406,10 @@ public sealed class EfStudentRepository : IStudentRepository
             StampNormalizedName(student);
         }
 
+        // M28: a section edit must create/restore the sections row before the
+        // UPDATE hits the FK, otherwise SaveChanges throws DbUpdateException.
+        await EnsureSectionsAsync(context, [student], cycleCode, ct).ConfigureAwait(false);
+
         await context.SaveChangesAsync(ct).ConfigureAwait(false);
         return 1;
     }
@@ -456,12 +472,29 @@ public sealed class EfStudentRepository : IStudentRepository
         CancellationToken ct = default)
     {
         using Pencil2DbContext context = _factory.CreateDbContext();
-        List<Student> all = await context.Students
-            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode)
-            .OrderBy(s => s.Section).ThenBy(s => s.FullName)
+        IQueryable<Student> baseQuery = context.Students
+            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode);
+
+        // M36: let SQLite count the summary and return only the filtered page
+        // instead of materializing every student and filtering in memory.
+        var counts = await baseQuery
+            .GroupBy(s => s.Status)
+            .Select(g => new { Status = g.Key, Count = g.Count() })
             .ToListAsync(ct).ConfigureAwait(false);
-        StatusSummary summary = Summarize(all);
-        IEnumerable<Student> filtered = all.Where(IsNonActive);
+        StudentStatus[] nonActive =
+        [
+            StudentStatus.Dropout, StudentStatus.Expelled,
+            StudentStatus.NotEnrolled, StudentStatus.TransferredIn,
+        ];
+        StatusSummary summary = new(
+            counts.Where(c => nonActive.Contains(c.Status)).Sum(c => c.Count),
+            counts.FirstOrDefault(c => c.Status == StudentStatus.Dropout)?.Count ?? 0,
+            counts.FirstOrDefault(c => c.Status == StudentStatus.Expelled)?.Count ?? 0,
+            counts.FirstOrDefault(c => c.Status == StudentStatus.NotEnrolled)?.Count ?? 0,
+            counts.FirstOrDefault(c => c.Status == StudentStatus.TransferredIn)?.Count ?? 0,
+            counts.Sum(c => c.Count));
+
+        IQueryable<Student> filtered = baseQuery.Where(s => nonActive.Contains(s.Status));
         string statusFilter = status.Trim();
         if (statusFilter.Length > 0 && StudentStatusCodes.NonActive.Contains(statusFilter))
         {
@@ -476,12 +509,19 @@ public sealed class EfStudentRepository : IStudentRepository
 
         if (!string.IsNullOrWhiteSpace(searchTerm))
         {
+            string escaped = searchTerm.Trim()
+                .Replace("\\", "\\\\", StringComparison.Ordinal)
+                .Replace("%", "\\%", StringComparison.Ordinal)
+                .Replace("_", "\\_", StringComparison.Ordinal);
+            string pattern = "%" + escaped + "%";
             filtered = filtered.Where(s =>
-                s.FullName.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ||
-                s.Code.Contains(searchTerm, StringComparison.OrdinalIgnoreCase));
+                EF.Functions.Like(s.FullName, pattern, "\\") ||
+                EF.Functions.Like(s.Code, pattern, "\\"));
         }
 
-        List<Student> rows = filtered.ToList();
+        List<Student> rows = await filtered
+            .OrderBy(s => s.Section).ThenBy(s => s.FullName)
+            .ToListAsync(ct).ConfigureAwait(false);
         Dictionary<int, StudentMovement> latest = await LatestEvidenceAsync(context, rows, ct).ConfigureAwait(false);
         List<StudentWithStatus> dtos = rows.Select(s =>
         {
@@ -500,6 +540,23 @@ public sealed class EfStudentRepository : IStudentRepository
     {
         ArgumentNullException.ThrowIfNull(items);
         using Pencil2DbContext context = _factory.CreateDbContext();
+        // M35: one batched SELECT (per 500 ids) instead of one per item.
+        HashSet<int> ids = items
+            .Where(i => i.StudentId > 0 && i.StudentId <= int.MaxValue)
+            .Select(i => (int)i.StudentId)
+            .ToHashSet();
+        Dictionary<int, Student> studentsById = new();
+        foreach (int[] chunk in ids.Chunk(500))
+        {
+            List<Student> rows = await context.Students
+                .Where(s => chunk.Contains(s.Id) && s.CycleCode == cycleCode)
+                .ToListAsync(ct).ConfigureAwait(false);
+            foreach (Student row in rows)
+            {
+                studentsById[row.Id] = row;
+            }
+        }
+
         int updated = 0;
         foreach ((long StudentId, string Status) item in items)
         {
@@ -508,8 +565,7 @@ public sealed class EfStudentRepository : IStudentRepository
                 continue;
             }
 
-            Student? student = await ByIdAsync(context, item.StudentId, cycleCode, ct).ConfigureAwait(false);
-            if (student == null)
+            if (!studentsById.TryGetValue((int)item.StudentId, out Student? student))
             {
                 continue;
             }
@@ -587,6 +643,8 @@ public sealed class EfStudentRepository : IStudentRepository
         if (movement.MovementType == MovementType.Internal && movement.ToSection != null)
         {
             student.Section = movement.ToSection;
+            // M28: the target section may not exist yet; create it before the FK check.
+            await EnsureSectionsAsync(context, [student], student.CycleCode, ct).ConfigureAwait(false);
         }
         else if (movement.MovementType is MovementType.Departure or MovementType.Dropout)
         {
@@ -677,11 +735,34 @@ public sealed class EfStudentRepository : IStudentRepository
         using Pencil2DbContext context = _factory.CreateDbContext();
         int applied = 0;
         List<SkippedRow> skipped = new();
+        // M35: batch students by code and files by student id (two SELECTs)
+        // instead of two queries per item.
+        Dictionary<(string Code, string Year), Student> studentsByKey = new();
+        foreach (string[] chunk in items.Select(i => i.StudentCode).Distinct(StringComparer.Ordinal).Chunk(500))
+        {
+            List<Student> rows = await context.Students
+                .Where(s => chunk.Contains(s.Code)).ToListAsync(ct).ConfigureAwait(false);
+            foreach (Student row in rows)
+            {
+                studentsByKey[(row.Code, row.SchoolYear)] = row;
+            }
+        }
+
+        HashSet<int> studentIds = studentsByKey.Values.Select(s => s.Id).ToHashSet();
+        Dictionary<(int StudentId, string DocKey, string Year), StudentFile> filesByKey = new();
+        foreach (int[] chunk in studentIds.Chunk(500))
+        {
+            List<StudentFile> rows = await context.StudentFiles
+                .Where(f => chunk.Contains(f.StudentId)).ToListAsync(ct).ConfigureAwait(false);
+            foreach (StudentFile row in rows)
+            {
+                filesByKey[(row.StudentId, row.DocKey, row.SchoolYear)] = row;
+            }
+        }
+
         foreach (FileUpsertItem item in items)
         {
-            Student? student = await context.Students.FirstOrDefaultAsync(
-                s => s.Code == item.StudentCode && s.SchoolYear == item.SchoolYear, ct).ConfigureAwait(false);
-            if (student == null)
+            if (!studentsByKey.TryGetValue((item.StudentCode, item.SchoolYear), out Student? student))
             {
                 throw new StudentValidationException($"Unknown student code: {item.StudentCode}");
             }
@@ -692,19 +773,18 @@ public sealed class EfStudentRepository : IStudentRepository
                 continue;
             }
 
-            StudentFile? row = await context.StudentFiles.FirstOrDefaultAsync(
-                f => f.StudentId == student.Id && f.DocKey == item.DocKey && f.SchoolYear == item.SchoolYear, ct)
-                .ConfigureAwait(false);
-            if (row == null)
+            if (!filesByKey.TryGetValue((student.Id, item.DocKey, item.SchoolYear), out StudentFile? row))
             {
-                context.StudentFiles.Add(new StudentFile
+                row = new StudentFile
                 {
                     StudentId = student.Id,
                     DocKey = item.DocKey,
                     IsPresent = item.IsPresent,
                     SchoolYear = item.SchoolYear,
                     CycleCode = cycleCode,
-                });
+                };
+                context.StudentFiles.Add(row);
+                filesByKey[(student.Id, item.DocKey, item.SchoolYear)] = row;
             }
             else
             {
@@ -717,17 +797,6 @@ public sealed class EfStudentRepository : IStudentRepository
         await context.SaveChangesAsync(ct).ConfigureAwait(false);
         return new FilesBulkResult(applied, skipped);
     }
-
-    private static StatusSummary Summarize(List<Student> students) => new(
-        students.Count(IsNonActive),
-        students.Count(s => s.Status == StudentStatus.Dropout),
-        students.Count(s => s.Status == StudentStatus.Expelled),
-        students.Count(s => s.Status == StudentStatus.NotEnrolled),
-        students.Count(s => s.Status == StudentStatus.TransferredIn),
-        students.Count);
-
-    private static bool IsNonActive(Student student) =>
-        StudentStatusCodes.NonActive.Contains(StudentStatusCodes.ToCode(student.Status));
 
     private static async Task<Dictionary<int, StudentMovement>> LatestEvidenceAsync(
         Pencil2DbContext context, List<Student> rows, CancellationToken ct)

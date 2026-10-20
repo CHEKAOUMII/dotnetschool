@@ -215,6 +215,43 @@ public sealed class RepositoryRoundTripTests
     }
 
     [Fact]
+    public async Task SectionEditAndInternalMovementCreateMissingSectionRows()
+    {
+        (Pencil2DbContextFactory factory, string dbPath) = await CreateDatabaseAsync();
+        try
+        {
+            EfStudentRepository students = new(factory);
+            long id = await students.InsertAsync(NewStudent("ST-SEC", section: "S1"));
+
+            int updated = await students.UpdateFieldsAsync(
+                id, "C", new Dictionary<string, object?> { ["section"] = "S-EDIT" });
+            Assert.Equal(1, updated);
+            Assert.Equal("S-EDIT", (await students.GetByIdAsync(id, "C"))!.Section);
+
+            await students.AddMovementAsync(new StudentMovement
+            {
+                MovementType = MovementType.Internal,
+                FromSection = "S-EDIT",
+                ToSection = "S-MOVE",
+                MovementDate = new DateOnly(2025, 10, 2),
+                SchoolYear = "2025-2026",
+                CycleCode = "C",
+            }, "ST-SEC");
+            Assert.Equal("S-MOVE", (await students.GetByIdAsync(id, "C"))!.Section);
+
+            await using Pencil2DbContext db = factory.CreateDbContext();
+            Assert.True(await db.Sections.AnyAsync(
+                s => s.SectionCode == "S-EDIT" && s.CycleCode == "C" && s.SchoolYear == "2025-2026"));
+            Assert.True(await db.Sections.AnyAsync(
+                s => s.SectionCode == "S-MOVE" && s.CycleCode == "C" && s.SchoolYear == "2025-2026"));
+        }
+        finally
+        {
+            DeleteDatabase(dbPath);
+        }
+    }
+
+    [Fact]
     public async Task StudentMovementForeignCycleThrows()
     {
         (Pencil2DbContextFactory factory, string dbPath) = await CreateDatabaseAsync();
@@ -586,6 +623,45 @@ public sealed class RepositoryRoundTripTests
                 CycleCode = "C", LevelCode = "L1", SchoolYear = "2026-2027",
             });
         await context.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task StatusQueryFiltersInSqlButKeepsTheFullSummary()
+    {
+        (Pencil2DbContextFactory factory, string dbPath) = await CreateDatabaseAsync();
+        try
+        {
+            EfStudentRepository students = new(factory);
+            await students.InsertAsync(NewStudent("ST-ACT"));
+            Student dropout = NewStudent("ST-DRP", section: "S2");
+            dropout.Status = StudentStatus.Dropout;
+            dropout.FullName = "Eleve Dropout";
+            await students.InsertAsync(dropout);
+            Student expelled = NewStudent("ST-EXP");
+            expelled.Status = StudentStatus.Expelled;
+            await students.InsertAsync(expelled);
+
+            StudentsByStatusResult all = await students.GetByStatusAsync(
+                "2025-2026", "C", string.Empty, string.Empty, string.Empty);
+
+            Assert.Equal(2, all.Summary.Total);
+            Assert.Equal(1, all.Summary.Dropouts);
+            Assert.Equal(1, all.Summary.Expelled);
+            Assert.Equal(3, all.Summary.TotalStudents);
+            Assert.Equal(2, all.Rows.Count);
+
+            StudentsByStatusResult dropouts = await students.GetByStatusAsync(
+                "2025-2026", "C", "dropout", "S2", "dropout");
+
+            StudentWithStatus only = Assert.Single(dropouts.Rows);
+            Assert.Equal("ST-DRP", only.Student.Code);
+            Assert.Equal(2, dropouts.Summary.Total);
+            Assert.Equal(3, dropouts.Summary.TotalStudents);
+        }
+        finally
+        {
+            DeleteDatabase(dbPath);
+        }
     }
 
     private static Student NewStudent(string code, string year = "2025-2026", string cycle = "C", string section = "S1")
