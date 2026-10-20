@@ -1,6 +1,9 @@
 // F15: admin audit viewer queries + generic restore-deleted (works for any soft-deletable
 // entity type by resolving it from the EF model; the restore itself is audited as Restored).
 
+using System.Globalization;
+using System.Linq.Expressions;
+using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 using Pencil2.Domain.Common;
 using Pencil2.Infrastructure.Data;
@@ -94,26 +97,36 @@ public sealed class AuditReader : IAuditReader
         ArgumentException.ThrowIfNullOrWhiteSpace(entityType);
         ArgumentException.ThrowIfNullOrWhiteSpace(entityId);
 
-        if (!int.TryParse(entityId, out int id))
+        // M39: entity keys are not all int (Absence/CorrespondenceLetter use
+        // long), so parse as long and convert to the model's actual key type.
+        if (!long.TryParse(entityId, NumberStyles.Integer, CultureInfo.InvariantCulture, out long id))
         {
             return false;
         }
 
         using var context = _factory.CreateDbContext();
-        var clrType = context.Model.GetEntityTypes()
-            .Select(t => t.ClrType)
-            .FirstOrDefault(t => t.Name == entityType && typeof(ISoftDeletable).IsAssignableFrom(t));
-        if (clrType == null)
+        Microsoft.EntityFrameworkCore.Metadata.IEntityType? modelType = context.Model.GetEntityTypes()
+            .FirstOrDefault(t => (t.Name == entityType || t.ClrType.Name == entityType
+                    || t.ClrType.FullName == entityType)
+                && typeof(ISoftDeletable).IsAssignableFrom(t.ClrType));
+        if (modelType == null)
         {
             return false;
         }
 
-        System.Linq.IQueryable<object> set = (System.Linq.IQueryable<object>)typeof(DbContext).GetMethod(nameof(DbContext.Set), Type.EmptyTypes)!
-            .MakeGenericMethod(clrType).Invoke(context, null)!;
-        object? entity = await set
-            .IgnoreQueryFilters()
-            .FirstOrDefaultAsync(e => EF.Property<int>(e, nameof(AuditableEntity.Id)) == id, cancellationToken)
-            .ConfigureAwait(false);
+        Type keyType = modelType.FindPrimaryKey()!.Properties[0].ClrType;
+        object? key;
+        try
+        {
+            key = Convert.ChangeType(id, keyType, CultureInfo.InvariantCulture);
+        }
+        catch (Exception ex) when (ex is InvalidCastException or FormatException or OverflowException)
+        {
+            return false;
+        }
+
+        object? entity = await FindIgnoringFiltersAsync(
+            context, modelType.ClrType, keyType, key!, cancellationToken).ConfigureAwait(false);
         if (entity is not ISoftDeletable softDeletable || softDeletable.DeletedAt == null)
         {
             return false;
@@ -126,5 +139,29 @@ public sealed class AuditReader : IAuditReader
         }
 
         return true;
+    }
+
+    private static Task<object?> FindIgnoringFiltersAsync(
+        Pencil2DbContext context, Type entityType, Type keyType, object key, CancellationToken ct)
+    {
+        MethodInfo method = typeof(AuditReader)
+            .GetMethod(nameof(FindIgnoringFiltersCore), BindingFlags.NonPublic | BindingFlags.Static)!
+            .MakeGenericMethod(entityType, keyType);
+        return (Task<object?>)method.Invoke(null, [context, key, ct])!;
+    }
+
+    private static async Task<object?> FindIgnoringFiltersCore<TEntity, TKey>(
+        Pencil2DbContext context, object key, CancellationToken ct)
+        where TEntity : class
+    {
+        ParameterExpression parameter = Expression.Parameter(typeof(TEntity), "e");
+        MethodCallExpression property = Expression.Call(
+            typeof(EF), nameof(EF.Property), [typeof(TKey)], parameter,
+            Expression.Constant("Id", typeof(string)));
+        Expression<Func<TEntity, bool>> predicate = Expression.Lambda<Func<TEntity, bool>>(
+            Expression.Equal(property, Expression.Constant(key, typeof(TKey))), parameter);
+        return await context.Set<TEntity>()
+            .IgnoreQueryFilters()
+            .FirstOrDefaultAsync(predicate, ct).ConfigureAwait(false);
     }
 }
