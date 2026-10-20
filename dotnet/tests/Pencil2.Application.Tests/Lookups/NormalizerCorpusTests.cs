@@ -137,7 +137,7 @@ public sealed class NormalizerCorpusTests
         Assert.Equal(expected, LookupNormalizer.Normalize(input));
         Assert.Equal(
             LookupNormalizer.Normalize(input),
-            LookupNormalizer.Normalize(input));
+            LookupNormalizer.Normalize(LookupNormalizer.Normalize(input)));
     }
 
     [Theory]
