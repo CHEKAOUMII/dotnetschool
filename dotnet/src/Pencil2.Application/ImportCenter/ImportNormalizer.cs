@@ -269,8 +269,32 @@ public static class ImportNormalizer
             return (double)dec;
         }
 
-        string raw = ToLatinDigits(value.ToString()).Replace(',', '.').Trim();
-        if (string.IsNullOrEmpty(raw) || !Regex.IsMatch(raw, @"^-?(?:\d+)(?:\.\d+)?$"))
+        string raw = ToLatinDigits(value.ToString()).Trim();
+        if (raw.Length == 0)
+        {
+            return null;
+        }
+
+        // M6: French/English grouping must not silence the value. Strip grouping
+        // spaces; when both separators occur, the last one is the decimal point.
+        raw = raw
+            .Replace("\u00A0", string.Empty, StringComparison.Ordinal)
+            .Replace("\u202F", string.Empty, StringComparison.Ordinal)
+            .Replace(" ", string.Empty, StringComparison.Ordinal);
+        int comma = raw.LastIndexOf(',');
+        int dot = raw.LastIndexOf('.');
+        if (comma >= 0 && dot >= 0)
+        {
+            raw = comma > dot
+                ? raw.Replace(".", string.Empty, StringComparison.Ordinal).Replace(',', '.')
+                : raw.Replace(",", string.Empty, StringComparison.Ordinal);
+        }
+        else if (comma >= 0)
+        {
+            raw = raw.Replace(',', '.');
+        }
+
+        if (!Regex.IsMatch(raw, @"^-?(?:\d+)(?:\.\d+)?$"))
         {
             return null;
         }

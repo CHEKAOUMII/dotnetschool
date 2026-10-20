@@ -79,4 +79,23 @@ public sealed class ImportNormalizerTests
         Assert.Null(ImportNormalizer.ParseStrictNumber("not-a-number"));
         Assert.Null(ImportNormalizer.ParseStrictNumber(null));
     }
+
+    [Theory]
+    [InlineData("1 234,56", 1234.56)]
+    [InlineData("1\u00A0234,56", 1234.56)]
+    [InlineData("1\u202F234,56", 1234.56)]
+    [InlineData("1,234.56", 1234.56)]
+    [InlineData("1.234,56", 1234.56)]
+    [InlineData("-2 500,25", -2500.25)]
+    [InlineData("1 234", 1234)]
+    public void ParseDecimalAcceptsFrenchAndEnglishGrouping(string input, double expected) =>
+        Assert.Equal(expected, ImportNormalizer.ParseStrictNumber(input));
+
+    [Theory]
+    [InlineData("12,3,4")]
+    [InlineData("1.2.3")]
+    [InlineData(",5")]
+    [InlineData("5,")]
+    public void ParseDecimalRejectsMalformedGrouping(string input) =>
+        Assert.Null(ImportNormalizer.ParseStrictNumber(input));
 }
