@@ -68,7 +68,11 @@ public static partial class StudentValidation
         }
 
         string normalized = str.Replace('/', '-');
-        if (!DateOnly.TryParseExact(normalized, "yyyy-M-d", out var date))
+        // M3: the date is written invariantly; parse it invariantly too. Under
+        // ar-SA the current-calendar overload rejects a Gregorian year.
+        if (!DateOnly.TryParseExact(normalized, "yyyy-M-d",
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var date))
         {
             throw new StudentValidationException($"{fieldName}: صيغة التاريخ غير صحيحة (YYYY-MM-DD)");
         }
