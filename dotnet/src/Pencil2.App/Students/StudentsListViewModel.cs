@@ -540,7 +540,7 @@ public sealed class StudentsListViewModel : ViewModelBase, Pencil2.App.Navigatio
         Card = null;
         try
         {
-            Card = await _cardQuery.BuildAsync(student, SchoolYear, _actor.Current, ct).ConfigureAwait(false);
+            Card = await _cardQuery.BuildAsync(student, SchoolYear, _actor.Current, ct).ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -574,7 +574,7 @@ public sealed class StudentsListViewModel : ViewModelBase, Pencil2.App.Navigatio
         {
             string classLabel = SelectedClass.Length > 0 ? SelectedClass : "كل الأقسام";
             await _printer.PrintAsync(
-                new StudentListPrintRequest(_filtered, classLabel, SchoolYear, DateTime.Now), ct).ConfigureAwait(false);
+                new StudentListPrintRequest(_filtered, classLabel, SchoolYear, DateTime.Now), ct).ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -600,7 +600,7 @@ public sealed class StudentsListViewModel : ViewModelBase, Pencil2.App.Navigatio
             return;
         }
 
-        bool navigated = await _navigation.NavigateAsync("student-profile-prototype", ct).ConfigureAwait(false);
+        bool navigated = await _navigation.NavigateAsync("student-profile-prototype", ct).ConfigureAwait(true);
         if (!navigated)
         {
             _prompts.Toast("تعذر فتح الملف الكامل", isError: true);
@@ -615,7 +615,7 @@ public sealed class StudentsListViewModel : ViewModelBase, Pencil2.App.Navigatio
             profile.CycleCode = _actor.Current.CycleCode;
             try
             {
-                await profile.LoadAsync(ct).ConfigureAwait(false);
+                await profile.LoadAsync(ct).ConfigureAwait(true);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -631,7 +631,7 @@ public sealed class StudentsListViewModel : ViewModelBase, Pencil2.App.Navigatio
             return;
         }
 
-        await _navigation.NavigateAsync("settings-imports", ct).ConfigureAwait(false);
+        await _navigation.NavigateAsync("settings-imports", ct).ConfigureAwait(true);
     }
 
     public async Task DeleteSelectedAsync(CancellationToken ct = default)

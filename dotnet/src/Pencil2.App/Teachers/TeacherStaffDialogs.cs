@@ -31,7 +31,7 @@ public static class TeacherStaffDialogs
     {
         ArgumentNullException.ThrowIfNull(messages);
         ConfirmResult answer = await messages
-            .ConfirmAsync(DeleteTeacherRequest(teacherName), ct).ConfigureAwait(false);
+            .ConfirmAsync(DeleteTeacherRequest(teacherName), ct).ConfigureAwait(true);
         return answer.Confirmed;
     }
 
@@ -41,7 +41,7 @@ public static class TeacherStaffDialogs
     {
         ArgumentNullException.ThrowIfNull(messages);
         ConfirmResult answer = await messages
-            .ConfirmAsync(RemoveAffiliationRequest(teacherName, cycleCode), ct).ConfigureAwait(false);
+            .ConfirmAsync(RemoveAffiliationRequest(teacherName, cycleCode), ct).ConfigureAwait(true);
         return answer.Confirmed;
     }
 }

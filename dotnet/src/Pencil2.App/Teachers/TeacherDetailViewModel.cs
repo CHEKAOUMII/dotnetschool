@@ -199,7 +199,7 @@ public sealed class TeacherDetailViewModel : INotifyPropertyChanged
         try
         {
             var teacher = await Task.Run(() => _repository.Find(teacherId, ct), ct)
-                .ConfigureAwait(false);
+                .ConfigureAwait(true);
             if (teacher is null || teacher.DeletedAt is not null)
             {
                 HasTeacher = false;
@@ -210,7 +210,7 @@ public sealed class TeacherDetailViewModel : INotifyPropertyChanged
 
             var rows = await Task.Run(
                 () => _affiliations.ListForTeacher(teacher.Id, teacher.SchoolYear, ct), ct)
-                .ConfigureAwait(false);
+                .ConfigureAwait(true);
 
             var scope = MinistryFunctionClassifier.Classify(teacher.FunctionCode);
             TeacherId = teacher.Id;
@@ -263,7 +263,7 @@ public sealed class TeacherDetailViewModel : INotifyPropertyChanged
 
         if (_messages is not null &&
             !await TeacherStaffDialogs.ConfirmDeleteTeacherAsync(_messages, FullName, ct)
-                .ConfigureAwait(false))
+                .ConfigureAwait(true))
         {
             return false;
         }
@@ -273,7 +273,7 @@ public sealed class TeacherDetailViewModel : INotifyPropertyChanged
         {
             int id = TeacherId;
             var failure = await Task.Run(() => _teachers.Delete(id, ct), ct)
-                .ConfigureAwait(false);
+                .ConfigureAwait(true);
             if (failure is not null)
             {
                 StatusMessage = failure.Message;
@@ -308,13 +308,13 @@ public sealed class TeacherDetailViewModel : INotifyPropertyChanged
             var (id, year, cycle, note) = (TeacherId, SchoolYear, AffiliationCycleCode.Trim(), AffiliationNote);
             var failure = await Task.Run(
                 () => _affiliationService.AddManual(id, year, cycle, note, ct), ct)
-                .ConfigureAwait(false);
+                .ConfigureAwait(true);
             StatusMessage = failure?.Message ?? "تمت إضافة الانتماء";
             if (failure is null)
             {
                 AffiliationCycleCode = string.Empty;
                 AffiliationNote = null;
-                await RefreshAffiliationsAsync(ct).ConfigureAwait(false);
+                await RefreshAffiliationsAsync(ct).ConfigureAwait(true);
             }
             else
             {
@@ -352,7 +352,7 @@ public sealed class TeacherDetailViewModel : INotifyPropertyChanged
 
         if (_messages is not null &&
             !await TeacherStaffDialogs.ConfirmRemoveAffiliationAsync(
-                _messages, FullName, cycle, ct).ConfigureAwait(false))
+                _messages, FullName, cycle, ct).ConfigureAwait(true))
         {
             return false;
         }
@@ -363,11 +363,11 @@ public sealed class TeacherDetailViewModel : INotifyPropertyChanged
             var (id, year) = (TeacherId, SchoolYear);
             var failure = await Task.Run(
                 () => _affiliationService.RemoveManual(id, year, cycle, ct), ct)
-                .ConfigureAwait(false);
+                .ConfigureAwait(true);
             StatusMessage = failure?.Message ?? "تم حذف الانتماء";
             if (failure is null)
             {
-                await RefreshAffiliationsAsync(ct).ConfigureAwait(false);
+                await RefreshAffiliationsAsync(ct).ConfigureAwait(true);
             }
             else
             {
@@ -386,7 +386,7 @@ public sealed class TeacherDetailViewModel : INotifyPropertyChanged
     {
         var (id, year) = (TeacherId, SchoolYear);
         var rows = await Task.Run(() => _affiliations.ListForTeacher(id, year, ct), ct)
-            .ConfigureAwait(false);
+            .ConfigureAwait(true);
         AffiliationRows = rows
             .OrderBy(a => a.CycleCode, StringComparer.Ordinal)
             .Select(a => new TeacherAffiliationRow(

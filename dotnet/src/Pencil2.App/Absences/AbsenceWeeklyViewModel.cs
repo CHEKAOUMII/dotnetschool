@@ -123,9 +123,9 @@ public sealed class AbsenceWeeklyViewModel : INotifyPropertyChanged, IPageActiva
         string year, CancellationToken ct)
     {
         IReadOnlyList<Student> students =
-            await _students!.ListByYearAsync(year, _cycleCode, ct).ConfigureAwait(false);
+            await _students!.ListByYearAsync(year, _cycleCode, ct).ConfigureAwait(true);
         IReadOnlyList<AbsenceDto> absences =
-            await Task.Run(() => _absences!.ListByYear(year, _cycleCode), ct).ConfigureAwait(false);
+            await Task.Run(() => _absences!.ListByYear(year, _cycleCode), ct).ConfigureAwait(true);
 
         List<(string StudentCode, string FullName)> roster = students
             .Where(s => string.IsNullOrWhiteSpace(Level)

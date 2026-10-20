@@ -31,9 +31,14 @@ public sealed class StaffViewModelActivationTests
     {
         public List<StaffAttendanceDay> Attendance { get; } = [];
 
+        public ManualResetEventSlim? Gate { get; init; }
+
         public IReadOnlyList<StaffAttendanceDay> ListAttendance(
-            string schoolYear, DateOnly day, CancellationToken ct = default) =>
-            Attendance.Where(a => a.SchoolYear == schoolYear && a.Date == day).ToList();
+            string schoolYear, DateOnly day, CancellationToken ct = default)
+        {
+            Gate?.Wait(ct);
+            return Attendance.Where(a => a.SchoolYear == schoolYear && a.Date == day).ToList();
+        }
 
         public IReadOnlyList<TeacherAbsence> ListAbsences(int teacherId, string schoolYear, CancellationToken ct = default) =>
             throw new NotImplementedException();
@@ -83,6 +88,50 @@ public sealed class StaffViewModelActivationTests
             throw new NotImplementedException();
     }
 
+    /// <summary>
+    /// H6: the continuation after Task.Run must return to the captured context
+    /// before bound state is updated.
+    /// </summary>
+    private sealed class PumpSynchronizationContext : SynchronizationContext, IDisposable
+    {
+        private readonly object _lock = new();
+        private readonly Queue<(SendOrPostCallback Callback, object? State)> _queue = new();
+        private readonly SemaphoreSlim _signal = new(0);
+
+        public int Posts { get; private set; }
+
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+            lock (_lock)
+            {
+                Posts++;
+                _queue.Enqueue((d, state));
+            }
+
+            _signal.Release();
+        }
+
+        public bool RunNext()
+        {
+            if (!_signal.Wait(TimeSpan.FromSeconds(5)))
+            {
+                return false;
+            }
+
+            (SendOrPostCallback Callback, object? State) work;
+            lock (_lock)
+            {
+                work = _queue.Dequeue();
+            }
+
+            SetSynchronizationContext(this);
+            work.Callback(work.State);
+            return true;
+        }
+
+        public void Dispose() => _signal.Dispose();
+    }
+
     [Fact]
     public async Task ActivationSeedsYearAndLoadsAttendance()
     {
@@ -108,6 +157,51 @@ public sealed class StaffViewModelActivationTests
         Assert.Single(vm.Attendance);
         Assert.Null(vm.StatusMessage);
         Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task RefreshReturnsToTheCapturedContextBeforeUpdatingBoundState()
+    {
+        using ManualResetEventSlim gate = new(false);
+        FakeStaffRecordsRepository repo = new() { Gate = gate };
+        repo.Attendance.Add(new StaffAttendanceDay
+        {
+            TeacherId = 1,
+            SchoolYear = "2025/2026",
+            Date = DateOnly.FromDateTime(DateTime.Today),
+            Status = "present",
+        });
+        StaffViewModel vm = new(
+            new StaffRecordsService(repo),
+            new SmallDomainService(new FakeSmallDomainRepository()),
+            new FakeSmallDomainRepository(),
+            repo)
+        {
+            SchoolYear = "2025/2026",
+        };
+
+        using var context = new PumpSynchronizationContext();
+        SynchronizationContext? original = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(context);
+        try
+        {
+            Task refresh = vm.RefreshAttendanceAsync(repo);
+            gate.Set();
+            while (!refresh.IsCompleted)
+            {
+                Assert.True(context.RunNext(),
+                    "The continuation was not posted to the captured context.");
+            }
+
+            await refresh;
+            Assert.True(context.Posts > 0);
+            Assert.Single(vm.Attendance);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(original);
+            gate.Set();
+        }
     }
 
     [Fact]

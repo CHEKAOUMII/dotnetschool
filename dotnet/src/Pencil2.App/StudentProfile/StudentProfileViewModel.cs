@@ -82,7 +82,7 @@ public sealed class StudentProfileViewModel : INotifyPropertyChanged, IDirtyAwar
         try
         {
             var rows = await Task.Run(
-                () => _tabs.GetAllTabs(StudentCode, SchoolYear, CycleCode, ct), ct).ConfigureAwait(false);
+                () => _tabs.GetAllTabs(StudentCode, SchoolYear, CycleCode, ct), ct).ConfigureAwait(true);
             TabJson.Clear();
             foreach (var row in rows)
             {
@@ -111,7 +111,7 @@ public sealed class StudentProfileViewModel : INotifyPropertyChanged, IDirtyAwar
             TabJson.TryGetValue(tabKey, out string? json);
             var result = await Task.Run(() => _tabs.SaveTab(new SaveTabRequest(
                 StudentCode, SchoolYear, CycleCode, tabKey, json ?? "{}", UpdatedBy: null), ct), ct)
-                .ConfigureAwait(false);
+                .ConfigureAwait(true);
             StatusMessage = result.Ok ? "تم الحفظ" : result.Error;
             if (result.Ok)
             {
@@ -144,7 +144,7 @@ public sealed class StudentProfileViewModel : INotifyPropertyChanged, IDirtyAwar
                 TabJson.TryGetValue(tabKey, out string? json);
                 SaveTabResult result = await Task.Run(() => _tabs.SaveTab(new SaveTabRequest(
                     StudentCode, SchoolYear, CycleCode, tabKey, json ?? "{}", UpdatedBy: null), ct), ct)
-                    .ConfigureAwait(false);
+                    .ConfigureAwait(true);
                 if (result.Ok)
                 {
                     saved++;
@@ -219,7 +219,7 @@ public sealed class StudentProfileViewModel : INotifyPropertyChanged, IDirtyAwar
             var risk = Risk;
             await Task.Run(() => _tabs.SaveRiskSnapshot(new SaveRiskSnapshotRequest(
                 StudentCode, SchoolYear, CycleCode, risk.Final.Score,
-                risk.Final.Label, UpdatedBy: null), ct), ct).ConfigureAwait(false);
+                risk.Final.Label, UpdatedBy: null), ct), ct).ConfigureAwait(true);
             StatusMessage = "تم حفظ لقطة المؤشر";
         }
         finally

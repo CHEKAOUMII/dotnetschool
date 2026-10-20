@@ -35,14 +35,14 @@ public sealed class UnresolvedWorklistViewModel : INotifyPropertyChanged
     public UnresolvedWorklistViewModel(UnresolvedWorklistService service)
     {
         _service = service;
-        RefreshCommand = new RelayCommand(async _ => await RefreshAsync().ConfigureAwait(false));
+        RefreshCommand = new RelayCommand(async _ => await RefreshAsync().ConfigureAwait(true));
         AcceptCommand = new RelayCommand(
-            async parameter => await AcceptAsync(parameter as UnresolvedWorklistItemViewModel).ConfigureAwait(false),
+            async parameter => await AcceptAsync(parameter as UnresolvedWorklistItemViewModel).ConfigureAwait(true),
             parameter => parameter is UnresolvedWorklistItemViewModel);
         RejectCommand = new RelayCommand(
-            async parameter => await RejectAsync(parameter as UnresolvedWorklistItemViewModel).ConfigureAwait(false),
+            async parameter => await RejectAsync(parameter as UnresolvedWorklistItemViewModel).ConfigureAwait(true),
             parameter => parameter is UnresolvedWorklistItemViewModel);
-        ReResolveCommand = new RelayCommand(async _ => await ReResolveAsync().ConfigureAwait(false));
+        ReResolveCommand = new RelayCommand(async _ => await ReResolveAsync().ConfigureAwait(true));
     }
 
     public ObservableCollection<UnresolvedWorklistItemViewModel> Items { get; } = [];
@@ -80,7 +80,7 @@ public sealed class UnresolvedWorklistViewModel : INotifyPropertyChanged
 
         try
         {
-            await RefreshCoreAsync().ConfigureAwait(false);
+            await RefreshCoreAsync().ConfigureAwait(true);
         }
         finally
         {
@@ -92,7 +92,7 @@ public sealed class UnresolvedWorklistViewModel : INotifyPropertyChanged
     {
         try
         {
-            IReadOnlyList<UnresolvedWorklistItem> pending = await _service.PendingAsync(200).ConfigureAwait(false);
+            IReadOnlyList<UnresolvedWorklistItem> pending = await _service.PendingAsync(200).ConfigureAwait(true);
             Items.Clear();
             foreach (UnresolvedWorklistItem item in pending)
             {
@@ -107,7 +107,7 @@ public sealed class UnresolvedWorklistViewModel : INotifyPropertyChanged
                 });
             }
 
-            PendingCount = await _service.PendingCountAsync().ConfigureAwait(false);
+            PendingCount = await _service.PendingCountAsync().ConfigureAwait(true);
             StatusMessage = $"Loaded {Items.Count} pending rows.";
         }
         catch (Exception ex)
@@ -127,9 +127,9 @@ public sealed class UnresolvedWorklistViewModel : INotifyPropertyChanged
         {
             int reResolved = await _service.AcceptSuggestionAsync(
                 item.EntityType, item.EntityRowId, item.ColumnName,
-                Environment.UserName, scopeCycle: item.ScopeCycle).ConfigureAwait(false);
+                Environment.UserName, scopeCycle: item.ScopeCycle).ConfigureAwait(true);
             StatusMessage = $"Accepted; re-resolved {reResolved}.";
-            await RefreshCoreAsync().ConfigureAwait(false);
+            await RefreshCoreAsync().ConfigureAwait(true);
         }
         catch (Exception ex)
         {
@@ -151,9 +151,9 @@ public sealed class UnresolvedWorklistViewModel : INotifyPropertyChanged
         try
         {
             await _service.RejectAsync(
-                item.EntityType, item.EntityRowId, item.ColumnName, Environment.UserName).ConfigureAwait(false);
+                item.EntityType, item.EntityRowId, item.ColumnName, Environment.UserName).ConfigureAwait(true);
             StatusMessage = "Rejected.";
-            await RefreshCoreAsync().ConfigureAwait(false);
+            await RefreshCoreAsync().ConfigureAwait(true);
         }
         catch (Exception ex)
         {
@@ -174,9 +174,9 @@ public sealed class UnresolvedWorklistViewModel : INotifyPropertyChanged
 
         try
         {
-            int reResolved = await _service.ReResolveAsync().ConfigureAwait(false);
+            int reResolved = await _service.ReResolveAsync().ConfigureAwait(true);
             StatusMessage = $"Re-resolved {reResolved}.";
-            await RefreshCoreAsync().ConfigureAwait(false);
+            await RefreshCoreAsync().ConfigureAwait(true);
         }
         catch (Exception ex)
         {
@@ -232,6 +232,6 @@ public sealed class UnresolvedWorklistViewModel : INotifyPropertyChanged
 
         public bool CanExecute(object? parameter) => _canExecute?.Invoke(parameter) ?? true;
 
-        public async void Execute(object? parameter) => await _execute(parameter).ConfigureAwait(false);
+        public async void Execute(object? parameter) => await _execute(parameter).ConfigureAwait(true);
     }
 }

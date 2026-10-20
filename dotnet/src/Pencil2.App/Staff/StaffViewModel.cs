@@ -77,7 +77,7 @@ public sealed class StaffViewModel : INotifyPropertyChanged, IPageActivation
         try
         {
             var (year, date) = (SchoolYear, Date);
-            var rows = await Task.Run(() => repo.ListAttendance(year, date, ct), ct).ConfigureAwait(false);
+            var rows = await Task.Run(() => repo.ListAttendance(year, date, ct), ct).ConfigureAwait(true);
             Attendance = rows.ToList();
             OnPropertyChanged(nameof(Attendance));
         }
@@ -102,7 +102,7 @@ public sealed class StaffViewModel : INotifyPropertyChanged, IPageActivation
         IsBusy = true;
         try
         {
-            string? error = await Task.Run(() => _records.UpsertAttendance(day, ct), ct).ConfigureAwait(false);
+            string? error = await Task.Run(() => _records.UpsertAttendance(day, ct), ct).ConfigureAwait(true);
             StatusMessage = error ?? "تم تسجيل الحضور";
             return error is null;
         }
@@ -117,7 +117,7 @@ public sealed class StaffViewModel : INotifyPropertyChanged, IPageActivation
         IsBusy = true;
         try
         {
-            string? error = await Task.Run(() => _records.AddAbsence(absence, ct), ct).ConfigureAwait(false);
+            string? error = await Task.Run(() => _records.AddAbsence(absence, ct), ct).ConfigureAwait(true);
             StatusMessage = error ?? "تم تسجيل الغياب";
             return error is null;
         }
@@ -132,7 +132,7 @@ public sealed class StaffViewModel : INotifyPropertyChanged, IPageActivation
         IsBusy = true;
         try
         {
-            string? error = await Task.Run(() => _records.AddCompensation(entry, ct), ct).ConfigureAwait(false);
+            string? error = await Task.Run(() => _records.AddCompensation(entry, ct), ct).ConfigureAwait(true);
             StatusMessage = error ?? "تم تسجيل التعويض";
             return error is null;
         }
@@ -148,7 +148,7 @@ public sealed class StaffViewModel : INotifyPropertyChanged, IPageActivation
         try
         {
             var rows = await Task.Run(() => _smallRepo.ListNotifications(unreadOnly, ct), ct)
-                .ConfigureAwait(false);
+                .ConfigureAwait(true);
             Notifications = rows.ToList();
             OnPropertyChanged(nameof(Notifications));
         }
@@ -165,7 +165,7 @@ public sealed class StaffViewModel : INotifyPropertyChanged, IPageActivation
         try
         {
             await Task.Run(() => _small.Notify(title, body, mention, actorUserId, ct), ct)
-                .ConfigureAwait(false);
+                .ConfigureAwait(true);
             StatusMessage = "تم إرسال الإشعار";
         }
         finally

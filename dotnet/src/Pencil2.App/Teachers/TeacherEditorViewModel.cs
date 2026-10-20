@@ -180,7 +180,7 @@ public sealed class TeacherEditorViewModel : INotifyPropertyChanged
         try
         {
             var teacher = await Task.Run(() => _repository.Find(teacherId, ct), ct)
-                .ConfigureAwait(false);
+                .ConfigureAwait(true);
             if (teacher is null || teacher.DeletedAt is not null)
             {
                 StatusMessage = "الأستاذ غير موجود";
@@ -234,7 +234,7 @@ public sealed class TeacherEditorViewModel : INotifyPropertyChanged
             var upsert = TeacherFormValidation.ToUpsert(fields, SchoolYear);
             var failure = await Task.Run(() => isNew
                 ? _teachers.Add(upsert, ct)
-                : _teachers.Update(id!.Value, upsert, ct), ct).ConfigureAwait(false);
+                : _teachers.Update(id!.Value, upsert, ct), ct).ConfigureAwait(true);
             if (failure is not null)
             {
                 StatusMessage = failure.Message;

@@ -473,14 +473,14 @@ public sealed class TeachersViewModel : INotifyPropertyChanged, Pencil2.App.Navi
 
     public async Task<bool> AddAsync(TeacherUpsert upsert, CancellationToken ct = default) =>
         await MutateAsync(token => _teachers.Add(upsert with { SchoolYear = SchoolYear }, token), ct)
-            .ConfigureAwait(false);
+            .ConfigureAwait(true);
 
     public async Task<bool> UpdateAsync(int id, TeacherUpsert upsert, CancellationToken ct = default) =>
         await MutateAsync(token => _teachers.Update(id, upsert with { SchoolYear = SchoolYear }, token), ct)
-            .ConfigureAwait(false);
+            .ConfigureAwait(true);
 
     public async Task<bool> DeleteAsync(int id, CancellationToken ct = default) =>
-        await MutateAsync(token => _teachers.Delete(id, token), ct).ConfigureAwait(false);
+        await MutateAsync(token => _teachers.Delete(id, token), ct).ConfigureAwait(true);
 
     /// <summary>
     /// Deletes the grid selection after a danger Confirm (Electron shows a
@@ -493,23 +493,23 @@ public sealed class TeachersViewModel : INotifyPropertyChanged, Pencil2.App.Navi
             return false;
         }
 
-        if (!await ConfirmDeleteAsync(SelectedTeacher, ct).ConfigureAwait(false))
+        if (!await ConfirmDeleteAsync(SelectedTeacher, ct).ConfigureAwait(true))
         {
             return false;
         }
 
-        return await DeleteAsync(SelectedTeacher.Id, ct).ConfigureAwait(false);
+        return await DeleteAsync(SelectedTeacher.Id, ct).ConfigureAwait(true);
     }
 
     public async Task<bool> DeleteRowAsync(TeacherGridRow row, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(row);
-        if (!await ConfirmDeleteAsync(row.Teacher, ct).ConfigureAwait(false))
+        if (!await ConfirmDeleteAsync(row.Teacher, ct).ConfigureAwait(true))
         {
             return false;
         }
 
-        return await DeleteAsync(row.Teacher.Id, ct).ConfigureAwait(false);
+        return await DeleteAsync(row.Teacher.Id, ct).ConfigureAwait(true);
     }
 
     private async Task<bool> ConfirmDeleteAsync(TeacherListItem teacher, CancellationToken ct)
@@ -522,7 +522,7 @@ public sealed class TeachersViewModel : INotifyPropertyChanged, Pencil2.App.Navi
         ConfirmResult answer = await _messages.ConfirmAsync(new ConfirmRequest(
             "حذف الأستاذ",
             $"هل تريد حذف «{teacher.FullName}»؟",
-            ConfirmType.Danger), ct).ConfigureAwait(false);
+            ConfirmType.Danger), ct).ConfigureAwait(true);
         return answer.Confirmed;
     }
 
@@ -534,7 +534,7 @@ public sealed class TeachersViewModel : INotifyPropertyChanged, Pencil2.App.Navi
         }
 
         return await AddAffiliationAsync(SelectedTeacher.Id, AffiliationCycleCode.Trim(), AffiliationNote, ct)
-            .ConfigureAwait(false);
+            .ConfigureAwait(true);
     }
 
     public async Task<bool> RemoveSelectedAffiliationAsync(CancellationToken ct = default)
@@ -545,7 +545,7 @@ public sealed class TeachersViewModel : INotifyPropertyChanged, Pencil2.App.Navi
         }
 
         return await RemoveAffiliationAsync(SelectedTeacher.Id, AffiliationCycleCode.Trim(), ct)
-            .ConfigureAwait(false);
+            .ConfigureAwait(true);
     }
 
     public async Task<bool> AddAffiliationAsync(int teacherId, string cycleCode, string? note,
@@ -556,7 +556,7 @@ public sealed class TeachersViewModel : INotifyPropertyChanged, Pencil2.App.Navi
         {
             string year = SchoolYear;
             var failure = await Task.Run(
-                () => _affiliations.AddManual(teacherId, year, cycleCode, note, ct), ct).ConfigureAwait(false);
+                () => _affiliations.AddManual(teacherId, year, cycleCode, note, ct), ct).ConfigureAwait(true);
             StatusMessage = failure?.Message ?? "تمت إضافة الانتماء";
             return failure is null;
         }
@@ -574,7 +574,7 @@ public sealed class TeachersViewModel : INotifyPropertyChanged, Pencil2.App.Navi
         {
             string year = SchoolYear;
             var failure = await Task.Run(
-                () => _affiliations.RemoveManual(teacherId, year, cycleCode, ct), ct).ConfigureAwait(false);
+                () => _affiliations.RemoveManual(teacherId, year, cycleCode, ct), ct).ConfigureAwait(true);
             StatusMessage = failure?.Message ?? "تم حذف الانتماء";
             return failure is null;
         }
@@ -590,11 +590,11 @@ public sealed class TeachersViewModel : INotifyPropertyChanged, Pencil2.App.Navi
         IsBusy = true;
         try
         {
-            var failure = await Task.Run(() => action(ct), ct).ConfigureAwait(false);
+            var failure = await Task.Run(() => action(ct), ct).ConfigureAwait(true);
             StatusMessage = failure?.Message ?? "تم الحفظ";
             if (failure is null)
             {
-                await RefreshAsync(ct).ConfigureAwait(false);
+                await RefreshAsync(ct).ConfigureAwait(true);
             }
 
             return failure is null;
