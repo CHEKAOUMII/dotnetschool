@@ -66,8 +66,13 @@ public static partial class AbsenceMonth
         var m = YearMonthCapturePattern().Match(text);
         if (m.Success)
         {
-            return int.Parse(m.Groups[2].ValueSpan, CultureInfo.InvariantCulture)
-                .ToString(CultureInfo.InvariantCulture);
+            int month = int.Parse(m.Groups[2].ValueSpan, CultureInfo.InvariantCulture);
+            // M: only canonicalize a valid 1-12 month; otherwise "2024-13"
+            // would key the coverage guard as "13" while Validate rejects it.
+            if (month is >= 1 and <= 12)
+            {
+                return month.ToString(CultureInfo.InvariantCulture);
+            }
         }
 
         if (int.TryParse(text, CultureInfo.InvariantCulture, out int n) && n is >= 1 and <= 12)

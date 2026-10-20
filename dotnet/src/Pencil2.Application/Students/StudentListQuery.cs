@@ -195,12 +195,14 @@ public static class StudentListFiltering
 
         CompareInfo compare = ArabicCulture.CompareInfo;
         string key = column!;
-        list.Sort((a, b) =>
-        {
-            int result = compare.Compare(SortKey(a, key), SortKey(b, key), CompareOptions.IgnoreCase);
-            return descending ? -result : result;
-        });
-        return list;
+        Comparer<string> comparer = Comparer<string>.Create(
+            (a, b) => compare.Compare(a, b, CompareOptions.IgnoreCase));
+        // M: LINQ OrderBy is stable; List.Sort is not, so equal keys reordered
+        // rows between renders (JS Array.prototype.sort is stable).
+        IEnumerable<StudentDto> ordered = descending
+            ? list.OrderByDescending(row => SortKey(row, key), comparer)
+            : list.OrderBy(row => SortKey(row, key), comparer);
+        return ordered.ToList();
     }
 
     /// <summary>Legacy renderStudents(): clamps the page into range, PQ-4 empty total.</summary>

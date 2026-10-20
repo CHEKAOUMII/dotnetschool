@@ -92,7 +92,7 @@ public static class StudentRiskEngine
         {
             int below = subjects.Count(x => x < cfg.SubjPassMark);
             pct = (double)below / subjects.Count * 100;
-            pctLevel = pct > cfg.SubjPctCritical ? RiskLevel.Critical
+            pctLevel = pct >= cfg.SubjPctCritical ? RiskLevel.Critical
                 : pct >= cfg.SubjPctRisk ? RiskLevel.Risk
                 : RiskLevel.Normal;
         }
@@ -218,7 +218,7 @@ public static class StudentRiskEngine
 
         factors += Math.Min(unmet, 3);
 
-        double score = Clamp100((double)factors / cfg.EconomicCatalogSize * 100);
+        double score = Clamp100((double)factors / Math.Max(1, cfg.EconomicCatalogSize) * 100);
         string detail = fragile ? "وضع هش" + (support ? " مع دعم" : " بدون دعم") : "وضع اقتصادي عادي";
         if (unmet > 0)
         {
@@ -276,7 +276,7 @@ public static class StudentRiskEngine
             factors++;
         }
 
-        double score = Clamp100((double)factors / cfg.HealthCatalogSize * 100);
+        double score = Clamp100((double)factors / Math.Max(1, cfg.HealthCatalogSize) * 100);
         string detail = hasProblem
             ? "مشكل صحي/نفسي" + (monitored ? " متابَع" : " بدون متابعة")
             : "لا مشاكل صحية مؤثرة";

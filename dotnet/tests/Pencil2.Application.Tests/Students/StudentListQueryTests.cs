@@ -1,3 +1,4 @@
+using System.Globalization;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Students;
 using Xunit;
@@ -168,6 +169,22 @@ public sealed class StudentListFilteringTests
 
         List<StudentDto> descending = StudentListFiltering.Sort(rows, StudentListSortColumns.FullName, true);
         Assert.Equal(["كريم", "بدر", "أحمد"], descending.Select(s => s.FullName).ToList());
+    }
+
+    [Fact]
+    public void SortIsStableForEqualKeys()
+    {
+        List<StudentDto> rows = Enumerable.Range(1, 50)
+            .Select(i => Dto(i, code: "C" + i.ToString("D2", CultureInfo.InvariantCulture), fullName: "بدر"))
+            .ToList();
+
+        List<long> ascending = StudentListFiltering.Sort(rows, StudentListSortColumns.FullName, false)
+            .Select(s => s.Id).ToList();
+        List<long> descending = StudentListFiltering.Sort(rows, StudentListSortColumns.FullName, true)
+            .Select(s => s.Id).ToList();
+
+        Assert.Equal(rows.Select(s => s.Id), ascending);
+        Assert.Equal(rows.Select(s => s.Id), descending);
     }
 
     [Theory]

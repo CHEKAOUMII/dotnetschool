@@ -40,7 +40,7 @@ public static class GradeValues
         return Convert.ToDouble(raw, CultureInfo.InvariantCulture);
     }
 
-    /// <summary>JS Math.round(x*100)/100 semantics (half away from zero at .xx5).</summary>
+    /// <summary>JS Math.round(x*100)/100 parity: half-up (towards +∞).</summary>
     public static double Round2(double value) => Math.Floor(value * 100 + 0.5) / 100;
 
     public static bool IsInRange(double value) => value is >= MinGrade and <= MaxGrade;
