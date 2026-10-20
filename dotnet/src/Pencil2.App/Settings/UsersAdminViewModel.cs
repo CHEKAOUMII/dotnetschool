@@ -74,12 +74,18 @@ public sealed class UsersAdminViewModel : ViewModelBase
             await _service.CreateAsync(new CreateUserRequest(
                 NewName, NewEmail, NewRole, NewPassword, NewCycleAccess), _actor.Current, ct);
             _prompts.Toast("تم إنشاء المستخدم");
-            NewName = NewEmail = NewPassword = string.Empty;
+            NewName = NewEmail = string.Empty;
             NewRole = WellKnownRoles.Viewer;
             await LoadAsync(ct);
         }
         catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
-        finally { IsBusy = false; }
+        finally
+        {
+            // M17: never keep the plaintext password after an attempt, even a
+            // failed one.
+            NewPassword = string.Empty;
+            IsBusy = false;
+        }
     }
 
     public async Task SetRoleAsync(long id, string role, CancellationToken ct = default)
