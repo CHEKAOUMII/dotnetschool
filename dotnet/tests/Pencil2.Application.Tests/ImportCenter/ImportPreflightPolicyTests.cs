@@ -9,35 +9,49 @@ public sealed class ImportPreflightPolicyTests
     public void DecideMatchesLegacyDecisionMatrix()
     {
         // Replicating tests from gestionScholaire3/tests/import-preflight-policy.test.js
+        string students = ImportKind.MassarStudents.ToString();
+        string grades = ImportKind.Grades.ToString();
+
         Assert.Equal(PreflightDecision.Block,
-            ImportPreflight.Decide("students", "schoolYear", "mismatch", source: "explicit"));
+            ImportPreflight.Decide(students, "schoolYear", "mismatch", source: "explicit"));
 
         Assert.Equal(PreflightDecision.RequireReview,
-            ImportPreflight.Decide("students", "schoolYear", "mismatch", source: "filename"));
+            ImportPreflight.Decide(students, "schoolYear", "mismatch", source: "filename"));
 
         Assert.Equal(PreflightDecision.Block,
-            ImportPreflight.Decide("students", "institutionCode", "mismatch"));
+            ImportPreflight.Decide(students, "institutionCode", "mismatch"));
 
         Assert.Equal(PreflightDecision.RequireReview,
-            ImportPreflight.Decide("students", "institutionName", "mismatch"));
+            ImportPreflight.Decide(students, "institutionName", "mismatch"));
 
         Assert.Equal(PreflightDecision.Block,
-            ImportPreflight.Decide("students", "cycle", "mismatch", confidence: "high"));
+            ImportPreflight.Decide(students, "cycle", "mismatch", confidence: "high"));
 
         Assert.Equal(PreflightDecision.RequireReview,
-            ImportPreflight.Decide("students", "cycle", "mismatch", confidence: "medium"));
+            ImportPreflight.Decide(students, "cycle", "mismatch", confidence: "medium"));
 
         Assert.Equal(PreflightDecision.Block,
-            ImportPreflight.Decide("grades", "semester", "missing"));
+            ImportPreflight.Decide(grades, "semester", "missing"));
 
         Assert.Equal(PreflightDecision.Block,
-            ImportPreflight.Decide("grades", "studentCodes", "mismatch"));
+            ImportPreflight.Decide(grades, "studentCodes", "mismatch"));
 
         Assert.Equal(PreflightDecision.Block,
-            ImportPreflight.Decide("students", "templateVersion", "unknown"));
+            ImportPreflight.Decide(students, "templateVersion", "unknown"));
 
         Assert.Equal(PreflightDecision.Allow,
-            ImportPreflight.Decide("students", "scope", "info"));
+            ImportPreflight.Decide(students, "scope", "info"));
+    }
+
+    [Fact]
+    public void StudentStatusCycleMismatchIsBlocked()
+    {
+        string studentStatus = ImportKind.StudentStatus.ToString();
+
+        Assert.Equal(PreflightDecision.Block,
+            ImportPreflight.Decide(studentStatus, "cycle", "mismatch", confidence: "high"));
+        Assert.Equal(PreflightDecision.Block,
+            ImportPreflight.Decide(studentStatus, "cycle", "unknown"));
     }
 
     [Theory]

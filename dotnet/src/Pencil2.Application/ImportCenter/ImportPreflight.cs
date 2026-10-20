@@ -35,9 +35,13 @@ public static class ImportPreflight
 {
     private static readonly HashSet<string> HighRiskActions = new(StringComparer.OrdinalIgnoreCase)
     {
-        "students", "grades", "absences", "student-status", "orientation",
-        ImportKind.MassarStudents.ToString(),
-        ImportKind.Grades.ToString()
+        // H18: these were lower-case/hyphenated strings, so they never matched the
+        // enum name that Evaluate() passes ("StudentStatus").
+        nameof(ImportKind.MassarStudents),
+        nameof(ImportKind.Grades),
+        nameof(ImportKind.Absences),
+        nameof(ImportKind.StudentStatus),
+        nameof(ImportKind.Orientation),
     };
 
     public static PreflightDecision Decide(
@@ -92,8 +96,8 @@ public static class ImportPreflight
 
         if (key is "semester" or "subject" or "studentCodes" && status != "match")
         {
-            return (action.Equals("grades", StringComparison.OrdinalIgnoreCase) ||
-                    action.Equals("absences", StringComparison.OrdinalIgnoreCase))
+            return (action.Equals(nameof(ImportKind.Grades), StringComparison.OrdinalIgnoreCase) ||
+                    action.Equals(nameof(ImportKind.Absences), StringComparison.OrdinalIgnoreCase))
                 ? PreflightDecision.Block
                 : PreflightDecision.RequireReview;
         }

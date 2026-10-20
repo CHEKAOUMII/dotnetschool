@@ -69,12 +69,14 @@ public static class CycleAccess
         string? sessionRole, ISet<string>? authorizedCodes, string? cycleCode)
     {
         string normalized = (cycleCode ?? string.Empty).Trim();
-        if (HasFullCycleAccess(sessionRole) || authorizedCodes is null)
+        if (HasFullCycleAccess(sessionRole))
         {
             return normalized;
         }
 
-        if (!authorizedCodes.Contains(normalized))
+        // M2: a null set means "rows were not loaded". Treating that as "all
+        // cycles allowed" granted access on every partial load; fail closed.
+        if (authorizedCodes is null || !authorizedCodes.Contains(normalized))
         {
             throw new CycleAccessException(ErrorCodes.Forbidden, "ليس لديك صلاحية للعمل داخل هذا السلك");
         }
