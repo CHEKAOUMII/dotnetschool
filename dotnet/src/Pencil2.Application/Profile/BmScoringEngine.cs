@@ -377,12 +377,45 @@ public static class BmScoringEngine
         int i => i,
         long l => l,
         decimal m => (double)m,
-        string s when double.TryParse(s, System.Globalization.NumberStyles.Any,
-            System.Globalization.CultureInfo.InvariantCulture, out double parsed) => parsed,
-        string => double.NaN,
+        string s => ParseNumber(s),
         bool b => b ? 1 : 0,
         _ => null
     };
+
+    /// <summary>
+    /// H9: French decimal input ("12,5") must not be read as 125. Grouping spaces
+    /// are stripped, then the last separator wins as the decimal point.
+    /// </summary>
+    private static double ParseNumber(string text)
+    {
+        string normalized = text
+            .Replace("\u00A0", string.Empty, StringComparison.Ordinal)
+            .Replace("\u202F", string.Empty, StringComparison.Ordinal)
+            .Replace(" ", string.Empty, StringComparison.Ordinal)
+            .Trim();
+        if (normalized.Length == 0)
+        {
+            return double.NaN;
+        }
+
+        int comma = normalized.LastIndexOf(',');
+        int dot = normalized.LastIndexOf('.');
+        if (comma >= 0 && dot >= 0)
+        {
+            normalized = comma > dot
+                ? normalized.Replace(".", string.Empty, StringComparison.Ordinal).Replace(',', '.')
+                : normalized.Replace(",", string.Empty, StringComparison.Ordinal);
+        }
+        else if (comma >= 0)
+        {
+            normalized = normalized.Replace(',', '.');
+        }
+
+        return double.TryParse(normalized, System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out double parsed)
+            ? parsed
+            : double.NaN;
+    }
 
     private static double JsNumberOrZero(object? value)
     {
