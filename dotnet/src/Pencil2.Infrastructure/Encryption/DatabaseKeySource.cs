@@ -17,7 +17,9 @@ public sealed class DatabaseKeySource
         {
             lock (_sync)
             {
-                return _key;
+                // M33: never hand out the live buffer; callers may zero or
+                // mutate what they receive.
+                return _key is null ? null : (byte[])_key.Clone();
             }
         }
         set
@@ -34,7 +36,7 @@ public sealed class DatabaseKeySource
                     CryptographicOperations.ZeroMemory(_key);
                 }
 
-                _key = value;
+                _key = value is null ? null : (byte[])value.Clone();
             }
         }
     }
