@@ -175,6 +175,10 @@ public sealed class ShellViewModel : ViewModelBase, IDisposable
         _schoolYears = schoolYears;
         _role = PageRegistry.ResolveRole(role);
 
+        // M1: apply the persisted theme before the window renders; the old
+        // code only applied it when the toggle was clicked.
+        _themes.Apply(System.Windows.Application.Current?.Resources);
+
         Groups = [];
         CycleOptions = [];
         SchoolYearOptions = [];

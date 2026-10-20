@@ -5,9 +5,9 @@
         Title="{Binding SchoolTitle, FallbackValue='برنامج التدبير المدرسي'}"
         Width="1280" Height="800"
         FlowDirection="RightToLeft"
-        Background="{StaticResource Pencil.Surface}"
-        Foreground="{StaticResource Pencil.TextMain}"
-        FontFamily="{StaticResource Pencil.FontMain}">
+        Background="{DynamicResource Pencil.Surface}"
+        Foreground="{DynamicResource Pencil.TextMain}"
+        FontFamily="{DynamicResource Pencil.FontMain}">
   <Window.Resources>
     <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
 
@@ -15,7 +15,7 @@
          physical right edge (column 0 = start edge in the RTL sidebar). -->
     <Style x:Key="Sidebar.Button" TargetType="Button">
       <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="{StaticResource Pencil.TextMain}" />
+      <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
       <Setter Property="Cursor" Value="Hand" />
@@ -28,7 +28,7 @@
                   <ColumnDefinition Width="3" />
                   <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <Rectangle Fill="{StaticResource Pencil.Primary}" RadiusX="1.5" RadiusY="1.5" Margin="0,6"
+                <Rectangle Fill="{DynamicResource Pencil.Primary}" RadiusX="1.5" RadiusY="1.5" Margin="0,6"
                            Visibility="{Binding IsActive, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}" />
                 <ContentPresenter Grid.Column="1" Margin="{TemplateBinding Padding}"
                                   HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
@@ -37,10 +37,10 @@
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Root" Property="Background" Value="{StaticResource Pencil.PrimaryMist}" />
+                <Setter TargetName="Root" Property="Background" Value="{DynamicResource Pencil.PrimaryMist}" />
               </Trigger>
               <Trigger Property="IsKeyboardFocused" Value="True">
-                <Setter TargetName="Root" Property="Background" Value="{StaticResource Pencil.FocusRing}" />
+                <Setter TargetName="Root" Property="Background" Value="{DynamicResource Pencil.FocusRing}" />
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -50,11 +50,11 @@
 
     <Style x:Key="Sidebar.Item" TargetType="Button" BasedOn="{StaticResource Sidebar.Button}">
       <Setter Property="Padding" Value="30,7,10,7" />
-      <Setter Property="Foreground" Value="{StaticResource Pencil.TextMuted}" />
+      <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMuted}" />
       <Style.Triggers>
         <DataTrigger Binding="{Binding IsActive}" Value="True">
-          <Setter Property="Background" Value="{StaticResource Pencil.PrimaryMist}" />
-          <Setter Property="Foreground" Value="{StaticResource Pencil.Primary}" />
+          <Setter Property="Background" Value="{DynamicResource Pencil.PrimaryMist}" />
+          <Setter Property="Foreground" Value="{DynamicResource Pencil.Primary}" />
           <Setter Property="FontWeight" Value="SemiBold" />
         </DataTrigger>
       </Style.Triggers>
@@ -62,10 +62,10 @@
 
     <Style x:Key="Sidebar.Header" TargetType="Button" BasedOn="{StaticResource Sidebar.Button}">
       <Setter Property="Padding" Value="8,9" />
-      <Setter Property="FontFamily" Value="{StaticResource Pencil.FontDisplay}" />
+      <Setter Property="FontFamily" Value="{DynamicResource Pencil.FontDisplay}" />
       <Style.Triggers>
         <DataTrigger Binding="{Binding HasActive}" Value="True">
-          <Setter Property="Foreground" Value="{StaticResource Pencil.Primary}" />
+          <Setter Property="Foreground" Value="{DynamicResource Pencil.Primary}" />
           <Setter Property="FontWeight" Value="Bold" />
         </DataTrigger>
       </Style.Triggers>
@@ -156,7 +156,7 @@
 
     <!-- Top bar: sidebar toggle, school identity, stage switcher, theme toggle -->
     <Border Grid.Row="0" Grid.ColumnSpan="2" FlowDirection="RightToLeft"
-            Background="{StaticResource Pencil.Sidebar}" Padding="12,8">
+            Background="{DynamicResource Pencil.Sidebar}" Padding="12,8">
       <Grid>
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto" />
@@ -170,10 +170,10 @@
                 ToolTip="{Binding ToggleSidebarLabel}"
                 AutomationProperties.Name="{Binding ToggleSidebarLabel}" />
         <StackPanel Grid.Column="1" Orientation="Vertical">
-          <TextBlock x:Name="SchoolTypeText" FontFamily="{StaticResource Pencil.FontDisplay}"
-                     FontSize="12" Foreground="{StaticResource Pencil.TextMuted}" />
-          <TextBlock x:Name="SchoolNameText" FontFamily="{StaticResource Pencil.FontDisplay}"
-                     FontSize="16" FontWeight="Bold" Foreground="{StaticResource Pencil.TextMain}" />
+          <TextBlock x:Name="SchoolTypeText" FontFamily="{DynamicResource Pencil.FontDisplay}"
+                     FontSize="12" Foreground="{DynamicResource Pencil.TextMuted}" />
+          <TextBlock x:Name="SchoolNameText" FontFamily="{DynamicResource Pencil.FontDisplay}"
+                     FontSize="16" FontWeight="Bold" Foreground="{DynamicResource Pencil.TextMain}" />
         </StackPanel>
         <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
           <TextBlock Text="{Binding SchoolYearLabel}" VerticalAlignment="Center" Margin="0,0,6,0" />
@@ -198,7 +198,7 @@
 
     <!-- Sidebar: right edge, 230px expanded / 62px icon rail -->
     <Border Grid.Row="1" Grid.Column="1" FlowDirection="RightToLeft"
-            Width="{Binding SidebarWidth}" Background="{StaticResource Pencil.Sidebar}">
+            Width="{Binding SidebarWidth}" Background="{DynamicResource Pencil.Sidebar}">
       <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <ItemsControl ItemsSource="{Binding Groups}" Style="{StaticResource Sidebar.Groups}"
                       Margin="0,8" />
@@ -212,7 +212,7 @@
                     HorizontalAlignment="Left" Margin="16">
         <ItemsControl.ItemTemplate>
           <DataTemplate>
-            <Border Background="{StaticResource Pencil.Primary}" CornerRadius="8"
+            <Border Background="{DynamicResource Pencil.Primary}" CornerRadius="8"
                     Padding="12,8" Margin="0,4">
               <TextBlock Text="{Binding Message}" Foreground="White" TextWrapping="Wrap" />
             </Border>
