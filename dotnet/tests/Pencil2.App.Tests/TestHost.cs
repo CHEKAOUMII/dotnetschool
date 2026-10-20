@@ -35,7 +35,7 @@ internal sealed class TestHost : IDisposable
     public void Dispose()
     {
         Services.Dispose();
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        TestDb.ClearPool(DbPath);
         if (_keepFiles)
         {
             return;

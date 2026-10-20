@@ -184,7 +184,7 @@ public sealed class ReferenceDataEndToEndTests
 
     private static void DeleteDatabase(string dbPath)
     {
-        SqliteConnection.ClearAllPools();
+        TestDb.ClearPool(dbPath);
         foreach (string suffix in new[] { "", "-wal", "-shm", "-journal" })
         {
             string path = dbPath + suffix;

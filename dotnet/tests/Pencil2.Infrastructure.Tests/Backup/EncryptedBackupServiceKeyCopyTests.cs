@@ -60,7 +60,7 @@ public sealed class EncryptedBackupServiceKeyCopyTests
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
+            TestDb.ClearPoolsIn(dir);
             try
             {
                 Directory.Delete(dir, recursive: true);

@@ -48,7 +48,7 @@ public sealed class SqlCipherProviderTests
             }
 
             // Pooled connections retain their key: purge so the wrong key is really tried.
-            SqliteConnection.ClearAllPools();
+            TestDb.ClearPool(dbPath);
             using (SqliteConnection connection = SqliteConnectionFactory.Create(dbPath))
             {
                 Assert.Throws<SqliteException>(() => SqliteConnectionFactory.ApplyKeyAndPragmas(connection, wrongKey));
@@ -56,7 +56,7 @@ public sealed class SqlCipherProviderTests
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
+            TestDb.ClearPool(dbPath);
             string[] suffixes = ["", "-wal", "-shm", "-journal"];
             foreach (string suffix in suffixes)
             {

@@ -66,7 +66,7 @@ public sealed class RepositoryRoundTripTests
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
+            TestDb.ClearPool(dbPath);
             string[] suffixes = ["", "-wal", "-shm", "-journal"];
             foreach (string suffix in suffixes)
             {
@@ -604,7 +604,7 @@ public sealed class RepositoryRoundTripTests
 
     private static void DeleteDatabase(string dbPath)
     {
-        SqliteConnection.ClearAllPools();
+        TestDb.ClearPool(dbPath);
         string[] suffixes = ["", "-wal", "-shm", "-journal"];
         foreach (string suffix in suffixes)
         {

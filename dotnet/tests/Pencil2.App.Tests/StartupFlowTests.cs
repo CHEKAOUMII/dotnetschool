@@ -80,7 +80,7 @@ public sealed class StartupFlowTests
         }
         finally
         {
-            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            TestDb.ClearPoolsIn(dir);
             try
             {
                 Directory.Delete(dir, true);

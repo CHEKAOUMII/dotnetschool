@@ -37,7 +37,7 @@ public sealed class StudentsCommitterTests
 
     private static void SafeDeleteDb(string dbPath)
     {
-        SqliteConnection.ClearAllPools();
+        TestDb.ClearPool(dbPath);
         string[] suffixes = ["", "-wal", "-shm", "-journal"];
         foreach (string suffix in suffixes)
         {

@@ -94,7 +94,7 @@ public sealed class PreMigrationBackupTests
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
+            TestDb.ClearPoolsIn(dir);
             try
             {
                 Directory.Delete(dir, recursive: true);

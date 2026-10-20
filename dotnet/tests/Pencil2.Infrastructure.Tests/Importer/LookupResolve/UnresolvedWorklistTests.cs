@@ -31,7 +31,7 @@ public sealed class UnresolvedWorklistTests : IDisposable
 
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
+        TestDb.ClearPoolsIn(_dir);
         try
         {
             Directory.Delete(_dir, true);

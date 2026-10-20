@@ -218,7 +218,7 @@ public sealed class AuditHarnessTests
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
+            TestDb.ClearPool(dbPath);
             if (File.Exists(dbPath))
             {
                 File.Delete(dbPath);
@@ -261,7 +261,7 @@ public sealed class AuditHarnessTests
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
+            TestDb.ClearPool(dbPath);
             if (File.Exists(dbPath))
             {
                 File.Delete(dbPath);
