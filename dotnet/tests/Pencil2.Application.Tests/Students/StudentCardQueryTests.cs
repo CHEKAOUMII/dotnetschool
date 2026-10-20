@@ -309,6 +309,8 @@ public sealed class StudentCardQueryTests
             throw new NotImplementedException();
         public Task SaveAsync(GradeRecord record, string? actor, CancellationToken ct = default) =>
             throw new NotImplementedException();
+        public Task SaveManyAsync(IReadOnlyList<GradeRecord> records, string? actor, CancellationToken ct = default) =>
+            throw new NotImplementedException();
         public Task DeleteAsync(int id, string? actor, string? reason, CancellationToken ct = default) =>
             throw new NotImplementedException();
     }
@@ -322,6 +324,8 @@ public sealed class StudentCardQueryTests
         public Task<IReadOnlyList<GradeRecord>> ListZeroGradesAsync(GradeFilter filter, CancellationToken ct = default) =>
             throw new NotImplementedException();
         public Task SaveAsync(GradeRecord record, string? actor, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task SaveManyAsync(IReadOnlyList<GradeRecord> records, string? actor, CancellationToken ct = default) =>
             throw new NotImplementedException();
         public Task DeleteAsync(int id, string? actor, string? reason, CancellationToken ct = default) =>
             throw new NotImplementedException();

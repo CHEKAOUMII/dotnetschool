@@ -31,6 +31,14 @@ public interface IGradeStore
         string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default);
     Task<IReadOnlyList<GradeRecord>> ListZeroGradesAsync(GradeFilter filter, CancellationToken ct = default);
     Task SaveAsync(GradeRecord record, string? actor, CancellationToken ct = default);
+
+    /// <summary>
+    /// Saves a whole grade sheet as one unit. Implementations must persist every
+    /// record or none of them, so an invalid row can never leave a partial sheet.
+    /// </summary>
+    Task SaveManyAsync(
+        IReadOnlyList<GradeRecord> records, string? actor, CancellationToken ct = default);
+
     Task DeleteAsync(int id, string? actor, string? reason, CancellationToken ct = default);
 }
 

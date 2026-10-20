@@ -8,6 +8,7 @@ using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using Pencil2.Application.Grades;
 using Pencil2.Application.StageRules;
+using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
 
 namespace Pencil2.App.Grades;
@@ -43,15 +44,17 @@ public sealed class GradeRowViewModel : INotifyPropertyChanged
 public sealed class GradesSheetsViewModel : INotifyPropertyChanged, IDisposable
 {
     private readonly IGradeStore store;
+    private readonly ICurrentUser? currentUser;
     private CancellationTokenSource? loadCts;
     private bool isBusy;
     private int total;
     private int page = 1;
     private string? statusMessage;
 
-    public GradesSheetsViewModel(IGradeStore store)
+    public GradesSheetsViewModel(IGradeStore store, ICurrentUser? currentUser = null)
     {
         this.store = store;
+        this.currentUser = currentUser;
         Rows = new ObservableCollection<GradeRowViewModel>();
         LoadCommand = new RelayCommand(async () => await LoadAsync());
         SaveCommand = new RelayCommand(async () => await SaveAsync());
@@ -127,32 +130,50 @@ public sealed class GradesSheetsViewModel : INotifyPropertyChanged, IDisposable
 
     public async Task SaveAsync(CancellationToken ct = default)
     {
+        // M14: validate the whole sheet before writing. One invalid row must not
+        // leave the rows before it persisted.
+        var records = new List<GradeRecord>(Rows.Count);
+        foreach (var row in Rows)
+        {
+            var record = new GradeRecord
+            {
+                Id = row.Id,
+                SchoolYear = Filter.SchoolYear,
+                CycleCode = Filter.CycleCode,
+                StudentCode = row.StudentCode,
+                Subject = row.Subject,
+                Semester = row.Semester,
+                Grade = row.Grade,
+            };
+            string? code = GradeEntryValidation.Validate(record);
+            if (code is not null)
+            {
+                StatusMessage = StageRuleErrorCodes.GetMessage(code);
+                return;
+            }
+
+            records.Add(record);
+        }
+
+        if (records.Count == 0)
+        {
+            StatusMessage = "لا توجد درجات للحفظ";
+            return;
+        }
+
         IsBusy = true;
         try
         {
-            foreach (var row in Rows)
-            {
-                var record = new GradeRecord
-                {
-                    Id = row.Id,
-                    SchoolYear = Filter.SchoolYear,
-                    CycleCode = Filter.CycleCode,
-                    StudentCode = row.StudentCode,
-                    Subject = row.Subject,
-                    Semester = row.Semester,
-                    Grade = row.Grade,
-                };
-                string? code = GradeEntryValidation.Validate(record);
-                if (code is not null)
-                {
-                    StatusMessage = StageRuleErrorCodes.GetMessage(code);
-                    return;
-                }
-
-                await store.SaveAsync(record, actor: null, ct).ConfigureAwait(true);
-            }
-
-            StatusMessage = "تم الحفظ بنجاح";
+            // One atomic batch, attributed to the signed-in user.
+            await store.SaveManyAsync(records, currentUser?.UserName, ct).ConfigureAwait(true);
+            StatusMessage = $"{records.Count} نتيجة محفوظة";
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception)
+        {
+            StatusMessage = "تعذر حفظ النتائج؛ لم يتم حفظ أي تغيير";
         }
         finally
         {

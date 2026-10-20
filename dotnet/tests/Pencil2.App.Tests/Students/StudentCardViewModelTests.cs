@@ -47,6 +47,10 @@ public sealed class StudentCardViewModelTests
         public Task SaveAsync(GradeRecord record, string? actor, CancellationToken ct = default) =>
             throw new NotImplementedException();
 
+        public Task SaveManyAsync(
+            IReadOnlyList<GradeRecord> records, string? actor, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+
         public Task DeleteAsync(int id, string? actor, string? reason, CancellationToken ct = default) =>
             throw new NotImplementedException();
     }
