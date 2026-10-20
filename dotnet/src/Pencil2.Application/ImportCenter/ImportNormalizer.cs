@@ -43,6 +43,11 @@ public static class ImportNormalizer
         });
     }
 
+    /// <summary>
+    /// Comparison key for importer matching. Deliberately drops <b>all</b> whitespace
+    /// (and punctuation); do not swap it for <c>LookupNormalizer.Normalize</c>, which
+    /// collapses whitespace to one space and serves the lookup catalogs.
+    /// </summary>
     public static string NormalizeKey(string? value)
     {
         string raw = Text(value);

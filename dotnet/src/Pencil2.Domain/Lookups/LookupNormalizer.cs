@@ -33,7 +33,11 @@ public static class LookupNormalizer
     /// </summary>
     public const int Version = 1;
 
-    /// <summary>Canonical normalization; null or empty input yields empty.</summary>
+    /// <summary>
+    /// Canonical normalization; null or empty input yields empty. Collapses whitespace
+    /// to one space. Importer comparison keys use <c>ImportNormalizer.NormalizeKey</c>,
+    /// which drops all whitespace by design; do not substitute one for the other.
+    /// </summary>
     public static string Normalize(string? value)
     {
         if (string.IsNullOrEmpty(value))
