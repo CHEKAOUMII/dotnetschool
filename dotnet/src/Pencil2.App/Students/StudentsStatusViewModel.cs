@@ -4,6 +4,7 @@
 // sheet «الوضعية الدراسية», file «الوضعية_الدراسية_<tab>_<yyyy-MM-dd>.xlsx».
 
 using System.Windows.Input;
+using Pencil2.App.Shell;
 using Pencil2.Application.Students;
 
 namespace Pencil2.App.Students;
@@ -28,11 +29,13 @@ public sealed class StudentsStatusViewModel : ViewModelBase
         LoadCommand = new AsyncRelayCommand(_ => LoadAsync(_));
         ExportCommand = new AsyncRelayCommand(_ => ExportAsync(_), () => Rows.Count > 0);
         ApplyStatusCommand = new AsyncRelayCommand(_ => ApplyStatusAsync(_), () => SelectedIds.Count > 0);
+        BrowseExportPathCommand = new RelayCommand(_ => PickExportPath());
     }
 
     public ICommand LoadCommand { get; }
     public ICommand ExportCommand { get; }
     public ICommand ApplyStatusCommand { get; }
+    public ICommand BrowseExportPathCommand { get; }
 
     private string _schoolYear = string.Empty;
     public string SchoolYear { get => _schoolYear; set => SetProperty(ref _schoolYear, value); }
@@ -79,7 +82,37 @@ public sealed class StudentsStatusViewModel : ViewModelBase
     public string TargetStatus { get => _targetStatus; set => SetProperty(ref _targetStatus, value); }
 
     /// <summary>Save-file path chosen via the shell file dialog (F6).</summary>
-    public string? ExportPath { get; set; }
+    private string? _exportPath;
+    public string? ExportPath
+    {
+        get => _exportPath;
+        set => SetProperty(ref _exportPath, value);
+    }
+
+    /// <summary>
+    /// M15: the DataGrid feeds its extended selection here; SelectedIds drives
+    /// the bulk command and was previously never populated.
+    /// </summary>
+    public void SetSelectedRows(IEnumerable<StudentWithStatus> rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        SelectedIds = rows.Select(row => row.Student.Id).ToList();
+    }
+
+    private void PickExportPath()
+    {
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            FileName = DefaultExportFileName("الوضعية الدراسية"),
+            Filter = "Excel files (*.xlsx)|*.xlsx",
+            DefaultExt = ".xlsx",
+            AddExtension = true,
+        };
+        if (dialog.ShowDialog() == true)
+        {
+            ExportPath = dialog.FileName;
+        }
+    }
 
     public static string DefaultExportFileName(string tabLabel) =>
         $"الوضعية_الدراسية_{tabLabel}_{DateTime.UtcNow:yyyy-MM-dd}.xlsx";
@@ -93,6 +126,7 @@ public sealed class StudentsStatusViewModel : ViewModelBase
                 SchoolYear, StatusFilter, SectionFilter, SearchTerm, _actor.Current, ct);
             Rows = result.Rows;
             Summary = result.Summary;
+            SelectedIds = Array.Empty<long>();
         }
         catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
         finally { IsBusy = false; }

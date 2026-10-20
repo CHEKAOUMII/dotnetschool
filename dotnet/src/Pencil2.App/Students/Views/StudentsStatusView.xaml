@@ -40,10 +40,13 @@
       <Button Content="تطبيق الوضعية" Command="{Binding ApplyStatusCommand}" Padding="12,4" Margin="0,0,8,0" />
       <TextBlock Text="مسار التصدير" VerticalAlignment="Center" Margin="0,0,4,0" />
       <TextBox Text="{Binding ExportPath, UpdateSourceTrigger=PropertyChanged}" Width="200" Margin="0,0,8,0" />
+      <Button Content="استعراض..." Command="{Binding BrowseExportPathCommand}" Padding="12,4" Margin="0,0,8,0" />
       <Button Content="تصدير" Command="{Binding ExportCommand}" Padding="12,4" />
     </StackPanel>
 
-    <DataGrid Grid.Row="4" ItemsSource="{Binding Rows}"
+    <DataGrid x:Name="RowsGrid" Grid.Row="4" ItemsSource="{Binding Rows}"
+              SelectionMode="Extended" SelectionUnit="FullRow"
+              SelectionChanged="OnSelectionChanged"
               AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True">
       <DataGrid.Columns>
         <DataGridTextColumn Header="الرمز" Binding="{Binding Student.Code}" />
