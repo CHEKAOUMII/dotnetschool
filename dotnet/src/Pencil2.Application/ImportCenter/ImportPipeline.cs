@@ -341,6 +341,11 @@ public sealed class ImportPipeline
             var result = await committer.CommitAsync(validRows, review, context, ct).ConfigureAwait(false);
             return (result, null);
         }
+        catch (OperationCanceledException)
+        {
+            // H11: a cancelled commit is not a rollback; keep the caller's token observable.
+            throw;
+        }
         catch (Exception ex)
         {
             return (null, new ImportFailure(

@@ -44,6 +44,7 @@ public sealed class ImportPipelineTests
     private sealed class FakeCommitter : IImportCommitter
     {
         public int Calls;
+        public Exception? Throw;
         public ImportKind Kind { get; init; } = ImportKind.MassarStudents;
 
         public Task<ImportCommitResult> CommitAsync(
@@ -51,6 +52,11 @@ public sealed class ImportPipelineTests
             CancellationToken ct = default)
         {
             Calls++;
+            if (Throw is not null)
+            {
+                throw Throw;
+            }
+
             return Task.FromResult(new ImportCommitResult(
                 Kind, review.FileName, validRows.Count, 0, Array.Empty<RowReject>(), ImportSaveState.FullySaved));
         }
@@ -104,6 +110,18 @@ public sealed class ImportPipelineTests
 
         Assert.Null(failure);
         Assert.Equal(ImportSaveState.FullySaved, result!.SaveState);
+        Assert.Equal(1, committer.Calls);
+    }
+
+    [Fact]
+    public async Task CancelledCommitIsNotReportedAsRollback()
+    {
+        var committer = new FakeCommitter { Throw = new OperationCanceledException("cancelled") };
+        var pipeline = new ImportPipeline(Array.Empty<IImportReader>(), Array.Empty<IImportValidator>(), new[] { committer });
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => pipeline.CommitAsync(
+            ImportKind.MassarStudents, Array.Empty<ImportRow>(), GoodReview(), Context(Writer)));
+
         Assert.Equal(1, committer.Calls);
     }
 
