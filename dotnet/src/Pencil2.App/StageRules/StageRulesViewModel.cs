@@ -12,6 +12,7 @@ using System.Windows.Input;
 using Pencil2.App.Navigation;
 using Pencil2.Application.StageRules;
 using Pencil2.Domain.Grading;
+using AsyncCommand = Pencil2.App.Shell.AsyncCommand;
 
 namespace Pencil2.App.StageRules;
 
@@ -94,76 +95,86 @@ public sealed class StageRulesViewModel : INotifyPropertyChanged, IDisposable, I
         RuleLevelOptions = new ObservableCollection<ReferenceDataOption>();
         RuleStreamOptions = new ObservableCollection<ReferenceDataOption>();
 
-        loadCommand = new AsyncCommand(LoadAsync, () => !IsBusy);
-        refreshCommand = new AsyncCommand(RefreshAsync, () => !IsBusy && HasContext);
-        applyFilterCommand = new AsyncCommand(ApplyFiltersAsync, () => !IsBusy && HasContext);
+        loadCommand = new AsyncCommand(_ => LoadAsync(CancellationToken.None), ReportCommandFailure, _ => !IsBusy);
+        refreshCommand = new AsyncCommand(_ => RefreshAsync(CancellationToken.None), ReportCommandFailure, _ => !IsBusy && HasContext);
+        applyFilterCommand = new AsyncCommand(_ => ApplyFiltersAsync(CancellationToken.None), ReportCommandFailure, _ => !IsBusy && HasContext);
         editCoefficientCommand = new AsyncCommand(
             _ =>
             {
                 BeginEditCoefficient(SelectedCoefficient);
                 return Task.CompletedTask;
             },
-            () => CanEdit && !IsBusy && SelectedCoefficient is not null);
+            ReportCommandFailure,
+            _ => CanEdit && !IsBusy && SelectedCoefficient is not null);
         editExamCountCommand = new AsyncCommand(
             _ =>
             {
                 BeginEditExamCount(SelectedExamCount);
                 return Task.CompletedTask;
             },
-            () => CanEdit && !IsBusy && SelectedExamCount is not null);
+            ReportCommandFailure,
+            _ => CanEdit && !IsBusy && SelectedExamCount is not null);
         editWeightCommand = new AsyncCommand(
             _ =>
             {
                 BeginEditWeight(SelectedWeight);
                 return Task.CompletedTask;
             },
-            () => CanEdit && !IsBusy && SelectedWeight is not null);
+            ReportCommandFailure,
+            _ => CanEdit && !IsBusy && SelectedWeight is not null);
         editLabelCommand = new AsyncCommand(
             _ =>
             {
                 BeginEditLabel(SelectedLabel);
                 return Task.CompletedTask;
             },
-            () => CanEdit && !IsBusy && SelectedLabel is not null);
-        saveCommand = new AsyncCommand(SaveEditAsync, () => CanEdit && !IsBusy && ActiveEdit is not null);
+            ReportCommandFailure,
+            _ => CanEdit && !IsBusy && SelectedLabel is not null);
+        saveCommand = new AsyncCommand(_ => SaveEditAsync(CancellationToken.None), ReportCommandFailure, _ => CanEdit && !IsBusy && ActiveEdit is not null);
         cancelCommand = new AsyncCommand(
             _ =>
             {
                 CancelEdit();
                 return Task.CompletedTask;
             },
-            () => ActiveEdit is not null);
+            ReportCommandFailure,
+            _ => ActiveEdit is not null);
         resetCommand = new AsyncCommand(
-            ResetEditAsync,
-            () => CanEdit && !IsBusy && ActiveEdit is { CanReset: true });
+            _ => ResetEditAsync(CancellationToken.None),
+            ReportCommandFailure,
+            _ => CanEdit && !IsBusy && ActiveEdit is { CanReset: true });
         addCoefficientCommand = new AsyncCommand(
             _ =>
             {
                 BeginAddCoefficient(NullIfEmpty(SelectedLevelCode), NullIfEmpty(SelectedStreamCode));
                 return Task.CompletedTask;
             },
-            () => CanEdit && !IsBusy && HasContext);
+            ReportCommandFailure,
+            _ => CanEdit && !IsBusy && HasContext);
         addExamCountCommand = new AsyncCommand(
             _ =>
             {
                 BeginAddExamCount();
                 return Task.CompletedTask;
             },
-            () => CanEdit && !IsBusy && HasContext);
+            ReportCommandFailure,
+            _ => CanEdit && !IsBusy && HasContext);
         addWeightCommand = new AsyncCommand(
             _ =>
             {
                 BeginAddWeight();
                 return Task.CompletedTask;
             },
-            () => CanEdit && !IsBusy && HasContext);
+            ReportCommandFailure,
+            _ => CanEdit && !IsBusy && HasContext);
         resolveMissingCommand = new AsyncCommand(
             _ =>
             {
                 BeginResolveMissing(SelectedMissingRule);
                 return Task.CompletedTask;
             },
-            () => CanEdit && !IsBusy && HasContext && SelectedMissingRule is not null);
+            ReportCommandFailure,
+            _ => CanEdit && !IsBusy && HasContext && SelectedMissingRule is not null);
     }
 
     // ------------------------------------------------------------ page state
@@ -1182,23 +1193,14 @@ public sealed class StageRulesViewModel : INotifyPropertyChanged, IDisposable, I
         loadCts = null;
     }
 
-    private sealed class AsyncCommand : ICommand
+    private void ReportCommandFailure(Exception ex)
     {
-        private readonly Func<CancellationToken, Task> execute;
-        private readonly Func<bool>? canExecute;
-
-        public AsyncCommand(Func<CancellationToken, Task> execute, Func<bool>? canExecute = null)
+        if (ex is OperationCanceledException)
         {
-            this.execute = execute;
-            this.canExecute = canExecute;
+            return;
         }
 
-        public event EventHandler? CanExecuteChanged;
-
-        public bool CanExecute(object? parameter) => canExecute?.Invoke() ?? true;
-
-        async void ICommand.Execute(object? parameter) => await execute(CancellationToken.None).ConfigureAwait(true);
-
-        public void RaiseCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
+        Serilog.Log.Error(ex, "Stage rules command failed");
+        StatusMessage = ex.Message;
     }
 }

@@ -56,8 +56,8 @@ public sealed class GradesSheetsViewModel : INotifyPropertyChanged, IDisposable
         this.store = store;
         this.currentUser = currentUser;
         Rows = new ObservableCollection<GradeRowViewModel>();
-        LoadCommand = new RelayCommand(async () => await LoadAsync());
-        SaveCommand = new RelayCommand(async () => await SaveAsync());
+        LoadCommand = new Pencil2.App.Shell.AsyncCommand(_ => LoadAsync(), ReportCommandFailure);
+        SaveCommand = new Pencil2.App.Shell.AsyncCommand(_ => SaveAsync(), ReportCommandFailure);
     }
 
     public ObservableCollection<GradeRowViewModel> Rows { get; }
@@ -183,6 +183,17 @@ public sealed class GradesSheetsViewModel : INotifyPropertyChanged, IDisposable
 
     public void Dispose() => loadCts?.Cancel();
 
+    private void ReportCommandFailure(Exception ex)
+    {
+        if (ex is OperationCanceledException)
+        {
+            return;
+        }
+
+        Serilog.Log.Error(ex, "Grades sheets command failed");
+        StatusMessage = ex.Message;
+    }
+
     private void SetField<T>(ref T field, T value, [CallerMemberName] string? name = null)
     {
         if (!EqualityComparer<T>.Default.Equals(field, value))
@@ -190,23 +201,6 @@ public sealed class GradesSheetsViewModel : INotifyPropertyChanged, IDisposable
             field = value;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
         }
-    }
-
-    private sealed class RelayCommand : ICommand
-    {
-        private readonly Func<Task> execute;
-
-        public RelayCommand(Func<Task> execute) => this.execute = execute;
-
-        public event EventHandler? CanExecuteChanged
-        {
-            add => System.Windows.Input.CommandManager.RequerySuggested += value;
-            remove => System.Windows.Input.CommandManager.RequerySuggested -= value;
-        }
-
-        public bool CanExecute(object? parameter) => true;
-
-        public async void Execute(object? parameter) => await execute();
     }
 }
 
@@ -235,7 +229,7 @@ public sealed class GradesResultsViewModel : INotifyPropertyChanged
         this.gradeStore = gradeStore;
         this.ruleStore = ruleStore;
         Results = new ObservableCollection<StudentResultRow>();
-        ComputeCommand = new RelayCommand(async () => await ComputeAsync());
+        ComputeCommand = new Pencil2.App.Shell.AsyncCommand(_ => ComputeAsync(), ReportCommandFailure);
     }
 
     public ObservableCollection<StudentResultRow> Results { get; }
@@ -328,6 +322,17 @@ public sealed class GradesResultsViewModel : INotifyPropertyChanged
         }
     }
 
+    private void ReportCommandFailure(Exception ex)
+    {
+        if (ex is OperationCanceledException)
+        {
+            return;
+        }
+
+        Serilog.Log.Error(ex, "Grades results command failed");
+        StatusMessage = ex.Message;
+    }
+
     private void SetField<T>(ref T field, T value, [CallerMemberName] string? name = null)
     {
         if (!EqualityComparer<T>.Default.Equals(field, value))
@@ -335,22 +340,5 @@ public sealed class GradesResultsViewModel : INotifyPropertyChanged
             field = value;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
         }
-    }
-
-    private sealed class RelayCommand : ICommand
-    {
-        private readonly Func<Task> execute;
-
-        public RelayCommand(Func<Task> execute) => this.execute = execute;
-
-        public event EventHandler? CanExecuteChanged
-        {
-            add => System.Windows.Input.CommandManager.RequerySuggested += value;
-            remove => System.Windows.Input.CommandManager.RequerySuggested -= value;
-        }
-
-        public bool CanExecute(object? parameter) => true;
-
-        public async void Execute(object? parameter) => await execute();
     }
 }

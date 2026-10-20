@@ -35,14 +35,16 @@ public sealed class UnresolvedWorklistViewModel : INotifyPropertyChanged
     public UnresolvedWorklistViewModel(UnresolvedWorklistService service)
     {
         _service = service;
-        RefreshCommand = new RelayCommand(async _ => await RefreshAsync().ConfigureAwait(true));
-        AcceptCommand = new RelayCommand(
-            async parameter => await AcceptAsync(parameter as UnresolvedWorklistItemViewModel).ConfigureAwait(true),
+        RefreshCommand = new Pencil2.App.Shell.AsyncCommand(_ => RefreshAsync(), ReportCommandFailure);
+        AcceptCommand = new Pencil2.App.Shell.AsyncCommand(
+            parameter => AcceptAsync(parameter as UnresolvedWorklistItemViewModel),
+            ReportCommandFailure,
             parameter => parameter is UnresolvedWorklistItemViewModel);
-        RejectCommand = new RelayCommand(
-            async parameter => await RejectAsync(parameter as UnresolvedWorklistItemViewModel).ConfigureAwait(true),
+        RejectCommand = new Pencil2.App.Shell.AsyncCommand(
+            parameter => RejectAsync(parameter as UnresolvedWorklistItemViewModel),
+            ReportCommandFailure,
             parameter => parameter is UnresolvedWorklistItemViewModel);
-        ReResolveCommand = new RelayCommand(async _ => await ReResolveAsync().ConfigureAwait(true));
+        ReResolveCommand = new Pencil2.App.Shell.AsyncCommand(_ => ReResolveAsync(), ReportCommandFailure);
     }
 
     public ObservableCollection<UnresolvedWorklistItemViewModel> Items { get; } = [];
@@ -201,6 +203,17 @@ public sealed class UnresolvedWorklistViewModel : INotifyPropertyChanged
 
     private void EndBusy() => IsBusy = false;
 
+    private void ReportCommandFailure(Exception ex)
+    {
+        if (ex is OperationCanceledException)
+        {
+            return;
+        }
+
+        Serilog.Log.Error(ex, "Unresolved worklist command failed");
+        StatusMessage = ex.Message;
+    }
+
     private bool SetField<T>(ref T field, T value, [CallerMemberName] string? name = null)
     {
         if (EqualityComparer<T>.Default.Equals(field, value))
@@ -211,27 +224,5 @@ public sealed class UnresolvedWorklistViewModel : INotifyPropertyChanged
         field = value;
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
         return true;
-    }
-
-    private sealed class RelayCommand : ICommand
-    {
-        private readonly Func<object?, Task> _execute;
-        private readonly Predicate<object?>? _canExecute;
-
-        public RelayCommand(Func<object?, Task> execute, Predicate<object?>? canExecute = null)
-        {
-            _execute = execute;
-            _canExecute = canExecute;
-        }
-
-        public event EventHandler? CanExecuteChanged
-        {
-            add => CommandManager.RequerySuggested += value;
-            remove => CommandManager.RequerySuggested -= value;
-        }
-
-        public bool CanExecute(object? parameter) => _canExecute?.Invoke(parameter) ?? true;
-
-        public async void Execute(object? parameter) => await _execute(parameter).ConfigureAwait(true);
     }
 }
