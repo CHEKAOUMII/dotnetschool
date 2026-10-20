@@ -17,9 +17,13 @@ using Serilog;
 
 namespace Pencil2.App;
 
+[System.Diagnostics.CodeAnalysis.SuppressMessage(
+    "Design", "CA1001:Types that own disposable fields should be disposable",
+    Justification = "WPF owns the Application lifetime; OnExit disposes the single-instance mutex.")]
 public partial class App : System.Windows.Application
 {
     private IHost? _host;
+    private SingleInstanceService? _singleInstance;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -28,6 +32,17 @@ public partial class App : System.Windows.Application
         try
         {
             SqliteConnectionFactory.EnsureInitialized();
+
+            // M13: refuse a second copy before it can open the same database.
+            _singleInstance = new SingleInstanceService();
+            if (!_singleInstance.TryAcquire(e.Args))
+            {
+                _singleInstance.Dispose();
+                _singleInstance = null;
+                Shutdown();
+                return;
+            }
+
             _host = AppHostFactory.Create(e.Args);
             IServiceProvider services = _host.Services;
 
@@ -110,7 +125,10 @@ public partial class App : System.Windows.Application
         // shell builds its sidebar and the first CanAccess call runs.
         await services.GetRequiredService<Navigation.PageRegistry>().LoadOverridesAsync().ConfigureAwait(true);
 
-        LoginWindow login = new(services.GetRequiredService<LoginService>());
+        Pencil2Options options = services.GetRequiredService<Pencil2Options>();
+        LoginWindow login = new(
+            services.GetRequiredService<LoginService>(),
+            new RememberedLogin(Path.Combine(options.DataDir, "login.json")));
         if (login.ShowDialog() != true)
         {
             return false;
@@ -142,6 +160,9 @@ public partial class App : System.Windows.Application
             _host.Dispose();
             _host = null;
         }
+
+        _singleInstance?.Dispose();
+        _singleInstance = null;
 
         Log.CloseAndFlush();
         base.OnExit(e);

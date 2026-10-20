@@ -30,15 +30,14 @@ public sealed record Pencil2Options(
 
     public static string DefaultDbPath() => Path.Combine(DataDirectory(), "pencil2.db");
 
-    public static string LogPath() => Path.Combine(DataDirectory(), "logs", "pencil2-.log");
+    /// <summary>M8: one data directory per process; logs live beside the DB.</summary>
+    public string LogPath() => Path.Combine(DataDir, "logs", "pencil2-.log");
 }
 
 public static class AppHostFactory
 {
     public static IHost Create(string[]? args = null)
     {
-        Directory.CreateDirectory(Pencil2Options.DataDirectory());
-
         // Production startup ordering: the SQLCipher native provider must win
         // before any connection (EF or direct) opens. App.OnStartup also calls
         // this first; repeating it here keeps non-WPF hosts (tests, tools) safe.
@@ -46,16 +45,23 @@ public static class AppHostFactory
 
         var host = Host.CreateDefaultBuilder(args)
             .ConfigureAppConfiguration(config => config.AddJsonFile("appsettings.json", optional: true, reloadOnChange: true))
-            .UseSerilog((context, services, logger) => logger
-                .ReadFrom.Configuration(context.Configuration)
-                .ReadFrom.Services(services)
-                .Enrich.FromLogContext()
-                .WriteTo.File(
-                    Pencil2Options.LogPath(),
-                    rollingInterval: RollingInterval.Day,
-                    retainedFileCountLimit: 14,
-                    shared: false,
-                    formatProvider: System.Globalization.CultureInfo.InvariantCulture))
+            .UseSerilog((context, services, logger) =>
+            {
+                // M8: the log folder follows the configured DbPath instead of
+                // the hard-coded LocalApplicationData\Pencil2.
+                string logPath = Pencil2Options.FromConfiguration(context.Configuration).LogPath();
+                Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
+                logger
+                    .ReadFrom.Configuration(context.Configuration)
+                    .ReadFrom.Services(services)
+                    .Enrich.FromLogContext()
+                    .WriteTo.File(
+                        logPath,
+                        rollingInterval: RollingInterval.Day,
+                        retainedFileCountLimit: 14,
+                        shared: false,
+                        formatProvider: System.Globalization.CultureInfo.InvariantCulture);
+            })
             .ConfigureServices((context, services) => ConfigureServices(services, context.Configuration))
             .Build();
 
@@ -79,7 +85,9 @@ public static class AppHostFactory
         services.AddSingleton<IFilterManager, FilterManager>();
         services.AddSingleton<Navigation.PageRegistry>();
         services.AddSingleton<Navigation.INavigationService, Navigation.NavigationService>();
-        services.AddSingleton<Theming.ThemeManager>();
+        services.AddSingleton(_ => new Theming.ThemeManager(Path.Combine(options.DataDir, "settings.json")));
+        services.AddSingleton<Students.IStudentListFilterStore>(
+            _ => new Students.JsonStudentListFilterStore(Path.Combine(options.DataDir, "students-list-filters.json")));
         services.AddSingleton<SingleInstanceService>();
         // Key provisioning: login/first-run unlocks via DatabaseKeyManager
         // and provisions the result into this shared source (null until

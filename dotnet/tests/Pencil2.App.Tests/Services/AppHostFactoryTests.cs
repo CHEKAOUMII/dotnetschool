@@ -1,3 +1,5 @@
+using System.IO;
+using Microsoft.Extensions.Configuration;
 using Pencil2.App.Services;
 using Xunit;
 
@@ -22,5 +24,22 @@ public sealed class AppHostFactoryTests
         Assert.Equal(
             "حدث خطأ غير متوقع",
             AppHostFactory.UnhandledMessage("حدث خطأ غير متوقع", new InvalidOperationException(string.Empty)));
+    }
+
+    [Fact]
+    public void LogsFollowTheConfiguredDatabaseDirectory()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "p2-data-" + Guid.NewGuid().ToString("N"));
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["DbPath"] = Path.Combine(dir, "custom.db"),
+            })
+            .Build();
+
+        Pencil2Options options = Pencil2Options.FromConfiguration(configuration);
+
+        Assert.Equal(dir, options.DataDir);
+        Assert.Equal(Path.Combine(dir, "logs", "pencil2-.log"), options.LogPath());
     }
 }
