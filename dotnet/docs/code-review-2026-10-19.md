@@ -20,10 +20,10 @@ Paths are relative to `dotnet/`.
 > * **Latent, not live:** `IElectronDbImporter`, `SqliteImportTarget` and the backup restore path
 >   have **no production caller** (see §4). C3, C4, H19, H20, H22-H25 are pre-ship blockers for
 >   when the importer is wired up; they cannot affect a user today.
-> * **Baseline re-run:** `dotnet build` → 0 warnings, 0 errors; Domain.Tests 10/10 and
->   Application.Tests 620/620 passed. App.Tests and Infrastructure.Tests were **not** re-run:
->   App.Tests contains `AccountProvisioning` (H13), which writes to the real
->   `%LocalAppData%\Pencil2` database. The 1 039 total and timings above are unconfirmed.
+> * **Baseline re-run (2026-10-20, after the H13 fix):** `dotnet build` → 0 warnings, 0 errors;
+>   **Domain.Tests 10 · Application.Tests 620 · Infrastructure.Tests 219 · App.Tests 192 = 1 041
+>   passed, 0 failed** (App.Tests 6 m 08 s, Infrastructure.Tests 1 m 58 s). The earlier 1 039 figure
+>   is superseded.
 
 **Totals (after verification): 3 Critical · 26 High · 38 Medium · ~24 Low/design.**
 
@@ -873,46 +873,46 @@ empty when the source `students` table has no `cycle_code`.
 
 | Item | Work | Done when |
 |---|---|---|
-| 0.1 | Ask the user to commit or branch the current working tree. The review was done against ~70 modified and many untracked files, none committed. | The working tree is on a branch and `git status` is clean, or the user has explicitly said to work on top of it. |
-| 0.2 ⚖ D1 | **Migration baseline was replaced.** `HEAD` has `20261008223126_0001_Baseline`; the working tree deletes it and adds `20261018152309_0001_Baseline`. A DB that recorded the old ID in `__EFMigrationsHistory` will try to apply the new baseline on the next `MigrateAsync`, which most likely fails with "table already exists" (not tested). A dev DB exists at `%LocalAppData%\Pencil2\pencil2.db` (2.4 MB, last written 2026-10-19); which baseline it is on was not checked (it is encrypted). | D1 is decided and recorded in `src/Pencil2.Infrastructure/Migrations/README.md`. If "recreate": the steps to reset a dev DB are written down. If "keep": a bridging step exists and is tested against a DB created from the old baseline. |
-| 0.3 | **H13.** Make `AccountProvisioning` use a temp data dir through `TestHost`, or move it to `dotnet/tools/` as a script. | No test references `SpecialFolder.LocalApplicationData` outside `TestHost`. A full `dotnet test Pencil2.sln` leaves the `LastWriteTime` of `%LocalAppData%\Pencil2\pencil2.db` and `keys.json` unchanged. |
-| 0.4 | Run the full suite and record the real baseline (counts and durations per project). | The header of this file shows measured numbers instead of the unconfirmed "1 039 passed". |
+| 0.1 | Ask the user to commit or branch the current working tree. The review was done against ~70 modified and many untracked files, none committed. | The working tree is on a branch and `git status` is clean, or the user has explicitly said to work on top of it. ✅ fixed (`code-review-2026-10-19-fixes`, checkpoint `fa883ca`) |
+| 0.2 ⚖ D1 | **Migration baseline was replaced.** `HEAD` has `20261008223126_0001_Baseline`; the working tree deletes it and adds `20261018152309_0001_Baseline`. A DB that recorded the old ID in `__EFMigrationsHistory` will try to apply the new baseline on the next `MigrateAsync`, which most likely fails with "table already exists" (not tested). A dev DB exists at `%LocalAppData%\Pencil2\pencil2.db` (2.4 MB, last written 2026-10-19); which baseline it is on was not checked (it is encrypted). | D1 is decided and recorded in `src/Pencil2.Infrastructure/Migrations/README.md`. If "recreate": the steps to reset a dev DB are written down. If "keep": a bridging step exists and is tested against a DB created from the old baseline. ✅ fixed — D1 = recreate; reset steps recorded in `Migrations/README.md` |
+| 0.3 | **H13.** Make `AccountProvisioning` use a temp data dir through `TestHost`, or move it to `dotnet/tools/` as a script. | No test references `SpecialFolder.LocalApplicationData` outside `TestHost`. A full `dotnet test Pencil2.sln` leaves the `LastWriteTime` of `%LocalAppData%\Pencil2\pencil2.db` and `keys.json` unchanged. ✅ fixed — verified timestamps unchanged (db 13:47:07, keys 15:37:26) |
+| 0.4 | Run the full suite and record the real baseline (counts and durations per project). | The header of this file shows measured numbers instead of the unconfirmed "1 039 passed". ✅ fixed — 1 041 passed / 0 failed recorded in the header |
 
 #### Step 1 — Data safety
 
 | Item | Work | Done when (test) |
 |---|---|---|
-| H8 | Write `keys.json` atomically: temp file, flush, then `File.Replace` or `File.Move(overwrite: true)`. Copy `keys.json` next to each backup and rotate it with the backup. | A test shows `Save` never leaves a partial `keys.json` (old content stays intact if the write throws). A backup run produces a key-file copy beside the `.db`. |
-| H7 | Before `MigrateAsync`, if `GetPendingMigrationsAsync()` is non-empty **and** the DB already has applied migrations, create a backup; abort startup if that fails. | Test: pending migration on an existing DB → backup file exists before migration runs. Fresh DB → no backup. Backup failure → startup aborts with a clear message. |
-| C1 | `SchoolIdentityViewModel`: load on activation (`IPageActivation`), keep Save disabled until loaded, and implement `IDirtyAware`. | Test: activation loads the stored values. Save is not executable before load. Saving after editing one field leaves the other 11 unchanged. |
+| H8 | Write `keys.json` atomically: temp file, flush, then `File.Replace` or `File.Move(overwrite: true)`. Copy `keys.json` next to each backup and rotate it with the backup. | A test shows `Save` never leaves a partial `keys.json` (old content stays intact if the write throws). A backup run produces a key-file copy beside the `.db`. ✅ fixed — `DatabaseKeyManagerAtomicSaveTests`, `EncryptedBackupServiceKeyCopyTests` |
+| H7 | Before `MigrateAsync`, if `GetPendingMigrationsAsync()` is non-empty **and** the DB already has applied migrations, create a backup; abort startup if that fails. | Test: pending migration on an existing DB → backup file exists before migration runs. Fresh DB → no backup. Backup failure → startup aborts with a clear message. ✅ fixed — `PreMigrationBackupTests` (3) |
+| C1 | `SchoolIdentityViewModel`: load on activation (`IPageActivation`), keep Save disabled until loaded, and implement `IDirtyAware`. | Test: activation loads the stored values. Save is not executable before load. Saving after editing one field leaves the other 11 unchanged. ✅ fixed — `SchoolIdentityViewModelTests` (+ guard in `NavigationGuardTests`) |
 
 #### Step 2 — Visible surface
 
 | Item | Work | Done when (test) |
 |---|---|---|
-| H1 ⚖ D6 | Unregistered page ids: hide them, show them as "coming soon", or toast when `NavigateAsync` returns `false`. | Test: for every role, every sidebar id is either registered or explicitly marked unavailable. A `false` from navigation produces user feedback. |
-| H2, H17 | Implement `IPageActivation` on Absences, AbsenceAnalytics, AbsenceWeekly, Correspondence, Staff and Teachers. Seed `SchoolYear` from `ISchoolYearProvider`. Teachers: catch errors in `RefreshAsync` and set `StatusMessage`. Keep DB reads off the UI thread, resuming with `ConfigureAwait(true)`. | Test per VM: `ActivateAsync` populates the page. Teachers: an `UnavailablePort` or empty year shows a message instead of an unobserved exception. |
-| H4 | Add `SelectCardCommand` to `ImportCenterViewModel`; ignore disabled cards. | Test: executing it with the StudentStatus card selects it; executing it with a disabled card does nothing. |
-| H15 | Make the **Students** `ViewModelBase` (`StudentsListViewModel.cs:29`, not the Shell one) implement `IDirtyAware`. | Test: navigating away from a dirty StudentEditor, SchoolIdentity or StageRules page triggers the confirm guard. |
-| H3 | `StudentCardQuery` loads the active rule set for (year, cycle) and sets `RuleSet`. | Test: a student with grades and an active rule set gets a non-null general average. |
+| H1 ⚖ D6 | Unregistered page ids: hide them, show them as "coming soon", or toast when `NavigateAsync` returns `false`. | Test: for every role, every sidebar id is either registered or explicitly marked unavailable. A `false` from navigation produces user feedback. ✅ fixed — D6 = hide; `SidebarTests` (3 roles test + 23 hidden ids) |
+| H2, H17 | Implement `IPageActivation` on Absences, AbsenceAnalytics, AbsenceWeekly, Correspondence, Staff and Teachers. Seed `SchoolYear` from `ISchoolYearProvider`. Teachers: catch errors in `RefreshAsync` and set `StatusMessage`. Keep DB reads off the UI thread, resuming with `ConfigureAwait(true)`. | Test per VM: `ActivateAsync` populates the page. Teachers: an `UnavailablePort` or empty year shows a message instead of an unobserved exception. ✅ fixed — `PageActivationTests` (4), `StaffViewModelActivationTests` (2), `TeachersViewModelListTests` (+2) |
+| H4 | Add `SelectCardCommand` to `ImportCenterViewModel`; ignore disabled cards. | Test: executing it with the StudentStatus card selects it; executing it with a disabled card does nothing. ✅ fixed — `ImportCenterViewModelTests` (+2) |
+| H15 | Make the **Students** `ViewModelBase` (`StudentsListViewModel.cs:29`, not the Shell one) implement `IDirtyAware`. | Test: navigating away from a dirty StudentEditor, SchoolIdentity or StageRules page triggers the confirm guard. ✅ fixed — `NavigationGuardTests` (3) |
+| H3 | `StudentCardQuery` loads the active rule set for (year, cycle) and sets `RuleSet`. | Test: a student with grades and an active rule set gets a non-null general average. ✅ fixed — `StudentCardQueryTests` (+2) |
 
 #### Step 3 — Key and auth hardening
 
 | Item | Work | Done when (test) |
 |---|---|---|
-| H21 ⚖ D3 | Re-wrap the DB-key password slot when the relevant password changes. | D3 decided. Test: after the reset, `UnlockWithPassword(newPassword)` succeeds and the old password fails. |
-| H16 | Clamp PBKDF2 iterations (e.g. ≤ 2 000 000) and expected key length (== 32) before deriving. | Test: `pbkdf2$2000000000$…` returns `false` quickly; a huge hex length returns `false`. |
-| M22 | Convert `JsonException` from `Load()` and `OverflowException`/bad lengths from `Unwrap` into `KeyUnlockException` on the password and recovery paths. | Test: truncated or invalid `keys.json` → `KeyUnlockException` from both unlock paths. |
-| RecoveryKey | Add the missing tests. | Test: `Format`→`TryParse` round-trips random keys; unlocking with a recovery key works end to end. |
-| M23 ⚖ D4 | Raise PBKDF2 iterations only after the decision. | D4 decided; existing hashes still verify and get rehashed on login. |
+| H21 ⚖ D3 | Re-wrap the DB-key password slot when the relevant password changes. | D3 decided. Test: after the reset, `UnlockWithPassword(newPassword)` succeeds and the old password fails. ✅ fixed — D3 = first-run admin owns the slot (id stored in `keys.json`); owner resets re-wrap before the hash write, other admins get a warning. `UserAdminPasswordResetTests` (6), `DatabaseKeyManagerHardeningTests` (+2) |
+| H16 | Clamp PBKDF2 iterations (e.g. ≤ 2 000 000) and expected key length (== 32) before deriving. | Test: `pbkdf2$2000000000$…` returns `false` quickly; a huge hex length returns `false`. ✅ fixed — `PasswordHasherTests` (4) |
+| M22 | Convert `JsonException` from `Load()` and `OverflowException`/bad lengths from `Unwrap` into `KeyUnlockException` on the password and recovery paths. | Test: truncated or invalid `keys.json` → `KeyUnlockException` from both unlock paths. ✅ fixed — `DatabaseKeyManagerHardeningTests` (3 corrupt-file cases) |
+| RecoveryKey | Add the missing tests. | Test: `Format`→`TryParse` round-trips random keys; unlocking with a recovery key works end to end. ✅ fixed — `RecoveryKeyTests` (5) |
+| M23 ⚖ D4 | Raise PBKDF2 iterations only after the decision. | D4 decided; existing hashes still verify and get rehashed on login. ✅ fixed — D4 = 600 000 for user hashes and the DB-key KEK; `PasswordHasherTests` pins both |
 
 #### Step 4 — Access rules
 
 | Item | Work | Done when (test) |
 |---|---|---|
-| H18 | Build `HighRiskActions` from `nameof(ImportKind.…)`; drop the hyphenated strings. | Test: a StudentStatus cycle mismatch is `Block`, not a warning. |
-| M2 | Make `authorizedCodes is null` fail closed for restricted roles; check callers still pass a loaded set. | Test: restricted role + null set → Forbidden; full-access roles unaffected. |
-| H5 ⚖ D5 | Enforce `page_role_access` overrides only after the decision. Load the overrides into the cache at startup so the sync paths see them. | D5 decided. Test: an override row changes `GetAllowedPages`/`CanAccess`. |
+| H18 | Build `HighRiskActions` from `nameof(ImportKind.…)`; drop the hyphenated strings. | Test: a StudentStatus cycle mismatch is `Block`, not a warning. ✅ fixed — `ImportPreflightPolicyTests` (+1) |
+| M2 | Make `authorizedCodes is null` fail closed for restricted roles; check callers still pass a loaded set. | Test: restricted role + null set → Forbidden; full-access roles unaffected. ✅ fixed — `CycleAccessTests` (6) |
+| H5 ⚖ D5 | Enforce `page_role_access` overrides only after the decision. Load the overrides into the cache at startup so the sync paths see them. | D5 decided. Test: an override row changes `GetAllowedPages`/`CanAccess`. ✅ fixed — D5 = enforce fully; `PageRegistry.LoadOverridesAsync` runs before login, bulk query added. `PageOverrideTests` (4) |
 
 #### Step 5 — Correctness cluster (one change per line)
 
