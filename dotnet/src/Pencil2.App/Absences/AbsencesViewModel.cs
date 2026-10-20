@@ -22,7 +22,7 @@ public sealed class AbsencesViewModel : INotifyPropertyChanged, IPageActivation
     private IReadOnlyList<AbsenceDto> _rows = [];
     private string? _statusMessage;
 
-    public AbsencesViewModel(AbsenceService service, string cycleCode, ISchoolYearProvider? schoolYears = null)
+    public AbsencesViewModel(AbsenceService service, [CycleCode] string cycleCode, ISchoolYearProvider? schoolYears = null)
     {
         _service = service;
         _cycleCode = cycleCode;

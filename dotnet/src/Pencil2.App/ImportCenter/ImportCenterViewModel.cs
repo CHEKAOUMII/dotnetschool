@@ -787,7 +787,15 @@ public sealed class ImportCenterViewModel : ObservableObject
             sb.AppendLine(CultureInfo.InvariantCulture, $"الصف {r.RowNumber}: [{r.Code}] {r.Detail}");
         }
 
-        Clipboard.SetText(sb.ToString());
-        _prompts.Toast("تم نسخ ملخص التقرير للحافظة.");
+        try
+        {
+            Clipboard.SetText(sb.ToString());
+            _prompts.Toast("تم نسخ ملخص التقرير للحافظة.");
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            // Clipboard can be locked by another process; never crash the page.
+            _prompts.Toast("تعذر النسخ إلى الحافظة. حاول مرة أخرى.");
+        }
     }
 }

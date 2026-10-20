@@ -20,7 +20,7 @@ public sealed class AbsenceAnalyticsViewModel : INotifyPropertyChanged, IPageAct
     private AbsenceStatsDto? _stats;
     private IReadOnlyList<AnalyticsBand> _ratioBuckets = [];
 
-    public AbsenceAnalyticsViewModel(AbsenceService service, string cycleCode, ISchoolYearProvider? schoolYears = null)
+    public AbsenceAnalyticsViewModel(AbsenceService service, [CycleCode] string cycleCode, ISchoolYearProvider? schoolYears = null)
     {
         _service = service;
         _cycleCode = cycleCode;

@@ -48,7 +48,7 @@ public sealed class AbsenceWeeklyViewModel : INotifyPropertyChanged, IPageActiva
     private string? _notice;
 
     public AbsenceWeeklyViewModel(
-        string cycleCode = "",
+        [CycleCode] string cycleCode = "",
         IStudentRepository? students = null,
         AbsenceService? absences = null,
         ISchoolYearProvider? schoolYears = null)

@@ -23,7 +23,7 @@ public sealed class CorrespondenceViewModel : INotifyPropertyChanged, IPageActiv
     private string? _statusMessage;
 
     public CorrespondenceViewModel(
-        CorrespondenceService service, string cycleCode, ISchoolYearProvider? schoolYears = null)
+        CorrespondenceService service, [CycleCode] string cycleCode, ISchoolYearProvider? schoolYears = null)
     {
         _service = service;
         _cycleCode = cycleCode;

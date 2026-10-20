@@ -90,7 +90,7 @@
           <ControlTemplate TargetType="ProgressBar">
             <Grid>
               <Border Background="{TemplateBinding Background}" CornerRadius="3" />
-              <Border x:Name="PART_Track">
+              <Border x:Name="PART_Track" FlowDirection="RightToLeft">
                 <Border x:Name="PART_Indicator" HorizontalAlignment="Left" CornerRadius="3"
                         Background="{TemplateBinding Foreground}" />
               </Border>
