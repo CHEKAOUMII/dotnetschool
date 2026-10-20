@@ -17,23 +17,38 @@ public sealed record UnresolvedWorklistItem(
     double? Score,
     string Status);
 
+/// <summary>
+/// M27: writes an accepted canonical value back to the entity row that produced
+/// the unresolved reference, so the worklist does not report success while the
+/// lookup column stays NULL.
+/// </summary>
+public interface IUnresolvedEntityWriter
+{
+    Task<int> ApplyAsync(
+        string entityType, long entityRowId, string columnName, string canonical,
+        CancellationToken ct = default);
+}
+
 public sealed class UnresolvedWorklistService
 {
     private readonly IUnresolvedReferenceSink _sink;
     private readonly IAliasWriter _aliases;
     private readonly Func<CancellationToken, Task<int>>? _reResolve;
     private readonly TimeProvider _clock;
+    private readonly IUnresolvedEntityWriter? _entityWriter;
 
     public UnresolvedWorklistService(
         IUnresolvedReferenceSink sink,
         IAliasWriter aliases,
         Func<CancellationToken, Task<int>>? reResolve = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        IUnresolvedEntityWriter? entityWriter = null)
     {
         _sink = sink;
         _aliases = aliases;
         _reResolve = reResolve;
         _clock = clock ?? TimeProvider.System;
+        _entityWriter = entityWriter;
     }
 
     /// <summary>Visible unresolved count (pending rows).</summary>
@@ -95,10 +110,14 @@ public sealed class UnresolvedWorklistService
                     $"Column '{columnName}' has no accept path (teacher aliases resolve via the teacher record, not the worklist).");
         }
 
+        int applied = _entityWriter is null
+            ? 0
+            : await _entityWriter.ApplyAsync(entityType, entityRowId, columnName, suggestion, ct)
+                .ConfigureAwait(false);
         await _sink.MarkReviewedAsync(
             entityType, entityRowId, columnName, UnresolvedStatus.Accepted,
             reviewedBy, _clock.GetUtcNow().UtcDateTime, ct).ConfigureAwait(false);
-        return await ReResolveAsync(ct).ConfigureAwait(false);
+        return applied + await ReResolveAsync(ct).ConfigureAwait(false);
     }
 
     public async Task RejectAsync(

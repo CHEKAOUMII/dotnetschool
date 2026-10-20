@@ -254,6 +254,63 @@ public sealed class UnresolvedWorklistTests : IDisposable
     }
 
     [Fact]
+    public async Task AcceptWritesTheCanonicalValueBackToTheEntityRow()
+    {
+        Pencil2DbContextFactory factory = TargetFactory("writeback.db");
+        string dbPath = Path.Combine(_dir, "writeback.db");
+        await using (Pencil2DbContext db = factory.CreateDbContext())
+        {
+            await db.Database.ExecuteSqlRawAsync(
+                "CREATE TABLE students (id INTEGER PRIMARY KEY, level TEXT);");
+            await db.Database.ExecuteSqlRawAsync(
+                """
+                CREATE TABLE unresolved_reference (
+                  id INTEGER PRIMARY KEY AUTOINCREMENT,
+                  entity_type TEXT NOT NULL,
+                  entity_row_id INTEGER NOT NULL,
+                  column_name TEXT NOT NULL,
+                  raw_text TEXT NOT NULL,
+                  suggested_canonical TEXT,
+                  score REAL,
+                  status TEXT NOT NULL,
+                  reviewed_by TEXT,
+                  reviewed_at TEXT,
+                  created_at TEXT,
+                  updated_at TEXT,
+                  deleted_at TEXT,
+                  UNIQUE (entity_type, entity_row_id, column_name));
+                """);
+            await db.Database.ExecuteSqlRawAsync("INSERT INTO students (id, level) VALUES (3, NULL);");
+        }
+
+        var sink = new EfUnresolvedReferenceStore(factory);
+        await sink.UpsertAsync(PendingRow(suggested: "TCS"));
+        var service = new UnresolvedWorklistService(
+            sink, new RecordingAliasWriter(), entityWriter: new EfUnresolvedEntityWriter(factory));
+
+        int applied = await service.AcceptSuggestionAsync(
+            "students", 3, "level", "reviewer", scopeCycle: Qualifiant);
+
+        Assert.Equal(1, applied);
+        await using SqliteConnection connection = SqliteConnectionFactory.Create(dbPath);
+        await SqliteConnectionFactory.ApplyKeyAndPragmasAsync(connection, _key);
+        await using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = "SELECT level FROM students WHERE id = 3;";
+        Assert.Equal("TCS", await command.ExecuteScalarAsync());
+    }
+
+    [Fact]
+    public async Task AcceptRejectsAnUnboundEntityColumn()
+    {
+        Pencil2DbContextFactory factory = TargetFactory("unbound.db");
+        await EnsureTargetAsync(factory);
+        var writer = new EfUnresolvedEntityWriter(factory);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            writer.ApplyAsync("students", 3, "password_hash", "x"));
+    }
+
+    [Fact]
     public async Task AcceptRoutesLevelAndSectionKindsToTheirHomes()
     {
         var sink = new InMemoryUnresolvedReferenceStore();

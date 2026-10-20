@@ -46,6 +46,7 @@ public static class Pencil2ServiceCollectionExtensions
         services.AddTransient<IStudentRepository, EfStudentRepository>();
         services.AddTransient<IUnresolvedReferenceSink, EfUnresolvedReferenceStore>();
         services.AddTransient<IAliasWriter, EfAliasWriter>();
+        services.AddTransient<IUnresolvedEntityWriter, EfUnresolvedEntityWriter>();
         services.AddTransient<IAbsenceRepository, EfAbsenceRepository>();
         services.AddTransient<ICorrespondenceRepository, EfCorrespondenceRepository>();
         services.AddTransient<EfAbsenceStudentResolver>();
@@ -60,7 +61,12 @@ public static class Pencil2ServiceCollectionExtensions
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.TryAddSingleton(LookupResolvePolicy.Default);
         services.AddTransient<ILookupResolveStage, LookupResolveStage>();
-        services.AddTransient<UnresolvedWorklistService>();
+        services.AddTransient(sp => new UnresolvedWorklistService(
+            sp.GetRequiredService<IUnresolvedReferenceSink>(),
+            sp.GetRequiredService<IAliasWriter>(),
+            reResolve: null,
+            clock: sp.GetService<TimeProvider>(),
+            entityWriter: sp.GetRequiredService<IUnresolvedEntityWriter>()));
         services.AddTransient<IElectronDbImporter, ElectronDbImporter>();
         services.AddTransient<SqliteImportTarget>();
         return services;
