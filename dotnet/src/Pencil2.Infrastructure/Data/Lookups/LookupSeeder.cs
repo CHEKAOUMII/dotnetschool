@@ -199,7 +199,7 @@ public static class LookupSeeder
             row.Source = RuleSource.Official;
             row.SeedVersion = LookupSeedData.SeedVersion;
             row.LabelAr = labelAr;
-            row.LabelFr = labelFr;
+            row.LabelFr = labelFr ?? row.LabelFr;
             row.SortOrder = sortOrder;
         });
 
@@ -209,7 +209,7 @@ public static class LookupSeeder
             row.Source = RuleSource.Official;
             row.SeedVersion = LookupSeedData.SeedVersion;
             row.LabelAr = labelAr;
-            row.LabelFr = labelFr;
+            row.LabelFr = labelFr ?? row.LabelFr;
             row.SortOrder = sortOrder;
         });
 
@@ -219,7 +219,7 @@ public static class LookupSeeder
             row.Source = RuleSource.Official;
             row.SeedVersion = LookupSeedData.SeedVersion;
             row.LabelAr = labelAr;
-            row.LabelFr = labelFr;
+            row.LabelFr = labelFr ?? row.LabelFr;
             row.SortOrder = sortOrder;
         });
 

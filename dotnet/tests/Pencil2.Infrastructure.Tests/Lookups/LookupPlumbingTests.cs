@@ -200,6 +200,7 @@ public sealed class LookupPlumbingTests
                 EducationSubject outdated = await db.EducationSubjects.SingleAsync(e => e.SubjectCode == "ENGLISH");
                 outdated.SeedVersion = 0;
                 outdated.LabelAr = "stale";
+                outdated.LabelFr = "Anglais (custom)";
                 // Newer stored version: incoming seed is older, ignored.
                 EducationSubject newer = await db.EducationSubjects.SingleAsync(e => e.SubjectCode == "GERMAN");
                 newer.SeedVersion = 99;
@@ -210,6 +211,7 @@ public sealed class LookupPlumbingTests
                 legacy.SeedVersion = null;
                 legacy.IsActive = false;
                 legacy.LabelAr = "legacy";
+                legacy.LabelFr = "Italien (custom)";
                 await db.SaveChangesAsync();
             }
 
@@ -239,6 +241,7 @@ public sealed class LookupPlumbingTests
                 EducationSubject outdated = await db.EducationSubjects.SingleAsync(e => e.SubjectCode == "ENGLISH");
                 Assert.Equal(LookupSeedData.SeedVersion, outdated.SeedVersion);
                 Assert.Equal("اللغة الإنجليزية", outdated.LabelAr);
+                Assert.Equal("Anglais (custom)", outdated.LabelFr);
 
                 EducationSubject newer = await db.EducationSubjects.SingleAsync(e => e.SubjectCode == "GERMAN");
                 Assert.Equal(99, newer.SeedVersion);
@@ -249,6 +252,7 @@ public sealed class LookupPlumbingTests
                 Assert.Equal(RuleSource.Official, legacy.Source);
                 Assert.Equal(LookupSeedData.SeedVersion, legacy.SeedVersion);
                 Assert.False(legacy.IsActive); // deactivate-only: adoption never reactivates
+                Assert.Equal("Italien (custom)", legacy.LabelFr);
             }
         }
         finally
