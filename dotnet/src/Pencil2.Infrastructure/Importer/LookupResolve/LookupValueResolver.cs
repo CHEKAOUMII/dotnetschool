@@ -23,6 +23,8 @@ public static class LookupRules
     public const string NullCycleInferred = "null-cycle-inferred";
     public const string NullCycleReview = "null-cycle-review";
     public const string ReviewedDrop = "reviewed-drop";
+    public const string NormalizedCrossCycle = NormalizedPrefix + "cross-cycle";
+    public const string NormalizedNoScope = NormalizedPrefix + "no-scope";
 }
 
 /// <summary>One resolved cell. Null ResolvedCode with neither flag = entity NULL.</summary>
@@ -94,7 +96,7 @@ public sealed class LookupValueResolver
             return new LookupResolution(union[0], LookupRules.Alias, null, null, false, false, null);
         }
 
-        return ResolveNormalized(table, bound, trimmed);
+        return ResolveNormalized(table, bound, trimmed, scope);
     }
 
     private bool TryExact(string kind, string scope, string trimmed, out string canonical)
@@ -109,7 +111,7 @@ public sealed class LookupValueResolver
         return _catalog.TryExactScoped(kind, scope, trimmed, out canonical);
     }
 
-    private LookupResolution ResolveNormalized(string table, BoundColumn bound, string trimmed)
+    private LookupResolution ResolveNormalized(string table, BoundColumn bound, string trimmed, string scope)
     {
         if (!_pipelines.TryGetValue(bound.Lookup, out NameResolver? pipeline))
         {
@@ -129,6 +131,24 @@ public sealed class LookupValueResolver
             string code = _catalog.CandidateCode(bound.Lookup, index);
             if (code.Length > 0)
             {
+                // H25: NameResolver candidates are global, so a normalized name can
+                // match a code from another cycle. The exact and alias paths are
+                // already scope-isolated; the normalized fallback must be too.
+                if (IsScopedKind(bound.Lookup))
+                {
+                    if (scope.Length == 0)
+                    {
+                        return Fail(table, bound, LookupRules.NormalizedNoScope, code, match.Confidence,
+                            "cycle unknown: normalized auto-apply refused");
+                    }
+
+                    if (!_catalog.ScopedCodes(bound.Lookup, scope).Contains(code))
+                    {
+                        return Fail(table, bound, LookupRules.NormalizedCrossCycle, code, match.Confidence,
+                            $"normalized match '{code}' is not in cycle '{scope}'");
+                    }
+                }
+
                 return new LookupResolution(
                     code, LookupRules.NormalizedPrefix + match.MatchType, null, match.Confidence, false, false, null);
             }
@@ -144,6 +164,15 @@ public sealed class LookupValueResolver
 
         return Fail(table, bound, LookupRules.Unmatched, null, null, null);
     }
+
+    /// <summary>
+    /// Level/section/stream codes are cycle-scoped in the target; subject, cycle
+    /// and teacher codes are global.
+    /// </summary>
+    private static bool IsScopedKind(string kind) =>
+        string.Equals(kind, LookupKinds.Level, StringComparison.Ordinal)
+        || string.Equals(kind, LookupKinds.Section, StringComparison.Ordinal)
+        || string.Equals(kind, LookupKinds.Stream, StringComparison.Ordinal);
 
     private (string? Suggested, double? Score) TopFuzzy(string kind, NameMatch match)
     {

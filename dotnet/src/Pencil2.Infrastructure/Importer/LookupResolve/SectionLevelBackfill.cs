@@ -22,7 +22,7 @@ public sealed record SectionLevelBackfillResult(
 
 public interface ISectionLevelWriter
 {
-    Task ApplyAsync(SectionLevelBackfillResult plan, CancellationToken ct = default);
+    Task<ImportBatchResult> ApplyAsync(SectionLevelBackfillResult plan, CancellationToken ct = default);
 }
 
 /// <summary>Import-time writer: backfilled rows flow through the target transaction.</summary>
@@ -32,11 +32,11 @@ public sealed class TargetSectionsLevelWriter : ISectionLevelWriter
 
     public TargetSectionsLevelWriter(IImportTarget target) => _target = target;
 
-    public async Task ApplyAsync(SectionLevelBackfillResult plan, CancellationToken ct = default)
+    public async Task<ImportBatchResult> ApplyAsync(SectionLevelBackfillResult plan, CancellationToken ct = default)
     {
         if (plan.Updates.Count == 0)
         {
-            return;
+            return new ImportBatchResult(0, []);
         }
 
         Dictionary<long, SectionLevelUpdate> byId = plan.Updates.ToDictionary(u => u.SectionId);
@@ -58,7 +58,7 @@ public sealed class TargetSectionsLevelWriter : ISectionLevelWriter
 
         if (rows.Count == 0)
         {
-            return;
+            return new ImportBatchResult(0, []);
         }
 
         List<string> columns = rows[0].Keys.ToList();
@@ -68,8 +68,9 @@ public sealed class TargetSectionsLevelWriter : ISectionLevelWriter
         }
 
         await _target.BeginTableAsync("sections", columns, ct).ConfigureAwait(false);
-        await _target.WriteBatchAsync("sections", rows, ct).ConfigureAwait(false);
+        ImportBatchResult written = await _target.WriteBatchAsync("sections", rows, ct).ConfigureAwait(false);
         await _target.CompleteTableAsync("sections", ct).ConfigureAwait(false);
+        return written;
     }
 }
 
@@ -82,7 +83,8 @@ public sealed class SqliteSectionLevelWriter : ISectionLevelWriter
 
     public SqliteSectionLevelWriter(DbConnection target) => _target = target;
 
-    public async Task ApplyAsync(SectionLevelBackfillResult plan, CancellationToken ct = default)
+    public async Task<ImportBatchResult> ApplyAsync(
+        SectionLevelBackfillResult plan, CancellationToken ct = default)
     {
         foreach (SectionLevelUpdate update in plan.Updates)
         {
@@ -98,6 +100,8 @@ public sealed class SqliteSectionLevelWriter : ISectionLevelWriter
             cmd.Parameters.Add(id);
             await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
+
+        return new ImportBatchResult(plan.Updates.Count, []);
     }
 }
 

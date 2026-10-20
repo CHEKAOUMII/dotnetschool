@@ -10,6 +10,7 @@ namespace Pencil2.Infrastructure.Importer;
 public static class TimestampNormalizer
 {
     public const string Format = "yyyy-MM-ddTHH:mm:ss.fffZ";
+    public const string DateFormat = "yyyy-MM-dd";
 
     private static readonly string[] SqliteFormats =
     {
@@ -22,6 +23,16 @@ public static class TimestampNormalizer
         "yyyy-MM-dd'T'HH:mm:ss.ff",
         "yyyy-MM-dd'T'HH:mm:ss.fff",
         "yyyy-MM-dd",
+    };
+
+    private static readonly string[] DateFormats =
+    {
+        DateFormat,
+        "yyyy-M-d",
+        "yyyy/MM/dd",
+        "yyyy/M/d",
+        "yyyy-MM-dd HH:mm:ss",
+        "yyyy-MM-dd'T'HH:mm:ss",
     };
 
     /// <summary>
@@ -83,6 +94,44 @@ public static class TimestampNormalizer
         }
 
         rejectReason = $"Unparseable timestamp: '{text}'";
+        return null;
+    }
+
+    /// <summary>
+    /// Normalizes one raw source value to a calendar date (<c>yyyy-MM-dd</c>).
+    /// Returns null when the value must go to rejects (with
+    /// <paramref name="rejectReason"/> set).
+    /// </summary>
+    public static string? NormalizeDate(object? raw, out string? rejectReason)
+    {
+        rejectReason = null;
+        if (raw is null || raw is DBNull)
+        {
+            return null;
+        }
+
+        string? text = Convert.ToString(raw, CultureInfo.InvariantCulture)?.Trim();
+        if (string.IsNullOrEmpty(text))
+        {
+            return null;
+        }
+
+        // Offset-bearing ISO instants only: the offset makes the calendar date
+        // unambiguous. Everything else must match an explicit legacy format so an
+        // ambiguous d/m vs m/d string is rejected instead of guessed.
+        if ((text.EndsWith('Z') || text.Contains('+', StringComparison.Ordinal))
+            && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTimeOffset dto))
+        {
+            return dto.UtcDateTime.ToString(DateFormat, CultureInfo.InvariantCulture);
+        }
+
+        if (DateTime.TryParseExact(text, DateFormats, CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out DateTime date))
+        {
+            return date.ToString(DateFormat, CultureInfo.InvariantCulture);
+        }
+
+        rejectReason = $"Unparseable date: '{text}'";
         return null;
     }
 

@@ -41,6 +41,28 @@ public sealed record ImportReport(
     public long TotalRejectedRows => Rejects.Count;
 }
 
+/// <summary>How the target stores a source column (drives import-time normalization).</summary>
+public enum ImportColumnKind
+{
+    None,
+    Timestamp,
+    Date,
+}
+
+/// <summary>
+/// Outcome of one batch write. Rejected rows are counted and reported instead of
+/// aborting the whole import (H23).
+/// </summary>
+public sealed record ImportBatchResult(long WrittenRows, IReadOnlyList<ImportReject> Rejects)
+{
+    /// <summary>
+    /// Row keys that were quarantined on an earlier attempt and are now written
+    /// (the section backfill recovery, C3d): the importer drops their provisional
+    /// quarantine rejects so the final counts match the database.
+    /// </summary>
+    public IReadOnlyList<string> RecoveredRowKeys { get; init; } = [];
+}
+
 /// <summary>
 /// Target writer port. Implemented over the encrypted EF target by the data
 /// package; the importer itself only reads the plaintext source.
@@ -49,9 +71,36 @@ public sealed record ImportReport(
 public interface IImportTarget
 {
     Task BeginTableAsync(string table, IReadOnlyList<string> columns, CancellationToken ct = default);
-    Task WriteBatchAsync(string table, IReadOnlyList<IReadOnlyDictionary<string, object?>> rows, CancellationToken ct = default);
+    Task<ImportBatchResult> WriteBatchAsync(
+        string table, IReadOnlyList<IReadOnlyDictionary<string, object?>> rows, CancellationToken ct = default);
     Task CompleteTableAsync(string table, CancellationToken ct = default);
     Task CommitAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Rolls back an in-flight write transaction. Called by the importer on every
+    /// failure path so a failed run never leaves a RESERVED lock behind (H20).
+    /// </summary>
+    Task RollbackAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Kinds of the source columns for this table, derived from the target EF model
+    /// (H12: every DateTime/DateOnly column, not a hand-written allow-list).
+    /// </summary>
+    Task<IReadOnlyDictionary<string, ImportColumnKind>> GetColumnKindsAsync(
+        string sourceTable,
+        IReadOnlyList<string> columns,
+        CancellationToken ct = default)
+    {
+        var kinds = new Dictionary<string, ImportColumnKind>(StringComparer.Ordinal);
+        foreach (string column in columns)
+        {
+            kinds[column] = ImportTables.IsTimestampColumn(sourceTable, column)
+                ? ImportColumnKind.Timestamp
+                : ImportColumnKind.None;
+        }
+
+        return Task.FromResult<IReadOnlyDictionary<string, ImportColumnKind>>(kinds);
+    }
 }
 
 /// <summary>F10 Electron DB importer contract.</summary>

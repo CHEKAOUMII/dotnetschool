@@ -152,15 +152,19 @@ public sealed class ResolveStageTests : IDisposable
         Assert.Contains("null-cycle-review", rules);
         Assert.Contains("unmatched", rules);
 
+        // H19: a dry run keeps the unresolved snapshot in memory (the live sink
+        // stays untouched), so the buffer is the inspection surface here.
+
         // Ambiguous entity value: NULL + unresolved row (never picked).
-        UnresolvedReferenceRow? ambiguous = await sink.GetAsync("students", 3, "level");
-        Assert.NotNull(ambiguous);
+        UnresolvedReferenceRow ambiguous = stage.BufferedUnresolved.Single(
+            r => r.EntityType == "students" && r.EntityRowId == 3 && r.ColumnName == "level");
         Assert.Equal("Tronc Commun", ambiguous.RawText);
         Assert.Equal("pending", ambiguous.Status);
         Assert.Null(ambiguous.SuggestedCanonical);
 
         // Empty section: NULL, mapping entry, but no unresolved row.
-        Assert.Null(await sink.GetAsync("students", 4, "section"));
+        Assert.DoesNotContain(stage.BufferedUnresolved, r =>
+            r.EntityType == "students" && r.EntityRowId == 4 && r.ColumnName == "section");
         Assert.Contains(stage.MappingEntries, e =>
             e.Table == "students" && e.Column == "section" && e.LegacyKey == "4" && e.Rule == "empty-to-null");
 
@@ -168,7 +172,8 @@ public sealed class ResolveStageTests : IDisposable
         Assert.Contains(stage.MappingEntries, e =>
             e.Table == "students" && e.Column == "cycle_code" && e.LegacyKey == "5"
             && e.Rule == "null-cycle-inferred" && e.ResolvedCode == Qualifiant);
-        Assert.NotNull(await sink.GetAsync("students", 6, "cycle_code"));
+        Assert.Contains(stage.BufferedUnresolved, r =>
+            r.EntityType == "students" && r.EntityRowId == 6 && r.ColumnName == "cycle_code");
 
         // Fact rows meaningless without the lookup quarantine with provenance.
         Assert.True(stage.QuarantinedRows >= 2);
@@ -177,8 +182,10 @@ public sealed class ResolveStageTests : IDisposable
         Assert.Contains(report.Rejects, r =>
             r.Table == "grades" && r.Detail != null && r.Detail.Contains("column=subject", StringComparison.Ordinal)
             && r.Detail.Contains("raw='", StringComparison.Ordinal));
-        Assert.NotNull(await sink.GetAsync("grades", 4, "subject"));
-        Assert.Null(await sink.GetAsync("grades", 5, "subject"));
+        Assert.Contains(stage.BufferedUnresolved, r =>
+            r.EntityType == "grades" && r.EntityRowId == 4 && r.ColumnName == "subject");
+        Assert.DoesNotContain(stage.BufferedUnresolved, r =>
+            r.EntityType == "grades" && r.EntityRowId == 5 && r.ColumnName == "subject");
 
         // Alias migration ran (dry-run: computed, reviewed, not written).
         Assert.NotNull(stage.AliasMigration);
@@ -269,6 +276,114 @@ public sealed class ResolveStageTests : IDisposable
 
         Assert.True(File.Exists(Path.Combine(reportDir, "mapping-report.json")));
         Assert.True(target.LookupQuarantinedRows.GetValueOrDefault("students") >= 1);
+    }
+
+    [Fact]
+    public async Task DryRunNeverWritesUnresolvedRowsToTheEfSink()
+    {
+        string source = CreateSource();
+        Pencil2DbContextFactory factory = TargetFactory("target.db");
+        await EnsureTargetAsync(factory);
+
+        var stage = new LookupResolveStage(TestPolicy(), new EfUnresolvedReferenceStore(factory));
+        var importer = new ElectronDbImporter(TimeProvider.System) { ResolveStage = stage };
+        SqliteImportTarget target = new(factory, TimeProvider.System);
+        await using (target)
+        {
+            await importer.ImportAsync(
+                new ImportOptions { SourceDbPath = source, ExpectedSchemaVersion = 1, DryRun = true },
+                target);
+        }
+
+        await using Pencil2DbContext db = factory.CreateDbContext();
+        Assert.Equal(0, await db.UnresolvedReferences.CountAsync());
+        Assert.NotEmpty(stage.BufferedUnresolved);
+    }
+
+    [Fact]
+    public async Task CompletingFlushesUnresolvedRowsThroughTheBatchedSink()
+    {
+        var catalog = new LookupCatalog();
+        catalog.RegisterCycle(Qualifiant);
+        catalog.AddScopedCode(LookupKinds.Level, Qualifiant, "TCS");
+        var sink = new RecordingSink();
+        var stage = new LookupResolveStage(LookupResolvePolicy.Default, sink);
+        stage.UseCatalog(catalog);
+
+        for (int i = 1; i <= 600; i++)
+        {
+            var row = new Dictionary<string, object?>(StringComparer.Ordinal)
+            {
+                ["id"] = (long)i,
+                ["level"] = "ZZZ",
+                ["cycle_code"] = Qualifiant,
+            };
+            Assert.True(stage.ResolveRow("students", row).Keep);
+        }
+
+        Assert.Equal(600, stage.UnresolvedBuffered);
+        await stage.CompleteAsync(null, dryRun: false);
+
+        Assert.Equal(0, stage.UnresolvedBuffered);
+        Assert.Equal([100, 500], sink.BatchSizes.OrderBy(s => s).ToArray());
+        Assert.Equal(0, sink.SingleUpserts);
+    }
+
+    [Fact]
+    public void CrossCycleNormalizedFallbackIsRefusedNotApplied()
+    {
+        var catalog = new LookupCatalog();
+        catalog.AddScopedCode(LookupKinds.Level, Collegial, "1APIC");
+        catalog.AddScopedCode(LookupKinds.Level, Qualifiant, "TCS");
+        var resolver = new LookupValueResolver(catalog, LookupResolvePolicy.Default);
+        var row = new Dictionary<string, object?>(StringComparer.Ordinal);
+
+        LookupResolution cross = resolver.Resolve(
+            "students", new BoundColumn("level", LookupKinds.Level, false), "1APIC", row, Qualifiant);
+        Assert.Null(cross.ResolvedCode);
+        Assert.Equal(LookupRules.NormalizedCrossCycle, cross.Rule);
+        Assert.Equal("1APIC", cross.SuggestedCanonical);
+        Assert.False(cross.Quarantine);
+
+        LookupResolution noScope = resolver.Resolve(
+            "students", new BoundColumn("level", LookupKinds.Level, false), "1APIC", row, string.Empty);
+        Assert.Null(noScope.ResolvedCode);
+        Assert.Equal(LookupRules.NormalizedNoScope, noScope.Rule);
+
+        // Fact-critical columns turn the same refusal into a quarantine.
+        LookupResolution critical = resolver.Resolve(
+            "teacher_teaching_assignments",
+            new BoundColumn("level_code", LookupKinds.Level, true), "1APIC", row, Qualifiant);
+        Assert.Null(critical.ResolvedCode);
+        Assert.Equal(LookupRules.NormalizedCrossCycle, critical.Rule);
+        Assert.True(critical.Quarantine);
+    }
+
+    [Fact]
+    public void MergeSubjectUsageKeepsExplicitPolicyEntries()
+    {
+        var policy = LookupResolvePolicy.Default with
+        {
+            SubjectAliasCycles = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
+            {
+                ["explicit"] = [],
+                ["kept"] = [Collegial],
+            },
+        };
+        var usage = new SubjectUsageMap(
+            new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
+            {
+                ["explicit"] = [Qualifiant],
+                ["kept"] = [Qualifiant],
+                ["derived"] = [Qualifiant],
+            },
+            []);
+
+        LookupResolvePolicy merged = LookupResolveStage.MergeSubjectUsage(policy, usage);
+
+        Assert.Empty(merged.SubjectAliasCycles["explicit"]);
+        Assert.Equal([Collegial], merged.SubjectAliasCycles["kept"]);
+        Assert.Equal([Qualifiant], merged.SubjectAliasCycles["derived"]);
     }
 
     [Fact]
@@ -457,7 +572,7 @@ public sealed class ResolveStageTests : IDisposable
         };
 
         LookupRowOutcome outcome = stage.ResolveRow("students", row);
-        await stage.CompleteAsync(null);
+        await stage.CompleteAsync(null, dryRun: false);
 
         Assert.True(outcome.Keep);
         Assert.Null(row["level"]);
@@ -626,8 +741,8 @@ public sealed class ResolveStageTests : IDisposable
     [Fact]
     public void QuarantinePredicateFiresOnlyForNotNullBoundNulls()
     {
-        var notNull = new Dictionary<string, string>(StringComparer.Ordinal) { ["level"] = string.Empty };
-        var empty = new Dictionary<string, string>(StringComparer.Ordinal);
+        string[] notNull = ["level"];
+        string[] empty = [];
         var mapping = new Dictionary<string, string>(StringComparer.Ordinal);
 
         Assert.True(LookupImportProvenance.QuarantineRow(
@@ -646,7 +761,7 @@ public sealed class ResolveStageTests : IDisposable
             "students", ["code", "full_name"], new Dictionary<string, object?>(StringComparer.Ordinal)
             {
                 ["code"] = "S1",
-            }, new Dictionary<string, string>(StringComparer.Ordinal) { ["full_name"] = string.Empty }, mapping));
+            }, ["full_name"], mapping));
     }
 
     [Fact]
@@ -697,6 +812,45 @@ public sealed class ResolveStageTests : IDisposable
         }
     }
 
+    private sealed class RecordingSink : IUnresolvedReferenceSink
+    {
+        private readonly InMemoryUnresolvedReferenceStore _inner = new();
+
+        public List<int> BatchSizes { get; } = [];
+        public int SingleUpserts { get; private set; }
+
+        public Task UpsertAsync(UnresolvedReferenceRow row, CancellationToken ct = default)
+        {
+            SingleUpserts++;
+            return _inner.UpsertAsync(row, ct);
+        }
+
+        public Task UpsertBatchAsync(IReadOnlyList<UnresolvedReferenceRow> rows, CancellationToken ct = default)
+        {
+            BatchSizes.Add(rows.Count);
+            return ((IUnresolvedReferenceSink)_inner).UpsertBatchAsync(rows, ct);
+        }
+
+        public Task WithdrawForOwnerAsync(string entityType, long entityRowId, CancellationToken ct = default) =>
+            _inner.WithdrawForOwnerAsync(entityType, entityRowId, ct);
+
+        public Task<long> CountAsync(string? status = null, CancellationToken ct = default) =>
+            _inner.CountAsync(status, ct);
+
+        public Task<IReadOnlyList<UnresolvedReferenceRow>> ListAsync(
+            string? status = null, int take = 200, CancellationToken ct = default) =>
+            _inner.ListAsync(status, take, ct);
+
+        public Task<UnresolvedReferenceRow?> GetAsync(
+            string entityType, long entityRowId, string columnName, CancellationToken ct = default) =>
+            _inner.GetAsync(entityType, entityRowId, columnName, ct);
+
+        public Task MarkReviewedAsync(
+            string entityType, long entityRowId, string columnName,
+            string status, string? reviewedBy, DateTime reviewedAt, CancellationToken ct = default) =>
+            _inner.MarkReviewedAsync(entityType, entityRowId, columnName, status, reviewedBy, reviewedAt, ct);
+    }
+
     private sealed class RecordingImportTarget : IImportTarget
     {
         public List<string> BegunTables { get; } = [];
@@ -708,14 +862,15 @@ public sealed class ResolveStageTests : IDisposable
             return Task.CompletedTask;
         }
 
-        public Task WriteBatchAsync(
+        public Task<ImportBatchResult> WriteBatchAsync(
             string table, IReadOnlyList<IReadOnlyDictionary<string, object?>> rows, CancellationToken ct = default)
         {
             WrittenBatches.Add(table);
-            return Task.CompletedTask;
+            return Task.FromResult(new ImportBatchResult(rows.Count, []));
         }
 
         public Task CompleteTableAsync(string table, CancellationToken ct = default) => Task.CompletedTask;
         public Task CommitAsync(CancellationToken ct = default) => Task.CompletedTask;
+        public Task RollbackAsync(CancellationToken ct = default) => Task.CompletedTask;
     }
 }

@@ -17,9 +17,11 @@ public interface ILookupResolveStage
     Task OnTableCopiedAsync(
         DbConnection source, string table, IImportTarget target, bool dryRun, CancellationToken ct = default);
     LookupRowOutcome ResolveRow(string table, IDictionary<string, object?> row);
-    Task CompleteAsync(string? reportDirectory, CancellationToken ct = default);
+    Task CompleteAsync(string? reportDirectory, bool dryRun, CancellationToken ct = default);
     IReadOnlyList<MappingReportEntry> MappingEntries { get; }
     IReadOnlyList<string> ReviewedList { get; }
+    /// <summary>Rows the section backfill re-wrote after an earlier quarantine (C3d).</summary>
+    IReadOnlyList<string> SectionBackfillRecoveredRowKeys { get; }
     long UnresolvedBuffered { get; }
     long QuarantinedRows { get; }
     bool IsCatalogLoaded { get; }
@@ -32,7 +34,13 @@ public sealed class LookupResolveStage : ILookupResolveStage
 {
     public const int MaxMappingEntries = 200_000;
 
-    private readonly LookupResolvePolicy _policy;
+    /// <summary>
+    /// Hard bound on the unresolved snapshot held in memory (M37). Exceeding it
+    /// aborts the import loudly instead of growing without limit.
+    /// </summary>
+    public const int MaxUnresolvedRows = 200_000;
+
+    private LookupResolvePolicy _policy;
     private readonly IUnresolvedReferenceSink _sink;
     private LookupValueResolver _resolver;
     private bool _catalogLoaded;
@@ -48,6 +56,7 @@ public sealed class LookupResolveStage : ILookupResolveStage
     private readonly List<string> _nameRemaining = [];
     private readonly List<string> _nameDropped = [];
     private readonly List<string> _nameNotes = [];
+    private SubjectUsageMap? _usage;
 
     public LookupResolveStage(LookupResolvePolicy policy, IUnresolvedReferenceSink sink)
     {
@@ -59,11 +68,15 @@ public sealed class LookupResolveStage : ILookupResolveStage
     public IReadOnlyList<MappingReportEntry> MappingEntries => _entries;
     public IReadOnlyList<string> ReviewedList => _reviewedList;
     public long UnresolvedBuffered => _buffer.Count;
+    public IReadOnlyList<UnresolvedReferenceRow> BufferedUnresolved => _buffer.Values.ToList();
     public long QuarantinedRows => _quarantinedRows;
     public bool IsCatalogLoaded => _catalogLoaded;
 
     public AliasMigrationResult? AliasMigration => _aliasMigration;
     public SectionLevelBackfillResult? SectionBackfill { get; private set; }
+
+    /// <summary>Rows the section backfill re-wrote after an earlier quarantine (C3d).</summary>
+    public IReadOnlyList<string> SectionBackfillRecoveredRowKeys { get; private set; } = [];
 
     /// <summary>
     /// Test seam (also serves the Attadbir feed): replace the loaded catalog.
@@ -78,6 +91,11 @@ public sealed class LookupResolveStage : ILookupResolveStage
     public async Task OnLookupsLoadedAsync(
         DbConnection source, IImportTarget target, bool dryRun, CancellationToken ct = default)
     {
+        // C4: the legacy subject_aliases table is global (no cycle_code). Derive the
+        // per-cycle map from actual grades/assignments usage instead of shipping an
+        // empty policy map, which made every alias inert and dropped alias-only grades.
+        await EnsureUsageAsync(source, ct).ConfigureAwait(false);
+
         LookupCatalogLoadResult loaded = await SqliteLookupCatalogLoader.LoadAsync(source, _policy, ct).ConfigureAwait(false);
         UseCatalog(loaded.Catalog);
         foreach (string subject in loaded.ReviewedSubjectAliases)
@@ -102,6 +120,24 @@ public sealed class LookupResolveStage : ILookupResolveStage
     }
 
     /// <summary>
+    /// Explicit policy entries win (including an explicit empty list, meaning
+    /// "reviewed and unused"); the analyzer fills every key the policy omitted.
+    /// </summary>
+    internal static LookupResolvePolicy MergeSubjectUsage(LookupResolvePolicy policy, SubjectUsageMap usage)
+    {
+        var merged = new Dictionary<string, IReadOnlyList<string>>(policy.SubjectAliasCycles, StringComparer.Ordinal);
+        foreach (var (key, cycles) in usage.CyclesByNormalized)
+        {
+            if (!merged.ContainsKey(key))
+            {
+                merged[key] = cycles;
+            }
+        }
+
+        return policy with { SubjectAliasCycles = merged };
+    }
+
+    /// <summary>
     /// Post-copy hook (order-independent): level/subject/teacher migrations run
     /// right after their own legacy copy lands; section backfill plans + applies
     /// after the sections copy. Dry-run computes and reports, never writes.
@@ -113,6 +149,14 @@ public sealed class LookupResolveStage : ILookupResolveStage
             || string.Equals(table, "subject_aliases", StringComparison.Ordinal)
             || string.Equals(table, "teacher_aliases", StringComparison.Ordinal))
         {
+            // subject_aliases is copied before OnLookupsLoadedAsync fires, so the
+            // usage-derived cycle map must be ready here or the migration would
+            // still treat every legacy global alias as unused.
+            if (string.Equals(table, "subject_aliases", StringComparison.Ordinal))
+            {
+                await EnsureUsageAsync(source, ct).ConfigureAwait(false);
+            }
+
             AliasTableMigrationResult migrated = await AliasMigrationService.MigrateTableAsync(
                 source, table, new ImportTargetAliasWriter(target, dryRun), _policy, ct).ConfigureAwait(false);
             _aliasLevels += migrated.LevelAliases;
@@ -159,8 +203,25 @@ public sealed class LookupResolveStage : ILookupResolveStage
 
             if (!dryRun)
             {
-                await new TargetSectionsLevelWriter(target).ApplyAsync(SectionBackfill, ct).ConfigureAwait(false);
+                ImportBatchResult write = await new TargetSectionsLevelWriter(target)
+                    .ApplyAsync(SectionBackfill, ct).ConfigureAwait(false);
+                SectionBackfillRecoveredRowKeys = write.RecoveredRowKeys;
             }
+        }
+    }
+
+    private async Task EnsureUsageAsync(DbConnection source, CancellationToken ct)
+    {
+        if (_usage is not null)
+        {
+            return;
+        }
+
+        _usage = await SubjectUsageAnalyzer.AnalyzeAsync(source, ct).ConfigureAwait(false);
+        _policy = MergeSubjectUsage(_policy, _usage);
+        foreach (string note in _usage.Notes)
+        {
+            AddReviewed($"usage: {note}");
         }
     }
 
@@ -270,11 +331,18 @@ public sealed class LookupResolveStage : ILookupResolveStage
         return resolution.ResolvedCode;
     }
 
-    public async Task CompleteAsync(string? reportDirectory, CancellationToken ct = default)
+    public async Task CompleteAsync(string? reportDirectory, bool dryRun, CancellationToken ct = default)
     {
-        foreach (UnresolvedReferenceRow buffered in _buffer.Values)
+        // H19: a dry run must not write unresolved rows to the live school database.
+        // The buffer stays available for the dry-run report/tests.
+        if (!dryRun)
         {
-            await _sink.UpsertAsync(buffered, ct).ConfigureAwait(false);
+            foreach (UnresolvedReferenceRow[] chunk in _buffer.Values.Chunk(500))
+            {
+                await _sink.UpsertBatchAsync(chunk, ct).ConfigureAwait(false);
+            }
+
+            _buffer.Clear();
         }
 
         if (!string.IsNullOrEmpty(reportDirectory))
@@ -296,7 +364,15 @@ public sealed class LookupResolveStage : ILookupResolveStage
             && !string.Equals(resolution.Rule, LookupRules.EmptyToNull, StringComparison.Ordinal)
             && !string.Equals(resolution.Rule, LookupRules.ReviewedDrop, StringComparison.Ordinal))
         {
-            _buffer[(table, entityRowId, bound.Column)] = new UnresolvedReferenceRow(
+            var key = (table, entityRowId, bound.Column);
+            if (!_buffer.ContainsKey(key) && _buffer.Count >= MaxUnresolvedRows)
+            {
+                throw new InvalidOperationException(
+                    $"unresolved_reference buffer exceeded {MaxUnresolvedRows:N0} rows; " +
+                    "refine the lookup policy or split the import.");
+            }
+
+            _buffer[key] = new UnresolvedReferenceRow(
                 table, entityRowId, bound.Column, rawText, resolution.SuggestedCanonical,
                 resolution.Score, UnresolvedStatus.Pending, null, null);
         }
@@ -370,7 +446,7 @@ public sealed class LookupResolveStage : ILookupResolveStage
             ? table + "\0" + string.Join("\0", row.OrderBy(kv => kv.Key, StringComparer.Ordinal)
                 .Select(kv => kv.Key + "=" + LookupSourceReader.ToText(kv.Value)))
             : table + "\0" + legacyKey;
-        ulong hash = 1469598103934665603UL;
+        ulong hash = 14695981039346656037UL;
         foreach (byte b in Encoding.UTF8.GetBytes(basis))
         {
             hash ^= b;

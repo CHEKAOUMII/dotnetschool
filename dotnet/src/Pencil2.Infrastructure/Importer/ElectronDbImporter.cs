@@ -39,6 +39,22 @@ public sealed class ElectronDbImporter : IElectronDbImporter
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(target);
 
+        try
+        {
+            return await ImportCoreAsync(options, target, ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            // H20: a failure must release the write transaction (and its RESERVED
+            // lock) immediately, not when the caller eventually disposes the target.
+            await target.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private async Task<ImportReport> ImportCoreAsync(
+        ImportOptions options, IImportTarget target, CancellationToken ct)
+    {
         // Production startup ordering: pin the SQLCipher provider before any
         // SQLite handle opens (App startup does the same first).
         SqliteConnectionFactory.EnsureInitialized();
@@ -132,10 +148,11 @@ public sealed class ElectronDbImporter : IElectronDbImporter
         }
 
         // RESOLVE-2B-START (step 2b owns this block: flush unresolved rows +
-        // mapping report; runs in dry-run too).
+        // mapping report. The mapping report runs in dry-run; the unresolved
+        // snapshot does not (H19: a dry run never writes the live database).
         if (ResolveStage is not null)
         {
-            await ResolveStage.CompleteAsync(options.ReportDirectory, ct).ConfigureAwait(false);
+            await ResolveStage.CompleteAsync(options.ReportDirectory, options.DryRun, ct).ConfigureAwait(false);
         }
         // RESOLVE-2B-END
         var report = new ImportReport(
@@ -156,9 +173,11 @@ public sealed class ElectronDbImporter : IElectronDbImporter
         LookupResolve.ILookupResolveStage? resolveStage = null)
     {
         var columns = await GetColumnsAsync(connection, table, ct).ConfigureAwait(false);
+        IReadOnlyDictionary<string, ImportColumnKind> columnKinds =
+            await target.GetColumnKindsAsync(table, columns, ct).ConfigureAwait(false);
         string? legacyKey = columns.Contains("id") ? "id" : (columns.Count > 0 ? columns[0] : null);
-        ulong checksum = 1469598103934665603UL; // FNV-1a 64 offset basis
-        long sourceRows = 0, imported = 0, rejected = 0;
+        ulong checksum = FnvOffsetBasis;
+        long sourceRows = 0, imported = 0, rejected = 0, targetRejected = 0;
 
         if (!options.DryRun)
         {
@@ -167,7 +186,7 @@ public sealed class ElectronDbImporter : IElectronDbImporter
 
         var batch = new List<IReadOnlyDictionary<string, object?>>(options.BatchSize);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = $"SELECT {string.Join(", ", columns.Select(c => $"\"{c}\""))} FROM \"{table}\" ORDER BY ROWID;";
+        cmd.CommandText = $"SELECT {string.Join(", ", columns.Select(Quote))} FROM {Quote(table)} ORDER BY ROWID;";
         await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
         while (await reader.ReadAsync(ct).ConfigureAwait(false))
         {
@@ -177,9 +196,14 @@ public sealed class ElectronDbImporter : IElectronDbImporter
             for (int i = 0; i < columns.Count; i++)
             {
                 object? value = reader.IsDBNull(i) ? null : reader.GetValue(i);
-                if (value is not null && ImportTables.IsTimestampColumn(table, columns[i]))
+                if (value is not null
+                    && columnKinds.TryGetValue(columns[i], out ImportColumnKind kind)
+                    && kind != ImportColumnKind.None)
                 {
-                    string? normalized = TimestampNormalizer.Normalize(value, out string? reason);
+                    string? reason;
+                    string? normalized = kind == ImportColumnKind.Date
+                        ? TimestampNormalizer.NormalizeDate(value, out reason)
+                        : TimestampNormalizer.Normalize(value, out reason);
                     if (reason is not null)
                     {
                         rejected++;
@@ -210,13 +234,19 @@ public sealed class ElectronDbImporter : IElectronDbImporter
                 }
             }
             // RESOLVE-2B-END
-            imported++;
-            if (!options.DryRun)
+            if (options.DryRun)
+            {
+                imported++;
+            }
+            else
             {
                 batch.Add(row);
                 if (batch.Count >= options.BatchSize)
                 {
-                    await target.WriteBatchAsync(table, batch, ct).ConfigureAwait(false);
+                    ImportBatchResult written = await target.WriteBatchAsync(table, batch, ct).ConfigureAwait(false);
+                    imported += written.WrittenRows;
+                    targetRejected += written.Rejects.Count;
+                    rejects.AddRange(written.Rejects);
                     batch.Clear();
                 }
             }
@@ -226,7 +256,10 @@ public sealed class ElectronDbImporter : IElectronDbImporter
         {
             if (batch.Count > 0)
             {
-                await target.WriteBatchAsync(table, batch, ct).ConfigureAwait(false);
+                ImportBatchResult written = await target.WriteBatchAsync(table, batch, ct).ConfigureAwait(false);
+                imported += written.WrittenRows;
+                targetRejected += written.Rejects.Count;
+                rejects.AddRange(written.Rejects);
             }
 
             await target.CompleteTableAsync(table, ct).ConfigureAwait(false);
@@ -237,10 +270,45 @@ public sealed class ElectronDbImporter : IElectronDbImporter
         if (resolveStage is not null)
         {
             await resolveStage.OnTableCopiedAsync(connection, table, target, options.DryRun, ct).ConfigureAwait(false);
+            if (string.Equals(table, "sections", StringComparison.Ordinal) && !options.DryRun)
+            {
+                // C3d: rows the backfill recovered are imported rows, not rejects;
+                // drop their provisional quarantine entries so the counts match.
+                IReadOnlyList<string> recovered = resolveStage.SectionBackfillRecoveredRowKeys;
+                targetRejected -= RemoveRecoveredQuarantineRejects(rejects, recovered);
+                imported += recovered.Count;
+            }
         }
         // RESOLVE-2B-END
-        return new TableImportResult(table, sourceRows, options.DryRun ? 0 : imported, rejected, checksum);
+        return new TableImportResult(
+            table, sourceRows, options.DryRun ? 0 : imported, rejected + targetRejected, checksum);
     }
+
+    /// <summary>
+    /// Drops quarantine rejects whose row the sections backfill later recovered.
+    /// Returns the number of removed entries.
+    /// </summary>
+    private static int RemoveRecoveredQuarantineRejects(
+        List<ImportReject> rejects, IReadOnlyList<string> recoveredRowKeys)
+    {
+        if (recoveredRowKeys.Count == 0)
+        {
+            return 0;
+        }
+
+        var keys = new HashSet<string>(recoveredRowKeys, StringComparer.Ordinal);
+        return rejects.RemoveAll(r => string.Equals(r.Table, "sections", StringComparison.Ordinal)
+            && r.LegacyKey is not null && keys.Contains(r.LegacyKey)
+            && r.Reason.StartsWith("quarantined", StringComparison.Ordinal));
+    }
+
+    /// <summary>Standard FNV-1a 64 offset basis (H: matches external implementations).</summary>
+    internal const ulong FnvOffsetBasis = 14695981039346656037UL;
+
+    internal const ulong FnvPrime = 1099511628211UL;
+
+    internal static string Quote(string identifier) =>
+        "\"" + identifier.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 
     private static ulong FoldRow(ulong hash, IReadOnlyDictionary<string, object?> row)
     {
@@ -250,7 +318,7 @@ public sealed class ElectronDbImporter : IElectronDbImporter
             foreach (byte b in Encoding.UTF8.GetBytes(text))
             {
                 hash ^= b;
-                hash *= 1099511628211UL;
+                hash *= FnvPrime;
             }
         }
         return hash;
@@ -298,7 +366,7 @@ public sealed class ElectronDbImporter : IElectronDbImporter
     {
         var columns = new List<string>();
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = $"PRAGMA table_info(\"{table}\");";
+        cmd.CommandText = $"PRAGMA table_info({Quote(table)});";
         await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
         while (await reader.ReadAsync(ct).ConfigureAwait(false))
         {

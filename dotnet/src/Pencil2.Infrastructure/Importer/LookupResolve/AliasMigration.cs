@@ -1023,15 +1023,45 @@ public static class SubjectUsageAnalyzer
             List<Dictionary<string, object?>> rows = await LookupSourceReader.ReadAllAsync(source, "grades", ct).ConfigureAwait(false);
             string subjectCol = LookupSourceReader.HasColumn(rows, "subject") ? "subject" : "subject_code";
             bool hasCycle = LookupSourceReader.HasColumn(rows, "cycle_code");
-            if (!hasCycle)
+            Dictionary<long, string>? studentCycles = null;
+            if (!hasCycle && tables.Contains("students"))
             {
-                notes.Add("grades has no cycle_code: grade subjects unattributed");
+                // Older legacy shapes have no grades.cycle_code. The owning student
+                // still carries the cycle, so an alias-only grade is not orphaned.
+                List<Dictionary<string, object?>> students =
+                    await LookupSourceReader.ReadAllAsync(source, "students", ct).ConfigureAwait(false);
+                if (LookupSourceReader.HasColumn(students, "cycle_code"))
+                {
+                    studentCycles = new Dictionary<long, string>();
+                    foreach (Dictionary<string, object?> student in students)
+                    {
+                        long? id = LookupSourceReader.CellInt64(student, "id");
+                        string? cycle = LookupSourceReader.CellText(student, "cycle_code");
+                        if (id is not null && !string.IsNullOrWhiteSpace(cycle))
+                        {
+                            studentCycles[id.Value] = cycle!;
+                        }
+                    }
+
+                    notes.Add("grades has no cycle_code: cycles derived from students.cycle_code");
+                }
+                else
+                {
+                    notes.Add("grades has no cycle_code: grade subjects unattributed");
+                }
             }
 
             foreach (Dictionary<string, object?> row in rows)
             {
-                Observe(usage, LookupSourceReader.CellText(row, subjectCol),
-                    hasCycle ? LookupSourceReader.CellText(row, "cycle_code") : null);
+                string? cycle = hasCycle ? LookupSourceReader.CellText(row, "cycle_code") : null;
+                if (!hasCycle && cycle is null && studentCycles is not null
+                    && LookupSourceReader.CellInt64(row, "student_id") is long studentId
+                    && studentCycles.TryGetValue(studentId, out string? fromStudent))
+                {
+                    cycle = fromStudent;
+                }
+
+                Observe(usage, LookupSourceReader.CellText(row, subjectCol), cycle);
             }
         }
         else

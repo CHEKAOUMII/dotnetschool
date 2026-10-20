@@ -43,4 +43,38 @@ public sealed class TimestampNormalizerTests
         Assert.Null(text);
         Assert.NotNull(rejectReason);
     }
+
+    [Theory]
+    [InlineData("2010-05-13", "2010-05-13")]
+    [InlineData("2010/5/3", "2010-05-03")]
+    [InlineData("2010-05-13 08:30:00", "2010-05-13")]
+    [InlineData("2010-05-13T08:30:00.000Z", "2010-05-13")]
+    public void DateValuesNormalizeToCalendarDate(string raw, string expected)
+    {
+        string? text = TimestampNormalizer.NormalizeDate(raw, out string? rejectReason);
+
+        Assert.Equal(expected, text);
+        Assert.Null(rejectReason);
+    }
+
+    [Fact]
+    public void AmbiguousOrUnparseableDateRejectsInsteadOfGuessing()
+    {
+        string? slash = TimestampNormalizer.NormalizeDate("13/05/2010", out string? slashReason);
+        string? garbage = TimestampNormalizer.NormalizeDate("not-a-date", out string? garbageReason);
+
+        Assert.Null(slash);
+        Assert.NotNull(slashReason);
+        Assert.Null(garbage);
+        Assert.NotNull(garbageReason);
+    }
+
+    [Fact]
+    public void NullDateYieldsNullWithoutReject()
+    {
+        string? text = TimestampNormalizer.NormalizeDate(null, out string? rejectReason);
+
+        Assert.Null(text);
+        Assert.Null(rejectReason);
+    }
 }

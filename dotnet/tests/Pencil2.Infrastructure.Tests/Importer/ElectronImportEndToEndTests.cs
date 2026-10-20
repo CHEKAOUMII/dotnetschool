@@ -135,6 +135,39 @@ public sealed class ElectronImportEndToEndTests : IDisposable
     }
 
     [Fact]
+    public async Task RowChecksumUsesTheStandardFnv1aOffsetBasis()
+    {
+        string source = Path.Combine(_dir, "fnv.db");
+        SqliteConnectionStringBuilder csb = new() { DataSource = source, Pooling = false };
+        using (SqliteConnection connection = new(csb.ToString()))
+        {
+            connection.Open();
+            foreach (string sql in new[]
+            {
+                "CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY);",
+                "INSERT INTO schema_migrations VALUES (93);",
+                "CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT);",
+                "INSERT INTO settings VALUES ('k','v');",
+            })
+            {
+                using SqliteCommand cmd = connection.CreateCommand();
+                cmd.CommandText = sql;
+                cmd.ExecuteNonQuery();
+            }
+        }
+
+        Pencil2DbContextFactory factory = new(Path.Combine(_dir, "fnv-target.db"), () => _key, true);
+        ImportReport report = await new ElectronDbImporter(TimeProvider.System).ImportAsync(
+            new ImportOptions { SourceDbPath = source, ExpectedSchemaVersion = 1, DryRun = true },
+            new SqliteImportTarget(factory, TimeProvider.System));
+
+        TableImportResult settings = report.Tables.Single(t => t.Table == "settings");
+        Assert.Equal(1, settings.SourceRows);
+        // FNV-1a 64 over "key=k\0value=v\0" with offset basis 14695981039346656037.
+        Assert.Equal(0x29C9480447385CAAUL, settings.Checksum);
+    }
+
+    [Fact]
     public async Task SourceBelowExpectedSchemaVersionIsRefused()
     {
         string source = CreateSyntheticSource();

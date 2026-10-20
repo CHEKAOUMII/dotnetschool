@@ -25,6 +25,19 @@ public sealed record UnresolvedReferenceRow(
 public interface IUnresolvedReferenceSink
 {
     Task UpsertAsync(UnresolvedReferenceRow row, CancellationToken ct = default);
+
+    /// <summary>
+    /// Batched upsert. The EF store overrides this to use one context and one
+    /// transaction for the whole batch (M37); other sinks may keep the simple loop.
+    /// </summary>
+    async Task UpsertBatchAsync(IReadOnlyList<UnresolvedReferenceRow> rows, CancellationToken ct = default)
+    {
+        foreach (UnresolvedReferenceRow row in rows)
+        {
+            await UpsertAsync(row, ct).ConfigureAwait(false);
+        }
+    }
+
     Task WithdrawForOwnerAsync(string entityType, long entityRowId, CancellationToken ct = default);
     Task<long> CountAsync(string? status = null, CancellationToken ct = default);
     Task<IReadOnlyList<UnresolvedReferenceRow>> ListAsync(string? status = null, int take = 200, CancellationToken ct = default);
@@ -48,6 +61,28 @@ public sealed class EfUnresolvedReferenceStore : IUnresolvedReferenceSink
     public async Task UpsertAsync(UnresolvedReferenceRow row, CancellationToken ct = default)
     {
         await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await UpsertCoreAsync(db, row, ct).ConfigureAwait(false);
+    }
+
+    public async Task UpsertBatchAsync(IReadOnlyList<UnresolvedReferenceRow> rows, CancellationToken ct = default)
+    {
+        if (rows.Count == 0)
+        {
+            return;
+        }
+
+        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+        foreach (UnresolvedReferenceRow row in rows)
+        {
+            await UpsertCoreAsync(db, row, ct).ConfigureAwait(false);
+        }
+
+        await transaction.CommitAsync(ct).ConfigureAwait(false);
+    }
+
+    private async Task UpsertCoreAsync(Pencil2DbContext db, UnresolvedReferenceRow row, CancellationToken ct)
+    {
         string now = UtcTextValueConverter.ToText(_clock.GetUtcNow().UtcDateTime);
         object[] parameters =
         [

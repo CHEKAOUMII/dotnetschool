@@ -37,36 +37,53 @@ public static class LookupImportProvenance
 
     /// <summary>
     /// Target-side predicate (called from SqliteImportTarget LOOKUP-COERCION-2B
-    /// region): true when any NOT NULL lookup-bound target column reads NULL,
-    /// in which case the caller quarantines the row instead of coercing.
+    /// region): true when any NOT NULL lookup-bound target column reads NULL or
+    /// an empty/blank string, in which case the caller quarantines the row instead
+    /// of coercing. C3b: an empty value is just as unsafe as NULL, because the
+    /// target FK has no '' parent.
     /// </summary>
     public static bool QuarantineRow(
         string table,
         IReadOnlyList<string> targetColumns,
         IReadOnlyDictionary<string, object?> row,
-        IReadOnlyDictionary<string, string> notNullDefaults,
+        IReadOnlyCollection<string> notNullColumns,
+        IReadOnlyDictionary<string, string> sourceByTarget) =>
+        FindQuarantineColumn(table, targetColumns, row, notNullColumns, sourceByTarget) is not null;
+
+    /// <summary>
+    /// Returns the offending target column (for the import report) or null when
+    /// no NOT NULL lookup-bound column is empty.
+    /// </summary>
+    public static string? FindQuarantineColumn(
+        string table,
+        IReadOnlyList<string> targetColumns,
+        IReadOnlyDictionary<string, object?> row,
+        IReadOnlyCollection<string> notNullColumns,
         IReadOnlyDictionary<string, string> sourceByTarget)
     {
         if (!LookupResolveTables.BoundColumns.TryGetValue(table, out IReadOnlyList<BoundColumn>? bounds))
         {
-            return false;
+            return null;
         }
 
         var targets = new HashSet<string>(targetColumns, StringComparer.Ordinal);
+        var required = new HashSet<string>(notNullColumns, StringComparer.Ordinal);
         foreach (BoundColumn bound in bounds)
         {
-            if (!targets.Contains(bound.Column) || !notNullDefaults.ContainsKey(bound.Column))
+            if (!targets.Contains(bound.Column) || !required.Contains(bound.Column))
             {
                 continue;
             }
 
             string source = sourceByTarget.TryGetValue(bound.Column, out string? mapped) ? mapped : bound.Column;
-            if (!row.TryGetValue(source, out object? value) || value is null)
+            if (!row.TryGetValue(source, out object? value)
+                || value is null
+                || (value is string text && string.IsNullOrWhiteSpace(text)))
             {
-                return true;
+                return bound.Column;
             }
         }
 
-        return false;
+        return null;
     }
 }
