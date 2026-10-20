@@ -6,6 +6,7 @@ using Pencil2.App.Services;
 using Pencil2.App.Settings;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Domain.Grading;
+using Pencil2.Infrastructure.Backup;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Infrastructure.Data.Lookups;
 using Pencil2.Infrastructure.Data.StageRules;
@@ -31,6 +32,7 @@ public sealed class StartupCoordinator
     private readonly IDbContextFactory<Pencil2DbContext> _factory;
     private readonly ISchoolYearProvider _schoolYearProvider;
     private readonly ISchoolIdentityStore _identityStore;
+    private readonly IBackupService _backup;
 
     public StartupCoordinator(
         Pencil2Options options,
@@ -39,7 +41,8 @@ public sealed class StartupCoordinator
         IDbContextFactory<Pencil2DbContext> factory,
         ISchoolYearProvider schoolYearProvider,
         ISchoolYearActivationHooks activationHooks,
-        ISchoolIdentityStore identityStore)
+        ISchoolIdentityStore identityStore,
+        IBackupService backup)
     {
         ArgumentNullException.ThrowIfNull(activationHooks);
         _options = options;
@@ -48,6 +51,7 @@ public sealed class StartupCoordinator
         _factory = factory;
         _schoolYearProvider = schoolYearProvider;
         _identityStore = identityStore;
+        _backup = backup;
 
         // Awaited inside the year switch (before ActiveYearChanged and before the
         // shell re-opens the page), so the new year's rules exist when it loads.
@@ -103,11 +107,49 @@ public sealed class StartupCoordinator
         }
     }
 
-    /// <summary>Applies pending EF migrations (creates the encrypted file on first run).</summary>
-    public async Task MigrateAsync()
+    /// <summary>
+    /// Applies pending EF migrations (creates the encrypted file on first run).
+    /// H7: an existing database with pending migrations gets a backup taken first;
+    /// if that backup fails the migration aborts, so a schema upgrade never runs
+    /// without a restore point.
+    /// </summary>
+    public async Task MigrateAsync(CancellationToken ct = default)
     {
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync().ConfigureAwait(false);
-        await db.Database.MigrateAsync().ConfigureAwait(false);
+        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await EnsurePreMigrationBackupAsync(db, ct).ConfigureAwait(false);
+        await db.Database.MigrateAsync(ct).ConfigureAwait(false);
+    }
+
+    private async Task EnsurePreMigrationBackupAsync(Pencil2DbContext db, CancellationToken ct)
+    {
+        List<string> pending =
+            (await db.Database.GetPendingMigrationsAsync(ct).ConfigureAwait(false)).ToList();
+        if (pending.Count == 0)
+        {
+            return;
+        }
+
+        List<string> applied =
+            (await db.Database.GetAppliedMigrationsAsync(ct).ConfigureAwait(false)).ToList();
+        if (applied.Count == 0)
+        {
+            return; // brand-new database: the first-run setup is creating it
+        }
+
+        try
+        {
+            await _backup.CreateBackupAsync(ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException(
+                "تعذر إنشاء نسخة احتياطية قبل تحديث قاعدة البيانات؛ تم إيقاف التشغيل لحماية المعطيات",
+                ex);
+        }
     }
 
     /// <summary>
@@ -265,14 +307,14 @@ public sealed class FirstRunSetupService : IFirstRunSetup
             }
         }
 
-        await _startup.MigrateAsync().ConfigureAwait(false);
+        await _startup.MigrateAsync(ct).ConfigureAwait(false);
         await _startup.SeedLookupsAsync().ConfigureAwait(false);
         if (await _startup.HasAnyUserAsync().ConfigureAwait(false))
         {
             throw new InvalidOperationException("الإعداد الأولي تم مسبقا");
         }
 
-        await _users.CreateAsync(
+        long adminId = await _users.CreateAsync(
             new CreateUserRequest(
                 name.Trim(),
                 string.IsNullOrWhiteSpace(email) ? string.Empty : email.Trim().ToLowerInvariant(),
@@ -280,6 +322,12 @@ public sealed class FirstRunSetupService : IFirstRunSetup
                 password,
                 [CycleCodes.Collegial, CycleCodes.Qualifiant, CycleCodes.Primary]),
             ct).ConfigureAwait(false);
+
+        // D3: this account's login password now unwraps the DB key.
+        if (_startup.EncryptionEnabled && _keys.IsInitialized && _keys.PasswordOwnerUserId == 0)
+        {
+            _keys.SetPasswordOwner(adminId);
+        }
     }
 
     public Task<string> GenerateRecoveryKeyAsync(CancellationToken ct = default)

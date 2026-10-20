@@ -90,12 +90,15 @@ public static class AppHostFactory
         configuration.GetSection(EncryptionOptions.SectionName).Bind(encryptionOptions);
         services.AddSingleton(encryptionOptions);
         services.AddSingleton(new DatabaseKeyManager(options.DataDir, encryptionOptions));
+        // D3: the first-run admin's login password owns the DB-key password slot.
+        services.AddSingleton<Pencil2.Application.SettingsMin.IDatabaseKeyPasswordSlot, DatabaseKeySlotPasswordSync>();
         services.AddSingleton<IBackupService>(provider => new EncryptedBackupService(
             options.DbPath,
             options.DataDir,
             () => keySource.Key,
             new BackupOptions { KeepCount = options.BackupKeepCount },
-            provider.GetRequiredService<TimeProvider>()));
+            provider.GetRequiredService<TimeProvider>(),
+            Path.Combine(options.DataDir, encryptionOptions.KeyFileName)));
         services.AddPencil2Session();
         services.AddPencil2Data(options.DbPath, () => keySource.Key, options.EncryptionEnabled);
         services.AddPencil2Application();

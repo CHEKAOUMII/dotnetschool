@@ -31,6 +31,9 @@ public sealed class DatabaseKeyManager
     private const int NonceBytes = 12;
     private const int TagBytes = 16;
 
+    /// <summary>H16/M22: stored iteration counts may not request unbounded CPU.</summary>
+    private const int MaxKdfIterations = 2_000_000;
+
     private readonly string _keyFilePath;
     private readonly EncryptionOptions _options;
 
@@ -38,10 +41,36 @@ public sealed class DatabaseKeyManager
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
         _options = options ?? new EncryptionOptions();
+        if (_options.Pbkdf2Iterations is <= 0 or > MaxKdfIterations)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(options), _options.Pbkdf2Iterations,
+                $"PBKDF2 iterations must be between 1 and {MaxKdfIterations}.");
+        }
+
         _keyFilePath = Path.Combine(dataDirectory, _options.KeyFileName);
     }
 
     public bool IsInitialized => File.Exists(_keyFilePath);
+
+    /// <summary>
+    /// D3: user id whose login password unwraps the password slot
+    /// (the first-run admin); 0 until it is recorded.
+    /// </summary>
+    public long PasswordOwnerUserId => Load().PasswordOwnerUserId;
+
+    /// <summary>D3: records the first-run admin as the password-slot owner.</summary>
+    public void SetPasswordOwner(long userId)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(userId);
+        KeyFile file = Load();
+        if (file.PasswordOwnerUserId == userId)
+        {
+            return;
+        }
+
+        Save(file with { PasswordOwnerUserId = userId });
+    }
 
     /// <summary>First run: generates DB key + recovery key, writes key file. Returns formatted recovery key.</summary>
     public string Initialize(string adminPassword)
@@ -92,9 +121,9 @@ public sealed class DatabaseKeyManager
     public byte[] UnlockWithPassword(string password)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(password);
-        var slot = Load().Password;
         try
         {
+            var slot = Load().Password;
             byte[] kek = DeriveKek(password, Convert.FromBase64String(slot.Salt), slot.Iterations);
             try
             {
@@ -105,7 +134,11 @@ public sealed class DatabaseKeyManager
                 CryptographicOperations.ZeroMemory(kek);
             }
         }
-        catch (Exception ex) when (ex is CryptographicException or FormatException)
+        catch (KeyUnlockException)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is CryptographicException or FormatException or OverflowException or ArgumentException)
         {
             throw new KeyUnlockException("Wrong password or corrupt key file.", ex);
         }
@@ -133,7 +166,11 @@ public sealed class DatabaseKeyManager
                     CryptographicOperations.ZeroMemory(kek);
                 }
             }
-            catch (Exception ex) when (ex is CryptographicException or FormatException)
+            catch (KeyUnlockException)
+            {
+                throw;
+            }
+            catch (Exception ex) when (ex is CryptographicException or FormatException or OverflowException or ArgumentException)
             {
                 throw new KeyUnlockException("Wrong recovery key or corrupt key file.", ex);
             }
@@ -239,7 +276,13 @@ public sealed class DatabaseKeyManager
     {
         byte[] combined = Convert.FromBase64String(slot.Ciphertext);
         byte[] nonce = Convert.FromBase64String(slot.Nonce);
-        byte[] ciphertext = new byte[combined.Length - TagBytes];
+        // M22: a truncated slot used to throw OverflowException from new byte[…].
+        if (combined.Length != DbKeyBytes + TagBytes || nonce.Length != NonceBytes)
+        {
+            throw new KeyUnlockException("Key file is corrupt.");
+        }
+
+        byte[] ciphertext = new byte[DbKeyBytes];
         byte[] tag = new byte[TagBytes];
         Buffer.BlockCopy(combined, 0, ciphertext, 0, ciphertext.Length);
         Buffer.BlockCopy(combined, ciphertext.Length, tag, 0, TagBytes);
@@ -269,17 +312,85 @@ public sealed class DatabaseKeyManager
         }
 
         string json = File.ReadAllText(_keyFilePath);
-        return JsonSerializer.Deserialize<KeyFile>(json)
-            ?? throw new KeyUnlockException("Key file is corrupt.");
+        KeyFile? file;
+        try
+        {
+            file = JsonSerializer.Deserialize<KeyFile>(json);
+        }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException)
+        {
+            throw new KeyUnlockException("Key file is corrupt.", ex);
+        }
+
+        // M22/H16: validate the shape before any unlock path touches it.
+        if (file is null || file.Version != 1 || string.IsNullOrWhiteSpace(file.DpapiWrappedKey)
+            || !IsUsableSlot(file.Password) || !IsUsableSlot(file.Recovery))
+        {
+            throw new KeyUnlockException("Key file is corrupt.");
+        }
+
+        return file;
     }
+
+    private static bool IsUsableSlot(WrappedSlot? slot) =>
+        slot is not null
+        && !string.IsNullOrWhiteSpace(slot.Salt)
+        && !string.IsNullOrWhiteSpace(slot.Nonce)
+        && !string.IsNullOrWhiteSpace(slot.Ciphertext)
+        && slot.Iterations is > 0 and <= MaxKdfIterations;
 
     private void Save(KeyFile file)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(_keyFilePath)!);
-        File.WriteAllText(_keyFilePath, JsonSerializer.Serialize(file));
+        string json = JsonSerializer.Serialize(file);
+        string tempPath = _keyFilePath + ".tmp";
+        try
+        {
+            // H8: a crash while writing must never leave a truncated keys.json —
+            // the wrapped DB key in it is the only way to open the database.
+            using (var stream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
+            using (var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false)))
+            {
+                writer.Write(json);
+                writer.Flush();
+                stream.Flush(flushToDisk: true);
+            }
+
+            if (File.Exists(_keyFilePath))
+            {
+                // Atomic swap on NTFS; keeps the previous file as keys.json.bak.
+                File.Replace(tempPath, _keyFilePath, _keyFilePath + ".bak");
+            }
+            else
+            {
+                File.Move(tempPath, _keyFilePath);
+            }
+        }
+        catch
+        {
+            TryDeleteFile(tempPath);
+            throw;
+        }
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Best effort: a leftover temp file must not mask the original failure.
+        }
     }
 
     private sealed record WrappedSlot(string Salt, int Iterations, string Nonce, string Ciphertext);
 
-    private sealed record KeyFile(int Version, string DpapiWrappedKey, WrappedSlot Password, WrappedSlot Recovery);
+    private sealed record KeyFile(
+        int Version,
+        string DpapiWrappedKey,
+        WrappedSlot Password,
+        WrappedSlot Recovery,
+        long PasswordOwnerUserId = 0);
 }

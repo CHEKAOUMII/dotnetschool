@@ -90,4 +90,65 @@ public sealed class SchoolIdentityViewModelTests
         SchoolIdentityViewModel vm = new(store, actor, prompts, yearProvider);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => vm.SaveAsync());
     }
+
+    [Fact]
+    public async Task ActivationLoadsStoredValuesAndEnablesSave()
+    {
+        FakeSchoolIdentityStore store = new()
+        {
+            Current = SchoolIdentity.Defaults with { SchoolName = "مدرسة الاختبار", SchoolYear = "2024/2025" }
+        };
+        FakeActorProvider actor = new(new ActorContext(1, "college", new HashSet<string> { "admin" }));
+        SchoolIdentityViewModel vm = new(store, actor, new FakeUserPrompts(), new TrackingSchoolYearProvider());
+
+        // C1: the page used to open empty with Save executable.
+        Assert.False(vm.SaveCommand.CanExecute(null));
+
+        await vm.ActivateAsync();
+
+        Assert.True(vm.IsLoaded);
+        Assert.Equal("مدرسة الاختبار", vm.SchoolName);
+        Assert.Equal("2024/2025", vm.SchoolYear);
+        Assert.False(vm.IsDirty);
+        Assert.True(vm.SaveCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task SavingAfterEditingOneFieldLeavesTheOtherFieldsUnchanged()
+    {
+        SchoolIdentity stored = SchoolIdentity.Defaults with
+        {
+            Country = "المغرب",
+            Ministry = "التربية الوطنية",
+            Academy = "أكاديمية جهة",
+            Directorate = "المديرية الإقليمية",
+            SchoolName = "ثانوية",
+            SchoolCode = "X1",
+            DirectorName = "المدير",
+            DirectorTitle = "مدير",
+            City = "الرباط",
+            Commune = "أكدال",
+            SchoolYear = "2024/2025",
+            FooterText = "تذييل",
+        };
+        FakeSchoolIdentityStore store = new() { Current = stored };
+        FakeActorProvider actor = new(new ActorContext(1, "college", new HashSet<string> { "admin" }));
+        SchoolIdentityViewModel vm = new(store, actor, new FakeUserPrompts(), new TrackingSchoolYearProvider());
+        await vm.ActivateAsync();
+
+        vm.SchoolName = "ثانوية جديدة";
+        await vm.SaveAsync();
+
+        Assert.Equal("ثانوية جديدة", store.Current.SchoolName);
+        Assert.Equal("المغرب", store.Current.Country);
+        Assert.Equal("التربية الوطنية", store.Current.Ministry);
+        Assert.Equal("أكاديمية جهة", store.Current.Academy);
+        Assert.Equal("المديرية الإقليمية", store.Current.Directorate);
+        Assert.Equal("X1", store.Current.SchoolCode);
+        Assert.Equal("المدير", store.Current.DirectorName);
+        Assert.Equal("مدير", store.Current.DirectorTitle);
+        Assert.Equal("الرباط", store.Current.City);
+        Assert.Equal("أكدال", store.Current.Commune);
+        Assert.Equal("تذييل", store.Current.FooterText);
+    }
 }

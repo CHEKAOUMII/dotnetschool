@@ -7,7 +7,7 @@ namespace Pencil2.Infrastructure.Auth;
 /// F9 password hasher: verifies legacy Electron <c>scrypt$salt$hash</c>
 /// (N=16384, r=8, p=1, 16-byte salt, 64-byte key, salt passed as the hex
 /// string exactly like Node's <c>scryptSync(plain, saltHex, ...)</c>) and
-/// hashes new passwords with PBKDF2-SHA256 (210k iterations).
+/// hashes new passwords with PBKDF2-SHA256 (600k iterations, D4).
 /// </summary>
 public sealed class PasswordHasher : IPasswordHasher
 {
@@ -16,9 +16,12 @@ public sealed class PasswordHasher : IPasswordHasher
     private const int ScryptP = 1;
     private const int ScryptKeyLength = 64;
 
-    private const int Pbkdf2Iterations = 210_000;
+    private const int Pbkdf2Iterations = 600_000;
     private const int Pbkdf2SaltLength = 16;
     private const int Pbkdf2KeyLength = 32;
+
+    /// <summary>H16: a tampered hash row may not request unbounded CPU or memory.</summary>
+    private const int Pbkdf2MaxIterations = 2_000_000;
 
     public string Hash(string password)
     {
@@ -91,7 +94,10 @@ public sealed class PasswordHasher : IPasswordHasher
 
     private static bool VerifyPbkdf2(string password, string iterationsText, string saltHex, string expectedHex)
     {
-        if (!int.TryParse(iterationsText, out int iterations) || iterations <= 0)
+        if (!int.TryParse(iterationsText, System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out int iterations)
+            || iterations <= 0
+            || iterations > Pbkdf2MaxIterations)
         {
             return false;
         }
@@ -106,6 +112,14 @@ public sealed class PasswordHasher : IPasswordHasher
         {
             return false;
         }
+
+        // H16: the stored key must be exactly the current output size; anything
+        // else would derive an arbitrary amount of data from attacker input.
+        if (expected.Length != Pbkdf2KeyLength)
+        {
+            return false;
+        }
+
         byte[] computed = Rfc2898DeriveBytes.Pbkdf2(
             password, salt, iterations, HashAlgorithmName.SHA256, expected.Length);
         return CryptographicOperations.FixedTimeEquals(expected, computed);

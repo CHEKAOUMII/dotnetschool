@@ -17,13 +17,15 @@ public sealed class EncryptedBackupService : IBackupService
     private readonly BackupOptions _options;
     private readonly Func<byte[]?> _keyProvider;
     private readonly TimeProvider _clock;
+    private readonly string? _keyFilePath;
 
     public EncryptedBackupService(
         string dbPath,
         string dataDirectory,
         Func<byte[]?> keyProvider,
         BackupOptions? options = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        string? keyFilePath = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dbPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
@@ -33,6 +35,9 @@ public sealed class EncryptedBackupService : IBackupService
         _keyProvider = keyProvider;
         _clock = clock ?? TimeProvider.System;
         _backupDir = Path.Combine(dataDirectory, _options.DirectoryName);
+        // H8: the wrapped DB key (keys.json) is required to read a backup; copy it
+        // beside every backup so a restore does not depend on the live key file.
+        _keyFilePath = keyFilePath ?? Path.Combine(dataDirectory, new EncryptionOptions().KeyFileName);
     }
 
     public async Task<BackupManifest> CreateBackupAsync(CancellationToken cancellationToken = default)
@@ -75,6 +80,7 @@ public sealed class EncryptedBackupService : IBackupService
             AppVersion: GetType().Assembly.GetName().Version?.ToString());
         await File.WriteAllTextAsync(ManifestPath(path), JsonSerializer.Serialize(manifest), cancellationToken)
             .ConfigureAwait(false);
+        CopyKeyFileBesideBackup(path);
 
         Rotate();
         return manifest;
@@ -220,6 +226,18 @@ public sealed class EncryptedBackupService : IBackupService
 
     private static string ManifestPath(string backupPath) => backupPath + ".manifest.json";
 
+    private static string BackupKeyPath(string backupPath) => backupPath + ".keys.json";
+
+    private void CopyKeyFileBesideBackup(string backupPath)
+    {
+        if (_keyFilePath is null || !File.Exists(_keyFilePath))
+        {
+            return; // plaintext/dev mode: there is no key file to preserve
+        }
+
+        File.Copy(_keyFilePath, BackupKeyPath(backupPath), overwrite: true);
+    }
+
     private static string ComputeSha256(string path)
     {
         using var stream = File.OpenRead(path);
@@ -247,8 +265,10 @@ public sealed class EncryptedBackupService : IBackupService
         var entries = ListBackups();
         foreach (var stale in entries.Skip(_options.KeepCount))
         {
-            TryDelete(Path.Combine(_backupDir, stale.FileName));
-            TryDelete(ManifestPath(Path.Combine(_backupDir, stale.FileName)));
+            string stalePath = Path.Combine(_backupDir, stale.FileName);
+            TryDelete(stalePath);
+            TryDelete(ManifestPath(stalePath));
+            TryDelete(BackupKeyPath(stalePath));
         }
 
         static void TryDelete(string path)

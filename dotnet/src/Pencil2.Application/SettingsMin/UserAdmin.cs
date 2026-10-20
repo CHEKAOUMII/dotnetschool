@@ -68,11 +68,32 @@ public interface IUserAdminStore
     Task ResetPasswordAsync(long id, string newPassword, bool mustChange, CancellationToken ct = default);
 }
 
+/// <summary>
+/// D3: keeps the database-key password slot in step with the login password of the
+/// account that owns it (the first-run admin). Implemented over the key file.
+/// </summary>
+public interface IDatabaseKeyPasswordSlot
+{
+    /// <summary>Owning user id; 0 when encryption is off or no owner is recorded.</summary>
+    Task<long> GetOwnerUserIdAsync(CancellationToken ct = default);
+
+    /// <summary>Re-wraps the DB-key password slot when <paramref name="userId"/> owns it.</summary>
+    Task<bool> RewrapAsync(long userId, string newPassword, CancellationToken ct = default);
+}
+
+/// <summary>D3 outcome of a password reset, for the warning the UI shows.</summary>
+public sealed record PasswordResetResult(bool KeySlotRewrapped, bool KeySlotOwnerMismatch);
+
 public sealed class UserAdminService
 {
     private readonly IUserAdminStore _store;
+    private readonly IDatabaseKeyPasswordSlot? _keySlot;
 
-    public UserAdminService(IUserAdminStore store) => _store = store;
+    public UserAdminService(IUserAdminStore store, IDatabaseKeyPasswordSlot? keySlot = null)
+    {
+        _store = store;
+        _keySlot = keySlot;
+    }
 
     public async Task<IReadOnlyList<UserAdminDto>> ListAsync(
         ActorContext actor, CancellationToken ct = default)
@@ -161,7 +182,7 @@ public sealed class UserAdminService
         await _store.SetCycleAccessAsync(id, cycleCodes, ct);
     }
 
-    public async Task ResetPasswordAsync(
+    public async Task<PasswordResetResult> ResetPasswordAsync(
         long id, string newPassword, ActorContext actor, CancellationToken ct = default)
     {
         actor.RequireAdmin();
@@ -175,7 +196,17 @@ public sealed class UserAdminService
             throw new StudentValidationException("كلمة المرور مطلوبة (8 أحرف على الأقل)");
         }
 
-        await _store.ResetPasswordAsync(id, newPassword, mustChange: true, ct);
+        long owner = _keySlot is null ? 0 : await _keySlot.GetOwnerUserIdAsync(ct).ConfigureAwait(false);
+        bool rewrapped = false;
+        if (_keySlot is not null && owner == id)
+        {
+            // D3: re-wrap before the login hash changes. If this fails, the reset
+            // is aborted and the two secrets never drift apart.
+            rewrapped = await _keySlot.RewrapAsync(id, newPassword, ct).ConfigureAwait(false);
+        }
+
+        await _store.ResetPasswordAsync(id, newPassword, mustChange: true, ct).ConfigureAwait(false);
+        return new PasswordResetResult(rewrapped, _keySlot is not null && owner > 0 && owner != id);
     }
 
     private static void RequireUsableCycle(IReadOnlyList<string>? cycleCodes)

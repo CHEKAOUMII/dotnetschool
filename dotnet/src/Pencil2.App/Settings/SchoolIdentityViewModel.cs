@@ -11,12 +11,13 @@ using Pencil2.Domain.Students;
 
 namespace Pencil2.App.Settings;
 
-public sealed class SchoolIdentityViewModel : ViewModelBase
+public sealed class SchoolIdentityViewModel : ViewModelBase, Pencil2.App.Navigation.IPageActivation
 {
     private readonly ISchoolIdentityStore _store;
     private readonly IActorProvider _actor;
     private readonly IUserPrompts _prompts;
     private readonly ISchoolYearProvider? _schoolYears;
+    private readonly AsyncRelayCommand _saveCommand;
 
     public SchoolIdentityViewModel(
         ISchoolIdentityStore store,
@@ -29,11 +30,28 @@ public sealed class SchoolIdentityViewModel : ViewModelBase
         _prompts = prompts;
         _schoolYears = schoolYears;
         LoadCommand = new AsyncRelayCommand(_ => LoadAsync(_));
-        SaveCommand = new AsyncRelayCommand(_ => SaveAsync(_));
+        // C1: saving empty defaults over the stored record must be impossible;
+        // the command only lights up once the stored values are on screen.
+        _saveCommand = new AsyncRelayCommand(_ => SaveAsync(_), () => IsLoaded);
     }
 
     public ICommand LoadCommand { get; }
-    public ICommand SaveCommand { get; }
+    public ICommand SaveCommand => _saveCommand;
+
+    private bool _isLoaded;
+
+    /// <summary>True once <see cref="LoadAsync"/> put the stored record on screen.</summary>
+    public bool IsLoaded
+    {
+        get => _isLoaded;
+        private set
+        {
+            if (SetProperty(ref _isLoaded, value))
+            {
+                _saveCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
 
     private string _country = string.Empty;
     public string Country { get => _country; set => SetTracked(ref _country, value); }
@@ -79,6 +97,9 @@ public sealed class SchoolIdentityViewModel : ViewModelBase
         }
     }
 
+    /// <summary>Shell activation: loads the stored identity (C1 — the page used to open empty).</summary>
+    public Task ActivateAsync(CancellationToken ct = default) => LoadAsync(ct);
+
     public async Task LoadAsync(CancellationToken ct = default)
     {
         IsBusy = true;
@@ -98,6 +119,7 @@ public sealed class SchoolIdentityViewModel : ViewModelBase
             SchoolYear = identity.SchoolYear;
             FooterText = identity.FooterText;
             MarkClean();
+            IsLoaded = true;
         }
         catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
         finally { IsBusy = false; }

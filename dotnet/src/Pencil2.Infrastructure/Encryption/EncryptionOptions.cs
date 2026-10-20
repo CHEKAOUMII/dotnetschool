@@ -12,6 +12,6 @@ public sealed class EncryptionOptions
     /// <summary>File holding the wrapped DB key (DPAPI + password + recovery slots).</summary>
     public string KeyFileName { get; set; } = "keys.json";
 
-    /// <summary>PBKDF2-SHA256 iterations for the password-derived KEK.</summary>
-    public int Pbkdf2Iterations { get; set; } = 310_000;
+    /// <summary>PBKDF2-SHA256 iterations for the password-derived KEK (D4).</summary>
+    public int Pbkdf2Iterations { get; set; } = 600_000;
 }

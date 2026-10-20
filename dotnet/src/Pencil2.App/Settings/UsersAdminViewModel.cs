@@ -143,8 +143,16 @@ public sealed class UsersAdminViewModel : ViewModelBase
         IsBusy = true;
         try
         {
-            await _service.ResetPasswordAsync(id, newPassword, _actor.Current, ct);
+            PasswordResetResult result = await _service.ResetPasswordAsync(id, newPassword, _actor.Current, ct);
             _prompts.Toast("تمت إعادة تعيين كلمة المرور");
+            if (result.KeySlotOwnerMismatch)
+            {
+                // D3: only the first-run admin's password unwraps the database key.
+                _prompts.Toast(
+                    "تنبيه: لم يتم تحديث كلمة فك تشفير قاعدة البيانات لأنها تخص حساب مدير الإعداد الأول.",
+                    isError: true);
+            }
+
             await LoadAsync(ct);
         }
         catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
