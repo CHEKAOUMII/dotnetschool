@@ -124,20 +124,42 @@ public sealed class EncryptedBackupService : IBackupService
         }
 
         byte[]? key = _keyProvider();
-        if (!SqliteConnectionFactory.TryValidateKey(backupPath, key))
+        // M: validate a temporary copy, not the artifact itself. Opening the
+        // backup with WAL pragmas creates sidecars and fails on read-only media.
+        string probePath = Path.Combine(
+            Path.GetTempPath(), "pencil2-backup-probe-" + Guid.NewGuid().ToString("N") + ".db");
+        try
         {
-            return new BackupValidationResult(false, "Backup cannot be opened with the current key.", manifest, null);
-        }
+            File.Copy(backupPath, probePath, overwrite: false);
+            foreach (string suffix in new[] { "-wal", "-shm" })
+            {
+                if (File.Exists(backupPath + suffix))
+                {
+                    File.Copy(backupPath + suffix, probePath + suffix, overwrite: false);
+                }
+            }
+            if (!SqliteConnectionFactory.TryValidateKey(probePath, key))
+            {
+                return new BackupValidationResult(false, "Backup cannot be opened with the current key.", manifest, null);
+            }
 
-        string integrity = SqliteConnectionFactory.IntegrityCheck(backupPath, key);
-        if (!string.Equals(integrity, "ok", StringComparison.OrdinalIgnoreCase))
+            string integrity = SqliteConnectionFactory.IntegrityCheck(probePath, key);
+            if (!string.Equals(integrity, "ok", StringComparison.OrdinalIgnoreCase))
+            {
+                return new BackupValidationResult(false, $"integrity_check failed: {integrity}", manifest, null);
+            }
+
+            string? schema = ReadSchemaVersion(probePath, key);
+            return new BackupValidationResult(true, null, manifest, schema);
+        }
+        finally
         {
-            return new BackupValidationResult(false, $"integrity_check failed: {integrity}", manifest, null);
+            ClearPool(probePath);
+            foreach (string suffix in new[] { string.Empty, "-wal", "-shm", "-journal" })
+            {
+                TryDeleteFile(probePath + suffix);
+            }
         }
-
-        string? schema = ReadSchemaVersion(backupPath, key);
-        SqliteConnection.ClearAllPools();
-        return new BackupValidationResult(true, null, manifest, schema);
     }
 
     public async Task RestoreBackupAsync(string backupPath, CancellationToken cancellationToken = default)
@@ -206,6 +228,12 @@ public sealed class EncryptedBackupService : IBackupService
             throw new InvalidOperationException(
                 "Restore failed post-swap validation (wrong key or corrupt copy); the previous database was restored.");
         }
+    }
+
+    private static void ClearPool(string dbPath)
+    {
+        using var connection = SqliteConnectionFactory.Create(dbPath);
+        SqliteConnection.ClearPool(connection);
     }
 
     private static void TryDeleteFile(string path)

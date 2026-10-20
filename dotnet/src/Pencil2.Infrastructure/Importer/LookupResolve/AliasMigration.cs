@@ -215,6 +215,13 @@ public sealed class EfAliasWriter : IAliasWriter
                 values.Add(now);
             }
 
+            if (columns.Count == 0)
+            {
+                // M: a row whose columns are all unknown to the target table
+                // would otherwise emit `INSERT INTO "t" () VALUES ()`.
+                continue;
+            }
+
             await using DbCommand cmd = connection.CreateCommand();
             cmd.CommandText = $"INSERT INTO {Q(table)} ({string.Join(", ", columns.Select(Q))}) " +
                 $"VALUES ({string.Join(", ", columns.Select((_, i) => "$p" + i.ToString(CultureInfo.InvariantCulture)))}) " +

@@ -85,23 +85,25 @@ public static class SqliteConnectionFactory
     /// <summary>True when the file opens with this key (null key = plaintext file).</summary>
     public static bool TryValidateKey(string dbPath, byte[]? key)
     {
+        string connectionString = BuildConnectionString(dbPath);
         try
         {
-            using var connection = Create(dbPath);
-            try
+            using (var connection = new SqliteConnection(connectionString))
             {
                 ApplyKeyAndPragmas(connection, key);
                 return true;
-            }
-            finally
-            {
-                // A pooled probe connection would keep the file locked (backup/restore swap it).
-                SqliteConnection.ClearPool(connection);
             }
         }
         catch (SqliteException)
         {
             return false;
+        }
+        finally
+        {
+            // Clear the pool AFTER the probe connection is disposed, so the
+            // leased handle cannot be returned to the pool afterwards.
+            using var probe = new SqliteConnection(connectionString);
+            SqliteConnection.ClearPool(probe);
         }
     }
 
@@ -139,7 +141,13 @@ public static class SqliteConnectionFactory
             connection.Open();
             using (SqliteCommand cmd = connection.CreateCommand())
             {
-                cmd.CommandText = (oldKey != null ? KeyPragma(oldKey) : string.Empty) + $"PRAGMA rekey = \"x'{Convert.ToHexString(newKey)}\";";
+                // M: fold the WAL back into the main file under the old key
+                // before rekeying; otherwise the sidecar can keep the old key.
+                cmd.CommandText = (oldKey != null ? KeyPragma(oldKey) : string.Empty) +
+                    "PRAGMA wal_checkpoint(TRUNCATE);";
+                cmd.ExecuteNonQuery();
+                cmd.CommandText = (oldKey != null ? KeyPragma(oldKey) : string.Empty) +
+                    $"PRAGMA rekey = \"x'{Convert.ToHexString(newKey)}\";";
                 cmd.ExecuteNonQuery();
             }
         }

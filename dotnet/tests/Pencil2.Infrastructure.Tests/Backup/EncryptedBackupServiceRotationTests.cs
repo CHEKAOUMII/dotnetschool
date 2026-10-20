@@ -126,6 +126,26 @@ public sealed class EncryptedBackupServiceRotationTests
     });
 
     [Fact]
+    public Task ValidationProbesATemporaryCopyAndLeavesNoSidecars() => WithTempDirectoryAsync(async dir =>
+    {
+        byte[] key = RandomNumberGenerator.GetBytes(32);
+        string dbPath = await CreateDatabaseAsync(dir, key);
+        var service = new EncryptedBackupService(dbPath, dir, () => key, new BackupOptions(), new FixedClock());
+
+        await AddRowAsync(dbPath, key, 1);
+        BackupManifest backup = await service.CreateBackupAsync();
+        string backupPath = Path.Combine(dir, "backups", backup.FileName);
+        DateTime stamp = File.GetLastWriteTimeUtc(backupPath);
+
+        BackupValidationResult result = await service.ValidateBackupAsync(backupPath);
+
+        Assert.True(result.IsValid, result.Error);
+        Assert.False(File.Exists(backupPath + "-wal"));
+        Assert.False(File.Exists(backupPath + "-shm"));
+        Assert.Equal(stamp, File.GetLastWriteTimeUtc(backupPath));
+    });
+
+    [Fact]
     public Task RestoreStagesTheCopyAndCleansTemporaryFiles() => WithTempDirectoryAsync(async dir =>
     {
         byte[] key = RandomNumberGenerator.GetBytes(32);
