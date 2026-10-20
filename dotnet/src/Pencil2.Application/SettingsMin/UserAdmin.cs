@@ -6,38 +6,35 @@
 // create/disable, role assignment, page access and cycle access, including the
 // last-usable-cycle guard (a user must keep at least one usable cycle).
 
+using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Students;
 
 namespace Pencil2.Application.SettingsMin;
 
+/// <summary>Stored role slugs. Delegates to <see cref="Auth.Roles"/> (one vocabulary).</summary>
 public static class WellKnownRoles
 {
-    public const string Admin = "admin";
-    public const string Principal = "principal";
-    public const string Supervisor = "supervisor";
-    public const string ExternalGuardian = "external-guardian";
-    public const string InternalGuardian = "internal-guardian";
-    public const string AdminAssistant = "admin-assistant";
-    public const string EducationalSpecialist = "educational-specialist";
-    public const string SocialSpecialist = "social-specialist";
-    public const string Teacher = "teacher";
-    public const string Viewer = "viewer";
+    public const string Admin = Roles.Admin;
+    public const string Principal = Roles.Principal;
+    public const string Supervisor = Roles.Supervisor;
+    public const string ExternalGuardian = Roles.ExternalGuardian;
+    public const string InternalGuardian = Roles.InternalGuardian;
+    public const string AdminAssistant = Roles.AdminAssistant;
+    public const string EducationalSpecialist = Roles.EducationalSpecialist;
+    public const string SocialSpecialist = Roles.SocialSpecialist;
+    public const string Teacher = Roles.Teacher;
+    public const string Viewer = Roles.Viewer;
 
     /// <summary>Never stored in the DB; bypasses all checks in Electron.</summary>
-    public const string Developer = "developer";
+    public const string Developer = Roles.Developer;
 
-    public static readonly IReadOnlyList<string> Allowed = new[]
-    {
-        Admin, Principal, Supervisor, ExternalGuardian, InternalGuardian,
-        AdminAssistant, EducationalSpecialist, SocialSpecialist, Teacher, Viewer,
-    };
+    public static readonly IReadOnlyList<string> Allowed = Roles.AllowedRoles;
 
     public static readonly IReadOnlyList<string> WriteRoles =
         Allowed.Where(r => r != Viewer).ToList();
 
-    public static bool IsStorable(string? role) =>
-        role is not null && Allowed.Contains(role.Trim());
+    public static bool IsStorable(string? role) => Roles.IsAllowed(role);
 }
 
 public sealed record UserAdminDto(
@@ -144,7 +141,17 @@ public sealed class UserAdminService
             throw new StudentValidationException($"الدور غير صالح: {role}");
         }
 
-        await _store.SetRoleAsync(id, role.Trim(), ct);
+        UserAdminDto? target = await _store.GetByIdAsync(id, ct);
+        string nextRole = role.Trim();
+        if (target is { Disabled: false }
+            && IsAdmin(target.Role)
+            && !IsAdmin(nextRole)
+            && await CountActiveAdminsAsync(ct) <= 1)
+        {
+            throw new StudentValidationException("لا يمكن تغيير دور آخر مدير نشط في التطبيق");
+        }
+
+        await _store.SetRoleAsync(id, nextRole, ct);
     }
 
     public async Task SetDisabledAsync(
@@ -161,7 +168,25 @@ public sealed class UserAdminService
             throw new StudentValidationException("لا يمكن تعطيل الحساب الحالي");
         }
 
+        UserAdminDto? target = await _store.GetByIdAsync(id, ct);
+        if (disabled
+            && target is { Disabled: false }
+            && IsAdmin(target.Role)
+            && await CountActiveAdminsAsync(ct) <= 1)
+        {
+            throw new StudentValidationException("لا يمكن تعطيل آخر مدير نشط في التطبيق");
+        }
+
         await _store.SetDisabledAsync(id, disabled, ct);
+    }
+
+    private static bool IsAdmin(string? role) =>
+        string.Equals(role?.Trim(), WellKnownRoles.Admin, StringComparison.OrdinalIgnoreCase);
+
+    private async Task<int> CountActiveAdminsAsync(CancellationToken ct)
+    {
+        IReadOnlyList<UserAdminDto> users = await _store.ListAsync(ct);
+        return users.Count(u => !u.Disabled && IsAdmin(u.Role));
     }
 
     /// <summary>

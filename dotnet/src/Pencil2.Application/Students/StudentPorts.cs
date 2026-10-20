@@ -35,7 +35,9 @@ public sealed record ActorContext(long UserId, string CycleCode, IReadOnlySet<st
 
     public void RequireWriteRole()
     {
-        if (Roles.Count == 0 || (Roles.Count == 1 && Roles.Contains(ViewerRole)))
+        bool onlyViewer = Roles.Count == 1
+            && Roles.Any(r => string.Equals(r, ViewerRole, StringComparison.OrdinalIgnoreCase));
+        if (Roles.Count == 0 || onlyViewer)
         {
             throw new UnauthorizedAccessException("This operation requires a non-viewer role.");
         }
@@ -43,7 +45,8 @@ public sealed record ActorContext(long UserId, string CycleCode, IReadOnlySet<st
 
     public void RequireAdmin()
     {
-        if (!Roles.Contains("admin"))
+        if (!Roles.Any(r => string.Equals(
+                r, Pencil2.Application.Auth.Roles.Admin, StringComparison.OrdinalIgnoreCase)))
         {
             throw new UnauthorizedAccessException("This operation requires the admin role.");
         }

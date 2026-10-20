@@ -31,7 +31,9 @@ public sealed record ImportContext(
     string InstitutionName = "")
 {
     public bool CanWrite =>
-        Roles is { Count: > 0 } && !(Roles.Count == 1 && Roles.Contains("viewer"));
+        Roles is { Count: > 0 }
+        && !(Roles.Count == 1
+            && Roles.Any(r => string.Equals(r, "viewer", StringComparison.OrdinalIgnoreCase)));
 }
 
 /// <summary>Result of a preview: the review plus the exact rows that were validated (reused by commit).</summary>
