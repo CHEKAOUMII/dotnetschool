@@ -10,6 +10,7 @@
  * instead of failing the whole run.
  */
 
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
@@ -31,8 +32,14 @@ function req(rel) {
 function emit(name, cases) {
     fs.mkdirSync(OUT_DIR, { recursive: true });
     const file = path.join(OUT_DIR, `${name}.json`);
-    fs.writeFileSync(file, JSON.stringify({ engine: name, baselineTag: BASELINE_TAG, cases }, null, 2));
-    manifest.engines[name] = { file: `${name}.json`, cases: cases.length, skipped: false };
+    const json = JSON.stringify({ engine: name, baselineTag: BASELINE_TAG, cases }, null, 2);
+    fs.writeFileSync(file, json);
+    manifest.engines[name] = {
+        file: `${name}.json`,
+        cases: cases.length,
+        skipped: false,
+        sha256: crypto.createHash('sha256').update(json).digest('hex'),
+    };
     console.log(`golden: ${name}: ${cases.length} cases -> ${file}`);
 }
 

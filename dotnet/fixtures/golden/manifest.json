@@ -6,52 +6,62 @@
     "risk": {
       "file": "risk.json",
       "cases": 72,
-      "skipped": false
+      "skipped": false,
+      "sha256": "02daa04f9ab0a26465b75a2c2f8b4cfc800dbf86804aa5f39f8577761fa3b3b6"
     },
     "bm": {
       "file": "bm.json",
       "cases": 44,
-      "skipped": false
+      "skipped": false,
+      "sha256": "adeaa1b953dfb5447705ff66bebad977c0b042057f41fc4aaae2ef54d2444cd1"
     },
     "student-averages": {
       "file": "student-averages.json",
       "cases": 16,
-      "skipped": false
+      "skipped": false,
+      "sha256": "c6a56d34d95b4cf6be53d8f76a41463be962bec86b1cc2a5d87f51887dcc395e"
     },
     "thresholds": {
       "file": "thresholds.json",
       "cases": 144,
-      "skipped": false
+      "skipped": false,
+      "sha256": "97666059581249a867d7f73cf483420c932f58ccf68ebeea1dd5487eb544a6b3"
     },
     "levels": {
       "file": "levels.json",
       "cases": 120,
-      "skipped": false
+      "skipped": false,
+      "sha256": "91730290f7722657316e02ba5d3dd843a6efa0f18746c33b5aebe5f64dafb01f"
     },
     "lockout": {
       "file": "lockout.json",
       "cases": 18,
-      "skipped": false
+      "skipped": false,
+      "sha256": "cc717c0b6e4650a10dac5dc6fa62a939706b3875650259aaa0fb05b74587fb49"
     },
     "permissions": {
       "file": "permissions.json",
       "cases": 672,
-      "skipped": false
+      "skipped": false,
+      "sha256": "2afcb9a3a7f0eb78a363a524e19185ca9db9bd8e28eabbc1c7f9e377f497e126"
     },
     "cc-rules": {
       "file": "cc-rules.json",
       "cases": 27,
-      "skipped": false
+      "skipped": false,
+      "sha256": "e260b9dcc0bd0fe56345ac042f2312c6ab0d43c0c7e28c0fc79c53b005af7f0b"
     },
     "timetable": {
       "file": "timetable.json",
       "cases": 6,
-      "skipped": false
+      "skipped": false,
+      "sha256": "58e6f939bbe2de5e9c14e522fad56e3d6bcc4a9f1f1aede67c84326ec28eb436"
     },
     "aliases": {
       "file": "aliases.json",
       "cases": 7,
-      "skipped": false
+      "skipped": false,
+      "sha256": "12a83f3ee46e540c0d9c74bede270e27ea93c76cf2595125894772ad34d0ec07"
     }
   }
 }
