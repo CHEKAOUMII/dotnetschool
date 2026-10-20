@@ -22,15 +22,31 @@ public static class LookupSeeder
 
         int inserted = 0, updated = 0, skipped = 0;
 
+        // M34: load each catalog once (4 queries) instead of one query per seed
+        // row (80 round-trips on every start).
+        Dictionary<string, Cycle> cycles = (await db.Cycles.IgnoreQueryFilters().ToListAsync(ct)
+                .ConfigureAwait(false))
+            .GroupBy(e => e.Code, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        Dictionary<(string LevelCode, string CycleCode), EducationLevel> levels =
+            (await db.EducationLevels.IgnoreQueryFilters().ToListAsync(ct).ConfigureAwait(false))
+            .GroupBy(e => (e.LevelCode, e.CycleCode))
+            .ToDictionary(g => g.Key, g => g.First());
+        Dictionary<string, EducationSubject> subjects =
+            (await db.EducationSubjects.IgnoreQueryFilters().ToListAsync(ct).ConfigureAwait(false))
+            .GroupBy(e => e.SubjectCode, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        Dictionary<(string CycleCode, string StreamCode), StreamMaster> streams =
+            (await db.StreamMasters.IgnoreQueryFilters().ToListAsync(ct).ConfigureAwait(false))
+            .GroupBy(e => (e.CycleCode, e.StreamCode))
+            .ToDictionary(g => g.Key, g => g.First());
+
         foreach (LookupSeedData.CycleSeed seed in LookupSeedData.Cycles)
         {
-            Cycle? row = await db.Cycles
-                .IgnoreQueryFilters()
-                .SingleOrDefaultAsync(e => e.Code == seed.Code, ct)
-                .ConfigureAwait(false);
+            cycles.TryGetValue(seed.Code, out Cycle? row);
             if (row is null)
             {
-                db.Cycles.Add(new Cycle
+                row = new Cycle
                 {
                     Code = seed.Code,
                     LabelAr = seed.LabelAr,
@@ -38,7 +54,9 @@ public static class LookupSeeder
                     IsActive = true,
                     Source = RuleSource.Official,
                     SeedVersion = LookupSeedData.SeedVersion,
-                });
+                };
+                db.Cycles.Add(row);
+                cycles[seed.Code] = row;
                 inserted++;
             }
             else if (ApplySeed(row, seed.LabelAr, labelFr: null, seed.SortOrder))
@@ -53,14 +71,10 @@ public static class LookupSeeder
 
         foreach (LookupSeedData.LevelSeed seed in LookupSeedData.Levels)
         {
-            EducationLevel? row = await db.EducationLevels
-                .IgnoreQueryFilters()
-                .SingleOrDefaultAsync(
-                    e => e.LevelCode == seed.LevelCode && e.CycleCode == seed.CycleCode, ct)
-                .ConfigureAwait(false);
+            levels.TryGetValue((seed.LevelCode, seed.CycleCode), out EducationLevel? row);
             if (row is null)
             {
-                db.EducationLevels.Add(new EducationLevel
+                row = new EducationLevel
                 {
                     LevelCode = seed.LevelCode,
                     CycleCode = seed.CycleCode,
@@ -70,7 +84,9 @@ public static class LookupSeeder
                     IsWildcard = seed.IsWildcard,
                     Source = RuleSource.Official,
                     SeedVersion = LookupSeedData.SeedVersion,
-                });
+                };
+                db.EducationLevels.Add(row);
+                levels[(seed.LevelCode, seed.CycleCode)] = row;
                 inserted++;
             }
             else if (ApplySeed(row, seed.LabelAr, labelFr: null, seed.SortOrder))
@@ -85,13 +101,10 @@ public static class LookupSeeder
 
         foreach (LookupSeedData.SubjectSeed seed in LookupSeedData.Subjects)
         {
-            EducationSubject? row = await db.EducationSubjects
-                .IgnoreQueryFilters()
-                .SingleOrDefaultAsync(e => e.SubjectCode == seed.SubjectCode, ct)
-                .ConfigureAwait(false);
+            subjects.TryGetValue(seed.SubjectCode, out EducationSubject? row);
             if (row is null)
             {
-                db.EducationSubjects.Add(new EducationSubject
+                row = new EducationSubject
                 {
                     SubjectCode = seed.SubjectCode,
                     LabelAr = seed.LabelAr,
@@ -99,7 +112,9 @@ public static class LookupSeeder
                     IsActive = true,
                     Source = RuleSource.Official,
                     SeedVersion = LookupSeedData.SeedVersion,
-                });
+                };
+                db.EducationSubjects.Add(row);
+                subjects[seed.SubjectCode] = row;
                 inserted++;
             }
             else if (ApplySeed(row, seed.LabelAr, labelFr: null, seed.SortOrder))
@@ -114,14 +129,10 @@ public static class LookupSeeder
 
         foreach (LookupSeedData.StreamSeed seed in LookupSeedData.Streams)
         {
-            StreamMaster? row = await db.StreamMasters
-                .IgnoreQueryFilters()
-                .SingleOrDefaultAsync(
-                    e => e.CycleCode == seed.CycleCode && e.StreamCode == seed.StreamCode, ct)
-                .ConfigureAwait(false);
+            streams.TryGetValue((seed.CycleCode, seed.StreamCode), out StreamMaster? row);
             if (row is null)
             {
-                db.StreamMasters.Add(new StreamMaster
+                row = new StreamMaster
                 {
                     CycleCode = seed.CycleCode,
                     StreamCode = seed.StreamCode,
@@ -130,7 +141,9 @@ public static class LookupSeeder
                     IsWildcard = seed.IsWildcard,
                     Source = RuleSource.Official,
                     SeedVersion = LookupSeedData.SeedVersion,
-                });
+                };
+                db.StreamMasters.Add(row);
+                streams[(seed.CycleCode, seed.StreamCode)] = row;
                 inserted++;
             }
             else if (ApplySeed(row, seed.LabelAr, labelFr: null, unusedSortOrder: 0))
