@@ -114,7 +114,9 @@ public static class AppHostFactory
         {
             Log.Fatal(e.Exception, "Unhandled UI exception");
             e.Handled = true;
-            messages.Toast(localizer.GetString("ErrorUnexpected"), MessageSeverity.Error);
+            messages.Toast(
+                UnhandledMessage(localizer.GetString("ErrorUnexpected"), e.Exception),
+                MessageSeverity.Error);
         };
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
             Log.Fatal(e.ExceptionObject as Exception, "Unhandled AppDomain exception");
@@ -124,4 +126,13 @@ public static class AppHostFactory
             e.SetObserved();
         };
     }
+
+    /// <summary>
+    /// M12: the toast keeps the localized headline but also shows the exception
+    /// message, so a half-state failure is diagnosable instead of generic.
+    /// </summary>
+    public static string UnhandledMessage(string headline, Exception exception) =>
+        string.IsNullOrWhiteSpace(exception.Message)
+            ? headline
+            : $"{headline}: {exception.Message}";
 }
