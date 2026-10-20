@@ -74,8 +74,13 @@ public interface ITeacherRepository
 public sealed class TeacherService
 {
     private readonly ITeacherRepository _repo;
+    private readonly TimeProvider _clock;
 
-    public TeacherService(ITeacherRepository repo) => _repo = repo;
+    public TeacherService(ITeacherRepository repo, TimeProvider? clock = null)
+    {
+        _repo = repo;
+        _clock = clock ?? TimeProvider.System;
+    }
 
     public IReadOnlyList<TeacherListItem> List(string schoolYear, CancellationToken ct = default)
     {
@@ -126,7 +131,7 @@ public sealed class TeacherService
             return failure;
         }
 
-        var now = DateTime.UtcNow;
+        var now = _clock.GetUtcNow().UtcDateTime;
         _repo.Add(new Teacher
         {
             SchoolYear = upsert.SchoolYear.Trim(),
@@ -168,7 +173,7 @@ public sealed class TeacherService
         existing.FunctionCode = BlankToNull(upsert.FunctionCode);
         existing.Phone = BlankToNull(upsert.Phone);
         existing.Email = BlankToNull(upsert.Email);
-        existing.UpdatedAt = DateTime.UtcNow;
+        existing.UpdatedAt = _clock.GetUtcNow().UtcDateTime;
         _repo.Update(existing, ct);
         return null;
     }
@@ -261,26 +266,23 @@ public static class TeacherListPredicates
             || combined.Contains("فائض", StringComparison.Ordinal);
     }
 
-    public static bool IsMale(string? gender)
-    {
-        string g = gender ?? string.Empty;
-        return g.Contains('1') || g.Contains("ذكر", StringComparison.Ordinal);
-    }
+    public static bool IsMale(string? gender) => ClassifyGender(gender) == TeacherGenderKind.Male;
 
-    public static bool IsFemale(string? gender)
-    {
-        string g = gender ?? string.Empty;
-        return g.Contains('2') || g.Contains("أنثى", StringComparison.Ordinal);
-    }
+    public static bool IsFemale(string? gender) => ClassifyGender(gender) == TeacherGenderKind.Female;
 
     public static TeacherGenderKind ClassifyGender(string? gender)
     {
-        if (IsFemale(gender))
+        string g = gender ?? string.Empty;
+        // Legacy stores "1"/"2" or Arabic labels; a combined "12" must not
+        // satisfy both predicates (M: male/female totals could exceed total).
+        if (g.Contains('1') || g.Contains("ذكر", StringComparison.Ordinal))
         {
-            return TeacherGenderKind.Female;
+            return TeacherGenderKind.Male;
         }
 
-        return IsMale(gender) ? TeacherGenderKind.Male : TeacherGenderKind.Unknown;
+        return g.Contains('2') || g.Contains("أنثى", StringComparison.Ordinal)
+            ? TeacherGenderKind.Female
+            : TeacherGenderKind.Unknown;
     }
 
     public static bool IsTeachingRole(string? functionTitle)

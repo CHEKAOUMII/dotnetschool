@@ -130,8 +130,13 @@ public interface ISmallDomainRepository
 public sealed class SmallDomainService
 {
     private readonly ISmallDomainRepository _repo;
+    private readonly TimeProvider _clock;
 
-    public SmallDomainService(ISmallDomainRepository repo) => _repo = repo;
+    public SmallDomainService(ISmallDomainRepository repo, TimeProvider? clock = null)
+    {
+        _repo = repo;
+        _clock = clock ?? TimeProvider.System;
+    }
 
     public string? UpsertInspector(Inspector inspector, CancellationToken ct = default)
     {
@@ -165,7 +170,7 @@ public sealed class SmallDomainService
             Body = body,
             Mention = mention,
             ActorUserId = actorUserId,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = _clock.GetUtcNow().UtcDateTime
         }, ct);
     }
 

@@ -14,7 +14,7 @@ public sealed class UserAccount
     public bool Disabled { get; set; }
     public bool MustChangePassword { get; set; }
     public DateTime? LastLoginAt { get; set; }
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime CreatedAt { get; set; }
 }
 
 public sealed class UserCycleAccessRow

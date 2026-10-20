@@ -93,9 +93,10 @@ public sealed class EfUserCredentialStore : IUserCredentialStore
     {
         await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
         string name = userName.Trim();
-        string lowered = name.ToLowerInvariant();
         UserAccount? user = await db.Users.AsNoTracking()
-            .Where(u => !u.Disabled && (u.Name == name || u.Email == lowered))
+            .Where(u => !u.Disabled
+                && (EF.Functions.Collate(u.Name, "NOCASE") == name
+                    || (u.Email != null && EF.Functions.Collate(u.Email, "NOCASE") == name)))
             .OrderBy(u => u.Id)
             .FirstOrDefaultAsync(ct).ConfigureAwait(false);
         return user is null ? null : new UserCredential(user.Id, user.Name, user.Email, user.Role, user.PasswordHash);
@@ -210,7 +211,6 @@ public sealed class EfUserAdminStore : IUserAdminStore
             Email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email,
             Role = request.Role,
             PasswordHash = _hasher.Hash(request.Password),
-            CreatedAt = DateTime.UtcNow,
         };
         db.Users.Add(user);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);

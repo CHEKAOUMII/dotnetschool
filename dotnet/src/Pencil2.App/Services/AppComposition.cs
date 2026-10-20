@@ -29,7 +29,11 @@ namespace Pencil2.App.Services;
 
 public static class AppComposition
 {
-    /// <summary>Session + audit user. Must run BEFORE AddPencil2Data (which uses TryAdd).</summary>
+    /// <summary>
+    /// Session + audit user. Order is not significant: AddPencil2Data registers
+    /// its fallback with TryAdd, and the context factory resolves the last
+    /// ICurrentUser registration, so SessionCurrentUser wins either way.
+    /// </summary>
     public static IServiceCollection AddPencil2Session(this IServiceCollection services)
     {
         services.AddSingleton<SessionContext>();
