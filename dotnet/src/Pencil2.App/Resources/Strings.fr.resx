@@ -146,4 +146,31 @@
   <data name="Import_Card_Orientation_Title" xml:space="preserve"><value>Orientation scolaire</value></data>
   <data name="Import_Card_Orientation_Desc" xml:space="preserve"><value>Vœux d'orientation des élèves et décisions des conseils</value></data>
   <data name="Import_Error_ORIENTATION_UNAVAILABLE" xml:space="preserve"><value>Le module d'orientation n'est pas encore disponible.</value></data>
+  <data name="Nav.student-profile-prototype" xml:space="preserve"><value>Profil de l’élève (prototype)</value></data>
+  <data name="Nav.exam-papers" xml:space="preserve"><value>Sujets d’examen</value></data>
+  <data name="Nav.exams-schedule" xml:space="preserve"><value>Calendrier des examens</value></data>
+  <data name="Nav.exams-rooms" xml:space="preserve"><value>Salles d’examen</value></data>
+  <data name="Nav.exams-proctors" xml:space="preserve"><value>Surveillants d’examen</value></data>
+  <data name="Nav.exams-tests" xml:space="preserve"><value>Tests d’examen</value></data>
+  <data name="Nav.inspectors" xml:space="preserve"><value>Inspecteurs</value></data>
+  <data name="Nav.teachers-schedule" xml:space="preserve"><value>Emploi du temps des enseignants</value></data>
+  <data name="Nav.teachers-performance" xml:space="preserve"><value>Performance des enseignants</value></data>
+  <data name="Nav.teachers-absence" xml:space="preserve"><value>Absences des enseignants</value></data>
+  <data name="Nav.staff-attendance" xml:space="preserve"><value>Présence du personnel</value></data>
+  <data name="Nav.staff-daily-report" xml:space="preserve"><value>Rapport quotidien du personnel</value></data>
+  <data name="Nav.timetable-teachers" xml:space="preserve"><value>Emploi du temps – enseignants</value></data>
+  <data name="Nav.timetable-students" xml:space="preserve"><value>Emploi du temps – élèves</value></data>
+  <data name="Nav.timetable-rooms" xml:space="preserve"><value>Emploi du temps – salles</value></data>
+  <data name="Nav.timetable-redistribution" xml:space="preserve"><value>Redistribution des cours</value></data>
+  <data name="Nav.compensation-tracking" xml:space="preserve"><value>Suivi des indemnités</value></data>
+  <data name="Nav.tracking-teachers-performance" xml:space="preserve"><value>Suivi de la performance des enseignants</value></data>
+  <data name="Nav.analytics" xml:space="preserve"><value>Analytique</value></data>
+  <data name="Nav.reports-forms" xml:space="preserve"><value>Formulaires de rapport</value></data>
+  <data name="Nav.reports-certificates" xml:space="preserve"><value>Certificats</value></data>
+  <data name="Nav.reports-semester" xml:space="preserve"><value>Bilan semestriel</value></data>
+  <data name="Nav.settings-imports" xml:space="preserve"><value>Importation de données</value></data>
+  <data name="Nav.app-admin" xml:space="preserve"><value>Administration de l’application</value></data>
+  <data name="Nav.settings-license" xml:space="preserve"><value>Licence</value></data>
+  <data name="Nav.settings-logs" xml:space="preserve"><value>Journaux</value></data>
+  <data name="Nav.settings-sync" xml:space="preserve"><value>Synchronisation</value></data>
 </root>
