@@ -1,5 +1,6 @@
 using Pencil2.Application.Absences;
 using Pencil2.Application.Grades;
+using Pencil2.Application.StageRules;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Absences;
 using Pencil2.Domain.Grading;
@@ -182,6 +183,56 @@ public sealed class StudentCardQueryTests
         Assert.Equal([false, true], chips.Select(c => c.IsActivity).ToList());
     }
 
+    [Fact]
+    public async Task BuildAsyncComputesGeneralAverageWhenRuleSetIsAvailable()
+    {
+        FakeGradeStore grades = new(
+        [
+            Grade("M1", "الرياضيات", 10, "1"),
+            Grade("M1", "الرياضيات", 14, "2"),
+            Grade("M1", "اللغة العربية", 16, "2"),
+        ]);
+        StudentCardQuery query = new(null, grades, new FakeRuleSetStore(Payload()));
+
+        StudentCardDto card = await query.BuildAsync(Dto(), "2025/2026", Actor);
+
+        // H3: (12*3 + 16*2) / 5 = 13.6 — the card used to report '—' (incomplete).
+        Assert.False(card.Kpis.GeneralIncomplete);
+        Assert.NotNull(card.Kpis.GeneralAverage);
+        Assert.Equal(13.6, card.Kpis.GeneralAverage!.Value, precision: 5);
+    }
+
+    [Fact]
+    public async Task BuildAsyncRuleSetFailureDegradesToIncompleteAverage()
+    {
+        FakeGradeStore grades = new([Grade("M1", "الرياضيات", 12, "1")]);
+        StudentCardQuery query = new(null, grades, new ThrowingRuleSetStore());
+
+        StudentCardDto card = await query.BuildAsync(Dto(), "2025/2026", Actor);
+
+        Assert.True(card.Kpis.GeneralIncomplete);
+        Assert.Null(card.Kpis.GeneralAverage);
+        Assert.Single(card.Subjects);
+    }
+
+    private static RuleSetPayload Payload() => new()
+    {
+        RuleSet = new StageRuleSet { Id = 1, Status = RuleSetStatuses.Active },
+        Coefficients =
+        [
+            new CoefficientRuleRow
+            {
+                RuleSetId = 1, CycleCode = "C", LevelCode = "*", StreamCode = "*",
+                SubjectCode = "MATH", Coefficient = 3, Source = RuleSource.Official,
+            },
+            new CoefficientRuleRow
+            {
+                RuleSetId = 1, CycleCode = "C", LevelCode = "*", StreamCode = "*",
+                SubjectCode = "ARABIC", Coefficient = 2, Source = RuleSource.Official,
+            },
+        ],
+    };
+
     private static AbsenceDto Absence(string code, AbsenceType type, double hours) =>
         new(1, null, code, "أحمد", "S1", null, "2025-10", type, hours, 0, null, "2025/2026", "C");
 
@@ -274,5 +325,21 @@ public sealed class StudentCardQueryTests
             throw new NotImplementedException();
         public Task DeleteAsync(int id, string? actor, string? reason, CancellationToken ct = default) =>
             throw new NotImplementedException();
+    }
+
+    private sealed class FakeRuleSetStore : IStageRuleSetStore
+    {
+        private readonly RuleSetPayload? _payload;
+
+        public FakeRuleSetStore(RuleSetPayload? payload) => _payload = payload;
+
+        public Task<RuleSetPayload?> GetActiveAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult(_payload);
+    }
+
+    private sealed class ThrowingRuleSetStore : IStageRuleSetStore
+    {
+        public Task<RuleSetPayload?> GetActiveAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new InvalidOperationException("rules down");
     }
 }

@@ -19,13 +19,14 @@ public sealed record TeacherGridRow(int RowNumber, TeacherListItem Teacher);
 /// <summary>One filter dropdown entry: stored value plus Arabic label.</summary>
 public sealed record TeacherFilterOption(string Value, string Label);
 
-public sealed class TeachersViewModel : INotifyPropertyChanged
+public sealed class TeachersViewModel : INotifyPropertyChanged, Pencil2.App.Navigation.IPageActivation
 {
     private const int SearchDebounceMs = 150;
 
     private readonly TeacherService _teachers;
     private readonly AffiliationService _affiliations;
     private readonly IMessageService? _messages;
+    private readonly Pencil2.App.Navigation.ISchoolYearProvider? _schoolYears;
     private bool _isBusy;
     private string? _statusMessage;
     private bool _showReviewQueueOnly;
@@ -51,11 +52,13 @@ public sealed class TeachersViewModel : INotifyPropertyChanged
     private int _pageSize = TeacherQuery.DefaultPageSize;
     private CancellationTokenSource? _searchCts;
 
-    public TeachersViewModel(TeacherService teachers, AffiliationService affiliations, IMessageService? messages = null)
+    public TeachersViewModel(TeacherService teachers, AffiliationService affiliations,
+        IMessageService? messages = null, Pencil2.App.Navigation.ISchoolYearProvider? schoolYears = null)
     {
         _teachers = teachers;
         _affiliations = affiliations;
         _messages = messages;
+        _schoolYears = schoolYears;
         RefreshCommand = new RelayCommand(_ => _ = RefreshAsync(), _ => !IsBusy);
         DeleteSelectedCommand = new RelayCommand(_ => _ = DeleteSelectedAsync(), _ => !IsBusy && SelectedTeacher is not null);
         AddAffiliationCommand = new RelayCommand(_ => _ = AddSelectedAffiliationAsync(), _ => !IsBusy && SelectedTeacher is not null && !string.IsNullOrWhiteSpace(AffiliationCycleCode));
@@ -162,17 +165,42 @@ public sealed class TeachersViewModel : INotifyPropertyChanged
             bool reviewOnly = _showReviewQueueOnly;
             var items = await Task.Run(() => reviewOnly
                 ? _teachers.ReviewQueue(year, ct)
-                : _teachers.List(year, ct), ct).ConfigureAwait(false);
+                : _teachers.List(year, ct), ct).ConfigureAwait(true);
             _allItems = items.ToList();
             RebuildOptions();
             _stats = TeacherListPredicates.ComputeStats(_allItems);
             OnPropertyChanged(nameof(Stats));
             ApplyFilters();
         }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            // H17: RefreshCommand fire-and-forgets this method; without this catch a
+            // failure escaped as an unobserved task (and the page stayed empty).
+            StatusMessage = ex.Message;
+        }
         finally
         {
             IsBusy = false;
         }
+    }
+
+    /// <summary>H17: the page opened with an empty year and never loaded; seed it, then refresh.</summary>
+    public async Task ActivateAsync(CancellationToken ct = default)
+    {
+        if (_schoolYears is not null && string.IsNullOrWhiteSpace(SchoolYear))
+        {
+            string? year = await _schoolYears.GetActiveAsync(ct).ConfigureAwait(true);
+            if (!string.IsNullOrWhiteSpace(year))
+            {
+                SchoolYear = year;
+            }
+        }
+
+        await RefreshAsync(ct).ConfigureAwait(true);
     }
 
     public TeacherStats Stats => _stats;

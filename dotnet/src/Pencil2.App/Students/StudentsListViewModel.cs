@@ -9,6 +9,7 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
+using Pencil2.App.Navigation;
 using Pencil2.Application.Students;
 
 namespace Pencil2.App.Students;
@@ -26,9 +27,12 @@ public interface IActorProvider
     ActorContext Current { get; }
 }
 
-public abstract class ViewModelBase : INotifyPropertyChanged
+public abstract class ViewModelBase : INotifyPropertyChanged, IDirtyAware
 {
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>H15: every dirtiness-tracking page participates in the navigation guard.</summary>
+    public virtual string DirtyMessageKey => "Nav.UnsavedMessage";
 
     private bool _isBusy;
     public bool IsBusy
@@ -144,14 +148,15 @@ public sealed class StudentsListViewModel : ViewModelBase, Pencil2.App.Navigatio
         IStudentListFilterStore? filterStore = null,
         IStudentListPrintService? printer = null,
         Pencil2.App.Navigation.INavigationService? navigation = null,
-        Pencil2.App.Navigation.ISchoolYearProvider? yearProvider = null)
+        Pencil2.App.Navigation.ISchoolYearProvider? yearProvider = null,
+        Pencil2.Application.StageRules.IStageRuleSetStore? ruleSets = null)
     {
         _queries = queries;
         _commands = commands;
         _actor = actor;
         _prompts = prompts;
         _listQueries = listQueries ?? new StudentListQueryService(queries);
-        _cardQuery = cardQuery ?? new StudentCardQuery(absences, grades);
+        _cardQuery = cardQuery ?? new StudentCardQuery(absences, grades, ruleSets);
         _filterStore = filterStore ?? new JsonStudentListFilterStore();
         _printer = printer ?? new FlowDocumentStudentListPrintService();
         _navigation = navigation;

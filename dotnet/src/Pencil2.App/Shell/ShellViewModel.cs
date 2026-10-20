@@ -393,7 +393,8 @@ public sealed class ShellViewModel : ViewModelBase, IDisposable
     /// <summary>Opens the start page after login (home, or the first page the role may see).</summary>
     public Task NavigateHomeAsync(CancellationToken ct = default)
     {
-        IReadOnlyList<string> allowed = _registry.GetAllowedPages(Role);
+        HashSet<string> registered = RegisteredIds();
+        List<string> allowed = _registry.GetAllowedPages(Role).Where(registered.Contains).ToList();
         string? start = allowed.Contains(SidebarMenu.HomePageId, StringComparer.OrdinalIgnoreCase)
             ? SidebarMenu.HomePageId
             : allowed.Count > 0 ? allowed[0] : null;
@@ -441,7 +442,13 @@ public sealed class ShellViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        await _navigation.NavigateAsync(pageId, ct).ConfigureAwait(true);
+        string id = PageRegistry.NormalizePageId(pageId);
+        bool navigated = await _navigation.NavigateAsync(id, ct).ConfigureAwait(true);
+        if (!navigated && !RegisteredIds().Contains(id))
+        {
+            // H1: ids without a registered factory used to fail silently.
+            _messages.Toast(_localizer.GetString("Nav.PageUnavailable"), MessageSeverity.Warning);
+        }
     }
 
     private void OnNavigated(object? sender, string pageId)
@@ -496,10 +503,16 @@ public sealed class ShellViewModel : ViewModelBase, IDisposable
         }
     }
 
+    private HashSet<string> RegisteredIds() =>
+        new(_navigation.RegisteredPageIds, StringComparer.OrdinalIgnoreCase);
+
     private void RebuildSidebar()
     {
         Groups.Clear();
-        IReadOnlyList<string> allowed = _registry.GetAllowedPages(Role);
+        // H1: the registry matrix contains 23 page ids with no shipped view; the
+        // sidebar only lists ids that can actually navigate.
+        HashSet<string> registered = RegisteredIds();
+        List<string> allowed = _registry.GetAllowedPages(Role).Where(registered.Contains).ToList();
 
         if (allowed.Contains(SidebarMenu.HomePageId, StringComparer.OrdinalIgnoreCase))
         {

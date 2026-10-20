@@ -432,6 +432,8 @@ public sealed class StudentsListViewModelTests
 
         public string? CurrentPageId => Pages.Count == 0 ? null : Pages[^1];
 
+        public IReadOnlyCollection<string> RegisteredPageIds { get; } = [];
+
         public event EventHandler<string>? Navigated;
 
         public void RegisterFactory(string pageId, Func<object> viewModelFactory) =>

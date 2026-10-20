@@ -14,8 +14,10 @@ public sealed class SidebarTests
         ResxLocalizer localizer = new();
         WpfMessageService messages = new(localizer);
         registry = new PageRegistry();
+        NavigationService navigation = new(messages, localizer);
+        PageRegistrations.RegisterFactories(navigation, _ => new object());
         return new ShellViewModel(
-            registry, new NavigationService(messages, localizer), messages, new ThemeManager(), localizer, null, role);
+            registry, navigation, messages, new ThemeManager(), localizer, null, role);
     }
 
     [Fact]
@@ -37,16 +39,61 @@ public sealed class SidebarTests
     }
 
     [Fact]
-    public void EveryRegistryPageIsReachableForAdmin()
+    public void SidebarListsOnlyRegisteredPagesForEveryRole()
+    {
+        string[] registered = [.. PageRegistrations.All.Select(e => e.PageId)];
+        string[] roles =
+        [
+            "admin", "developer", "principal", "director", "staff", "supervisor", "teacher", "viewer",
+            "external-guardian", "internal-guardian", "admin-assistant", "educational-specialist", "social-specialist",
+        ];
+
+        foreach (string role in roles)
+        {
+            ShellViewModel shell = NewShell(role, out _);
+            foreach (string pageId in shell.Groups.SelectMany(g => g.Items).Select(i => i.PageId))
+            {
+                // H1 (D6 = hide): every sidebar entry can actually navigate.
+                Assert.Contains(pageId, registered);
+            }
+
+            Assert.DoesNotContain(shell.Groups, g => g.Id == SidebarMenu.OtherSectionId);
+        }
+    }
+
+    [Fact]
+    public void UnregisteredRegistryPagesAreHiddenFromTheSidebar()
     {
         ShellViewModel shell = NewShell("admin", out PageRegistry registry);
 
-        string[] reachable = shell.Groups.SelectMany(g => g.Items).Select(i => i.PageId).ToArray();
+        string[] reachable = [.. shell.Groups.SelectMany(g => g.Items).Select(i => i.PageId)
+            .Distinct(StringComparer.OrdinalIgnoreCase)];
+        string[] hidden = [.. registry.GetAllowedPages("admin")
+            .Where(id => !reachable.Contains(id, StringComparer.OrdinalIgnoreCase))];
 
-        Assert.Equal(
-            registry.GetAllowedPages("admin").OrderBy(x => x, StringComparer.Ordinal),
-            reachable.OrderBy(x => x, StringComparer.Ordinal));
-        Assert.DoesNotContain(shell.Groups, g => g.Id == SidebarMenu.OtherSectionId);
+        Assert.Equal(23, hidden.Length);
+        Assert.Contains("students-orientation", hidden);
+        Assert.Contains("app-admin", hidden);
+        Assert.Contains("settings-sync", hidden);
+    }
+
+    [Fact]
+    public void NavigatingToAnUnregisteredPageRaisesFeedback()
+    {
+        ResxLocalizer localizer = new();
+        WpfMessageService messages = new(localizer);
+        NavigationService navigation = new(messages, localizer);
+        PageRegistrations.RegisterFactories(navigation, _ => new object());
+        ShellViewModel shell = new(
+            new PageRegistry(), navigation, messages, new ThemeManager(), localizer, null, "admin");
+
+        List<string> toasts = [];
+        messages.ToastRaised += (_, toast) => toasts.Add(toast.Message);
+
+        // "students-orientation" is in the matrix but has no registered view (H1).
+        shell.NavigateCommand.Execute("students-orientation");
+
+        Assert.Contains(localizer.GetString("Nav.PageUnavailable"), toasts);
     }
 
     [Fact]

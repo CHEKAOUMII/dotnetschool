@@ -12,6 +12,7 @@
   <data name="DialogConfirmInfo" xml:space="preserve"><value>حسنا</value></data>
   <data name="ErrorUnexpected" xml:space="preserve"><value>حدث خطأ غير متوقع. تم تسجيل التفاصيل في ملف السجل.</value></data>
   <data name="Nav.AccessDenied" xml:space="preserve"><value>ليس لديك صلاحية الوصول إلى هذه الصفحة.</value></data>
+  <data name="Nav.PageUnavailable" xml:space="preserve"><value>هذه الصفحة غير متوفرة بعد في هذا الإصدار.</value></data>
   <data name="Nav.UnsavedTitle" xml:space="preserve"><value>تغييرات غير محفوظة</value></data>
   <data name="Nav.UnsavedMessage" xml:space="preserve"><value>لديك تغييرات غير محفوظة. هل تريد المغادرة بدون حفظ؟</value></data>
   <data name="Switcher.PreviewSuffix" xml:space="preserve"><value>قيد الإعداد</value></data>

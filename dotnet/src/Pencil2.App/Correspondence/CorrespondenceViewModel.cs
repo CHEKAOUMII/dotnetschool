@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using Pencil2.App.Navigation;
 using Pencil2.Application.Absences;
 using Pencil2.Domain.Absences;
 
@@ -11,22 +12,46 @@ namespace Pencil2.App.Correspondence;
 /// scenarios (outgoing dispatch vs incoming receipt); exact code mapping
 /// is recorded in the parity checklist.
 /// </summary>
-public sealed class CorrespondenceViewModel : INotifyPropertyChanged
+public sealed class CorrespondenceViewModel : INotifyPropertyChanged, IPageActivation
 {
     private readonly CorrespondenceService _service;
     private readonly string _cycleCode;
+    private readonly ISchoolYearProvider? _schoolYears;
 
     private string _schoolYear = string.Empty;
     private IReadOnlyList<CorrespondenceLetterDto> _letters = [];
     private string? _statusMessage;
 
-    public CorrespondenceViewModel(CorrespondenceService service, string cycleCode)
+    public CorrespondenceViewModel(
+        CorrespondenceService service, string cycleCode, ISchoolYearProvider? schoolYears = null)
     {
         _service = service;
         _cycleCode = cycleCode;
+        _schoolYears = schoolYears;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>H2: the page was permanently empty; it now seeds the active year and loads.</summary>
+    public async Task ActivateAsync(CancellationToken ct = default)
+    {
+        if (_schoolYears is not null && string.IsNullOrWhiteSpace(SchoolYear))
+        {
+            string? year = await _schoolYears.GetActiveAsync(ct).ConfigureAwait(true);
+            if (!string.IsNullOrWhiteSpace(year))
+            {
+                SchoolYear = year;
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(SchoolYear))
+        {
+            StatusMessage = "السنة الدراسية غير محددة";
+            return;
+        }
+
+        await Task.Run(Refresh, ct).ConfigureAwait(true);
+    }
 
     public string SchoolYear
     {

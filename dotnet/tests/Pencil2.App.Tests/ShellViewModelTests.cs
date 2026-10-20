@@ -57,6 +57,7 @@ public sealed class ShellViewModelTests
     {
         public List<string> NavigatedPages { get; } = [];
         public string? CurrentPageId { get; private set; }
+        public IReadOnlyCollection<string> RegisteredPageIds { get; } = [];
         public event EventHandler<string>? Navigated;
 
         public void RegisterFactory(string pageId, Func<object> viewModelFactory) { }

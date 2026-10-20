@@ -1,5 +1,11 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Runtime.CompilerServices;
+using Pencil2.App.Navigation;
+using Pencil2.Application.Absences;
+using Pencil2.Application.Students;
+using Pencil2.Domain.Absences;
+using Pencil2.Domain.Students;
 
 namespace Pencil2.App.Absences;
 
@@ -15,8 +21,12 @@ public sealed record WeeklySheetRow(string StudentCode, string FullName, IReadOn
 /// Week start defaults to next Monday. Period times are explicit strings
 /// (the Electron H1/H2→time mapping bug from absence-weekly-audit.md is not ported).
 /// </summary>
-public sealed class AbsenceWeeklyViewModel : INotifyPropertyChanged
+public sealed class AbsenceWeeklyViewModel : INotifyPropertyChanged, IPageActivation
 {
+    /// <summary>Day marks used by the sheet (غ = unjustified absence, م = justified).</summary>
+    public const string UnjustifiedMark = "غ";
+    public const string JustifiedMark = "م";
+
     public static readonly IReadOnlyList<DayOfWeek> SchoolDays =
     [
         DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday,
@@ -26,11 +36,28 @@ public sealed class AbsenceWeeklyViewModel : INotifyPropertyChanged
     public static readonly IReadOnlyList<string> SchoolDayNames =
         ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
 
+    private readonly string _cycleCode;
+    private readonly IStudentRepository? _students;
+    private readonly AbsenceService? _absences;
+    private readonly ISchoolYearProvider? _schoolYears;
+
     private DateOnly _weekStart = NextMonday(DateOnly.FromDateTime(DateTime.Today));
     private string _level = string.Empty;
     private string _className = string.Empty;
     private IReadOnlyList<WeeklySheetRow> _sheet = [];
     private string? _notice;
+
+    public AbsenceWeeklyViewModel(
+        string cycleCode = "",
+        IStudentRepository? students = null,
+        AbsenceService? absences = null,
+        ISchoolYearProvider? schoolYears = null)
+    {
+        _cycleCode = cycleCode;
+        _students = students;
+        _absences = absences;
+        _schoolYears = schoolYears;
+    }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -62,6 +89,72 @@ public sealed class AbsenceWeeklyViewModel : INotifyPropertyChanged
     {
         get => _notice;
         private set { _notice = value; OnPropertyChanged(); }
+    }
+
+    /// <summary>
+    /// H2: builds the sheet from the live roster and the week's absence rows on
+    /// navigation (the page used to open empty). Filtering by level/class and
+    /// all DB work happens off the UI thread; <see cref="Generate"/> resumes on it.
+    /// </summary>
+    public async Task ActivateAsync(CancellationToken ct = default)
+    {
+        if (_students is null || _absences is null)
+        {
+            return;
+        }
+
+        string? year = _schoolYears is null
+            ? null
+            : await _schoolYears.GetActiveAsync(ct).ConfigureAwait(true);
+        if (string.IsNullOrWhiteSpace(year))
+        {
+            Notice = "السنة الدراسية غير محددة";
+            return;
+        }
+
+        (List<(string StudentCode, string FullName)> roster,
+            Dictionary<(string StudentCode, DateOnly Date), string> marks) =
+            await LoadAsync(year, ct).ConfigureAwait(true);
+        Generate(roster, marks);
+    }
+
+    private async Task<(List<(string StudentCode, string FullName)> Roster,
+        Dictionary<(string StudentCode, DateOnly Date), string> Marks)> LoadAsync(
+        string year, CancellationToken ct)
+    {
+        IReadOnlyList<Student> students =
+            await _students!.ListByYearAsync(year, _cycleCode, ct).ConfigureAwait(false);
+        IReadOnlyList<AbsenceDto> absences =
+            await Task.Run(() => _absences!.ListByYear(year, _cycleCode), ct).ConfigureAwait(false);
+
+        List<(string StudentCode, string FullName)> roster = students
+            .Where(s => string.IsNullOrWhiteSpace(Level)
+                || string.Equals(s.Level, Level.Trim(), StringComparison.OrdinalIgnoreCase))
+            .Where(s => string.IsNullOrWhiteSpace(ClassName)
+                || string.Equals(s.Section, ClassName.Trim(), StringComparison.OrdinalIgnoreCase))
+            .OrderBy(s => s.FullName, StringComparer.Create(CultureInfo.GetCultureInfo("ar"), ignoreCase: true))
+            .Select(s => (s.Code, s.FullName))
+            .ToList();
+
+        Dictionary<(string StudentCode, DateOnly Date), string> marks = [];
+        DateOnly weekEnd = WeekStart.AddDays(SchoolDays.Count - 1);
+        foreach (AbsenceDto row in absences)
+        {
+            if (row.AbsenceDate is not { } date || date < WeekStart || date > weekEnd)
+            {
+                continue;
+            }
+
+            (string StudentCode, DateOnly Date) key = (row.StudentCode, date);
+            string mark = row.AbsenceType == AbsenceType.Justified ? JustifiedMark : UnjustifiedMark;
+            // An unjustified row wins when the same day also has a justified one.
+            if (!marks.TryGetValue(key, out string? existing) || existing == JustifiedMark)
+            {
+                marks[key] = mark;
+            }
+        }
+
+        return (roster, marks);
     }
 
     /// <summary>

@@ -55,11 +55,16 @@ public sealed class StudentCardQuery : IStudentCardQuery
 
     private readonly IAbsenceRepository? _absences;
     private readonly IGradeStore? _grades;
+    private readonly IStageRuleSetStore? _rules;
 
-    public StudentCardQuery(IAbsenceRepository? absences = null, IGradeStore? grades = null)
+    public StudentCardQuery(
+        IAbsenceRepository? absences = null,
+        IGradeStore? grades = null,
+        IStageRuleSetStore? rules = null)
     {
         _absences = absences;
         _grades = grades;
+        _rules = rules;
     }
 
     public async Task<StudentCardDto> BuildAsync(
@@ -120,11 +125,15 @@ public sealed class StudentCardQuery : IStudentCardQuery
             }
 
             string? branch = BranchDetection.DetectBranch(student.Section);
+            // H3: without the active rule set every average fails closed, so the
+            // card always reported "incomplete" and never a general average.
+            RuleSetPayload? ruleSet = await LoadRuleSetAsync(year, cycle, ct).ConfigureAwait(false);
             GradingContextInput context = new()
             {
                 CycleCode = cycle,
                 SchoolYear = year,
                 StreamCode = branch,
+                RuleSet = ruleSet,
             };
 
             CompareInfo compare = ArabicCulture.CompareInfo;
@@ -174,6 +183,23 @@ public sealed class StudentCardQuery : IStudentCardQuery
         {
             return new StudentCardDto(student, justified, unjustified, absencesAvailable,
                 EmptyKpis(), [], false, "تعذر تحميل النقط");
+        }
+    }
+
+    private async Task<RuleSetPayload?> LoadRuleSetAsync(string year, string cycle, CancellationToken ct)
+    {
+        if (_rules is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await _rules.GetActiveAsync(year, cycle, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null; // degrade to "rules unavailable", like the other stores
         }
     }
 

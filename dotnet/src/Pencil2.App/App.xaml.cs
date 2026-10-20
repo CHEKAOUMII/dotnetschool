@@ -106,6 +106,10 @@ public partial class App : System.Windows.Application
             }
         }
 
+        // H5/D5: page_role_access overrides must be in the sync cache before the
+        // shell builds its sidebar and the first CanAccess call runs.
+        await services.GetRequiredService<Navigation.PageRegistry>().LoadOverridesAsync().ConfigureAwait(true);
+
         LoginWindow login = new(services.GetRequiredService<LoginService>());
         if (login.ShowDialog() != true)
         {

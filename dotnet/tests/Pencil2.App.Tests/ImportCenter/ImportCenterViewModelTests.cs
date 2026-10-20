@@ -102,6 +102,41 @@ public sealed class ImportCenterViewModelTests
     }
 
     [Fact]
+    public void SelectCardCommandSelectsAnEnabledCard()
+    {
+        using TestHost host = new();
+        var vm = (ImportCenterViewModel)PageViewModelFactory.Create(host.Services, typeof(ImportCenterViewModel));
+
+        ImportTypeCardViewModel statusCard = vm.Cards.Single(c => c.Kind == ImportKind.StudentStatus);
+        ImportTypeCardViewModel studentsCard = vm.Cards.Single(c => c.Kind == ImportKind.MassarStudents);
+        Assert.True(statusCard.IsEnabled);
+        Assert.Same(studentsCard, vm.SelectedCard);
+
+        // H4: the XAML click binding had no command behind it.
+        Assert.True(vm.SelectCardCommand.CanExecute(statusCard));
+        vm.SelectCardCommand.Execute(statusCard);
+
+        Assert.Same(statusCard, vm.SelectedCard);
+        Assert.True(statusCard.IsSelected);
+        Assert.False(studentsCard.IsSelected);
+    }
+
+    [Fact]
+    public void SelectCardCommandRejectsDisabledCards()
+    {
+        using TestHost host = new();
+        var vm = (ImportCenterViewModel)PageViewModelFactory.Create(host.Services, typeof(ImportCenterViewModel));
+
+        ImportTypeCardViewModel teachersCard = vm.Cards.Single(c => c.Kind == ImportKind.PprTeachers);
+        Assert.False(teachersCard.IsEnabled);
+        Assert.False(vm.SelectCardCommand.CanExecute(teachersCard));
+
+        vm.SelectCardCommand.Execute(teachersCard);
+
+        Assert.NotSame(teachersCard, vm.SelectedCard);
+    }
+
+    [Fact]
     public void StaleFileWarningRequiresAcknowledgmentBeforeCommit()
     {
         using TestHost host = new();

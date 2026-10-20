@@ -34,6 +34,9 @@ public sealed record PageDescriptor(
 public interface IPageAccessStore
 {
     Task<IReadOnlyList<string>?> GetPageRolesAsync(string pageId, CancellationToken ct = default);
+
+    /// <summary>H5/D5: all override rows, keyed by page, for the startup cache.</summary>
+    Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetAllAsync(CancellationToken ct = default);
 }
 
 /// <summary>
@@ -114,6 +117,27 @@ public sealed class PageRegistry
     }
 
     public void InvalidateOverrideCache() => _overrideCache.Clear();
+
+    /// <summary>
+    /// H5/D5: loads every <c>page_role_access</c> row once at startup so the
+    /// synchronous <see cref="CanAccess"/> / <see cref="GetAllowedPages"/> paths
+    /// enforce imported overrides (they previously never saw the table).
+    /// </summary>
+    public async Task LoadOverridesAsync(CancellationToken ct = default)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+
+        IReadOnlyDictionary<string, IReadOnlyList<string>> rows =
+            await _store.GetAllAsync(ct).ConfigureAwait(true);
+        _overrideCache.Clear();
+        foreach ((string pageId, IReadOnlyList<string> roles) in rows)
+        {
+            _overrideCache[NormalizePageId(pageId)] = roles;
+        }
+    }
 
     private IReadOnlyCollection<string> GetEffectiveRoles(string pageId)
     {
@@ -223,6 +247,10 @@ public interface IDirtyAware
 public interface INavigationService
 {
     string? CurrentPageId { get; }
+
+    /// <summary>Page ids that have a registered view-model factory (everything else cannot navigate).</summary>
+    IReadOnlyCollection<string> RegisteredPageIds { get; }
+
     event EventHandler<string>? Navigated;
     void RegisterFactory(string pageId, Func<object> viewModelFactory);
     Task<bool> NavigateAsync(string pageId, CancellationToken ct = default);
@@ -287,6 +315,8 @@ public sealed class NavigationService : INavigationService
     public string? CurrentPageId { get; private set; }
 
     public object? CurrentViewModel { get; private set; }
+
+    public IReadOnlyCollection<string> RegisteredPageIds => _factories.Keys;
 
     public event EventHandler<string>? Navigated;
 

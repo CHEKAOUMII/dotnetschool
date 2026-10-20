@@ -281,6 +281,20 @@ public sealed class EfPageRoleAccessRepository
             .Where(r => r.PageKey == pageId).ToListAsync(ct).ConfigureAwait(false);
         return rows.Count == 0 ? null : rows.Where(r => r.Allowed).Select(r => r.Role).ToList();
     }
+
+    /// <summary>H5/D5: one query for the whole override table (startup cache).</summary>
+    public async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetAllAsync(
+        CancellationToken ct = default)
+    {
+        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        List<PageRoleAccessRow> rows = await db.PageRoleAccess.AsNoTracking().ToListAsync(ct).ConfigureAwait(false);
+        return rows
+            .GroupBy(r => r.PageKey, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(
+                g => g.Key,
+                g => (IReadOnlyList<string>)g.Where(r => r.Allowed).Select(r => r.Role).ToList(),
+                StringComparer.OrdinalIgnoreCase);
+    }
 }
 
 /// <summary>Resolves absence/correspondence student ownership against the students table.</summary>

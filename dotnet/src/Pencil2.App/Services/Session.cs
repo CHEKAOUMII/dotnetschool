@@ -285,6 +285,9 @@ public sealed class RepositoryPageAccessStore : IPageAccessStore
 
     public Task<IReadOnlyList<string>?> GetPageRolesAsync(string pageId, CancellationToken ct = default) =>
         _repo.GetPageRolesAsync(pageId, ct);
+
+    public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetAllAsync(CancellationToken ct = default) =>
+        _repo.GetAllAsync(ct);
 }
 
 public sealed class WpfUserPrompts : IUserPrompts

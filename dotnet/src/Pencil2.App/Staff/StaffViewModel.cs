@@ -3,31 +3,58 @@
 
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using Pencil2.App.Navigation;
 using Pencil2.Application.Teachers;
 using Pencil2.Domain.Teachers;
 
 namespace Pencil2.App.Staff;
 
-public sealed class StaffViewModel : INotifyPropertyChanged
+public sealed class StaffViewModel : INotifyPropertyChanged, IPageActivation
 {
     private readonly StaffRecordsService _records;
     private readonly SmallDomainService _small;
     private readonly ISmallDomainRepository _smallRepo;
+    private readonly IStaffRecordsRepository _attendance;
+    private readonly ISchoolYearProvider? _schoolYears;
     private bool _isBusy;
     private string? _statusMessage;
 
     public StaffViewModel(StaffRecordsService records, SmallDomainService small,
-        ISmallDomainRepository smallRepo)
+        ISmallDomainRepository smallRepo, IStaffRecordsRepository attendance,
+        ISchoolYearProvider? schoolYears = null)
     {
         _records = records;
         _small = small;
         _smallRepo = smallRepo;
+        _attendance = attendance;
+        _schoolYears = schoolYears;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public string SchoolYear { get; set; } = string.Empty;
     public DateOnly Date { get; set; } = DateOnly.FromDateTime(DateTime.Today);
+
+    /// <summary>H2: the page was permanently empty; it now seeds the active year and loads attendance.</summary>
+    public async Task ActivateAsync(CancellationToken ct = default)
+    {
+        if (_schoolYears is not null && string.IsNullOrWhiteSpace(SchoolYear))
+        {
+            string? year = await _schoolYears.GetActiveAsync(ct).ConfigureAwait(true);
+            if (!string.IsNullOrWhiteSpace(year))
+            {
+                SchoolYear = year;
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(SchoolYear))
+        {
+            StatusMessage = "السنة الدراسية غير محددة";
+            return;
+        }
+
+        await RefreshAttendanceAsync(_attendance, ct).ConfigureAwait(true);
+    }
 
     public List<StaffAttendanceDay> Attendance { get; private set; } = [];
     public List<Notification> Notifications { get; private set; } = [];
@@ -53,6 +80,16 @@ public sealed class StaffViewModel : INotifyPropertyChanged
             var rows = await Task.Run(() => repo.ListAttendance(year, date, ct), ct).ConfigureAwait(false);
             Attendance = rows.ToList();
             OnPropertyChanged(nameof(Attendance));
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            // Called from fire-and-forget commands; surface the failure on the page
+            // instead of leaving an unobserved task (H2/H17).
+            StatusMessage = ex.Message;
         }
         finally
         {

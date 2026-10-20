@@ -15,7 +15,7 @@ using Pencil2.Domain.Grading;
 
 namespace Pencil2.App.StageRules;
 
-public sealed class StageRulesViewModel : INotifyPropertyChanged, IDisposable, IPageActivation
+public sealed class StageRulesViewModel : INotifyPropertyChanged, IDisposable, IPageActivation, IDirtyAware
 {
     private const int HistoryLimit = 200;
     private const string AllLevelsLabel = "كل المستويات";
@@ -201,6 +201,9 @@ public sealed class StageRulesViewModel : INotifyPropertyChanged, IDisposable, I
         get => isDirty;
         private set => SetField(ref isDirty, value);
     }
+
+    /// <summary>H15: the edit panel is guarded on navigation.</summary>
+    public string DirtyMessageKey => "Nav.UnsavedMessage";
 
     public string? StatusMessage
     {

@@ -13,6 +13,7 @@ using Pencil2.App.Students;
 using Pencil2.App.Timetable;
 using AsyncRelayCommand = Pencil2.App.Timetable.AsyncRelayCommand;
 using RelayCommand = Pencil2.App.Timetable.RelayCommand;
+using ShellRelayCommand = Pencil2.App.Shell.RelayCommand;
 using Pencil2.Application.ImportCenter;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
@@ -68,6 +69,11 @@ public sealed class ImportCenterViewModel : ObservableObject
         _localizer = localizer;
 
         PreviewCommand = new AsyncRelayCommand(PreviewAsync, () => !IsBusy && FilePath.Length > 0 && SelectedCard?.IsEnabled == true);
+        // H4: the view binds SelectCardCommand on every card; without it only the
+        // initially selected card could ever be used.
+        SelectCardCommand = new ShellRelayCommand(
+            p => { if (p is ImportTypeCardViewModel { IsEnabled: true } card) { SelectedCard = card; } },
+            p => !IsBusy && p is ImportTypeCardViewModel { IsEnabled: true });
         CommitCommand = new AsyncRelayCommand(CommitAsync, () => CanCommit);
         PickFileCommand = new RelayCommand(PickFile, () => !IsBusy && SelectedCard?.IsEnabled == true);
         ClearCommand = new AsyncRelayCommand(ClearDataAsync, () => !IsBusy && SelectedCard is not null && SelectedCard.RecordCount > 0);
@@ -245,6 +251,7 @@ public sealed class ImportCenterViewModel : ObservableObject
                              (!IsStaleFileWarningVisible || AcknowledgeStaleFile);
 
     public AsyncRelayCommand PreviewCommand { get; }
+    public ShellRelayCommand SelectCardCommand { get; }
     public AsyncRelayCommand CommitCommand { get; }
     public RelayCommand PickFileCommand { get; }
     public AsyncRelayCommand ClearCommand { get; }

@@ -12,6 +12,7 @@
   <data name="DialogConfirmInfo" xml:space="preserve"><value>OK</value></data>
   <data name="ErrorUnexpected" xml:space="preserve"><value>Une erreur inattendue est survenue. Les détails ont été journalisés.</value></data>
   <data name="Nav.AccessDenied" xml:space="preserve"><value>Vous n’avez pas accès à cette page.</value></data>
+  <data name="Nav.PageUnavailable" xml:space="preserve"><value>Cette page n’est pas encore disponible dans cette version.</value></data>
   <data name="Nav.UnsavedTitle" xml:space="preserve"><value>Modifications non enregistrées</value></data>
   <data name="Nav.UnsavedMessage" xml:space="preserve"><value>Vous avez des modifications non enregistrées. Quitter sans enregistrer ?</value></data>
   <data name="Switcher.PreviewSuffix" xml:space="preserve"><value>en préparation</value></data>

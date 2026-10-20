@@ -245,4 +245,67 @@ public sealed class TeachersViewModelListTests
         Assert.NotNull(vm.SelectedTeacher);
         Assert.Equal(vm.PagedRows[2].Teacher.Id, vm.SelectedTeacher.Id);
     }
+
+    [Fact]
+    public async Task ActivationSeedsActiveYearAndLoadsTeachers()
+    {
+        var service = new TeacherService(new FakeTeacherRepository(ManyTeachers(3)));
+        var affiliations = new AffiliationService(new FakeAffiliationRepository());
+        var vm = new TeachersViewModel(service, affiliations, null, new FakeYearProvider());
+
+        await vm.ActivateAsync();
+
+        // H17: the page used to open with an empty school year and no rows.
+        Assert.Equal("2025/2026", vm.SchoolYear);
+        Assert.Equal(3, vm.TotalCount);
+        Assert.Null(vm.StatusMessage);
+    }
+
+    [Fact]
+    public async Task RefreshSurfacesStoreFailureInsteadOfThrowing()
+    {
+        var service = new TeacherService(new ThrowingTeacherRepository());
+        var affiliations = new AffiliationService(new FakeAffiliationRepository());
+        var vm = new TeachersViewModel(service, affiliations, null, new FakeYearProvider());
+
+        await vm.ActivateAsync();
+
+        Assert.Equal("store down", vm.StatusMessage);
+        Assert.Empty(vm.Items);
+        Assert.False(vm.IsBusy);
+    }
+
+    private sealed class FakeYearProvider : Pencil2.App.Navigation.ISchoolYearProvider
+    {
+        public string? ActiveYear { get; set; } = "2025/2026";
+        public event Action<string>? ActiveYearChanged;
+
+        public Task<string?> GetActiveAsync(CancellationToken ct = default) => Task.FromResult(ActiveYear);
+
+        public Task<IReadOnlyList<string>> ListAsync(CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<string>>([ActiveYear!]);
+
+        public Task SetActiveAsync(string schoolYear, CancellationToken ct = default)
+        {
+            ActiveYear = schoolYear;
+            ActiveYearChanged?.Invoke(schoolYear);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class ThrowingTeacherRepository : ITeacherRepository
+    {
+        public IReadOnlyList<Teacher> List(string schoolYear, CancellationToken ct = default) =>
+            throw new InvalidOperationException("store down");
+        public Teacher? Find(int id, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public int Add(Teacher teacher, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public void Update(Teacher teacher, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public void SoftDelete(int id, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public int SoftDeleteByYear(string schoolYear, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+    }
 }
