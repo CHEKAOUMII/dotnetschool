@@ -44,7 +44,7 @@ public sealed class DatabaseKeyManagerAtomicSaveTests
     }
 
     [Fact]
-    public void SuccessfulReplaceWritesValidFileAndKeepsBakCopy()
+    public void SuccessfulReplaceWritesValidFileWithoutABackupCopy()
     {
         string dir = NewDataDir();
         try
@@ -52,15 +52,15 @@ public sealed class DatabaseKeyManagerAtomicSaveTests
             string path = Path.Combine(dir, "keys.json");
             var manager = new DatabaseKeyManager(dir);
             manager.Initialize("Old-passw0rd!");
-            byte[] oldBytes = File.ReadAllBytes(path);
-            byte[] dbKey = manager.UnlockWithDpapi();
+            byte[] oldKey = manager.UnlockWithDpapi();
 
-            manager.ChangePassword(dbKey, "New-passw0rd!");
+            manager.ChangePassword(oldKey, "New-passw0rd!");
+            byte[] newKey = manager.UnlockWithPassword("New-passw0rd!");
 
             Assert.False(File.Exists(path + ".tmp"));
-            Assert.True(File.Exists(path + ".bak"));
-            Assert.Equal(oldBytes, File.ReadAllBytes(path + ".bak"));
-            Assert.Equal(dbKey, manager.UnlockWithPassword("New-passw0rd!"));
+            Assert.False(File.Exists(path + ".bak"));
+            Assert.NotEqual(oldKey, newKey);
+            Assert.Equal(newKey, manager.UnlockWithDpapi());
             Assert.Throws<KeyUnlockException>(() => manager.UnlockWithPassword("Old-passw0rd!"));
         }
         finally

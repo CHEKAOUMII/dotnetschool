@@ -2,6 +2,7 @@
 // login password changes, so the unlock password never drifts from the login.
 
 using Pencil2.Application.SettingsMin;
+using Pencil2.Infrastructure.Backup;
 
 namespace Pencil2.Infrastructure.Encryption;
 
@@ -9,29 +10,41 @@ public sealed class DatabaseKeySlotPasswordSync : IDatabaseKeyPasswordSlot
 {
     private readonly DatabaseKeyManager _keys;
     private readonly DatabaseKeySource _keySource;
+    private readonly IBackupService? _backup;
 
-    public DatabaseKeySlotPasswordSync(DatabaseKeyManager keys, DatabaseKeySource keySource)
+    public DatabaseKeySlotPasswordSync(
+        DatabaseKeyManager keys,
+        DatabaseKeySource keySource,
+        IBackupService? backup = null)
     {
         _keys = keys;
         _keySource = keySource;
+        _backup = backup;
     }
 
     public Task<long> GetOwnerUserIdAsync(CancellationToken ct = default) =>
         Task.FromResult(_keys.IsInitialized ? _keys.PasswordOwnerUserId : 0);
 
-    public Task<bool> RewrapAsync(long userId, string newPassword, CancellationToken ct = default)
+    public async Task<bool> RewrapAsync(long userId, string newPassword, CancellationToken ct = default)
     {
         if (!_keys.IsInitialized || _keys.PasswordOwnerUserId != userId)
         {
-            return Task.FromResult(false);
+            return false;
         }
 
         byte[] dbKey = _keySource.Key
             ?? throw new InvalidOperationException("قاعدة البيانات غير مفتوحة؛ تعذر تحديث كلمة فك التشفير");
         try
         {
-            _keys.ChangePassword(dbKey, newPassword);
-            return Task.FromResult(true);
+            // R4: a restore point exists before the DB key rotates.
+            if (_backup is not null)
+            {
+                await _backup.CreateBackupAsync(ct).ConfigureAwait(false);
+            }
+
+            // PBKDF2 + SQLCipher rekey are CPU/file bound: keep them off the UI thread.
+            await Task.Run(() => _keys.ChangePassword(dbKey, newPassword), ct).ConfigureAwait(false);
+            return true;
         }
         finally
         {

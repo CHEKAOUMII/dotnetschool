@@ -97,7 +97,7 @@ public static class AppHostFactory
         EncryptionOptions encryptionOptions = new();
         configuration.GetSection(EncryptionOptions.SectionName).Bind(encryptionOptions);
         services.AddSingleton(encryptionOptions);
-        services.AddSingleton(new DatabaseKeyManager(options.DataDir, encryptionOptions));
+        services.AddSingleton(new DatabaseKeyManager(options.DataDir, encryptionOptions, options.DbPath));
         // D3: the first-run admin's login password owns the DB-key password slot.
         services.AddSingleton<Pencil2.Application.SettingsMin.IDatabaseKeyPasswordSlot, DatabaseKeySlotPasswordSync>();
         services.AddSingleton<IBackupService>(provider => new EncryptedBackupService(

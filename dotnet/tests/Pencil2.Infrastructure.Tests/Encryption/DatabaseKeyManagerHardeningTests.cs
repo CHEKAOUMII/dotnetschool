@@ -146,10 +146,12 @@ public sealed class DatabaseKeyManagerHardeningTests
             Assert.False(await sync.RewrapAsync(8, "Other-passw0rd!"));
             Assert.True(await sync.RewrapAsync(7, "New-passw0rd!"));
 
-            Assert.Equal(dbKey, keys.UnlockWithPassword("New-passw0rd!"));
+            byte[] rotated = keys.UnlockWithPassword("New-passw0rd!");
+            Assert.NotEqual(dbKey, rotated);
             Assert.Throws<KeyUnlockException>(() => keys.UnlockWithPassword("First-passw0rd!"));
-            // The recovery slot is untouched by a password change.
-            Assert.Equal(dbKey, keys.UnlockWithRecoveryKey(recoveryKey));
+            // The recovery slot is untouched by a password change and resolves the
+            // same (rotated) data key.
+            Assert.Equal(rotated, keys.UnlockWithRecoveryKey(recoveryKey));
         }
         finally
         {

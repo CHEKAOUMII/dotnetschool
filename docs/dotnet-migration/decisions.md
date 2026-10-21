@@ -38,3 +38,13 @@ Dated entries; G0 approval pending. Numbers D-001… are discovery-local.
   field is an open decision.
 - D-RF6: `System.Security.Cryptography.ProtectedData` is an explicit package reference (DPAPI slot); `EF.Design` is
   `PrivateAssets=all`.
+
+## Hardening pass decisions (D-HP*)
+
+- D-HP1: Changing the admin password or regenerating the recovery key **rotates the DB key** (`keys.json` v2, Pending
+  slots, crash-safe promote). Old passwords/keys.json copies no longer open the live DB. Backups remain readable with
+  the key sidecar captured at backup time (restore re-keys them to the current key). v2 wraps a stable random master
+  key; because the recovery secret is never kept in memory, a password change cannot rewrap the recovery slot, so the
+  master is stable. Consequence: an old keys.json plus the old password reveals the master, but not the current data
+  key; opening the live DB still requires the current key file. Documented in `threat-model.md`.
+

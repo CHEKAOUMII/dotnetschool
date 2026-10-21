@@ -3,7 +3,18 @@
 //   (a) DPAPI CurrentUser — silent unlock on the same machine/user,
 //   (b) KEK = PBKDF2-SHA256(admin password) + AES-GCM,
 //   (c) recovery key (160-bit) + PBKDF2 + AES-GCM.
-// Password change re-wraps slot (b) only; the DB is never re-encrypted.
+// v2 adds an indirection: the slots wrap a random master key, and the live DB key
+// is sealed under that master. Rotating the DB key therefore only rewrites one
+// sealed field, while password/recovery/DPAPI slots keep wrapping the same master.
+// Rotation writes Pending slots beside the current ones before the SQLCipher rekey,
+// so a crash at any point still leaves an unlockable key file.
+//
+// Rotation cannot rewrap a slot whose secret is not presented (the recovery secret
+// is never kept in memory), so the master is stable across password changes. The
+// threat model documents the consequence: an old keys.json plus the old password
+// reveals the master, but not the current DB key; opening the live database still
+// requires the current key file.
+//
 // Requires NuGet: System.Security.Cryptography.ProtectedData (Windows-only app).
 
 using System.Security.Cryptography;
@@ -27,6 +38,7 @@ public sealed class KeyUnlockException : Exception
 public sealed class DatabaseKeyManager
 {
     private const int DbKeyBytes = 32;
+    private const int MasterKeyBytes = 32;
     private const int SaltBytes = 16;
     private const int NonceBytes = 12;
     private const int TagBytes = 16;
@@ -35,9 +47,10 @@ public sealed class DatabaseKeyManager
     private const int MaxKdfIterations = 2_000_000;
 
     private readonly string _keyFilePath;
+    private readonly string? _dbPath;
     private readonly EncryptionOptions _options;
 
-    public DatabaseKeyManager(string dataDirectory, EncryptionOptions? options = null)
+    public DatabaseKeyManager(string dataDirectory, EncryptionOptions? options = null, string? dbPath = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
         _options = options ?? new EncryptionOptions();
@@ -49,7 +62,11 @@ public sealed class DatabaseKeyManager
         }
 
         _keyFilePath = Path.Combine(dataDirectory, _options.KeyFileName);
+        _dbPath = dbPath;
     }
+
+    /// <summary>Test hook: invoked after each rotation step to simulate a crash.</summary>
+    internal Action<string>? FaultInjection { get; set; }
 
     public bool IsInitialized => File.Exists(_keyFilePath);
 
@@ -81,6 +98,7 @@ public sealed class DatabaseKeyManager
             throw new InvalidOperationException("Key file already exists.");
         }
 
+        byte[] masterKey = RandomNumberGenerator.GetBytes(MasterKeyBytes);
         byte[] dbKey = RandomNumberGenerator.GetBytes(DbKeyBytes);
         try
         {
@@ -88,10 +106,11 @@ public sealed class DatabaseKeyManager
             try
             {
                 var file = new KeyFile(
-                    Version: 1,
-                    DpapiWrappedKey: Convert.ToBase64String(ProtectDpapi(dbKey)),
-                    Password: WrapWithPassword(dbKey, adminPassword),
-                    Recovery: WrapWithRecovery(dbKey, recoveryRaw));
+                    Version: 2,
+                    DpapiWrappedKey: Convert.ToBase64String(ProtectDpapi(masterKey)),
+                    Password: WrapWithPassword(masterKey, adminPassword),
+                    Recovery: WrapWithRecovery(masterKey, recoveryRaw),
+                    DataKey: Seal(dbKey, masterKey));
                 Save(file);
                 return RecoveryKey.Format(recoveryRaw);
             }
@@ -102,46 +121,24 @@ public sealed class DatabaseKeyManager
         }
         finally
         {
+            CryptographicOperations.ZeroMemory(masterKey);
             CryptographicOperations.ZeroMemory(dbKey);
         }
     }
 
-    public byte[] UnlockWithDpapi()
-    {
-        try
-        {
-            return UnprotectDpapi(Convert.FromBase64String(Load().DpapiWrappedKey));
-        }
-        catch (Exception ex) when (ex is not KeyUnlockException)
-        {
-            throw new KeyUnlockException("DPAPI unlock failed (different user/machine or corrupt key file).", ex);
-        }
-    }
+    public byte[] UnlockWithDpapi() =>
+        UnlockVia(
+            file => UnprotectDpapi(Convert.FromBase64String(file.DpapiWrappedKey)),
+            pending => UnprotectDpapi(Convert.FromBase64String(pending.DpapiWrappedKey)),
+            "DPAPI unlock failed (different user/machine or corrupt key file).");
 
     public byte[] UnlockWithPassword(string password)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(password);
-        try
-        {
-            var slot = Load().Password;
-            byte[] kek = DeriveKek(password, Convert.FromBase64String(slot.Salt), slot.Iterations);
-            try
-            {
-                return Unwrap(kek, slot);
-            }
-            finally
-            {
-                CryptographicOperations.ZeroMemory(kek);
-            }
-        }
-        catch (KeyUnlockException)
-        {
-            throw;
-        }
-        catch (Exception ex) when (ex is CryptographicException or FormatException or OverflowException or ArgumentException)
-        {
-            throw new KeyUnlockException("Wrong password or corrupt key file.", ex);
-        }
+        return UnlockVia(
+            file => UnwrapPassword(file.Password, password),
+            pending => UnwrapPassword(pending.Password, password),
+            "Wrong password or corrupt key file.");
     }
 
     public byte[] UnlockWithRecoveryKey(string formattedRecoveryKey)
@@ -153,27 +150,10 @@ public sealed class DatabaseKeyManager
 
         try
         {
-            var slot = Load().Recovery;
-            try
-            {
-                byte[] kek = DeriveKek(recoveryRaw, Convert.FromBase64String(slot.Salt), slot.Iterations);
-                try
-                {
-                    return Unwrap(kek, slot);
-                }
-                finally
-                {
-                    CryptographicOperations.ZeroMemory(kek);
-                }
-            }
-            catch (KeyUnlockException)
-            {
-                throw;
-            }
-            catch (Exception ex) when (ex is CryptographicException or FormatException or OverflowException or ArgumentException)
-            {
-                throw new KeyUnlockException("Wrong recovery key or corrupt key file.", ex);
-            }
+            return UnlockVia(
+                file => UnwrapRecovery(file.Recovery, recoveryRaw),
+                pending => UnwrapRecovery(pending.Recovery, recoveryRaw),
+                "Wrong recovery key or corrupt key file.");
         }
         finally
         {
@@ -181,58 +161,283 @@ public sealed class DatabaseKeyManager
         }
     }
 
-    /// <summary>Re-wraps the password slot; verifies dbKey against the DPAPI slot first.</summary>
+    /// <summary>
+    /// Re-wraps the password slot under <paramref name="newPassword"/> and rotates
+    /// the DB key, so the old password and any older keys.json stop opening the
+    /// live database. The recovery and DPAPI slots are preserved.
+    /// </summary>
     public void ChangePassword(byte[] dbKey, string newPassword)
     {
         ArgumentNullException.ThrowIfNull(dbKey);
         ArgumentException.ThrowIfNullOrWhiteSpace(newPassword);
-        VerifyDbKey(dbKey);
-        var file = Load();
-        Save(file with { Password = WrapWithPassword(dbKey, newPassword) });
+        byte[] rotated = RotateDbKey(dbKey, newPassword, out _);
+        CryptographicOperations.ZeroMemory(rotated);
     }
 
-    /// <summary>Rotates the recovery key; verifies dbKey first. Returns the new formatted key.</summary>
-    public string RegenerateRecoveryKey(byte[] dbKey)
+    /// <summary>
+    /// Rotates the DB key and replaces the recovery slot; the old recovery key can
+    /// no longer open the live database. Returns the new formatted recovery key.
+    /// </summary>
+    public string RegenerateRecoveryKey(byte[] dbKey, string? currentPassword = null)
     {
         ArgumentNullException.ThrowIfNull(dbKey);
-        VerifyDbKey(dbKey);
+        KeyFile file = LoadAndVerify(dbKey, out byte[] masterKey);
         byte[] recoveryRaw = RecoveryKey.Generate();
         try
         {
-            var file = Load();
-            Save(file with { Recovery = WrapWithRecovery(dbKey, recoveryRaw) });
+            byte[] newKey = Rotate(
+                file,
+                masterKey,
+                currentPassword is null ? file.Password : WrapWithPassword(masterKey, currentPassword),
+                recoveryRaw);
+            CryptographicOperations.ZeroMemory(newKey);
             return RecoveryKey.Format(recoveryRaw);
         }
         finally
         {
             CryptographicOperations.ZeroMemory(recoveryRaw);
+            CryptographicOperations.ZeroMemory(masterKey);
         }
     }
 
-    private void VerifyDbKey(byte[] dbKey)
+    /// <summary>
+    /// Generates a new DB key, writes it as pending, rekeys the live database, then
+    /// promotes the pending slots. <paramref name="password"/> optionally re-wraps
+    /// the password slot; null keeps the current one.
+    /// </summary>
+    public byte[] RotateDbKey(byte[] currentKey, string? password, out string? newRecoveryKey)
     {
-        byte[] expected = UnlockWithDpapi();
+        ArgumentNullException.ThrowIfNull(currentKey);
+        newRecoveryKey = null;
+        KeyFile file = LoadAndVerify(currentKey, out byte[] masterKey);
         try
         {
-            if (expected.Length != dbKey.Length ||
-                !CryptographicOperations.FixedTimeEquals(expected, dbKey))
+            WrappedSlot passwordSlot = password is null
+                ? file.Password
+                : WrapWithPassword(masterKey, password);
+            return Rotate(file, masterKey, passwordSlot, newRecoveryRaw: null);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(masterKey);
+        }
+    }
+
+    private byte[] Rotate(
+        KeyFile current,
+        byte[] masterKey,
+        WrappedSlot passwordSlot,
+        byte[]? newRecoveryRaw)
+    {
+        byte[] newDbKey = RandomNumberGenerator.GetBytes(DbKeyBytes);
+        try
+        {
+            // Normalise v1 to v2 before writing pending: the current data key is
+            // sealed under the same master the slots already wrap.
+            if (current.Version == 1 || current.DataKey is null)
+            {
+                byte[] legacyKey = UnsealDataKey(current, masterKey);
+                current = current with { Version = 2, DataKey = Seal(legacyKey, masterKey) };
+            }
+
+            var pending = new PendingKey(
+                DpapiWrappedKey: Convert.ToBase64String(ProtectDpapi(masterKey)),
+                Password: passwordSlot,
+                Recovery: newRecoveryRaw is null
+                    ? current.Recovery
+                    : WrapWithRecovery(masterKey, newRecoveryRaw),
+                DataKey: Seal(newDbKey, masterKey));
+
+            // Step 2: pending is on disk before the database is touched. A crash
+            // here still opens with the current key (the rekey never started).
+            Save(current with { Pending = pending });
+            FaultInjection?.Invoke("pending-written");
+
+            // Step 3: re-encrypt the live database, then promote.
+            if (_dbPath is not null && File.Exists(_dbPath))
+            {
+                byte[] currentDbKey = UnsealDataKey(current, masterKey);
+                try
+                {
+                    SqliteConnectionFactory.Rekey(_dbPath, currentDbKey, newDbKey);
+                }
+                finally
+                {
+                    CryptographicOperations.ZeroMemory(currentDbKey);
+                }
+            }
+
+            FaultInjection?.Invoke("rekeyed");
+
+            // Step 4: pending becomes current and the old slots are dropped.
+            Save(current with
+            {
+                DpapiWrappedKey = pending.DpapiWrappedKey,
+                Password = pending.Password,
+                Recovery = pending.Recovery,
+                DataKey = pending.DataKey,
+                Pending = null,
+            });
+            FaultInjection?.Invoke("promoted");
+            return newDbKey;
+        }
+        catch
+        {
+            CryptographicOperations.ZeroMemory(newDbKey);
+            throw;
+        }
+    }
+
+    private KeyFile LoadAndVerify(byte[] dbKey, out byte[] masterKey)
+    {
+        KeyFile file = Load();
+        masterKey = UnprotectDpapi(Convert.FromBase64String(file.DpapiWrappedKey));
+        byte[] current = UnsealDataKey(file, masterKey);
+        try
+        {
+            if (current.Length != dbKey.Length ||
+                !CryptographicOperations.FixedTimeEquals(current, dbKey))
             {
                 throw new KeyUnlockException("DB key does not match the key file.");
             }
         }
         finally
         {
-            CryptographicOperations.ZeroMemory(expected);
+            CryptographicOperations.ZeroMemory(current);
+        }
+
+        return file;
+    }
+
+    private byte[] UnlockVia(
+        Func<KeyFile, byte[]> unwrapCurrent,
+        Func<PendingKey, byte[]> unwrapPending,
+        string failureMessage)
+    {
+        KeyFile file = Load();
+        byte[]? currentMaster = TryUnwrap(() => unwrapCurrent(file));
+        byte[]? pendingMaster = file.Pending is null ? null : TryUnwrap(() => unwrapPending(file.Pending));
+
+        try
+        {
+            if (currentMaster is not null)
+            {
+                byte[] current = UnsealDataKey(file, currentMaster);
+                if (OpensCurrentDatabase(current))
+                {
+                    // The live database still uses the current key. A pending
+                    // record means the rotation crashed before the rekey; keep the
+                    // data key but adopt the new password slot. The recovery slot
+                    // is never promoted here: a new recovery key that was never
+                    // shown to the user must not replace the old one.
+                    if (file.Pending is not null)
+                    {
+                        Save(PromotePasswordOnly(file, current, currentMaster));
+                    }
+
+                    return current;
+                }
+
+                Zero(current);
+
+                // Crash after the rekey: the pending data key is the live one,
+                // even when the user unlocked with the old password/DPAPI slot.
+                if (file.Pending is not null)
+                {
+                    byte[] pendingKey = UnsealDataKey(file.Pending, currentMaster);
+                    if (OpensCurrentDatabase(pendingKey))
+                    {
+                        Save(Promote(file));
+                        return pendingKey;
+                    }
+
+                    Zero(pendingKey);
+                }
+            }
+
+            if (file.Pending is not null && pendingMaster is not null)
+            {
+                // Crash after writing the new password slot but before the rekey:
+                // the new secret unlocks the master, the database still uses the
+                // current data key. Promote the password slot only.
+                byte[] current = UnsealDataKey(file, pendingMaster);
+                if (OpensCurrentDatabase(current))
+                {
+                    Save(PromotePasswordOnly(file, current, pendingMaster));
+                    return current;
+                }
+
+                Zero(current);
+
+                byte[] pendingKey = UnsealDataKey(file.Pending, pendingMaster);
+                if (OpensCurrentDatabase(pendingKey))
+                {
+                    Save(Promote(file));
+                    return pendingKey;
+                }
+
+                Zero(pendingKey);
+            }
+
+            throw new KeyUnlockException(failureMessage);
+        }
+        finally
+        {
+            Zero(currentMaster);
+            Zero(pendingMaster);
         }
     }
 
-    private WrappedSlot WrapWithPassword(byte[] dbKey, string password)
+    private bool OpensCurrentDatabase(byte[] key) =>
+        _dbPath is null || SqliteConnectionFactory.TryValidateKey(_dbPath, key);
+
+    private static KeyFile Promote(KeyFile file)
     {
-        byte[] salt = RandomNumberGenerator.GetBytes(SaltBytes);
-        byte[] kek = DeriveKek(password, salt, _options.Pbkdf2Iterations);
+        PendingKey pending = file.Pending
+            ?? throw new InvalidOperationException("No pending key to promote.");
+        return file with
+        {
+            Version = 2,
+            DpapiWrappedKey = pending.DpapiWrappedKey,
+            Password = pending.Password,
+            Recovery = pending.Recovery,
+            DataKey = pending.DataKey,
+            Pending = null,
+        };
+    }
+
+    private static KeyFile PromotePasswordOnly(KeyFile file, byte[] currentDbKey, byte[] masterKey)
+    {
+        PendingKey pending = file.Pending
+            ?? throw new InvalidOperationException("No pending key to promote.");
+        return file with
+        {
+            Version = 2,
+            Password = pending.Password,
+            DataKey = Seal(currentDbKey, masterKey),
+            Pending = null,
+        };
+    }
+
+    private static byte[]? TryUnwrap(Func<byte[]> unwrap)
+    {
         try
         {
-            return Wrap(kek, salt, _options.Pbkdf2Iterations, dbKey);
+            return unwrap();
+        }
+        catch (Exception ex) when (ex is CryptographicException or FormatException or OverflowException
+            or ArgumentException or KeyUnlockException)
+        {
+            return null;
+        }
+    }
+
+    private static byte[] UnwrapPassword(WrappedSlot slot, string password)
+    {
+        byte[] kek = DeriveKek(password, Convert.FromBase64String(slot.Salt), slot.Iterations);
+        try
+        {
+            return Unwrap(kek, slot);
         }
         finally
         {
@@ -240,14 +445,41 @@ public sealed class DatabaseKeyManager
         }
     }
 
-    private static WrappedSlot WrapWithRecovery(byte[] dbKey, byte[] recoveryRaw)
+    private static byte[] UnwrapRecovery(WrappedSlot slot, byte[] recoveryRaw)
+    {
+        byte[] kek = DeriveKek(recoveryRaw, Convert.FromBase64String(slot.Salt), slot.Iterations);
+        try
+        {
+            return Unwrap(kek, slot);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(kek);
+        }
+    }
+
+    private WrappedSlot WrapWithPassword(byte[] masterKey, string password)
+    {
+        byte[] salt = RandomNumberGenerator.GetBytes(SaltBytes);
+        byte[] kek = DeriveKek(password, salt, _options.Pbkdf2Iterations);
+        try
+        {
+            return Wrap(kek, salt, _options.Pbkdf2Iterations, masterKey);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(kek);
+        }
+    }
+
+    private static WrappedSlot WrapWithRecovery(byte[] masterKey, byte[] recoveryRaw)
     {
         const int recoveryIterations = 100_000; // 160-bit entropy; iterations are defense-in-depth
         byte[] salt = RandomNumberGenerator.GetBytes(SaltBytes);
         byte[] kek = DeriveKek(recoveryRaw, salt, recoveryIterations);
         try
         {
-            return Wrap(kek, salt, recoveryIterations, dbKey);
+            return Wrap(kek, salt, recoveryIterations, masterKey);
         }
         finally
         {
@@ -255,13 +487,13 @@ public sealed class DatabaseKeyManager
         }
     }
 
-    private static WrappedSlot Wrap(byte[] kek, byte[] salt, int iterations, byte[] dbKey)
+    private static WrappedSlot Wrap(byte[] kek, byte[] salt, int iterations, byte[] key)
     {
         byte[] nonce = RandomNumberGenerator.GetBytes(NonceBytes);
-        byte[] ciphertext = new byte[dbKey.Length];
+        byte[] ciphertext = new byte[key.Length];
         byte[] tag = new byte[TagBytes];
         using var aes = new AesGcm(kek, TagBytes);
-        aes.Encrypt(nonce, dbKey, ciphertext, tag);
+        aes.Encrypt(nonce, key, ciphertext, tag);
         byte[] combined = new byte[ciphertext.Length + tag.Length];
         Buffer.BlockCopy(ciphertext, 0, combined, 0, ciphertext.Length);
         Buffer.BlockCopy(tag, 0, combined, ciphertext.Length, tag.Length);
@@ -277,6 +509,38 @@ public sealed class DatabaseKeyManager
         byte[] combined = Convert.FromBase64String(slot.Ciphertext);
         byte[] nonce = Convert.FromBase64String(slot.Nonce);
         // M22: a truncated slot used to throw OverflowException from new byte[…].
+        if (combined.Length != MasterKeyBytes + TagBytes || nonce.Length != NonceBytes)
+        {
+            throw new KeyUnlockException("Key file is corrupt.");
+        }
+
+        byte[] ciphertext = new byte[MasterKeyBytes];
+        byte[] tag = new byte[TagBytes];
+        Buffer.BlockCopy(combined, 0, ciphertext, 0, ciphertext.Length);
+        Buffer.BlockCopy(combined, ciphertext.Length, tag, 0, TagBytes);
+        byte[] plaintext = new byte[ciphertext.Length];
+        using var aes = new AesGcm(kek, TagBytes);
+        aes.Decrypt(nonce, ciphertext, tag, plaintext);
+        return plaintext;
+    }
+
+    private static SealedDataKey Seal(byte[] dbKey, byte[] masterKey)
+    {
+        byte[] nonce = RandomNumberGenerator.GetBytes(NonceBytes);
+        byte[] ciphertext = new byte[dbKey.Length];
+        byte[] tag = new byte[TagBytes];
+        using var aes = new AesGcm(masterKey, TagBytes);
+        aes.Encrypt(nonce, dbKey, ciphertext, tag);
+        byte[] combined = new byte[ciphertext.Length + tag.Length];
+        Buffer.BlockCopy(ciphertext, 0, combined, 0, ciphertext.Length);
+        Buffer.BlockCopy(tag, 0, combined, ciphertext.Length, tag.Length);
+        return new SealedDataKey(Convert.ToBase64String(nonce), Convert.ToBase64String(combined));
+    }
+
+    private static byte[] Unseal(SealedDataKey sealedKey, byte[] masterKey)
+    {
+        byte[] combined = Convert.FromBase64String(sealedKey.Ciphertext);
+        byte[] nonce = Convert.FromBase64String(sealedKey.Nonce);
         if (combined.Length != DbKeyBytes + TagBytes || nonce.Length != NonceBytes)
         {
             throw new KeyUnlockException("Key file is corrupt.");
@@ -287,22 +551,39 @@ public sealed class DatabaseKeyManager
         Buffer.BlockCopy(combined, 0, ciphertext, 0, ciphertext.Length);
         Buffer.BlockCopy(combined, ciphertext.Length, tag, 0, TagBytes);
         byte[] plaintext = new byte[ciphertext.Length];
-        using var aes = new AesGcm(kek, TagBytes);
+        using var aes = new AesGcm(masterKey, TagBytes);
         aes.Decrypt(nonce, ciphertext, tag, plaintext);
         return plaintext;
     }
 
+    /// <summary>v1: the slots wrap the DB key itself. v2: they wrap the master.</summary>
+    private static byte[] UnsealDataKey(KeyFile file, byte[] masterKey) =>
+        file.Version == 1 || file.DataKey is null
+            ? (byte[])masterKey.Clone()
+            : Unseal(file.DataKey, masterKey);
+
+    private static byte[] UnsealDataKey(PendingKey pending, byte[] masterKey) =>
+        Unseal(pending.DataKey, masterKey);
+
     private static byte[] DeriveKek(string password, byte[] salt, int iterations) =>
-        Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashAlgorithmName.SHA256, DbKeyBytes);
+        Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashAlgorithmName.SHA256, MasterKeyBytes);
 
     private static byte[] DeriveKek(byte[] password, byte[] salt, int iterations) =>
-        Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashAlgorithmName.SHA256, DbKeyBytes);
+        Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashAlgorithmName.SHA256, MasterKeyBytes);
 
-    private static byte[] ProtectDpapi(byte[] dbKey) =>
-        ProtectedData.Protect(dbKey, null, DataProtectionScope.CurrentUser);
+    private static byte[] ProtectDpapi(byte[] key) =>
+        ProtectedData.Protect(key, null, DataProtectionScope.CurrentUser);
 
     private static byte[] UnprotectDpapi(byte[] wrapped) =>
         ProtectedData.Unprotect(wrapped, null, DataProtectionScope.CurrentUser);
+
+    private static void Zero(byte[]? buffer)
+    {
+        if (buffer is not null)
+        {
+            CryptographicOperations.ZeroMemory(buffer);
+        }
+    }
 
     private KeyFile Load()
     {
@@ -323,8 +604,13 @@ public sealed class DatabaseKeyManager
         }
 
         // M22/H16: validate the shape before any unlock path touches it.
-        if (file is null || file.Version != 1 || string.IsNullOrWhiteSpace(file.DpapiWrappedKey)
-            || !IsUsableSlot(file.Password) || !IsUsableSlot(file.Recovery))
+        if (file is null
+            || file.Version is not (1 or 2)
+            || string.IsNullOrWhiteSpace(file.DpapiWrappedKey)
+            || !IsUsableSlot(file.Password)
+            || !IsUsableSlot(file.Recovery)
+            || (file.Version == 2 && !IsUsableSealedKey(file.DataKey))
+            || (file.Pending is not null && !IsUsablePending(file.Pending)))
         {
             throw new KeyUnlockException("Key file is corrupt.");
         }
@@ -339,9 +625,43 @@ public sealed class DatabaseKeyManager
         && !string.IsNullOrWhiteSpace(slot.Ciphertext)
         && slot.Iterations is > 0 and <= MaxKdfIterations;
 
+    private static bool IsUsableSealedKey(SealedDataKey? key) =>
+        key is not null
+        && !string.IsNullOrWhiteSpace(key.Nonce)
+        && !string.IsNullOrWhiteSpace(key.Ciphertext);
+
+    private static bool IsUsablePending(PendingKey pending) =>
+        !string.IsNullOrWhiteSpace(pending.DpapiWrappedKey)
+        && IsUsableSlot(pending.Password)
+        && IsUsableSlot(pending.Recovery)
+        && IsUsableSealedKey(pending.DataKey);
+
     private void Save(KeyFile file)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(_keyFilePath)!);
+
+        // v1 files are upgraded on their first write. DPAPI is available on the
+        // same user/machine; if it is not, keep the v1 shape so the file stays valid.
+        if (file.Version == 1 || file.DataKey is null)
+        {
+            try
+            {
+                byte[] master = UnprotectDpapi(Convert.FromBase64String(file.DpapiWrappedKey));
+                try
+                {
+                    file = file with { Version = 2, DataKey = Seal(master, master) };
+                }
+                finally
+                {
+                    Zero(master);
+                }
+            }
+            catch (CryptographicException)
+            {
+                // Leave the v1 record untouched.
+            }
+        }
+
         string json = JsonSerializer.Serialize(file);
         string tempPath = _keyFilePath + ".tmp";
         try
@@ -358,13 +678,16 @@ public sealed class DatabaseKeyManager
 
             if (File.Exists(_keyFilePath))
             {
-                // Atomic swap on NTFS; keeps the previous file as keys.json.bak.
-                File.Replace(tempPath, _keyFilePath, _keyFilePath + ".bak");
+                // R4: no keys.json.bak; the previous file may hold the old
+                // password slot and must not survive a rotation.
+                File.Replace(tempPath, _keyFilePath, destinationBackupFileName: null);
             }
             else
             {
                 File.Move(tempPath, _keyFilePath);
             }
+
+            TryDeleteFile(_keyFilePath + ".bak");
         }
         catch
         {
@@ -387,10 +710,20 @@ public sealed class DatabaseKeyManager
 
     private sealed record WrappedSlot(string Salt, int Iterations, string Nonce, string Ciphertext);
 
+    private sealed record SealedDataKey(string Nonce, string Ciphertext);
+
+    private sealed record PendingKey(
+        string DpapiWrappedKey,
+        WrappedSlot Password,
+        WrappedSlot Recovery,
+        SealedDataKey DataKey);
+
     private sealed record KeyFile(
         int Version,
         string DpapiWrappedKey,
         WrappedSlot Password,
         WrappedSlot Recovery,
+        SealedDataKey? DataKey = null,
+        PendingKey? Pending = null,
         long PasswordOwnerUserId = 0);
 }
