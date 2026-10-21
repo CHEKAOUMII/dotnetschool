@@ -1,6 +1,6 @@
-using System.ComponentModel;
 using System.Globalization;
-using System.Runtime.CompilerServices;
+using System.Windows.Input;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Students;
@@ -21,7 +21,7 @@ public sealed record WeeklySheetRow(string StudentCode, string FullName, IReadOn
 /// Week start defaults to next Monday. Period times are explicit strings
 /// (the Electron H1/H2→time mapping bug from absence-weekly-audit.md is not ported).
 /// </summary>
-public sealed class AbsenceWeeklyViewModel : INotifyPropertyChanged, IPageActivation
+public sealed class AbsenceWeeklyViewModel : PageViewModel, IPageActivation
 {
     /// <summary>Day marks used by the sheet (غ = unjustified absence, م = justified).</summary>
     public const string UnjustifiedMark = "غ";
@@ -48,53 +48,56 @@ public sealed class AbsenceWeeklyViewModel : INotifyPropertyChanged, IPageActiva
     private string? _notice;
 
     public AbsenceWeeklyViewModel(
+        ICommandErrorSink errors,
         [CycleCode] string cycleCode = "",
         IStudentRepository? students = null,
         AbsenceService? absences = null,
         ISchoolYearProvider? schoolYears = null)
+        : base(errors)
     {
         _cycleCode = cycleCode;
         _students = students;
         _absences = absences;
         _schoolYears = schoolYears;
+        RefreshCommand = GuardedCommand(ct => ActivateAsync(ct));
     }
 
-    public event PropertyChangedEventHandler? PropertyChanged;
+    public ICommand RefreshCommand { get; }
 
     public DateOnly WeekStart
     {
         get => _weekStart;
-        set { _weekStart = value; OnPropertyChanged(); }
+        set => SetProperty(ref _weekStart, value);
     }
 
     public string Level
     {
         get => _level;
-        set { _level = value; OnPropertyChanged(); }
+        set => SetProperty(ref _level, value);
     }
 
     public string ClassName
     {
         get => _className;
-        set { _className = value; OnPropertyChanged(); }
+        set => SetProperty(ref _className, value);
     }
 
     public IReadOnlyList<WeeklySheetRow> Sheet
     {
         get => _sheet;
-        private set { _sheet = value; OnPropertyChanged(); }
+        private set => SetProperty(ref _sheet, value);
     }
 
     public string? Notice
     {
         get => _notice;
-        private set { _notice = value; OnPropertyChanged(); }
+        private set => SetProperty(ref _notice, value);
     }
 
     /// <summary>
     /// H2: builds the sheet from the live roster and the week's absence rows on
-    /// navigation (the page used to open empty). Filtering by level/class and
-    /// all DB work happens off the UI thread; <see cref="Generate"/> resumes on it.
+    /// navigation (the page used to open empty). The async services are awaited
+    /// directly and the sheet is generated on the UI thread.
     /// </summary>
     public async Task ActivateAsync(CancellationToken ct = default)
     {
@@ -103,6 +106,7 @@ public sealed class AbsenceWeeklyViewModel : INotifyPropertyChanged, IPageActiva
             return;
         }
 
+        using IDisposable busy = BeginBusy();
         string? year = _schoolYears is null
             ? null
             : await _schoolYears.GetActiveAsync(ct).ConfigureAwait(true);
@@ -189,7 +193,4 @@ public sealed class AbsenceWeeklyViewModel : INotifyPropertyChanged, IPageActiva
         int delta = ((int)DayOfWeek.Monday - (int)from.DayOfWeek + 7) % 7;
         return from.AddDays(delta == 0 ? 7 : delta);
     }
-
-    private void OnPropertyChanged([CallerMemberName] string? name = null) =>
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }

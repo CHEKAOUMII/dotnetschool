@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.App.ImportCenter;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
@@ -155,6 +156,13 @@ public sealed class ImportCenterViewModelTests
         Assert.False(vm.CanCommit);
     }
 
+    private sealed class StubErrors : ICommandErrorSink
+    {
+        public void Report(Exception exception)
+        {
+        }
+    }
+
     private const string Password = "Adm1n-passw0rd!";
 
     private static async Task<TestHost> CreateSignedInHostAsync()
@@ -211,7 +219,8 @@ public sealed class ImportCenterViewModelTests
             host.Services.GetRequiredService<Pencil2.Infrastructure.Audit.IAuditReader>(),
             host.Services.GetRequiredService<IUserPrompts>(),
             localizer,
-            validYearProvider);
+            validYearProvider,
+            new StubErrors());
 
         await vmCycleMissing.RefreshStateAsync();
 
@@ -233,7 +242,8 @@ public sealed class ImportCenterViewModelTests
             host.Services.GetRequiredService<Pencil2.Infrastructure.Audit.IAuditReader>(),
             host.Services.GetRequiredService<IUserPrompts>(),
             localizer,
-            emptyYearProvider);
+            emptyYearProvider,
+            new StubErrors());
 
         await vmYearMissing.RefreshStateAsync();
         Assert.Equal("Import_Failed", vmYearMissing.StatusKey);
@@ -254,7 +264,8 @@ public sealed class ImportCenterViewModelTests
             host.Services.GetRequiredService<Pencil2.Infrastructure.Audit.IAuditReader>(),
             host.Services.GetRequiredService<IUserPrompts>(),
             localizer,
-            emptyYearProvider);
+            emptyYearProvider,
+            new StubErrors());
 
         await vmBothMissing.RefreshStateAsync();
         Assert.Equal("Import_Failed", vmBothMissing.StatusKey);
@@ -281,7 +292,8 @@ public sealed class ImportCenterViewModelTests
             host.Services.GetRequiredService<Pencil2.Infrastructure.Audit.IAuditReader>(),
             host.Services.GetRequiredService<IUserPrompts>(),
             host.Services.GetRequiredService<ILocalizer>(),
-            yearProvider);
+            yearProvider,
+            new StubErrors());
 
         await vm.RefreshStateAsync();
         Assert.Equal("Import_Failed", vm.StatusKey);
@@ -330,6 +342,25 @@ public sealed class ImportCenterViewModelTests
 
         Assert.True(vm.HasReview);
         Assert.Contains(nameof(vm.HasReview), changed);
+    }
+
+    [Fact]
+    public async Task ActivateAsyncLoadsContextOnNavigation()
+    {
+        using TestHost host = await CreateSignedInHostAsync();
+
+        ISchoolYearProvider yearProvider = host.Services.GetRequiredService<ISchoolYearProvider>();
+        await yearProvider.SetActiveAsync("2024/2025");
+
+        ImportCenterViewModel vm = (ImportCenterViewModel)PageViewModelFactory.Create(host.Services, typeof(ImportCenterViewModel));
+        Assert.Equal(string.Empty, vm.Context.SchoolYear);
+
+        await vm.ActivateAsync();
+
+        Assert.Equal("2024/2025", vm.Context.SchoolYear);
+        Assert.Equal("Import_Idle", vm.StatusKey);
+        Assert.Null(vm.FailureMessage);
+        Assert.False(vm.IsBusy);
     }
 
     [Fact]

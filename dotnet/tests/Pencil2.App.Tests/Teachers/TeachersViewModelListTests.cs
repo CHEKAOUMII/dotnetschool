@@ -1,3 +1,4 @@
+using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Teachers;
 using Pencil2.Application.Teachers;
 using Pencil2.Domain.Teachers;
@@ -76,13 +77,20 @@ public sealed class TeachersViewModelListTests
             IsSurplus = surplus
         };
 
+    private sealed class StubErrors : ICommandErrorSink
+    {
+        public void Report(Exception exception)
+        {
+        }
+    }
+
     private static TeachersViewModel CreateViewModel(IReadOnlyList<Teacher> teachers)
     {
         var service = new TeacherService(
             new FakeTeacherRepository(teachers), TestActorProvider.Admin());
         var affiliations = new AffiliationService(
             new FakeAffiliationRepository(), TestActorProvider.Admin());
-        return new TeachersViewModel(service, affiliations) { SchoolYear = "2025/2026" };
+        return new TeachersViewModel(service, affiliations, new StubErrors()) { SchoolYear = "2025/2026" };
     }
 
     private static List<Teacher> ManyTeachers(int count)
@@ -255,7 +263,7 @@ public sealed class TeachersViewModelListTests
             new FakeTeacherRepository(ManyTeachers(3)), TestActorProvider.Admin());
         var affiliations = new AffiliationService(
             new FakeAffiliationRepository(), TestActorProvider.Admin());
-        var vm = new TeachersViewModel(service, affiliations, null, new FakeYearProvider());
+        var vm = new TeachersViewModel(service, affiliations, new StubErrors(), null, new FakeYearProvider());
 
         await vm.ActivateAsync();
 
@@ -272,7 +280,7 @@ public sealed class TeachersViewModelListTests
             new ThrowingTeacherRepository(), TestActorProvider.Admin());
         var affiliations = new AffiliationService(
             new FakeAffiliationRepository(), TestActorProvider.Admin());
-        var vm = new TeachersViewModel(service, affiliations, null, new FakeYearProvider());
+        var vm = new TeachersViewModel(service, affiliations, new StubErrors(), null, new FakeYearProvider());
 
         await vm.ActivateAsync();
 
@@ -281,7 +289,7 @@ public sealed class TeachersViewModelListTests
         Assert.False(vm.IsBusy);
     }
 
-    private sealed class FakeYearProvider : Pencil2.App.Navigation.ISchoolYearProvider
+    private sealed class FakeYearProvider : ISchoolYearProvider
     {
         public string? ActiveYear { get; set; } = "2025/2026";
         public event Action<string>? ActiveYearChanged;

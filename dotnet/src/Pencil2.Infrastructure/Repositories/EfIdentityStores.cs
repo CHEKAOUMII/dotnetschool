@@ -9,6 +9,7 @@ using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Domain.Identity;
+using Pencil2.Domain.Students;
 using Pencil2.Infrastructure.Data;
 
 namespace Pencil2.Infrastructure.Repositories;
@@ -363,6 +364,53 @@ public sealed class EfAbsenceStudentResolver : IAbsenceStudentResolver
             .Select(s => new { s.Id, s.Code, s.CycleCode })
             .FirstOrDefaultAsync(ct).ConfigureAwait(false);
         return row is null ? null : ToOwner(row.Id, row.Code, row.CycleCode, cycleCode);
+    }
+
+    public async Task<IReadOnlyList<AbsenceStudentOwner?>> ResolveManyAsync(
+        IReadOnlyList<(string StudentCode, string SchoolYear)> keys,
+        string cycleCode,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        if (keys.Count == 0)
+        {
+            return [];
+        }
+
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
+        string[] codes = keys
+            .Select(k => (k.StudentCode ?? string.Empty).Trim())
+            .Where(c => c.Length > 0)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        string[] years = keys
+            .Select(k => k.SchoolYear)
+            .Where(y => !string.IsNullOrWhiteSpace(y))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        var students = new List<Student>(codes.Length);
+        foreach (string[] chunk in codes.Chunk(500))
+        {
+            students.AddRange(await db.Students.AsNoTracking()
+                .Where(s => years.Contains(s.SchoolYear) && chunk.Contains(s.Code))
+                .ToListAsync(ct).ConfigureAwait(false));
+        }
+
+        Dictionary<(string Code, string Year), Student> byKey = students
+            .GroupBy(s => (s.Code, s.SchoolYear))
+            .ToDictionary(g => g.Key, g => g.First());
+        var owners = new AbsenceStudentOwner?[keys.Count];
+        for (int i = 0; i < keys.Count; i++)
+        {
+            string code = (keys[i].StudentCode ?? string.Empty).Trim();
+            owners[i] = byKey.TryGetValue((code, keys[i].SchoolYear), out Student? student)
+                ? ToOwner(student.Id, student.Code, student.CycleCode, cycleCode)
+                : null;
+        }
+
+        return owners;
     }
 
     public async Task<AbsenceStudentOwner?> FindByIdAsync(

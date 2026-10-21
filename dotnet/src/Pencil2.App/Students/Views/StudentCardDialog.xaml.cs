@@ -24,7 +24,7 @@ public partial class StudentCardDialog : Window
         {
             _viewModel = viewModel;
             _viewModel.CloseRequested += OnCloseRequested;
-            await _viewModel.LoadAsync();
+            await _viewModel.LoadCommand.ExecuteAsync(null);
         }
     }
 

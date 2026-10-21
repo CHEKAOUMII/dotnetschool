@@ -3,23 +3,24 @@
 // (last-usable-cycle guard enforced in Application), password reset.
 
 using System.Windows.Input;
-using Pencil2.App.Students;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
 
 namespace Pencil2.App.Settings;
 
-public sealed class UsersAdminViewModel : ViewModelBase
+public sealed class UsersAdminViewModel : PageViewModel
 {
     private readonly UserAdminService _service;
     private readonly IUserPrompts _prompts;
 
-    public UsersAdminViewModel(UserAdminService service, IUserPrompts prompts)
+    public UsersAdminViewModel(UserAdminService service, IUserPrompts prompts, ICommandErrorSink errors)
+        : base(errors)
     {
         _service = service;
         _prompts = prompts;
-        LoadCommand = new AsyncRelayCommand(_ => LoadAsync(_));
-        CreateCommand = new AsyncRelayCommand(_ => CreateAsync(_));
+        LoadCommand = GuardedCommand(ct => LoadAsync(ct));
+        CreateCommand = GuardedCommand(ct => CreateAsync(ct));
     }
 
     public ICommand LoadCommand { get; }
@@ -58,15 +59,14 @@ public sealed class UsersAdminViewModel : ViewModelBase
 
     public async Task LoadAsync(CancellationToken ct = default)
     {
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         try { Users = await _service.ListAsync(ct); }
         catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
-        finally { IsBusy = false; }
     }
 
     public async Task CreateAsync(CancellationToken ct = default)
     {
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         try
         {
             await _service.CreateAsync(new CreateUserRequest(
@@ -82,13 +82,12 @@ public sealed class UsersAdminViewModel : ViewModelBase
             // M17: never keep the plaintext password after an attempt, even a
             // failed one.
             NewPassword = string.Empty;
-            IsBusy = false;
         }
     }
 
     public async Task SetRoleAsync(long id, string role, CancellationToken ct = default)
     {
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         try
         {
             await _service.SetRoleAsync(id, role, ct);
@@ -96,7 +95,6 @@ public sealed class UsersAdminViewModel : ViewModelBase
             await LoadAsync(ct);
         }
         catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
-        finally { IsBusy = false; }
     }
 
     public async Task SetDisabledAsync(long id, bool disabled, CancellationToken ct = default)
@@ -110,7 +108,7 @@ public sealed class UsersAdminViewModel : ViewModelBase
                 return;
             }
         }
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         try
         {
             await _service.SetDisabledAsync(id, disabled, ct);
@@ -118,13 +116,12 @@ public sealed class UsersAdminViewModel : ViewModelBase
             await LoadAsync(ct);
         }
         catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
-        finally { IsBusy = false; }
     }
 
     public async Task SetCycleAccessAsync(long id, IReadOnlyList<string> cycles,
         CancellationToken ct = default)
     {
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         try
         {
             await _service.SetCycleAccessAsync(id, cycles, ct);
@@ -132,7 +129,6 @@ public sealed class UsersAdminViewModel : ViewModelBase
             await LoadAsync(ct);
         }
         catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
-        finally { IsBusy = false; }
     }
 
     public async Task ResetPasswordAsync(long id, string newPassword, CancellationToken ct = default)
@@ -144,7 +140,7 @@ public sealed class UsersAdminViewModel : ViewModelBase
             return;
         }
 
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         try
         {
             PasswordResetResult result = await _service.ResetPasswordAsync(id, newPassword, ct);
@@ -160,6 +156,5 @@ public sealed class UsersAdminViewModel : ViewModelBase
             await LoadAsync(ct);
         }
         catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
-        finally { IsBusy = false; }
     }
 }

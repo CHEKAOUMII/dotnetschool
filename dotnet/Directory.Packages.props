@@ -11,6 +11,8 @@
     <PackageVersion Include="Serilog.Sinks.File" Version="7.0.0" />
     <PackageVersion Include="Serilog.Sinks.Debug" Version="3.0.0" />
     <PackageVersion Include="Serilog.Settings.Configuration" Version="10.0.1" />
+    <!-- MVVM (Task 14: pinned, App-only) -->
+    <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.0" />
     <!-- Data (F7/F8, owned by data-security-core; versions pinned here) -->
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.12" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.12" />

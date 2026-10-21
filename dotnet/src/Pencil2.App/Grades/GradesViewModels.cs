@@ -1,11 +1,10 @@
 // Pencil2 — M4 grades UI (package rules-grades-core).
 // GradesSheetsViewModel: grade entry grid (server paging 20, filters).
 // GradesResultsViewModel: weighted results + mentions + export gate.
-// NOTE: adopt shell-foundation MVVM base + services when available (see needs).
 using System.Collections.ObjectModel;
-using System.ComponentModel;
-using System.Runtime.CompilerServices;
 using System.Windows.Input;
+using CommunityToolkit.Mvvm.ComponentModel;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.Application.Grades;
 using Pencil2.Application.StageRules;
 using Pencil2.Domain.Common;
@@ -13,7 +12,7 @@ using Pencil2.Domain.Grading;
 
 namespace Pencil2.App.Grades;
 
-public sealed class GradeRowViewModel : INotifyPropertyChanged
+public sealed class GradeRowViewModel : ObservableObject
 {
     private double? grade;
 
@@ -26,38 +25,28 @@ public sealed class GradeRowViewModel : INotifyPropertyChanged
     public double? Grade
     {
         get => grade;
-        set => SetField(ref grade, value);
-    }
-
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    private void SetField<T>(ref T field, T value, [CallerMemberName] string? name = null)
-    {
-        if (!EqualityComparer<T>.Default.Equals(field, value))
-        {
-            field = value;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-        }
+        set => SetProperty(ref grade, value);
     }
 }
 
-public sealed class GradesSheetsViewModel : INotifyPropertyChanged, IDisposable
+public sealed class GradesSheetsViewModel : PageViewModel, IDisposable
 {
     private readonly GradeService grades;
     private readonly ICurrentUser? currentUser;
     private CancellationTokenSource? loadCts;
-    private bool isBusy;
     private int total;
     private int page = 1;
     private string? statusMessage;
 
-    public GradesSheetsViewModel(GradeService grades, ICurrentUser? currentUser = null)
+    public GradesSheetsViewModel(
+        GradeService grades, ICommandErrorSink errors, ICurrentUser? currentUser = null)
+        : base(errors)
     {
         this.grades = grades;
         this.currentUser = currentUser;
         Rows = new ObservableCollection<GradeRowViewModel>();
-        LoadCommand = new Pencil2.App.Shell.AsyncCommand(_ => LoadAsync(), ReportCommandFailure);
-        SaveCommand = new Pencil2.App.Shell.AsyncCommand(_ => SaveAsync(), ReportCommandFailure);
+        LoadCommand = GuardedCommand(ct => LoadAsync(ct));
+        SaveCommand = GuardedCommand(ct => SaveAsync(ct));
     }
 
     public ObservableCollection<GradeRowViewModel> Rows { get; }
@@ -67,38 +56,30 @@ public sealed class GradesSheetsViewModel : INotifyPropertyChanged, IDisposable
     public int Page
     {
         get => page;
-        set => SetField(ref page, value);
+        set => SetProperty(ref page, value);
     }
 
     public int Total
     {
         get => total;
-        private set => SetField(ref total, value);
-    }
-
-    public bool IsBusy
-    {
-        get => isBusy;
-        private set => SetField(ref isBusy, value);
+        private set => SetProperty(ref total, value);
     }
 
     public string? StatusMessage
     {
         get => statusMessage;
-        private set => SetField(ref statusMessage, value);
+        private set => SetProperty(ref statusMessage, value);
     }
 
     public ICommand LoadCommand { get; }
 
     public ICommand SaveCommand { get; }
 
-    public event PropertyChangedEventHandler? PropertyChanged;
-
     public async Task LoadAsync(CancellationToken ct = default)
     {
         loadCts?.Cancel();
         loadCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         try
         {
             Filter.Page = Page;
@@ -121,10 +102,6 @@ public sealed class GradesSheetsViewModel : INotifyPropertyChanged, IDisposable
         }
         catch (OperationCanceledException)
         {
-        }
-        finally
-        {
-            IsBusy = false;
         }
     }
 
@@ -161,7 +138,7 @@ public sealed class GradesSheetsViewModel : INotifyPropertyChanged, IDisposable
             return;
         }
 
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         try
         {
             // One atomic batch, attributed to the signed-in user.
@@ -175,33 +152,9 @@ public sealed class GradesSheetsViewModel : INotifyPropertyChanged, IDisposable
         {
             StatusMessage = "تعذر حفظ النتائج؛ لم يتم حفظ أي تغيير";
         }
-        finally
-        {
-            IsBusy = false;
-        }
     }
 
     public void Dispose() => loadCts?.Cancel();
-
-    private void ReportCommandFailure(Exception ex)
-    {
-        if (ex is OperationCanceledException)
-        {
-            return;
-        }
-
-        Serilog.Log.Error(ex, "Grades sheets command failed");
-        StatusMessage = ex.Message;
-    }
-
-    private void SetField<T>(ref T field, T value, [CallerMemberName] string? name = null)
-    {
-        if (!EqualityComparer<T>.Default.Equals(field, value))
-        {
-            field = value;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-        }
-    }
 }
 
 public sealed class StudentResultRow
@@ -216,20 +169,21 @@ public sealed class StudentResultRow
     public bool IsIncomplete { get; set; }
 }
 
-public sealed class GradesResultsViewModel : INotifyPropertyChanged
+public sealed class GradesResultsViewModel : PageViewModel
 {
     private readonly IGradeStore gradeStore;
     private readonly IStageRuleSetStore ruleStore;
-    private bool isBusy;
     private string? statusMessage;
     private bool officialExportBlocked = true;
 
-    public GradesResultsViewModel(IGradeStore gradeStore, IStageRuleSetStore ruleStore)
+    public GradesResultsViewModel(
+        IGradeStore gradeStore, IStageRuleSetStore ruleStore, ICommandErrorSink errors)
+        : base(errors)
     {
         this.gradeStore = gradeStore;
         this.ruleStore = ruleStore;
         Results = new ObservableCollection<StudentResultRow>();
-        ComputeCommand = new Pencil2.App.Shell.AsyncCommand(_ => ComputeAsync(), ReportCommandFailure);
+        ComputeCommand = GuardedCommand(ct => ComputeAsync(ct));
     }
 
     public ObservableCollection<StudentResultRow> Results { get; }
@@ -240,105 +194,70 @@ public sealed class GradesResultsViewModel : INotifyPropertyChanged
 
     public string? ClassName { get; set; }
 
-    public bool IsBusy
-    {
-        get => isBusy;
-        private set => SetField(ref isBusy, value);
-    }
-
     /// <summary>True when ANY row is incomplete or mentions are unavailable: blocks official export.</summary>
     public bool OfficialExportBlocked
     {
         get => officialExportBlocked;
-        private set => SetField(ref officialExportBlocked, value);
+        private set => SetProperty(ref officialExportBlocked, value);
     }
 
     public string? StatusMessage
     {
         get => statusMessage;
-        private set => SetField(ref statusMessage, value);
+        private set => SetProperty(ref statusMessage, value);
     }
 
     public ICommand ComputeCommand { get; }
 
-    public event PropertyChangedEventHandler? PropertyChanged;
-
     public async Task ComputeAsync(CancellationToken ct = default)
     {
-        IsBusy = true;
-        try
+        using IDisposable busy = BeginBusy();
+        var rules = await ruleStore.GetActiveAsync(SchoolYear, CycleCode, ct).ConfigureAwait(true);
+        var context = new GradingContextInput
         {
-            var rules = await ruleStore.GetActiveAsync(SchoolYear, CycleCode, ct).ConfigureAwait(true);
-            var context = new GradingContextInput
+            SchoolYear = SchoolYear,
+            CycleCode = CycleCode,
+            Section = ClassName,
+            RuleSet = rules,
+        };
+        string? branch = BranchDetection.DetectBranch(ClassName);
+        var page = await gradeStore.ListAsync(new GradeFilter
+        {
+            SchoolYear = SchoolYear,
+            CycleCode = CycleCode,
+            ClassName = ClassName,
+            Page = 1,
+            PageSize = int.MaxValue,
+        }, ct).ConfigureAwait(true);
+
+        Results.Clear();
+        bool blocked = rules is not { HasActiveSet: true };
+        foreach (var group in page.Rows.GroupBy(r => r.StudentCode))
+        {
+            var averages = StudentAverages.ComputeStudentAverages(group, branch, context);
+            var mention = averages.General is { } g
+                ? StageThresholds.ResolveMentionBand(g, CycleCode)
+                : null;
+            var comment = averages.General is { } g2
+                ? StageThresholds.ResolveGradeComment(g2, CycleCode)
+                : null;
+            blocked |= averages.Incomplete || (averages.General is not null && mention?.Ok == false);
+
+            Results.Add(new StudentResultRow
             {
-                SchoolYear = SchoolYear,
-                CycleCode = CycleCode,
-                Section = ClassName,
-                RuleSet = rules,
-            };
-            string? branch = BranchDetection.DetectBranch(ClassName);
-            var page = await gradeStore.ListAsync(new GradeFilter
-            {
-                SchoolYear = SchoolYear,
-                CycleCode = CycleCode,
-                ClassName = ClassName,
-                Page = 1,
-                PageSize = int.MaxValue,
-            }, ct).ConfigureAwait(true);
-
-            Results.Clear();
-            bool blocked = rules is not { HasActiveSet: true };
-            foreach (var group in page.Rows.GroupBy(r => r.StudentCode))
-            {
-                var averages = StudentAverages.ComputeStudentAverages(group, branch, context);
-                var mention = averages.General is { } g
-                    ? StageThresholds.ResolveMentionBand(g, CycleCode)
-                    : null;
-                var comment = averages.General is { } g2
-                    ? StageThresholds.ResolveGradeComment(g2, CycleCode)
-                    : null;
-                blocked |= averages.Incomplete || (averages.General is not null && mention?.Ok == false);
-
-                Results.Add(new StudentResultRow
-                {
-                    StudentCode = group.Key,
-                    Term1Text = GradeValues.FormatAverage(averages.Term1).Text,
-                    Term2Text = GradeValues.FormatAverage(averages.Term2).Text,
-                    GeneralText = GradeValues.FormatAverage(averages.General).Text,
-                    Mention = mention?.Ok == true ? mention.Label : null,
-                    Comment = comment?.Ok == true ? comment.Label : null,
-                    IsIncomplete = averages.Incomplete,
-                });
-            }
-
-            OfficialExportBlocked = blocked || !ExportGates.IsOfficialExportAllowed(false, blocked);
-            StatusMessage = OfficialExportBlocked
-                ? "التصدير الرسمي محظور: نتائج ناقصة أو قواعد غير متوفرة"
-                : $"{Results.Count} نتيجة جاهزة";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
-
-    private void ReportCommandFailure(Exception ex)
-    {
-        if (ex is OperationCanceledException)
-        {
-            return;
+                StudentCode = group.Key,
+                Term1Text = GradeValues.FormatAverage(averages.Term1).Text,
+                Term2Text = GradeValues.FormatAverage(averages.Term2).Text,
+                GeneralText = GradeValues.FormatAverage(averages.General).Text,
+                Mention = mention?.Ok == true ? mention.Label : null,
+                Comment = comment?.Ok == true ? comment.Label : null,
+                IsIncomplete = averages.Incomplete,
+            });
         }
 
-        Serilog.Log.Error(ex, "Grades results command failed");
-        StatusMessage = ex.Message;
-    }
-
-    private void SetField<T>(ref T field, T value, [CallerMemberName] string? name = null)
-    {
-        if (!EqualityComparer<T>.Default.Equals(field, value))
-        {
-            field = value;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-        }
+        OfficialExportBlocked = blocked || !ExportGates.IsOfficialExportAllowed(false, blocked);
+        StatusMessage = OfficialExportBlocked
+            ? "التصدير الرسمي محظور: نتائج ناقصة أو قواعد غير متوفرة"
+            : $"{Results.Count} نتيجة جاهزة";
     }
 }

@@ -147,3 +147,84 @@ Dated entries; G0 approval pending. Numbers D-001… are discovery-local.
   write lock), verified with a hasher that records whether it ran while a tracking unit was active. `LoginService`
   stamps last-login through `IUserCredentialStore.TouchLastLoginAsync` after a successful verify/rehash, so the App
   composition root no longer resolves the concrete `EfUserCredentialStore`; failed logins never touch the timestamp.
+- D-HP11: MVVM foundation. `CommunityToolkit.Mvvm` 8.4.0 is pinned in `Directory.Packages.props` and referenced from
+  `Pencil2.App` only. `Common/Mvvm` holds `PageViewModel` (`ObservableObject` + `IDirtyAware`, ref-counted `IsBusy`,
+  `IsDirty`/`MarkDirty`/`MarkClean`), `GuardedCommand`/`GuardedCommand<T>` (failures go to `ICommandErrorSink`,
+  `OperationCanceledException` is ignored, the command is re-executable), `CommandErrorSink` (Serilog plus an error
+  toast) and `Debouncer` (coalesced actions, observed exceptions). `ExceptionTriage.IsRecoverable` keeps the shell
+  alive with a toast only for `ModuleNotAvailableException`, `AuthorizationException`, the student/absence validation
+  exceptions, `CycleAccessException` and cancellation; any other UI-thread exception shows a fatal dialog and shuts
+  down with exit code 1 (previously every unhandled exception was marked handled and toasted). `ICycleProvider`,
+  `ISchoolYearProvider` and `ISchoolYearActivationHooks` moved to `Common/Session`, `IUserPrompts` to `Common`.
+  `INavigationService.CurrentViewModel` replaces the `is NavigationService` cast. `ShellViewModel` is a
+  `PageViewModel` whose navigation/cycle/year/activation/refresh work runs through guarded commands, and the shell
+  `SelectionChanged` handlers are synchronous delegations to those commands, so shell failures toast instead of going
+  unobserved. The dead `SingleInstanceService` DI registration is gone (`App` constructs it directly). The
+  hand-written shell `RelayCommand` moved verbatim to `Shell/AsyncCommand.cs` as a shim for its remaining consumers
+  (ImportCenter, Teachers, StudentProfile, StudentsStatus) until Task 17; the shell `ViewModelBase` is gone because
+  only the shell used it. Source-scan architecture tests ban new hand-written `ICommand` types, `async void` outside
+  WPF event handlers, and `_ = XAsync()` fire-and-forget, with D-HP11 allowlists for the Tasks 15–17 offenders.
+- D-HP12: Students MVVM migration. `StudentsListViewModel`, `StudentCardViewModel`, `StudentEditorViewModel`,
+  `StudentsStatusViewModel`, `StudentMovementsViewModel` and `StudentFilesViewModel` are now `PageViewModel`s with
+  guarded commands, and the Students `ViewModelBase`/`AsyncRelayCommand`/`ParameterizedCommand` are deleted. The
+  Settings VMs (`SchoolIdentity`, `Setup`, `UsersAdmin`) consumed the Students kit, so they migrated in this task too
+  even though the plan did not list them. Failures that escape a Students/Settings command body now reach the error
+  sink (toast) instead of dying in `async void` handlers; method-level toasts, busy handling and XAML bindings are
+  unchanged. The list debounce is the shared `Debouncer` (same 300 ms, `Cancel` added for the immediate-search paths),
+  the `SchoolYear` reload goes through the guarded load command (a reload requested mid-load is now dropped instead of
+  overlapping), and the list VM is `IDisposable` so navigation cancels a pending search. Constructor fallbacks are
+  gone: `IStudentCardQuery` and `IStudentListPrintService` are registered in DI (`IStudentListQueryService` and
+  `IStudentListFilterStore` already were), resolving the same implementations the fallbacks constructed, so production
+  behavior is identical. The profile jump reads `INavigationService.CurrentViewModel` without a cast. The Students
+  architecture-test allowlist entries are removed; failure-path tests cover service-throws → toast + busy reset on
+  the list (delete/print/card/navigation), card, editor and status VMs.
+- D-HP13: Absences/Correspondence/Teachers/Staff/Profile/Grades/Worklist MVVM migration. `AbsencesViewModel`,
+  `AbsenceWeeklyViewModel`, `AbsenceAnalyticsViewModel`, `CorrespondenceViewModel`, `TeachersViewModel`,
+  `TeacherDetailViewModel`, `TeacherEditorViewModel`, `StaffViewModel`, `StudentProfileViewModel`,
+  `GradesSheetsViewModel`, `GradesResultsViewModel` and `UnresolvedWorklistViewModel` are now `PageViewModel`s with
+  `BeginBusy` busy handling. The command-less VMs gained guarded commands for their load paths (`RefreshCommand`)
+  plus typed commands for single-parameter writes (absence save/delete, correspondence save/mark-printed, staff
+  notification refresh); multi-parameter flows stay methods. Absence/correspondence/analytics/weekly methods keep
+  propagating failures (busy always resets) and the command path reports them to the error sink. Grades/worklist
+  command failures now reach the sink (log + toast) instead of the `AsyncCommand` error callback that only set
+  `StatusMessage`. `Task.Run` stays around the synchronous teacher/staff/profile services with UI-thread
+  continuations; the async absence/correspondence/grade/worklist services are awaited directly. Command predicates
+  are preserved and refreshed through an `OnPropertyChanged` override (busy/selection/page changes), replacing the
+  shim's `CommandManager.RequerySuggested` behavior; the teachers search debounce is the shared `Debouncer` (150 ms)
+  and the list VM is `IDisposable`. `StudentProfileViewModel` mirrors `HasUnsavedChanges` into the base `IsDirty` for
+  the navigation guard, and `GradeRowViewModel` is a toolkit `ObservableObject`. Architecture-test allowlists now
+  retain only the ImportCenter fire-and-forget entries for Task 17. New tests cover load/save/failure/busy for the
+  four absence/correspondence VMs; existing teacher/staff/profile/grades tests pass after adding the error-sink
+  argument.
+- D-HP14: Dashboard/ImportCenter/Exams/Timetable/StageRules migration and old-kit removal. `DashboardViewModel`,
+  `ExamsScheduleViewModel`, `ExamsRoomsViewModel`, `ProctorsViewModel`, `TimetableViewModel`, `ReportsViewModel`
+  (also on the Timetable kit, migrated though unlisted), `ImportCenterViewModel`, `ImportTypeCardViewModel`,
+  `DepartedStudentItem` and `StageRulesViewModel` are now toolkit-based with guarded commands; `Timetable/
+  ViewModelKit.cs` and `Shell/AsyncCommand.cs` (shim plus async command) are deleted with their tests. ImportCenter
+  loads through `IPageActivation` instead of a constructor fire-and-forget and reports busy during refresh; its card
+  selection command is a guarded command and predicate refresh runs through a blanket `OnPropertyChanged` override
+  (same for the 14 StageRules commands). StageRules failures that escape a command now reach the error sink instead
+  of only setting `StatusMessage`. `LoginWindow` delegates to a new `LoginViewModel.LoginCommand` (password travels
+  as a `LoginRequest` parameter because `PasswordBox` cannot bind; unexpected failures keep showing the generic error
+  text since the pre-shell window has no toast surface), and `StudentCardDialog` awaits the card's guarded
+  `LoadCommand`, so the only remaining `async void` methods are the three permanently allowlisted WPF handlers plus
+  the application startup override. Page-by-page contract tests cover exams/timetable/reports/login and import-center
+  activation.
+- D-HP15: `ShutdownCoordinator` owns the exit backup. The first `ShellWindow.Closing` is cancelled synchronously
+  (cancelling after the backup await would let the window close first), a «جارٍ إنشاء نسخة احتياطية» overlay binds
+  to the new `ShellViewModel.IsShutdownBusy`, `CreateBackupAsync` runs on a pool thread, and the window is closed
+  again afterwards — the re-entrant close proceeds via a synchronous `IsCompleted` fast path. A backup failure is
+  logged but still closes; a second close while the backup runs is ignored. `OnExit` keeps only the no-window
+  fallback (exits that never showed the shell); it does not retry a failed coordinator backup. The new `async void`
+  `OnClosing` handler is permanently allowlisted as a WPF event handler. Tests use a fake backup plus one STA test
+  with a real window (no `Application` instance, so a shut-down one from another test cannot break it).
+- D-HP16: post-review security/correctness fixes. Key changes return the rotated DB key and the password-slot sync
+  plus first-run recovery generation provision it into `DatabaseKeySource` before zeroing their copies, so a second
+  rotation cannot verify against a stale buffer; backup sidecars are DPAPI-only (password/recovery slots, including
+  pending slots, are stripped) and restore accepts that shape. Import audit rows join the import's
+  `IUnitOfWork`/ambient transaction and an audit sink without a unit now fails closed at construction. Actor ids are
+  `long` end to end for import/notifications/exams. Soft-delete conversion stamps `UpdatedAt`, seven unique indexes
+  are partial on `deleted_at IS NULL`, raw SQLite upserts carry the matching conflict predicate, and a migration test
+  applies the change to a baseline database as well as a fresh one. Absence bulk and year-replacement writes batch the
+  upsert in the same unit (owner resolution stays per-row there); the 5,000-row bulk path measured 2.44 s. The stable-master residual remains D-HP1 in the threat model; full new-master/ECDH
+  recovery-slot recovery is not implemented.

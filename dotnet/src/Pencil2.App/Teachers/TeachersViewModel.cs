@@ -6,8 +6,9 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
+using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Services;
-using Pencil2.App.Shell;
 using Pencil2.Application.Teachers;
 using Pencil2.Domain.Teachers;
 
@@ -19,15 +20,24 @@ public sealed record TeacherGridRow(int RowNumber, TeacherListItem Teacher);
 /// <summary>One filter dropdown entry: stored value plus Arabic label.</summary>
 public sealed record TeacherFilterOption(string Value, string Label);
 
-public sealed class TeachersViewModel : INotifyPropertyChanged, Pencil2.App.Navigation.IPageActivation
+public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IPageActivation, IDisposable
 {
     private const int SearchDebounceMs = 150;
 
     private readonly TeacherService _teachers;
     private readonly AffiliationService _affiliations;
     private readonly IMessageService? _messages;
-    private readonly Pencil2.App.Navigation.ISchoolYearProvider? _schoolYears;
-    private bool _isBusy;
+    private readonly ISchoolYearProvider? _schoolYears;
+    private readonly Debouncer _searchDebouncer;
+    private readonly IAsyncRelayCommand _refreshCommand;
+    private readonly IAsyncRelayCommand _deleteSelectedCommand;
+    private readonly IAsyncRelayCommand _addAffiliationCommand;
+    private readonly IAsyncRelayCommand _removeAffiliationCommand;
+    private readonly RelayCommand _toggleSurplusOnlyCommand;
+    private readonly RelayCommand _nextPageCommand;
+    private readonly RelayCommand _prevPageCommand;
+    private readonly RelayCommand<object?> _goToPageCommand;
+    private readonly IAsyncRelayCommand<object?> _deleteRowCommand;
     private string? _statusMessage;
     private bool _showReviewQueueOnly;
     private TeacherListItem? _selectedTeacher;
@@ -50,44 +60,80 @@ public sealed class TeachersViewModel : INotifyPropertyChanged, Pencil2.App.Navi
     private int _page = 1;
     private int _totalPages = 1;
     private int _pageSize = TeacherQuery.DefaultPageSize;
-    private CancellationTokenSource? _searchCts;
 
-    public TeachersViewModel(TeacherService teachers, AffiliationService affiliations,
-        IMessageService? messages = null, Pencil2.App.Navigation.ISchoolYearProvider? schoolYears = null)
+    public TeachersViewModel(
+        TeacherService teachers, AffiliationService affiliations,
+        ICommandErrorSink errors,
+        IMessageService? messages = null, ISchoolYearProvider? schoolYears = null)
+        : base(errors)
     {
         _teachers = teachers;
         _affiliations = affiliations;
         _messages = messages;
         _schoolYears = schoolYears;
-        RefreshCommand = new RelayCommand(_ => _ = RefreshAsync(), _ => !IsBusy);
-        DeleteSelectedCommand = new RelayCommand(_ => _ = DeleteSelectedAsync(), _ => !IsBusy && SelectedTeacher is not null);
-        AddAffiliationCommand = new RelayCommand(_ => _ = AddSelectedAffiliationAsync(), _ => !IsBusy && SelectedTeacher is not null && !string.IsNullOrWhiteSpace(AffiliationCycleCode));
-        RemoveAffiliationCommand = new RelayCommand(_ => _ = RemoveSelectedAffiliationAsync(), _ => !IsBusy && SelectedTeacher is not null && !string.IsNullOrWhiteSpace(AffiliationCycleCode));
-        ToggleSurplusOnlyCommand = new RelayCommand(_ => ToggleSurplusOnly(), _ => !IsBusy);
-        NextPageCommand = new RelayCommand(_ => SetPage(_page + 1), _ => !IsBusy && _page < _totalPages);
-        PrevPageCommand = new RelayCommand(_ => SetPage(_page - 1), _ => !IsBusy && _page > 1);
-        GoToPageCommand = new RelayCommand(
+        _searchDebouncer = new Debouncer(TimeSpan.FromMilliseconds(SearchDebounceMs), errors.Report);
+        _refreshCommand = GuardedCommand(ct => RefreshAsync(ct), () => !IsBusy);
+        RefreshCommand = _refreshCommand;
+        _deleteSelectedCommand = GuardedCommand(
+            ct => DeleteSelectedAsync(ct), () => !IsBusy && SelectedTeacher is not null);
+        DeleteSelectedCommand = _deleteSelectedCommand;
+        _addAffiliationCommand = GuardedCommand(
+            ct => AddSelectedAffiliationAsync(ct), HasSelectionAndCycle);
+        AddAffiliationCommand = _addAffiliationCommand;
+        _removeAffiliationCommand = GuardedCommand(
+            ct => RemoveSelectedAffiliationAsync(ct), HasSelectionAndCycle);
+        RemoveAffiliationCommand = _removeAffiliationCommand;
+        _toggleSurplusOnlyCommand = new RelayCommand(ToggleSurplusOnly, () => !IsBusy);
+        ToggleSurplusOnlyCommand = _toggleSurplusOnlyCommand;
+        _nextPageCommand = new RelayCommand(() => SetPage(_page + 1), () => !IsBusy && _page < _totalPages);
+        NextPageCommand = _nextPageCommand;
+        _prevPageCommand = new RelayCommand(() => SetPage(_page - 1), () => !IsBusy && _page > 1);
+        PrevPageCommand = _prevPageCommand;
+        _goToPageCommand = new RelayCommand<object?>(
             p => { if (p is int target) { SetPage(target); } },
             p => !IsBusy && p is int target && target >= 1 && target <= _totalPages && target != _page);
-        DeleteRowCommand = new RelayCommand(
-            p => { if (p is TeacherGridRow row) { _ = DeleteRowAsync(row); } },
+        GoToPageCommand = _goToPageCommand;
+        _deleteRowCommand = GuardedCommand<object?>(
+            (p, ct) => p is TeacherGridRow row ? DeleteRowAsync(row, ct) : Task.CompletedTask,
             _ => !IsBusy);
+        DeleteRowCommand = _deleteRowCommand;
     }
 
-    public event PropertyChangedEventHandler? PropertyChanged;
-
     public string SchoolYear { get; set; } = string.Empty;
+
+    private bool HasSelectionAndCycle() =>
+        !IsBusy && SelectedTeacher is not null && !string.IsNullOrWhiteSpace(AffiliationCycleCode);
+
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName is null
+            or nameof(IsBusy)
+            or nameof(SelectedTeacher)
+            or nameof(SelectedRow)
+            or nameof(AffiliationCycleCode)
+            or nameof(Page)
+            or nameof(TotalPages))
+        {
+            _refreshCommand.NotifyCanExecuteChanged();
+            _deleteSelectedCommand.NotifyCanExecuteChanged();
+            _addAffiliationCommand.NotifyCanExecuteChanged();
+            _removeAffiliationCommand.NotifyCanExecuteChanged();
+            _toggleSurplusOnlyCommand.NotifyCanExecuteChanged();
+            _nextPageCommand.NotifyCanExecuteChanged();
+            _prevPageCommand.NotifyCanExecuteChanged();
+            _goToPageCommand.NotifyCanExecuteChanged();
+            _deleteRowCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    /// <summary>Cancels a pending debounced search. The shell disposes pages on navigation.</summary>
+    public void Dispose() => _searchDebouncer.Dispose();
 
     /// <summary>Filtered (unpaged) list; the grid binds <see cref="PagedRows"/>.</summary>
     public List<TeacherListItem> Items { get; private set; } = [];
 
     public List<TeacherGridRow> PagedRows { get; private set; } = [];
-
-    public bool IsBusy
-    {
-        get => _isBusy;
-        private set => SetProperty(ref _isBusy, value);
-    }
 
     public string? StatusMessage
     {
@@ -102,7 +148,7 @@ public sealed class TeachersViewModel : INotifyPropertyChanged, Pencil2.App.Navi
         {
             if (SetProperty(ref _showReviewQueueOnly, value))
             {
-                _ = RefreshAsync();
+                _refreshCommand.Execute(null);
             }
         }
     }
@@ -157,7 +203,7 @@ public sealed class TeachersViewModel : INotifyPropertyChanged, Pencil2.App.Navi
 
     public async Task RefreshAsync(CancellationToken ct = default)
     {
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         StatusMessage = null;
         try
         {
@@ -178,13 +224,8 @@ public sealed class TeachersViewModel : INotifyPropertyChanged, Pencil2.App.Navi
         }
         catch (Exception ex)
         {
-            // H17: RefreshCommand fire-and-forgets this method; without this catch a
-            // failure escaped as an unobserved task (and the page stayed empty).
+            // H17: a failed refresh surfaces on the page instead of leaving it empty.
             StatusMessage = ex.Message;
-        }
-        finally
-        {
-            IsBusy = false;
         }
     }
 
@@ -421,25 +462,11 @@ public sealed class TeachersViewModel : INotifyPropertyChanged, Pencil2.App.Navi
 
     private void DebouncedApply()
     {
-        _searchCts?.Cancel();
-        _searchCts?.Dispose();
-        var cts = new CancellationTokenSource();
-        _searchCts = cts;
-        _ = DebouncedApplyAsync(cts.Token);
-    }
-
-    private async Task DebouncedApplyAsync(CancellationToken ct)
-    {
-        try
+        _searchDebouncer.Debounce(_ =>
         {
-            await Task.Delay(SearchDebounceMs, ct).ConfigureAwait(true);
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
-
-        ResetAndApply();
+            ResetAndApply();
+            return Task.CompletedTask;
+        });
     }
 
     private void RebuildOptions()
@@ -551,72 +578,36 @@ public sealed class TeachersViewModel : INotifyPropertyChanged, Pencil2.App.Navi
     public async Task<bool> AddAffiliationAsync(int teacherId, string cycleCode, string? note,
         CancellationToken ct = default)
     {
-        IsBusy = true;
-        try
-        {
-            string year = SchoolYear;
-            var failure = await Task.Run(
-                () => _affiliations.AddManual(teacherId, year, cycleCode, note, ct), ct).ConfigureAwait(true);
-            StatusMessage = failure?.Message ?? "تمت إضافة الانتماء";
-            return failure is null;
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        using IDisposable busy = BeginBusy();
+        string year = SchoolYear;
+        var failure = await Task.Run(
+            () => _affiliations.AddManual(teacherId, year, cycleCode, note, ct), ct).ConfigureAwait(true);
+        StatusMessage = failure?.Message ?? "تمت إضافة الانتماء";
+        return failure is null;
     }
 
     public async Task<bool> RemoveAffiliationAsync(int teacherId, string cycleCode,
         CancellationToken ct = default)
     {
-        IsBusy = true;
-        try
-        {
-            string year = SchoolYear;
-            var failure = await Task.Run(
-                () => _affiliations.RemoveManual(teacherId, year, cycleCode, ct), ct).ConfigureAwait(true);
-            StatusMessage = failure?.Message ?? "تم حذف الانتماء";
-            return failure is null;
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        using IDisposable busy = BeginBusy();
+        string year = SchoolYear;
+        var failure = await Task.Run(
+            () => _affiliations.RemoveManual(teacherId, year, cycleCode, ct), ct).ConfigureAwait(true);
+        StatusMessage = failure?.Message ?? "تم حذف الانتماء";
+        return failure is null;
     }
 
     private async Task<bool> MutateAsync(Func<CancellationToken, TeacherFailure?> action,
         CancellationToken ct)
     {
-        IsBusy = true;
-        try
+        using IDisposable busy = BeginBusy();
+        var failure = await Task.Run(() => action(ct), ct).ConfigureAwait(true);
+        StatusMessage = failure?.Message ?? "تم الحفظ";
+        if (failure is null)
         {
-            var failure = await Task.Run(() => action(ct), ct).ConfigureAwait(true);
-            StatusMessage = failure?.Message ?? "تم الحفظ";
-            if (failure is null)
-            {
-                await RefreshAsync(ct).ConfigureAwait(true);
-            }
+            await RefreshAsync(ct).ConfigureAwait(true);
+        }
 
-            return failure is null;
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        return failure is null;
     }
-
-    private bool SetProperty<T>(ref T field, T value, [CallerMemberName] string? name = null)
-    {
-        if (EqualityComparer<T>.Default.Equals(field, value))
-        {
-            return false;
-        }
-
-        field = value;
-        OnPropertyChanged(name);
-        return true;
-    }
-
-    private void OnPropertyChanged(string? name) =>
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }

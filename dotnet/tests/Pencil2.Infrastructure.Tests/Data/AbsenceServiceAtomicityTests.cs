@@ -40,6 +40,25 @@ public sealed class AbsenceServiceAtomicityTests
     }
 
     [Fact]
+    public async Task SaveBulkWritesTheWholeBatchInOneUnit()
+    {
+        await using TestDatabase db = await TestDatabase.CreateAsync();
+        var students = new EfStudentRepository(db.Factory, ambient: db.Scope);
+        var repo = new EfAbsenceRepository(db.Factory, db.Scope);
+        await students.InsertAsync(NewStudent("ST-1"));
+        await students.InsertAsync(NewStudent("ST-2"));
+        AbsenceService service = CreateService(db, repo);
+
+        BulkAbsenceResultDto result = await service.SaveBulkAsync(
+            [NewAbsence("ST-1", hours: 2), NewAbsence("ST-2", hours: 3)]);
+
+        Assert.True(result.Success);
+        Assert.Equal(2, result.Count);
+        IReadOnlyList<AbsenceDto> rows = await repo.ListByYearAsync(Year, CycleCode);
+        Assert.Equal(2, rows.Count);
+    }
+
+    [Fact]
     public async Task ReplaceByYearRollsBackTheDeleteWhenAnUpsertFails()
     {
         await using TestDatabase db = await TestDatabase.CreateAsync();

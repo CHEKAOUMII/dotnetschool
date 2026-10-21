@@ -2,23 +2,28 @@
 // fields fail-closed before rendering. Spec: reports-forms.html,
 // reports-certificates.html, main/reports/**.
 using System.Collections.ObjectModel;
-using Pencil2.App.Timetable;
+using System.ComponentModel;
+using System.Windows.Input;
+using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.Infrastructure.Reporting;
 
 namespace Pencil2.App.Reports;
 
-public sealed class ReportsViewModel : ObservableObject
+public sealed class ReportsViewModel : PageViewModel
 {
     private readonly IReportRenderer _renderer;
+    private readonly IAsyncRelayCommand _renderCommand;
     private ReportDefinition? _selected;
-    private bool _isBusy;
     private string _statusKey = "Reports_SelectDocument";
 
-    public ReportsViewModel(IReportRenderer renderer)
+    public ReportsViewModel(IReportRenderer renderer, ICommandErrorSink errors)
+        : base(errors)
     {
         _renderer = renderer;
         Definitions = new ObservableCollection<ReportDefinition>(ReportCatalog.All);
-        RenderCommand = new AsyncRelayCommand(RenderAsync, () => !IsBusy && Selected is not null);
+        _renderCommand = GuardedCommand(ct => RenderAsync(ct), () => !IsBusy && Selected is not null);
+        RenderCommand = _renderCommand;
     }
 
     public ObservableCollection<ReportDefinition> Definitions { get; }
@@ -26,13 +31,7 @@ public sealed class ReportsViewModel : ObservableObject
     public ReportDefinition? Selected
     {
         get => _selected;
-        set
-        {
-            if (Set(ref _selected, value))
-            {
-                RenderCommand.RaiseCanExecuteChanged();
-            }
-        }
+        set => SetProperty(ref _selected, value);
     }
 
     /// <summary>Field values keyed by ReportDefinition.RequiredFields entries.</summary>
@@ -43,25 +42,22 @@ public sealed class ReportsViewModel : ObservableObject
 
     public byte[]? LastPdf { get; private set; }
 
-    public bool IsBusy
-    {
-        get => _isBusy;
-        private set
-        {
-            if (Set(ref _isBusy, value))
-            {
-                RenderCommand.RaiseCanExecuteChanged();
-            }
-        }
-    }
-
     public string StatusKey
     {
         get => _statusKey;
-        private set => Set(ref _statusKey, value);
+        private set => SetProperty(ref _statusKey, value);
     }
 
-    public AsyncRelayCommand RenderCommand { get; }
+    public ICommand RenderCommand { get; }
+
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName is null or nameof(IsBusy) or nameof(Selected))
+        {
+            _renderCommand.NotifyCanExecuteChanged();
+        }
+    }
 
     private async Task RenderAsync(CancellationToken ct)
     {
@@ -70,23 +66,16 @@ public sealed class ReportsViewModel : ObservableObject
             return;
         }
 
-        IsBusy = true;
-        try
+        using IDisposable busy = BeginBusy();
+        var data = new ReportData(Selected.Id, new Dictionary<string, object?>(FieldValues), SchoolYear, CycleCode);
+        var missing = ReportValidation.MissingFields(data);
+        if (missing.Count > 0)
         {
-            var data = new ReportData(Selected.Id, new Dictionary<string, object?>(FieldValues), SchoolYear, CycleCode);
-            var missing = ReportValidation.MissingFields(data);
-            if (missing.Count > 0)
-            {
-                StatusKey = "Reports_MissingFields";
-                return;
-            }
+            StatusKey = "Reports_MissingFields";
+            return;
+        }
 
-            LastPdf = await _renderer.RenderPdfAsync(data, ct).ConfigureAwait(true);
-            StatusKey = "Reports_Rendered";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        LastPdf = await _renderer.RenderPdfAsync(data, ct).ConfigureAwait(true);
+        StatusKey = "Reports_Rendered";
     }
 }

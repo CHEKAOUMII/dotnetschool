@@ -4,30 +4,37 @@
 // sheet «الوضعية الدراسية», file «الوضعية_الدراسية_<tab>_<yyyy-MM-dd>.xlsx».
 
 using System.Windows.Input;
-using Pencil2.App.Shell;
+using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.Application.Students;
 
 namespace Pencil2.App.Students;
 
-public sealed class StudentsStatusViewModel : ViewModelBase
+public sealed class StudentsStatusViewModel : PageViewModel
 {
     private readonly StudentQueryService _queries;
     private readonly StudentCommandService _commands;
     private readonly IStudentStatusExcelExporter _exporter;
     private readonly IUserPrompts _prompts;
+    private readonly IAsyncRelayCommand _exportCommand;
+    private readonly IAsyncRelayCommand _applyStatusCommand;
 
     public StudentsStatusViewModel(
         StudentQueryService queries, StudentCommandService commands,
-        IStudentStatusExcelExporter exporter, IUserPrompts prompts)
+        IStudentStatusExcelExporter exporter, IUserPrompts prompts,
+        ICommandErrorSink errors)
+        : base(errors)
     {
         _queries = queries;
         _commands = commands;
         _exporter = exporter;
         _prompts = prompts;
-        LoadCommand = new AsyncRelayCommand(_ => LoadAsync(_));
-        ExportCommand = new AsyncRelayCommand(_ => ExportAsync(_), () => Rows.Count > 0);
-        ApplyStatusCommand = new AsyncRelayCommand(_ => ApplyStatusAsync(_), () => SelectedIds.Count > 0);
-        BrowseExportPathCommand = new RelayCommand(_ => PickExportPath());
+        LoadCommand = GuardedCommand(ct => LoadAsync(ct));
+        _exportCommand = GuardedCommand(ct => ExportAsync(ct), () => Rows.Count > 0);
+        ExportCommand = _exportCommand;
+        _applyStatusCommand = GuardedCommand(ct => ApplyStatusAsync(ct), () => SelectedIds.Count > 0);
+        ApplyStatusCommand = _applyStatusCommand;
+        BrowseExportPathCommand = new RelayCommand(PickExportPath);
     }
 
     public ICommand LoadCommand { get; }
@@ -55,7 +62,7 @@ public sealed class StudentsStatusViewModel : ViewModelBase
         {
             if (SetProperty(ref _rows, value))
             {
-                ((AsyncRelayCommand)ExportCommand).RaiseCanExecuteChanged();
+                _exportCommand.NotifyCanExecuteChanged();
             }
         }
     }
@@ -71,7 +78,7 @@ public sealed class StudentsStatusViewModel : ViewModelBase
         {
             if (SetProperty(ref _selectedIds, value))
             {
-                ((AsyncRelayCommand)ApplyStatusCommand).RaiseCanExecuteChanged();
+                _applyStatusCommand.NotifyCanExecuteChanged();
             }
         }
     }
@@ -117,7 +124,7 @@ public sealed class StudentsStatusViewModel : ViewModelBase
 
     public async Task LoadAsync(CancellationToken ct = default)
     {
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         try
         {
             var result = await _queries.GetByStatusAsync(
@@ -127,7 +134,6 @@ public sealed class StudentsStatusViewModel : ViewModelBase
             SelectedIds = Array.Empty<long>();
         }
         catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
-        finally { IsBusy = false; }
     }
 
     public async Task ApplyStatusAsync(CancellationToken ct = default)
@@ -144,7 +150,7 @@ public sealed class StudentsStatusViewModel : ViewModelBase
             return;
         }
 
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         try
         {
             int count = await _commands.UpdateStatusBulkAsync(
@@ -153,7 +159,6 @@ public sealed class StudentsStatusViewModel : ViewModelBase
             await LoadAsync(ct);
         }
         catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
-        finally { IsBusy = false; }
     }
 
     public async Task ExportAsync(CancellationToken ct = default)
@@ -168,7 +173,7 @@ public sealed class StudentsStatusViewModel : ViewModelBase
             _prompts.Toast("اختر مسار ملف التصدير أولاً", isError: true);
             return;
         }
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         try
         {
             _prompts.Toast("جارٍ تصدير ملف Excel...");
@@ -176,6 +181,5 @@ public sealed class StudentsStatusViewModel : ViewModelBase
             _prompts.Toast("تم تصدير ملف Excel");
         }
         catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
-        finally { IsBusy = false; }
     }
 }

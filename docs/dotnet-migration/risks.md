@@ -14,6 +14,8 @@ Extends plan §10 with measured findings. L = likelihood, I = impact (H/M/L).
 | D8 | Test count drift: 389 files vs plan's 312 | L | L | mining table in tests.md is authoritative |
 | D9 | PIN/link-request auth subset may be licensing-adjacent | M | L | G0: keep local PIN, drop link requests (default) |
 | D10 | supportSessions/systemTags/appAdmin/diagnostics scope unclear | M | M | G0 confirmations (see questions.md) |
+| D11 | Stable master key survives password/recovery rotation; an old `keys.json` plus its old secret can unwrap later DB keys | M | H | DPAPI-only backup sidecars remove the pre-rotation backup path; treat copied `keys.json` as a permanent credential; full new-master/ECDH recovery-slot design pending (D-HP1) |
+| D12 | Plain `dotnet test` includes the scale-1 lookup benchmark and WPF STA tests, so a slow run can look hung | M | L | benchmark scale fixed at 1; WPF UI tests share a non-parallel collection; use filtered runs while measuring |
 
 ## Port plan confirmation (§5 order stands)
 
@@ -21,3 +23,11 @@ M0 → M1 → M2 → (M3 →) M4 core-first confirmed by dependency scan:
 students (12 ch) precedes absences/grades/profile; stage-rules precedes grades
 (coef/resolver coupling in cc-rules.js); import-center parsers shared with
 M1/M6/M7 but UI last (M11). No reordering proposed.
+
+## Hardening pass (2026-10-21)
+
+Retired: the exit backup no longer runs synchronously in `OnExit` (a hang there
+blocked shutdown with no UI). `ShutdownCoordinator` (Task 18, D-HP15) awaits it
+off the UI thread behind a busy overlay while the shell stays visible; `OnExit`
+keeps only the no-window fallback, and a backup failure is logged but never
+blocks the close.

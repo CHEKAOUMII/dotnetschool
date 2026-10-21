@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Services;
 using Pencil2.App.Students;
 using Pencil2.Application.Auth;
@@ -26,11 +27,19 @@ public sealed class StudentEditorValidationTests
         public void Toast(string message, bool isError = false) => Toasts.Add(message);
     }
 
+    private sealed class StubErrors : ICommandErrorSink
+    {
+        public void Report(Exception exception)
+        {
+        }
+    }
+
     private static StudentEditorViewModel CreateVm(TestHost host, string cycle, StubPrompts prompts) =>
         new(
             host.Services.GetRequiredService<StudentQueryService>(),
             host.Services.GetRequiredService<StudentCommandService>(),
-            prompts);
+            prompts,
+            new StubErrors());
 
     private static async Task<(TestHost Host, string Year, string Cycle)> SignedInHostAsync()
     {
@@ -160,6 +169,24 @@ public sealed class StudentEditorValidationTests
             Assert.Equal("تعديل تلميذ", vm.Title);
             Assert.False(vm.IsNew);
             Assert.Empty(prompts.Toasts);
+        }
+    }
+
+    [Fact]
+    public async Task BeginEditAsyncWithInvalidYearToastsAndResetsBusy()
+    {
+        var signedIn = await SignedInHostAsync();
+        using (signedIn.Host)
+        {
+            var prompts = new StubPrompts();
+            var vm = CreateVm(signedIn.Host, signedIn.Cycle, prompts);
+            vm.SchoolYear = "bogus";
+
+            await vm.BeginEditAsync(1);
+
+            Assert.True(vm.IsNew);
+            Assert.False(vm.IsBusy);
+            Assert.Single(prompts.Toasts);
         }
     }
 

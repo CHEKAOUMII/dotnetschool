@@ -15,12 +15,15 @@ public sealed class EfImportAuditSink : IImportAuditSink
     /// <summary>audit_log.reason is capped at 512 characters.</summary>
     private const int ReasonMaxLength = 512;
 
-    private readonly IDbContextFactory<Pencil2DbContext> _factory;
+    private readonly AmbientDbScope _db;
     private readonly TimeProvider _clock;
 
-    public EfImportAuditSink(IDbContextFactory<Pencil2DbContext> factory, TimeProvider clock)
+    public EfImportAuditSink(
+        IDbContextFactory<Pencil2DbContext> factory,
+        TimeProvider clock,
+        AmbientDbScope? db = null)
     {
-        _factory = factory;
+        _db = db ?? new AmbientDbScope(factory);
         _clock = clock;
     }
 
@@ -57,7 +60,10 @@ public sealed class EfImportAuditSink : IImportAuditSink
                 : result.FileName[..ReasonMaxLength],
         };
 
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        // Join the import's ambient transaction when the pipeline opened one;
+        // otherwise this lease owns a standalone context for the audit write.
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         db.AuditLog.Add(entry);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
     }

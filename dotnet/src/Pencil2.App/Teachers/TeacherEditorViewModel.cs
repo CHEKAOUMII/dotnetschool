@@ -6,8 +6,9 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
+using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Services;
-using Pencil2.App.Shell;
 using Pencil2.Application.Teachers;
 
 namespace Pencil2.App.Teachers;
@@ -18,16 +19,17 @@ public sealed class TeacherSavedEventArgs(int? teacherId, bool isNew) : EventArg
     public bool IsNew { get; } = isNew;
 }
 
-public sealed class TeacherEditorViewModel : INotifyPropertyChanged
+public sealed class TeacherEditorViewModel : PageViewModel
 {
     private readonly TeacherService _teachers;
     private readonly ITeacherRepository _repository;
     private readonly IMessageService? _messages;
+    private readonly IAsyncRelayCommand _saveCommand;
+    private readonly RelayCommand _cancelCommand;
+    private readonly RelayCommand _newCommand;
     private int? _editingId;
     private string _snapshotName = string.Empty;
     private TeacherFormFields _snapshot = new(string.Empty, null, null, null, null, null);
-    private bool _isBusy;
-    private bool _isDirty;
     private string? _statusMessage;
     private string _schoolYear = string.Empty;
     private string _fullName = string.Empty;
@@ -44,17 +46,20 @@ public sealed class TeacherEditorViewModel : INotifyPropertyChanged
     public TeacherEditorViewModel(
         TeacherService teachers,
         ITeacherRepository repository,
+        ICommandErrorSink errors,
         IMessageService? messages = null)
+        : base(errors)
     {
         _teachers = teachers;
         _repository = repository;
         _messages = messages;
-        SaveCommand = new RelayCommand(_ => _ = SaveAsync(), _ => !IsBusy);
-        CancelCommand = new RelayCommand(_ => Cancel(), _ => !IsBusy && IsDirty);
-        NewCommand = new RelayCommand(_ => BeginNew(SchoolYear), _ => !IsBusy);
+        _saveCommand = GuardedCommand(ct => SaveAsync(ct), () => !IsBusy);
+        SaveCommand = _saveCommand;
+        _cancelCommand = new RelayCommand(Cancel, () => !IsBusy && IsDirty);
+        CancelCommand = _cancelCommand;
+        _newCommand = new RelayCommand(() => BeginNew(SchoolYear), () => !IsBusy);
+        NewCommand = _newCommand;
     }
-
-    public event PropertyChangedEventHandler? PropertyChanged;
 
     /// <summary>Raised after a successful save. TeacherId is null for creates
     /// (the service Add does not return the new id).</summary>
@@ -69,6 +74,17 @@ public sealed class TeacherEditorViewModel : INotifyPropertyChanged
     public bool IsNew => _editingId is null;
 
     public string Title => IsNew ? "إضافة أستاذ" : $"تعديل: {_snapshotName}";
+
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName is null or nameof(IsBusy) or nameof(IsDirty))
+        {
+            _saveCommand.NotifyCanExecuteChanged();
+            _cancelCommand.NotifyCanExecuteChanged();
+            _newCommand.NotifyCanExecuteChanged();
+        }
+    }
 
     public string SchoolYear
     {
@@ -140,18 +156,6 @@ public sealed class TeacherEditorViewModel : INotifyPropertyChanged
         FullNameError is not null || PprError is not null ||
         EmailError is not null || PhoneError is not null;
 
-    public bool IsBusy
-    {
-        get => _isBusy;
-        private set => SetProperty(ref _isBusy, value);
-    }
-
-    public bool IsDirty
-    {
-        get => _isDirty;
-        private set => SetProperty(ref _isDirty, value);
-    }
-
     public string? StatusMessage
     {
         get => _statusMessage;
@@ -169,46 +173,39 @@ public sealed class TeacherEditorViewModel : INotifyPropertyChanged
         _ppr = _subject = _functionCode = _phone = _email = null;
         ClearErrors();
         StatusMessage = null;
-        IsDirty = false;
+        MarkClean();
         RaiseAll();
     }
 
     /// <summary>Loads an existing teacher into the edit form.</summary>
     public async Task<bool> BeginEditAsync(int teacherId, CancellationToken ct = default)
     {
-        IsBusy = true;
-        try
+        using IDisposable busy = BeginBusy();
+        var teacher = await Task.Run(() => _repository.Find(teacherId, ct), ct)
+            .ConfigureAwait(true);
+        if (teacher is null || teacher.DeletedAt is not null)
         {
-            var teacher = await Task.Run(() => _repository.Find(teacherId, ct), ct)
-                .ConfigureAwait(true);
-            if (teacher is null || teacher.DeletedAt is not null)
-            {
-                StatusMessage = "الأستاذ غير موجود";
-                return false;
-            }
+            StatusMessage = "الأستاذ غير موجود";
+            return false;
+        }
 
-            _editingId = teacher.Id;
-            _snapshotName = teacher.FullName;
-            _snapshot = new TeacherFormFields(
-                teacher.FullName, teacher.Ppr, teacher.Subject,
-                teacher.FunctionCode, teacher.Phone, teacher.Email);
-            _schoolYear = teacher.SchoolYear;
-            _fullName = teacher.FullName;
-            _ppr = teacher.Ppr;
-            _subject = teacher.Subject;
-            _functionCode = teacher.FunctionCode;
-            _phone = teacher.Phone;
-            _email = teacher.Email;
-            ClearErrors();
-            StatusMessage = null;
-            IsDirty = false;
-            RaiseAll();
-            return true;
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        _editingId = teacher.Id;
+        _snapshotName = teacher.FullName;
+        _snapshot = new TeacherFormFields(
+            teacher.FullName, teacher.Ppr, teacher.Subject,
+            teacher.FunctionCode, teacher.Phone, teacher.Email);
+        _schoolYear = teacher.SchoolYear;
+        _fullName = teacher.FullName;
+        _ppr = teacher.Ppr;
+        _subject = teacher.Subject;
+        _functionCode = teacher.FunctionCode;
+        _phone = teacher.Phone;
+        _email = teacher.Email;
+        ClearErrors();
+        StatusMessage = null;
+        MarkClean();
+        RaiseAll();
+        return true;
     }
 
     /// <summary>Validates and saves (Add when new, Update otherwise).</summary>
@@ -226,35 +223,28 @@ public sealed class TeacherEditorViewModel : INotifyPropertyChanged
             return false;
         }
 
-        IsBusy = true;
-        try
+        using IDisposable busy = BeginBusy();
+        bool isNew = IsNew;
+        int? id = _editingId;
+        var upsert = TeacherFormValidation.ToUpsert(fields, SchoolYear);
+        var failure = await Task.Run(() => isNew
+            ? _teachers.Add(upsert, ct)
+            : _teachers.Update(id!.Value, upsert, ct), ct).ConfigureAwait(true);
+        if (failure is not null)
         {
-            bool isNew = IsNew;
-            int? id = _editingId;
-            var upsert = TeacherFormValidation.ToUpsert(fields, SchoolYear);
-            var failure = await Task.Run(() => isNew
-                ? _teachers.Add(upsert, ct)
-                : _teachers.Update(id!.Value, upsert, ct), ct).ConfigureAwait(true);
-            if (failure is not null)
-            {
-                StatusMessage = failure.Message;
-                _messages?.Toast(failure.Message, MessageSeverity.Error);
-                return false;
-            }
+            StatusMessage = failure.Message;
+            _messages?.Toast(failure.Message, MessageSeverity.Error);
+            return false;
+        }
 
-            _snapshot = fields;
-            _snapshotName = upsert.FullName;
-            IsDirty = false;
-            StatusMessage = "تم الحفظ";
-            _messages?.Toast("تم الحفظ", MessageSeverity.Success);
-            OnPropertyChanged(nameof(Title));
-            Saved?.Invoke(this, new TeacherSavedEventArgs(id, isNew));
-            return true;
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        _snapshot = fields;
+        _snapshotName = upsert.FullName;
+        MarkClean();
+        StatusMessage = "تم الحفظ";
+        _messages?.Toast("تم الحفظ", MessageSeverity.Success);
+        OnPropertyChanged(nameof(Title));
+        Saved?.Invoke(this, new TeacherSavedEventArgs(id, isNew));
+        return true;
     }
 
     /// <summary>Restores the last loaded/saved values (legacy cancel behavior).</summary>
@@ -268,7 +258,7 @@ public sealed class TeacherEditorViewModel : INotifyPropertyChanged
         _email = _snapshot.Email;
         ClearErrors();
         StatusMessage = null;
-        IsDirty = false;
+        MarkClean();
         RaiseAll();
     }
 
@@ -324,22 +314,7 @@ public sealed class TeacherEditorViewModel : INotifyPropertyChanged
     {
         if (SetProperty(ref field, value, name))
         {
-            IsDirty = true;
+            MarkDirty();
         }
     }
-
-    private bool SetProperty<T>(ref T field, T value, [CallerMemberName] string? name = null)
-    {
-        if (EqualityComparer<T>.Default.Equals(field, value))
-        {
-            return false;
-        }
-
-        field = value;
-        OnPropertyChanged(name);
-        return true;
-    }
-
-    private void OnPropertyChanged(string? name) =>
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }

@@ -1,3 +1,5 @@
+using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Shell;
@@ -8,6 +10,17 @@ namespace Pencil2.App.Tests;
 
 public sealed class ShellViewModelTests
 {
+    private static ShellViewModel NewShell(
+        PageRegistry registry,
+        INavigationService navigation,
+        IMessageService messages,
+        ILocalizer localizer,
+        ICycleProvider? cycles = null,
+        ISchoolYearProvider? years = null,
+        string role = "admin") =>
+        new(registry, navigation, messages, new ThemeManager(), localizer,
+            new CommandErrorSink(messages), cycles, years, role);
+
     private sealed class TrackingSchoolYearProvider : ISchoolYearProvider
     {
         public string? ActiveYear { get; set; } = "2025/2026";
@@ -55,19 +68,32 @@ public sealed class ShellViewModelTests
 
     private sealed class TrackingNavigationService : INavigationService
     {
+        private readonly Func<string, Task<bool>>? _navigate;
+
+        public TrackingNavigationService(Func<string, Task<bool>>? navigate = null) =>
+            _navigate = navigate;
+
         public List<string> NavigatedPages { get; } = [];
         public string? CurrentPageId { get; private set; }
+        public object? CurrentViewModel { get; private set; }
         public IReadOnlyCollection<string> RegisteredPageIds { get; } = [];
         public event EventHandler<string>? Navigated;
 
         public void RegisterFactory(string pageId, Func<object> viewModelFactory) { }
 
-        public Task<bool> NavigateAsync(string pageId, CancellationToken ct = default)
+        public async Task<bool> NavigateAsync(string pageId, CancellationToken ct = default)
         {
+            bool result = _navigate is null || await _navigate(pageId);
+            if (!result)
+            {
+                return false;
+            }
+
             CurrentPageId = pageId;
+            CurrentViewModel = new object();
             NavigatedPages.Add(pageId);
             Navigated?.Invoke(this, pageId);
-            return Task.FromResult(true);
+            return true;
         }
     }
 
@@ -81,9 +107,8 @@ public sealed class ShellViewModelTests
         TrackingCycleProvider cycleProvider = new();
         TrackingSchoolYearProvider yearProvider = new();
 
-        ShellViewModel vm = new(
-            registry, navigation, messages, new ThemeManager(), localizer,
-            cycleProvider, yearProvider, "admin");
+        ShellViewModel vm = NewShell(
+            registry, navigation, messages, localizer, cycleProvider, yearProvider);
 
         await vm.LoadCyclesAsync();
         await vm.LoadSchoolYearsAsync();
@@ -109,15 +134,14 @@ public sealed class ShellViewModelTests
         TrackingCycleProvider cycleProvider = new();
         TrackingSchoolYearProvider yearProvider = new();
 
-        ShellViewModel vm = new(
-            registry, navigation, messages, new ThemeManager(), localizer,
-            cycleProvider, yearProvider, "admin");
+        ShellViewModel vm = NewShell(
+            registry, navigation, messages, localizer, cycleProvider, yearProvider);
 
         await vm.LoadCyclesAsync();
         await vm.LoadSchoolYearsAsync();
 
         // Simulate navigating to students-list
-        vm.NavigateCommand.Execute("students-list");
+        await vm.NavigateCommand.ExecuteAsync("students-list");
         Assert.Single(navigation.NavigatedPages);
         Assert.Equal("students-list", vm.CurrentPageId);
 
@@ -141,14 +165,13 @@ public sealed class ShellViewModelTests
         TrackingCycleProvider cycleProvider = new();
         TrackingSchoolYearProvider yearProvider = new();
 
-        ShellViewModel vm = new(
-            registry, navigation, messages, new ThemeManager(), localizer,
-            cycleProvider, yearProvider, "admin");
+        ShellViewModel vm = NewShell(
+            registry, navigation, messages, localizer, cycleProvider, yearProvider);
 
         await vm.LoadCyclesAsync();
         await vm.LoadSchoolYearsAsync();
 
-        vm.NavigateCommand.Execute("students-list");
+        await vm.NavigateCommand.ExecuteAsync("students-list");
         Assert.Single(navigation.NavigatedPages);
 
         // Switch cycle
@@ -170,14 +193,13 @@ public sealed class ShellViewModelTests
         TrackingCycleProvider cycleProvider = new();
         TrackingSchoolYearProvider yearProvider = new();
 
-        ShellViewModel vm = new(
-            registry, navigation, messages, new ThemeManager(), localizer,
-            cycleProvider, yearProvider, "admin");
+        ShellViewModel vm = NewShell(
+            registry, navigation, messages, localizer, cycleProvider, yearProvider);
 
         await vm.LoadCyclesAsync();
         await vm.LoadSchoolYearsAsync();
 
-        vm.NavigateCommand.Execute("students-list");
+        await vm.NavigateCommand.ExecuteAsync("students-list");
         Assert.Single(navigation.NavigatedPages);
 
         // Switch to the year that is already active
@@ -201,9 +223,8 @@ public sealed class ShellViewModelTests
         TrackingCycleProvider cycleProvider = new();
         TrackingSchoolYearProvider yearProvider = new();
 
-        using ShellViewModel vm = new(
-            registry, navigation, messages, new ThemeManager(), localizer,
-            cycleProvider, yearProvider, "admin");
+        using ShellViewModel vm = NewShell(
+            registry, navigation, messages, localizer, cycleProvider, yearProvider);
 
         await vm.LoadSchoolYearsAsync();
         Assert.Equal("2025/2026", vm.SelectedSchoolYear);
@@ -211,6 +232,53 @@ public sealed class ShellViewModelTests
         // External update fires ActiveYearChanged
         await yearProvider.SetActiveAsync("2026/2027");
 
+        await WaitUntilAsync(() => vm.SelectedSchoolYear == "2026/2027");
         Assert.Equal("2026/2027", vm.SelectedSchoolYear);
+    }
+
+    [Fact]
+    public async Task NavigationFailureShowsAnErrorToast()
+    {
+        ResxLocalizer localizer = new();
+        WpfMessageService messages = new(localizer);
+        TrackingNavigationService navigation = new(
+            _ => throw new InvalidOperationException("nav boom"));
+        using ShellViewModel vm = NewShell(
+            new PageRegistry(), navigation, messages, localizer);
+
+        List<(string Message, MessageSeverity Severity)> toasts = [];
+        messages.ToastRaised += (_, toast) => toasts.Add(toast);
+
+        await vm.NavigateCommand.ExecuteAsync("students-list");
+
+        Assert.Contains(toasts, toast =>
+            toast.Message.Contains("nav boom", StringComparison.Ordinal)
+            && toast.Severity == MessageSeverity.Error);
+    }
+
+    [Fact]
+    public async Task NavigationRendersTheViewModelExposedByThePort()
+    {
+        ResxLocalizer localizer = new();
+        WpfMessageService messages = new(localizer);
+        TrackingNavigationService navigation = new();
+        using ShellViewModel vm = NewShell(
+            new PageRegistry(), navigation, messages, localizer);
+
+        await vm.NavigateCommand.ExecuteAsync("students-list");
+
+        Assert.NotNull(navigation.CurrentViewModel);
+        Assert.Same(navigation.CurrentViewModel, vm.CurrentContent);
+        Assert.Equal("students-list", vm.CurrentPageId);
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        for (int attempt = 0; attempt < 100 && !condition(); attempt++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.True(condition(), "condition was not met in time");
     }
 }

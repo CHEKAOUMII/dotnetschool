@@ -1,20 +1,25 @@
 // M8: exam schedule sub-VM (split out of the 5.7k-LOC exams-proctors page).
 // Spec: exams-schedule.html + exams-schedule.js + main/ipc/exams.js.
 using System.Collections.ObjectModel;
-using Pencil2.App.Timetable;
+using System.ComponentModel;
+using System.Windows.Input;
+using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.Application.Exams;
 
 namespace Pencil2.App.Exams;
 
-public sealed class ExamsScheduleViewModel : ObservableObject
+public sealed class ExamsScheduleViewModel : PageViewModel
 {
     private readonly IExamScheduleService _schedule;
-    private bool _isBusy;
+    private readonly IAsyncRelayCommand _loadCommand;
 
-    public ExamsScheduleViewModel(IExamScheduleService schedule)
+    public ExamsScheduleViewModel(IExamScheduleService schedule, ICommandErrorSink errors)
+        : base(errors)
     {
         _schedule = schedule;
-        LoadCommand = new AsyncRelayCommand(LoadAsync, () => !IsBusy);
+        _loadCommand = GuardedCommand(ct => LoadAsync(ct), () => !IsBusy);
+        LoadCommand = _loadCommand;
     }
 
     public ObservableCollection<ExamSession> Sessions { get; } = new();
@@ -22,35 +27,25 @@ public sealed class ExamsScheduleViewModel : ObservableObject
     public string CycleCode { get; set; } = string.Empty;
     public string SchoolYear { get; set; } = string.Empty;
 
-    public bool IsBusy
+    public ICommand LoadCommand { get; }
+
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
     {
-        get => _isBusy;
-        private set
+        base.OnPropertyChanged(e);
+        if (e.PropertyName is null or nameof(IsBusy))
         {
-            if (Set(ref _isBusy, value))
-            {
-                LoadCommand.RaiseCanExecuteChanged();
-            }
+            _loadCommand.NotifyCanExecuteChanged();
         }
     }
 
-    public AsyncRelayCommand LoadCommand { get; }
-
     private async Task LoadAsync(CancellationToken ct)
     {
-        IsBusy = true;
-        try
+        using IDisposable busy = BeginBusy();
+        var sessions = await _schedule.GetSessionsAsync(CycleCode, SchoolYear, ct).ConfigureAwait(true);
+        Sessions.Clear();
+        foreach (var s in sessions.OrderBy(s => s.Date).ThenBy(s => s.StartsAt))
         {
-            var sessions = await _schedule.GetSessionsAsync(CycleCode, SchoolYear, ct).ConfigureAwait(true);
-            Sessions.Clear();
-            foreach (var s in sessions.OrderBy(s => s.Date).ThenBy(s => s.StartsAt))
-            {
-                Sessions.Add(s);
-            }
-        }
-        finally
-        {
-            IsBusy = false;
+            Sessions.Add(s);
         }
     }
 }

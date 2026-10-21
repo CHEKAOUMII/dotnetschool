@@ -118,6 +118,104 @@ public sealed class EfAbsenceRepository : IAbsenceRepository
         return 1;
     }
 
+    public async Task<IReadOnlyList<bool>> UpsertBatchAsync(
+        IReadOnlyList<Absence> rows, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        if (rows.Count == 0)
+        {
+            return [];
+        }
+
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        bool[] applied = new bool[rows.Count];
+
+        string[] codes = rows.Select(r => (r.StudentCode ?? string.Empty).Trim())
+            .Where(c => c.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
+        string[] years = rows.Select(r => r.SchoolYear).Distinct(StringComparer.Ordinal).ToArray();
+
+        List<Student> students = new(codes.Length);
+        foreach (string[] chunk in codes.Chunk(500))
+        {
+            students.AddRange(await context.Students.AsNoTracking()
+                .Where(s => years.Contains(s.SchoolYear) && chunk.Contains(s.Code))
+                .ToListAsync(ct).ConfigureAwait(false));
+        }
+
+        Dictionary<(string Code, string Year), Student> owners = students
+            .GroupBy(s => (s.Code, s.SchoolYear))
+            .ToDictionary(g => g.Key, g => g.First());
+
+        Dictionary<AbsenceKey, Absence> existingByKey = new();
+        foreach (string[] chunk in codes.Chunk(500))
+        {
+            List<Absence> existing = await context.Absences
+                .Where(a => years.Contains(a.SchoolYear) && chunk.Contains(a.StudentCode))
+                .ToListAsync(ct).ConfigureAwait(false);
+            foreach (Absence row in existing)
+            {
+                existingByKey[KeyOf(row)] = row;
+            }
+        }
+
+        for (int i = 0; i < rows.Count; i++)
+        {
+            Absence row = rows[i];
+            string code = (row.StudentCode ?? string.Empty).Trim();
+            if (!owners.TryGetValue((code, row.SchoolYear), out Student? owner))
+            {
+                throw new AbsenceValidationException(
+                    $"No student with code {code} exists in this school year.");
+            }
+
+            if (!string.Equals(owner.CycleCode, row.CycleCode, StringComparison.Ordinal))
+            {
+                applied[i] = false;
+                continue;
+            }
+
+            row.StudentId = owner.Id;
+            row.StudentCode = owner.Code;
+            row.CycleCode = owner.CycleCode;
+            AbsenceKey key = KeyOf(row);
+            if (existingByKey.TryGetValue(key, out Absence? existing))
+            {
+                if (!string.Equals(existing.CycleCode, row.CycleCode, StringComparison.Ordinal))
+                {
+                    applied[i] = false;
+                    continue;
+                }
+
+                existing.StudentId = row.StudentId;
+                existing.AbsenceDate = row.AbsenceDate;
+                existing.Hours = row.Hours;
+                existing.Days = row.Days;
+                existing.Reason = row.Reason;
+            }
+            else
+            {
+                context.Absences.Add(row);
+                existingByKey[key] = row;
+            }
+
+            applied[i] = true;
+        }
+
+        if (applied.Any(value => value))
+        {
+            await context.SaveChangesAsync(ct).ConfigureAwait(false);
+        }
+
+        return applied;
+    }
+
+    private readonly record struct AbsenceKey(
+        string StudentCode, string Month, string SchoolYear, AbsenceType AbsenceType);
+
+    private static AbsenceKey KeyOf(Absence row) =>
+        new(row.StudentCode, row.Month, row.SchoolYear, row.AbsenceType);
+
     public async Task<int> DeleteByIdAsync(long id, string cycleCode, CancellationToken ct = default)
     {
         if (id <= 0)

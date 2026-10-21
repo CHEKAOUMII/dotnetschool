@@ -7,7 +7,8 @@
         FlowDirection="RightToLeft"
         Background="{DynamicResource Pencil.Surface}"
         Foreground="{DynamicResource Pencil.TextMain}"
-        FontFamily="{DynamicResource Pencil.FontMain}">
+        FontFamily="{DynamicResource Pencil.FontMain}"
+        Closing="OnClosing">
   <Window.Resources>
     <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
 
@@ -219,6 +220,20 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
+    </Grid>
+
+    <!-- Shutdown overlay: the exit backup runs while the window stays visible. -->
+    <Grid x:Name="ShutdownOverlay" Grid.RowSpan="2" Grid.ColumnSpan="2" FlowDirection="RightToLeft"
+          Background="#80000000"
+          Visibility="{Binding IsShutdownBusy, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
+      <Border Background="{DynamicResource Pencil.Surface}" CornerRadius="8" Padding="24,16"
+              HorizontalAlignment="Center" VerticalAlignment="Center">
+        <StackPanel Orientation="Horizontal">
+          <ProgressBar Width="160" Height="16" IsIndeterminate="True"
+                       VerticalAlignment="Center" Margin="0,0,12,0" />
+          <TextBlock Text="جارٍ إنشاء نسخة احتياطية…" VerticalAlignment="Center" FontSize="14" />
+        </StackPanel>
+      </Border>
     </Grid>
   </Grid>
 </Window>

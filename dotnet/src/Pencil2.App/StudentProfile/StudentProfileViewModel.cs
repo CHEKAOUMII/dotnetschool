@@ -1,40 +1,48 @@
 // M5 student-profile view models: tab load/save + risk + BM + snapshot.
 // Conventions: async-only, cancellation tokens, busy states, dirty-guard via
-// HasUnsavedChanges. Shell services (navigation, messaging) resolve from the
-// shell-foundation package (RelayCommand, IDirtyAware dirty-guard).
+// HasUnsavedChanges (mirrored to IsDirty for the navigation guard).
 
 using System.ComponentModel;
 using System.Globalization;
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Windows.Input;
+using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
-using Pencil2.App.Shell;
 using Pencil2.Application.Profile;
 using Pencil2.Domain.Profile;
 
 namespace Pencil2.App.StudentProfile;
 
-public sealed class StudentProfileViewModel : INotifyPropertyChanged, IDirtyAware
+public sealed class StudentProfileViewModel : PageViewModel, IDirtyAware
 {
     private readonly ProfileTabService _tabs;
-    private bool _isBusy;
+    private readonly IAsyncRelayCommand _loadCommand;
+    private readonly IAsyncRelayCommand<object?> _saveTabCommand;
+    private readonly IAsyncRelayCommand _saveAllTabsCommand;
+    private readonly IAsyncRelayCommand _saveRiskSnapshotCommand;
     private string? _statusMessage;
     private bool _hasUnsavedChanges;
     private string _studentCode = string.Empty;
     private string _schoolYear = string.Empty;
     private string _cycleCode = string.Empty;
 
-    public StudentProfileViewModel(ProfileTabService tabs)
+    public StudentProfileViewModel(ProfileTabService tabs, ICommandErrorSink errors)
+        : base(errors)
     {
         _tabs = tabs;
-        LoadCommand = new RelayCommand(_ => _ = LoadAsync(), _ => !IsBusy);
-        SaveTabCommand = new RelayCommand(parameter => _ = SaveTabAsync(parameter as string ?? string.Empty), _ => !IsBusy);
-        SaveAllTabsCommand = new RelayCommand(_ => _ = SaveAllTabsAsync(), _ => !IsBusy);
-        SaveRiskSnapshotCommand = new RelayCommand(_ => _ = SaveRiskSnapshotAsync(), _ => !IsBusy && Risk is not null);
+        _loadCommand = GuardedCommand(ct => LoadAsync(ct), () => !IsBusy);
+        LoadCommand = _loadCommand;
+        _saveTabCommand = GuardedCommand<object?>(
+            (parameter, ct) => SaveTabAsync(parameter as string ?? string.Empty, ct),
+            _ => !IsBusy);
+        SaveTabCommand = _saveTabCommand;
+        _saveAllTabsCommand = GuardedCommand(ct => SaveAllTabsAsync(ct), () => !IsBusy);
+        SaveAllTabsCommand = _saveAllTabsCommand;
+        _saveRiskSnapshotCommand =
+            GuardedCommand(ct => SaveRiskSnapshotAsync(ct), () => !IsBusy && Risk is not null);
+        SaveRiskSnapshotCommand = _saveRiskSnapshotCommand;
     }
-
-    public event PropertyChangedEventHandler? PropertyChanged;
 
     public string StudentCode
     {
@@ -59,12 +67,6 @@ public sealed class StudentProfileViewModel : INotifyPropertyChanged, IDirtyAwar
     public RiskAssessment? Risk { get; private set; }
     public Dictionary<BmAxis, BmScore> BmScores { get; } = new();
 
-    public bool IsBusy
-    {
-        get => _isBusy;
-        private set => SetProperty(ref _isBusy, value);
-    }
-
     public string? StatusMessage
     {
         get => _statusMessage;
@@ -74,14 +76,14 @@ public sealed class StudentProfileViewModel : INotifyPropertyChanged, IDirtyAwar
     public bool HasUnsavedChanges
     {
         get => _hasUnsavedChanges;
-        set => SetProperty(ref _hasUnsavedChanges, value);
+        set
+        {
+            if (SetProperty(ref _hasUnsavedChanges, value))
+            {
+                IsDirty = value;
+            }
+        }
     }
-
-    /// <inheritdoc />
-    public bool IsDirty => HasUnsavedChanges;
-
-    /// <inheritdoc />
-    public string DirtyMessageKey => "Nav.UnsavedMessage";
 
     public ICommand LoadCommand { get; }
 
@@ -92,26 +94,31 @@ public sealed class StudentProfileViewModel : INotifyPropertyChanged, IDirtyAwar
 
     public ICommand SaveRiskSnapshotCommand { get; }
 
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName is null or nameof(IsBusy) or nameof(Risk))
+        {
+            _loadCommand.NotifyCanExecuteChanged();
+            _saveTabCommand.NotifyCanExecuteChanged();
+            _saveAllTabsCommand.NotifyCanExecuteChanged();
+            _saveRiskSnapshotCommand.NotifyCanExecuteChanged();
+        }
+    }
+
     public async Task LoadAsync(CancellationToken ct = default)
     {
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         StatusMessage = null;
-        try
+        var rows = await Task.Run(
+            () => _tabs.GetAllTabs(StudentCode, SchoolYear, CycleCode, ct), ct).ConfigureAwait(true);
+        TabJson.Clear();
+        foreach (var row in rows)
         {
-            var rows = await Task.Run(
-                () => _tabs.GetAllTabs(StudentCode, SchoolYear, CycleCode, ct), ct).ConfigureAwait(true);
-            TabJson.Clear();
-            foreach (var row in rows)
-            {
-                TabJson[row.TabKey] = row.DataJson;
-            }
+            TabJson[row.TabKey] = row.DataJson;
+        }
 
-            HasUnsavedChanges = false;
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        HasUnsavedChanges = false;
     }
 
     public async Task<bool> SaveTabAsync(string tabKey, CancellationToken ct = default)
@@ -122,25 +129,18 @@ public sealed class StudentProfileViewModel : INotifyPropertyChanged, IDirtyAwar
             return false;
         }
 
-        IsBusy = true;
-        try
+        using IDisposable busy = BeginBusy();
+        TabJson.TryGetValue(tabKey, out string? json);
+        var result = await Task.Run(() => _tabs.SaveTab(new SaveTabRequest(
+            StudentCode, SchoolYear, tabKey, json ?? "{}", UpdatedBy: null), ct), ct)
+            .ConfigureAwait(true);
+        StatusMessage = result.Ok ? "تم الحفظ" : result.Error;
+        if (result.Ok)
         {
-            TabJson.TryGetValue(tabKey, out string? json);
-            var result = await Task.Run(() => _tabs.SaveTab(new SaveTabRequest(
-                StudentCode, SchoolYear, tabKey, json ?? "{}", UpdatedBy: null), ct), ct)
-                .ConfigureAwait(true);
-            StatusMessage = result.Ok ? "تم الحفظ" : result.Error;
-            if (result.Ok)
-            {
-                HasUnsavedChanges = false;
-            }
+            HasUnsavedChanges = false;
+        }
 
-            return result.Ok;
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        return result.Ok;
     }
 
     /// <summary>
@@ -150,50 +150,43 @@ public sealed class StudentProfileViewModel : INotifyPropertyChanged, IDirtyAwar
     /// </summary>
     public async Task SaveAllTabsAsync(CancellationToken ct = default)
     {
-        IsBusy = true;
-        try
+        using IDisposable busy = BeginBusy();
+        int saved = 0;
+        int failed = 0;
+        string? firstError = null;
+        foreach (string tabKey in ProfileTabs.Keys)
         {
-            int saved = 0;
-            int failed = 0;
-            string? firstError = null;
-            foreach (string tabKey in ProfileTabs.Keys)
+            TabJson.TryGetValue(tabKey, out string? json);
+            SaveTabResult result = await Task.Run(() => _tabs.SaveTab(new SaveTabRequest(
+                StudentCode, SchoolYear, tabKey, json ?? "{}", UpdatedBy: null), ct), ct)
+                .ConfigureAwait(true);
+            if (result.Ok)
             {
-                TabJson.TryGetValue(tabKey, out string? json);
-                SaveTabResult result = await Task.Run(() => _tabs.SaveTab(new SaveTabRequest(
-                    StudentCode, SchoolYear, tabKey, json ?? "{}", UpdatedBy: null), ct), ct)
-                    .ConfigureAwait(true);
-                if (result.Ok)
-                {
-                    saved++;
-                }
-                else
-                {
-                    failed++;
-                    firstError ??= result.Error;
-                }
-            }
-
-            if (failed == 0)
-            {
-                HasUnsavedChanges = false;
-                StatusMessage = string.Format(
-                    CultureInfo.InvariantCulture,
-                    "تم حفظ جميع البيانات ({0} تبويبات)",
-                    saved);
+                saved++;
             }
             else
             {
-                StatusMessage = string.Format(
-                    CultureInfo.InvariantCulture,
-                    "تم حفظ {0}، فشل {1}{2}",
-                    saved,
-                    failed,
-                    firstError is null ? string.Empty : " — " + firstError);
+                failed++;
+                firstError ??= result.Error;
             }
         }
-        finally
+
+        if (failed == 0)
         {
-            IsBusy = false;
+            HasUnsavedChanges = false;
+            StatusMessage = string.Format(
+                CultureInfo.InvariantCulture,
+                "تم حفظ جميع البيانات ({0} تبويبات)",
+                saved);
+        }
+        else
+        {
+            StatusMessage = string.Format(
+                CultureInfo.InvariantCulture,
+                "تم حفظ {0}، فشل {1}{2}",
+                saved,
+                failed,
+                firstError is null ? string.Empty : " — " + firstError);
         }
     }
 
@@ -230,19 +223,12 @@ public sealed class StudentProfileViewModel : INotifyPropertyChanged, IDirtyAwar
             return;
         }
 
-        IsBusy = true;
-        try
-        {
-            var risk = Risk;
-            await Task.Run(() => _tabs.SaveRiskSnapshot(new SaveRiskSnapshotRequest(
-                StudentCode, SchoolYear, risk.Final.Score,
-                risk.Final.Label, UpdatedBy: null), ct), ct).ConfigureAwait(true);
-            StatusMessage = "تم حفظ لقطة المؤشر";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        using IDisposable busy = BeginBusy();
+        var risk = Risk;
+        await Task.Run(() => _tabs.SaveRiskSnapshot(new SaveRiskSnapshotRequest(
+            StudentCode, SchoolYear, risk.Final.Score,
+            risk.Final.Label, UpdatedBy: null), ct), ct).ConfigureAwait(true);
+        StatusMessage = "تم حفظ لقطة المؤشر";
     }
 
     private static Dictionary<string, object?> ParseTab(string? json)
@@ -283,18 +269,4 @@ public sealed class StudentProfileViewModel : INotifyPropertyChanged, IDirtyAwar
 
         return output;
     }
-
-    private void SetProperty<T>(ref T field, T value, [CallerMemberName] string? name = null)
-    {
-        if (EqualityComparer<T>.Default.Equals(field, value))
-        {
-            return;
-        }
-
-        field = value;
-        OnPropertyChanged(name);
-    }
-
-    private void OnPropertyChanged(string? name) =>
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }

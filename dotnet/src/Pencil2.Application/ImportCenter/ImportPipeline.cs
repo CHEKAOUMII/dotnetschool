@@ -4,6 +4,7 @@
 // Massar students, PPR teachers, FET timetable, grades. Single transaction per
 // batch; rejects are reported, never auto-fixed; idempotent re-run by legacy key.
 using Pencil2.Application.Auth;
+using Pencil2.Application.Data;
 
 namespace Pencil2.Application.ImportCenter;
 
@@ -24,7 +25,7 @@ public sealed record ImportContext(
     string SchoolYear,
     string InstitutionCode,
     string CycleCode,
-    int ActorUserId,
+    long ActorUserId,
     DateTime? LastImportUtc = null,
     string InstitutionName = "");
 
@@ -101,6 +102,7 @@ public sealed class ImportPipeline
     private readonly IActorProvider _actor;
     private readonly Func<string, string>? _localize;
     private readonly IImportAuditSink? _auditSink;
+    private readonly IUnitOfWork? _unitOfWork;
 
     public ImportPipeline(
         IEnumerable<IImportReader> readers,
@@ -108,15 +110,24 @@ public sealed class ImportPipeline
         IEnumerable<IImportCommitter> committers,
         IActorProvider actor,
         Func<string, string>? localize = null,
-        IImportAuditSink? auditSink = null)
+        IImportAuditSink? auditSink = null,
+        IUnitOfWork? unitOfWork = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
+        if (auditSink is not null && unitOfWork is null)
+        {
+            throw new ArgumentException(
+                "An import audit sink requires a unit of work so the audit row commits or rolls back with the import.",
+                nameof(unitOfWork));
+        }
+
         _readers = readers.ToList();
         _validators = validators.ToList();
         _committers = committers.ToList();
         _actor = actor;
         _localize = localize;
         _auditSink = auditSink;
+        _unitOfWork = unitOfWork;
     }
 
     public IReadOnlyList<IImportReader> Readers => _readers;
@@ -309,6 +320,34 @@ public sealed class ImportPipeline
     private static ImportPreview Failed(ImportFailure failure) =>
         new(null, Array.Empty<ImportRow>(), failure);
 
+    private async Task<ImportCommitResult> CommitWithAuditAsync(
+        IImportCommitter committer,
+        IReadOnlyList<ImportRow> validRows,
+        ImportReviewReport review,
+        ImportContext context,
+        CancellationToken ct)
+    {
+        if (_auditSink is null)
+        {
+            return await committer.CommitAsync(validRows, review, context, ct).ConfigureAwait(false);
+        }
+
+        // P2: the audit row and the imported rows share one transaction. If the
+        // audit insert fails, the import rolls back instead of leaving a committed
+        // run with no trail. The constructor rejects an audit sink without a unit.
+        return await _unitOfWork!.ExecuteAsync(async token =>
+        {
+            ImportCommitResult result = await committer.CommitAsync(validRows, review, context, token)
+                .ConfigureAwait(false);
+            if (result.SaveState != ImportSaveState.NoneSaved)
+            {
+                await _auditSink.RecordCommittedAsync(result, context, token).ConfigureAwait(false);
+            }
+
+            return result;
+        }, ct).ConfigureAwait(false);
+    }
+
     public async Task<(ImportCommitResult? Result, ImportFailure? Failure)> CommitAsync(
         ImportKind kind,
         IReadOnlyList<ImportRow> validRows,
@@ -340,16 +379,8 @@ public sealed class ImportPipeline
 
         try
         {
-            var result = await committer.CommitAsync(validRows, review, context, ct).ConfigureAwait(false);
-
-            // Task 7: exactly one audit event per run that persisted rows. A run
-            // that saved nothing (e.g. an empty validated batch) is not recorded.
-            // The unit of work (Task 10) will fold this into the import transaction.
-            if (_auditSink is not null && result.SaveState != ImportSaveState.NoneSaved)
-            {
-                await _auditSink.RecordCommittedAsync(result, context, ct).ConfigureAwait(false);
-            }
-
+            ImportCommitResult result = await CommitWithAuditAsync(
+                committer, validRows, review, context, ct).ConfigureAwait(false);
             return (result, null);
         }
         catch (OperationCanceledException)

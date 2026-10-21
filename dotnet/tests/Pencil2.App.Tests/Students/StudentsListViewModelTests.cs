@@ -1,3 +1,5 @@
+using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.App.Students;
 using Pencil2.Application.Auth;
@@ -35,22 +37,28 @@ public sealed class StudentsListViewModelTests
         ISchoolYearProvider? yearProvider = null,
         string schoolYear = "2025/2026",
         IReadOnlyDictionary<string, string>? derivedLevels = null,
-        ActorContext? actor = null)
+        ActorContext? actor = null,
+        RecordingErrorSink? errors = null,
+        bool deleteThrows = false,
+        bool printThrows = false,
+        bool cardThrows = false,
+        bool navigationThrows = false)
     {
         queries = new FakeListQueries(roster, listThrows, derivedLevels);
         store = new FakeFilterStore(saved ?? new StudentListFilterState());
-        printer = new FakePrinter();
-        navigation = new FakeNavigation();
+        printer = new FakePrinter(printThrows);
+        navigation = new FakeNavigation(navigationThrows);
         prompts = new FakePrompts();
-        FakeStudentRepository repo = new();
+        FakeStudentRepository repo = new() { ThrowOnDelete = deleteThrows };
         FakeActor provider = new(actor);
         return new StudentsListViewModel(
             new StudentQueryService(repo, provider),
             new StudentCommandService(repo, provider, new StubUnitOfWork()),
             provider,
             prompts,
+            errors ?? new RecordingErrorSink(),
             listQueries: queries,
-            cardQuery: new FakeCardQuery(),
+            cardQuery: new FakeCardQuery(cardThrows),
             filterStore: store,
             printer: printer,
             navigation: navigation,
@@ -357,6 +365,92 @@ public sealed class StudentsListViewModelTests
         Assert.Contains(prompts!.Toasts, t => t.Contains("تم حذف التلميذ"));
     }
 
+    [Fact]
+    public async Task DeleteSelectedAsyncWhenServiceThrowsToastsAndResetsBusy()
+    {
+        StudentDto student = Dto(1, "M1", "أحمد");
+        StudentsListViewModel vm = Create([student], out _, out _, out _, out _, out FakePrompts? prompts,
+            deleteThrows: true);
+        await vm.LoadAsync();
+        vm.Selected = vm.Rows.Single();
+
+        await vm.DeleteSelectedAsync();
+
+        Assert.Contains("delete boom", prompts!.Toasts);
+        Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task PrintAsyncWhenPrinterThrowsToastsAndResetsBusy()
+    {
+        List<StudentDto> roster = [Dto(1, "M1", "أحمد")];
+        StudentsListViewModel vm = Create(roster, out _, out _, out _, out _, out FakePrompts? prompts,
+            printThrows: true);
+        await vm.LoadAsync();
+
+        await vm.PrintAsync();
+
+        Assert.Contains("print boom", prompts!.Toasts);
+        Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task OpenCardAsyncWhenCardQueryThrowsSetsCardErrorAndResetsLoading()
+    {
+        StudentDto student = Dto(1, "M1", "أحمد");
+        StudentsListViewModel vm = Create([student], out _, out _, out _, out _, out FakePrompts? prompts,
+            cardThrows: true);
+        await vm.LoadAsync();
+
+        await vm.OpenCardAsync(student);
+
+        Assert.True(vm.IsCardOpen);
+        Assert.False(vm.IsCardLoading);
+        Assert.Equal("تعذر تحميل بطاقة التلميذ.", vm.CardError);
+        Assert.Contains("تعذر تحميل بطاقة التلميذ.", prompts!.Toasts);
+    }
+
+    [Fact]
+    public async Task NavigateToProfileCommandReportsNavigationFailuresToTheErrorSink()
+    {
+        StudentDto student = Dto(1, "M1", "أحمد");
+        RecordingErrorSink sink = new();
+        StudentsListViewModel vm = Create([student], out _, out _, out _, out _, out _,
+            navigationThrows: true, errors: sink);
+        await vm.LoadAsync();
+        vm.Selected = vm.Rows.Single();
+
+        await ((IAsyncRelayCommand)vm.NavigateToProfileCommand).ExecuteAsync(null);
+
+        Assert.Single(sink.Reported);
+        Assert.IsType<InvalidOperationException>(sink.Reported[0]);
+        Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task DebouncedSearchAppliesFiltersAutomatically()
+    {
+        List<StudentDto> roster =
+        [
+            Dto(1, "M1", "أحمد", "m", "S1", "الأولى"),
+            Dto(2, "M2", "بدر", "f", "S2", "الثانية"),
+        ];
+        StudentsListViewModel vm = Create(roster, out _, out _, out _, out _, out _);
+        await vm.LoadAsync();
+        Assert.Equal(2, vm.Total);
+
+        vm.SearchText = "أحمد";
+        Assert.Equal(2, vm.Total); // debounce pending: not applied synchronously.
+
+        for (int attempt = 0; attempt < 100 && vm.Total != 1; attempt++)
+        {
+            await Task.Delay(50);
+        }
+
+        Assert.Equal(1, vm.Total);
+        Assert.Equal("أحمد", vm.Rows.Single().Student.FullName);
+    }
+
     private sealed class FakeActor : IActorProvider
     {
         public FakeActor(ActorContext? actor = null) =>
@@ -419,11 +513,24 @@ public sealed class StudentsListViewModelTests
 
     private sealed class FakeCardQuery : IStudentCardQuery
     {
+        private readonly bool _throwOnBuild;
+
+        public FakeCardQuery(bool throwOnBuild = false) => _throwOnBuild = throwOnBuild;
+
         public Task<StudentCardDto> BuildAsync(StudentDto student, string schoolYear, CancellationToken ct = default) =>
-            Task.FromResult(new StudentCardDto(
-                student, 3.5, 1, true,
-                new StudentCardGradeKpis(14.25, false, 2, 4, 16, 10),
-                [], true, null));
+            _throwOnBuild
+                ? throw new InvalidOperationException("card boom")
+                : Task.FromResult(new StudentCardDto(
+                    student, 3.5, 1, true,
+                    new StudentCardGradeKpis(14.25, false, 2, 4, 16, 10),
+                    [], true, null));
+    }
+
+    private sealed class RecordingErrorSink : ICommandErrorSink
+    {
+        public List<Exception> Reported { get; } = [];
+
+        public void Report(Exception exception) => Reported.Add(exception);
     }
 
     private sealed class FakeFilterStore : IStudentListFilterStore
@@ -439,10 +546,19 @@ public sealed class StudentsListViewModelTests
 
     private sealed class FakePrinter : IStudentListPrintService
     {
+        private readonly bool _throwOnPrint;
+
+        public FakePrinter(bool throwOnPrint = false) => _throwOnPrint = throwOnPrint;
+
         public StudentListPrintRequest? LastRequest { get; private set; }
 
         public Task PrintAsync(StudentListPrintRequest request, CancellationToken ct = default)
         {
+            if (_throwOnPrint)
+            {
+                throw new InvalidOperationException("print boom");
+            }
+
             LastRequest = request;
             return Task.CompletedTask;
         }
@@ -450,9 +566,15 @@ public sealed class StudentsListViewModelTests
 
     private sealed class FakeNavigation : INavigationService
     {
+        private readonly bool _throwOnNavigate;
+
+        public FakeNavigation(bool throwOnNavigate = false) => _throwOnNavigate = throwOnNavigate;
+
         public List<string> Pages { get; } = [];
 
         public string? CurrentPageId => Pages.Count == 0 ? null : Pages[^1];
+
+        public object? CurrentViewModel => null;
 
         public IReadOnlyCollection<string> RegisteredPageIds { get; } = [];
 
@@ -463,6 +585,11 @@ public sealed class StudentsListViewModelTests
 
         public Task<bool> NavigateAsync(string pageId, CancellationToken ct = default)
         {
+            if (_throwOnNavigate)
+            {
+                throw new InvalidOperationException("nav boom");
+            }
+
             Pages.Add(pageId);
             Navigated?.Invoke(this, pageId);
             return Task.FromResult(true);
@@ -501,8 +628,10 @@ public sealed class StudentsListViewModelTests
 
     private sealed class FakeStudentRepository : IStudentRepository
     {
+        public bool ThrowOnDelete { get; set; }
+
         public Task<int> SoftDeleteByIdAsync(long id, string cycleCode, CancellationToken ct = default) =>
-            Task.FromResult(1);
+            ThrowOnDelete ? throw new InvalidOperationException("delete boom") : Task.FromResult(1);
 
         public Task<(IReadOnlyList<Student> Rows, int Total)> ListPagedAsync(string schoolYear, string cycleCode, int pageSize, int offset, CancellationToken ct = default) =>
             throw new NotImplementedException();

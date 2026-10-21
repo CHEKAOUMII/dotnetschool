@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Students;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Grading;
@@ -17,7 +19,7 @@ public sealed class StudentsStatusViewModelTests
         null);
 
     private static StudentsStatusViewModel ViewModel() =>
-        new(null!, null!, null!, null!);
+        new(null!, null!, null!, null!, new StubErrors());
 
     [Fact]
     public void SetSelectedRowsPopulatesIdsAndEnablesTheBulkCommand()
@@ -41,5 +43,52 @@ public sealed class StudentsStatusViewModelTests
 
         Assert.Empty(vm.SelectedIds);
         Assert.False(vm.ApplyStatusCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task LoadAsyncWhenServiceThrowsToastsAndResetsBusy()
+    {
+        using TestHost host = new();
+        StubPrompts prompts = new();
+        StudentsStatusViewModel vm = new(
+            host.Services.GetRequiredService<StudentQueryService>(),
+            host.Services.GetRequiredService<StudentCommandService>(),
+            new StubExporter(),
+            prompts,
+            new StubErrors())
+        {
+            SchoolYear = "bogus",
+        };
+
+        await vm.LoadAsync();
+
+        Assert.Single(prompts.Toasts);
+        Assert.False(vm.IsBusy);
+        Assert.Empty(vm.Rows);
+    }
+
+    private sealed class StubPrompts : IUserPrompts
+    {
+        public List<string> Toasts { get; } = [];
+
+        public Task<bool> ConfirmAsync(string title, string message, CancellationToken ct = default) =>
+            Task.FromResult(true);
+
+        public void Toast(string message, bool isError = false) => Toasts.Add(message);
+    }
+
+    private sealed class StubErrors : ICommandErrorSink
+    {
+        public void Report(Exception exception)
+        {
+        }
+    }
+
+    private sealed class StubExporter : IStudentStatusExcelExporter
+    {
+        public Task ExportAsync(
+            IReadOnlyList<StudentWithStatus> rows, StatusSummary summary, string filePath,
+            CancellationToken ct = default) =>
+            throw new NotImplementedException();
     }
 }

@@ -6,7 +6,8 @@
 // NEEDS (other packages): auth package implements IFirstRunSetup.
 
 using System.Windows.Input;
-using Pencil2.App.Students;
+using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Mvvm;
 
 namespace Pencil2.App.Settings;
 
@@ -30,20 +31,27 @@ public interface IFirstRunSetup
     Task ConfirmRecoveryKeySavedAsync(CancellationToken ct = default);
 }
 
-public sealed class SetupViewModel : ViewModelBase
+public sealed class SetupViewModel : PageViewModel
 {
     private readonly IFirstRunSetup _setup;
     private readonly IUserPrompts _prompts;
+    private readonly IAsyncRelayCommand _createAdminCommand;
+    private readonly IAsyncRelayCommand _generateKeyCommand;
+    private readonly IAsyncRelayCommand _confirmKeySavedCommand;
 
-    public SetupViewModel(IFirstRunSetup setup, IUserPrompts prompts)
+    public SetupViewModel(IFirstRunSetup setup, IUserPrompts prompts, ICommandErrorSink errors)
+        : base(errors)
     {
         _setup = setup;
         _prompts = prompts;
-        CheckRequiredCommand = new AsyncRelayCommand(_ => CheckRequiredAsync(_));
-        CreateAdminCommand = new AsyncRelayCommand(_ => CreateAdminAsync(_), () => Step == SetupStep.CreateAdmin);
-        GenerateKeyCommand = new AsyncRelayCommand(_ => GenerateKeyAsync(_), () => Step == SetupStep.RecoveryKey);
-        ConfirmKeySavedCommand = new AsyncRelayCommand(_ => ConfirmKeySavedAsync(_),
+        CheckRequiredCommand = GuardedCommand(ct => CheckRequiredAsync(ct));
+        _createAdminCommand = GuardedCommand(ct => CreateAdminAsync(ct), () => Step == SetupStep.CreateAdmin);
+        CreateAdminCommand = _createAdminCommand;
+        _generateKeyCommand = GuardedCommand(ct => GenerateKeyAsync(ct), () => Step == SetupStep.RecoveryKey);
+        GenerateKeyCommand = _generateKeyCommand;
+        _confirmKeySavedCommand = GuardedCommand(ct => ConfirmKeySavedAsync(ct),
             () => Step == SetupStep.RecoveryKey && RecoveryKeySaved);
+        ConfirmKeySavedCommand = _confirmKeySavedCommand;
     }
 
     public ICommand CheckRequiredCommand { get; }
@@ -59,9 +67,9 @@ public sealed class SetupViewModel : ViewModelBase
         {
             if (SetProperty(ref _step, value))
             {
-                ((AsyncRelayCommand)CreateAdminCommand).RaiseCanExecuteChanged();
-                ((AsyncRelayCommand)GenerateKeyCommand).RaiseCanExecuteChanged();
-                ((AsyncRelayCommand)ConfirmKeySavedCommand).RaiseCanExecuteChanged();
+                _createAdminCommand.NotifyCanExecuteChanged();
+                _generateKeyCommand.NotifyCanExecuteChanged();
+                _confirmKeySavedCommand.NotifyCanExecuteChanged();
             }
         }
     }
@@ -88,25 +96,24 @@ public sealed class SetupViewModel : ViewModelBase
         {
             if (SetProperty(ref _recoveryKeySaved, value))
             {
-                ((AsyncRelayCommand)ConfirmKeySavedCommand).RaiseCanExecuteChanged();
+                _confirmKeySavedCommand.NotifyCanExecuteChanged();
             }
         }
     }
 
     public async Task CheckRequiredAsync(CancellationToken ct = default)
     {
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         try
         {
             Step = await _setup.IsSetupRequiredAsync(ct) ? SetupStep.CreateAdmin : SetupStep.Done;
         }
         catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
-        finally { IsBusy = false; }
     }
 
     public async Task CreateAdminAsync(CancellationToken ct = default)
     {
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         try
         {
             await _setup.CreateInitialAdminAsync(AdminName, AdminEmail, AdminPassword, ct);
@@ -115,15 +122,13 @@ public sealed class SetupViewModel : ViewModelBase
             _prompts.Toast("تم إنشاء حساب المدير");
         }
         catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
-        finally { IsBusy = false; }
     }
 
     public async Task GenerateKeyAsync(CancellationToken ct = default)
     {
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         try { RecoveryKey = await _setup.GenerateRecoveryKeyAsync(ct); }
         catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
-        finally { IsBusy = false; }
     }
 
     public async Task ConfirmKeySavedAsync(CancellationToken ct = default)
@@ -133,7 +138,7 @@ public sealed class SetupViewModel : ViewModelBase
             return;
         }
 
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         try
         {
             await _setup.ConfirmRecoveryKeySavedAsync(ct);
@@ -142,6 +147,5 @@ public sealed class SetupViewModel : ViewModelBase
             _prompts.Toast("اكتمل الإعداد الأولي");
         }
         catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
-        finally { IsBusy = false; }
     }
 }

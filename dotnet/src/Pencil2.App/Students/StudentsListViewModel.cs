@@ -1,95 +1,17 @@
-// M1 Students — shared viewmodel infrastructure + students-list viewmodel.
+// M1 Students — students-list viewmodel.
 // Electron sources: students-list page + FilterManager + message-system contracts.
-// NOTE (shell-foundation seam): F5/F6 will provide the app-wide ViewModelBase,
-// dialog/message/shortcut services and IDirtyAware navigation guard. The minimal
-// versions below keep this slice self-contained; the shell package should adapt
-// or supersede them (see needs). No business logic lives in these viewmodels —
-// role/cycle checks stay in Application services.
+// MVVM plumbing comes from Common/Mvvm (PageViewModel, GuardedCommand, Debouncer).
+// No business logic lives in these viewmodels — role/cycle checks stay in
+// Application services.
 
-using System.ComponentModel;
-using System.Runtime.CompilerServices;
 using System.Windows.Input;
+using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
 
 namespace Pencil2.App.Students;
-
-/// <summary>Minimal host prompts (Confirm/Toast/Loading). Shell F6 adapts this.</summary>
-public interface IUserPrompts
-{
-    Task<bool> ConfirmAsync(string title, string message, CancellationToken ct = default);
-    void Toast(string message, bool isError = false);
-}
-
-public abstract class ViewModelBase : INotifyPropertyChanged, IDirtyAware
-{
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    /// <summary>H15: every dirtiness-tracking page participates in the navigation guard.</summary>
-    public virtual string DirtyMessageKey => "Nav.UnsavedMessage";
-
-    private bool _isBusy;
-    public bool IsBusy
-    {
-        get => _isBusy;
-        protected set => SetProperty(ref _isBusy, value);
-    }
-
-    private bool _isDirty;
-    public bool IsDirty
-    {
-        get => _isDirty;
-        protected set => SetProperty(ref _isDirty, value);
-    }
-
-    protected bool SetProperty<T>(ref T field, T value, [CallerMemberName] string? name = null)
-    {
-        if (EqualityComparer<T>.Default.Equals(field, value))
-        {
-            return false;
-        }
-
-        field = value;
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-        return true;
-    }
-
-    protected void MarkDirty() => IsDirty = true;
-    protected void MarkClean() => IsDirty = false;
-}
-
-public sealed class AsyncRelayCommand : ICommand
-{
-    private readonly Func<CancellationToken, Task> _execute;
-    private readonly Func<bool>? _canExecute;
-    private bool _running;
-
-    public AsyncRelayCommand(Func<CancellationToken, Task> execute, Func<bool>? canExecute = null)
-    {
-        _execute = execute;
-        _canExecute = canExecute;
-    }
-
-    public event EventHandler? CanExecuteChanged;
-
-    public bool CanExecute(object? parameter) => !_running && (_canExecute?.Invoke() != false);
-
-    public async void Execute(object? parameter)
-    {
-        if (!CanExecute(parameter))
-        {
-            return;
-        }
-
-        _running = true;
-        CanExecuteChanged?.Invoke(this, EventArgs.Empty);
-        try { await _execute(CancellationToken.None); }
-        finally { _running = false; CanExecuteChanged?.Invoke(this, EventArgs.Empty); }
-    }
-
-    public void RaiseCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
-}
 
 /// <summary>
 /// students-list page: read-only roster with free-text search (name/Massar code,
@@ -100,7 +22,7 @@ public sealed class AsyncRelayCommand : ICommand
 /// Delete stays in students-register (PF-5, pending Q2): the command is kept for
 /// compatibility but unbound in the view.
 /// </summary>
-public sealed class StudentsListViewModel : ViewModelBase, Pencil2.App.Navigation.IPageActivation
+public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDisposable
 {
     public const int ListPageSize = StudentListQueryService.DefaultListPageSize;
 
@@ -114,17 +36,19 @@ public sealed class StudentsListViewModel : ViewModelBase, Pencil2.App.Navigatio
     private readonly IStudentCardQuery _cardQuery;
     private readonly IStudentListFilterStore _filterStore;
     private readonly IStudentListPrintService _printer;
-    private readonly Pencil2.App.Navigation.INavigationService? _navigation;
-    private readonly Pencil2.App.Navigation.ISchoolYearProvider? _yearProvider;
+    private readonly INavigationService? _navigation;
+    private readonly ISchoolYearProvider? _yearProvider;
+    private readonly Debouncer _searchDebouncer;
 
-    private readonly AsyncRelayCommand _firstPageCommand;
-    private readonly AsyncRelayCommand _prevPageCommand;
-    private readonly AsyncRelayCommand _nextPageCommand;
-    private readonly AsyncRelayCommand _lastPageCommand;
-    private readonly AsyncRelayCommand _printCommand;
-    private readonly AsyncRelayCommand _deleteCommand;
+    private readonly IAsyncRelayCommand _loadCommand;
+    private readonly IAsyncRelayCommand _firstPageCommand;
+    private readonly IAsyncRelayCommand _prevPageCommand;
+    private readonly IAsyncRelayCommand _nextPageCommand;
+    private readonly IAsyncRelayCommand _lastPageCommand;
+    private readonly IAsyncRelayCommand<object?> _goToPageCommand;
+    private readonly IAsyncRelayCommand _printCommand;
+    private readonly IAsyncRelayCommand _deleteCommand;
 
-    private CancellationTokenSource? _searchDebounce;
     private bool _restoringFilters;
     private bool _optionsLoaded;
     private List<StudentDto> _roster = [];
@@ -136,49 +60,56 @@ public sealed class StudentsListViewModel : ViewModelBase, Pencil2.App.Navigatio
     public StudentsListViewModel(
         StudentQueryService queries, StudentCommandService commands,
         IActorProvider actor, IUserPrompts prompts,
-        IStudentListQueryService? listQueries = null,
-        IStudentCardQuery? cardQuery = null,
-        Pencil2.Application.Absences.IAbsenceRepository? absences = null,
-        Pencil2.Application.Grades.IGradeStore? grades = null,
-        IStudentListFilterStore? filterStore = null,
-        IStudentListPrintService? printer = null,
-        Pencil2.App.Navigation.INavigationService? navigation = null,
-        Pencil2.App.Navigation.ISchoolYearProvider? yearProvider = null,
-        Pencil2.Application.StageRules.IStageRuleSetStore? ruleSets = null)
+        ICommandErrorSink errors,
+        IStudentListQueryService listQueries,
+        IStudentCardQuery cardQuery,
+        IStudentListFilterStore filterStore,
+        IStudentListPrintService printer,
+        INavigationService? navigation = null,
+        ISchoolYearProvider? yearProvider = null)
+        : base(errors)
     {
         _queries = queries;
         _commands = commands;
         _actor = actor;
         _prompts = prompts;
-        _listQueries = listQueries ?? new StudentListQueryService(queries, actor);
-        _cardQuery = cardQuery ?? new StudentCardQuery(actor, absences, grades, ruleSets);
-        _filterStore = filterStore ?? new JsonStudentListFilterStore();
-        _printer = printer ?? new FlowDocumentStudentListPrintService();
+        _listQueries = listQueries;
+        _cardQuery = cardQuery;
+        _filterStore = filterStore;
+        _printer = printer;
         _navigation = navigation;
         _yearProvider = yearProvider;
+        _searchDebouncer = new Debouncer(TimeSpan.FromMilliseconds(SearchDebounceMs), errors.Report);
 
-        LoadCommand = new AsyncRelayCommand(ct => LoadAsync(ct));
-        SearchCommand = new AsyncRelayCommand(ct => SearchNowAsync(ct));
-        ClearFiltersCommand = new AsyncRelayCommand(ct => ClearFiltersAsync(ct));
-        SortCommand = new ParameterizedCommand(parameter => ApplySort(parameter as string));
-        _firstPageCommand = new AsyncRelayCommand(_ => GoToPageAsync(1), () => Page > 1);
-        _prevPageCommand = new AsyncRelayCommand(_ => GoToPageAsync(Page - 1), () => Page > 1);
-        _nextPageCommand = new AsyncRelayCommand(_ => GoToPageAsync(Page + 1), () => Page < TotalPages);
-        _lastPageCommand = new AsyncRelayCommand(_ => GoToPageAsync(TotalPages), () => Page < TotalPages);
+        _loadCommand = GuardedCommand(ct => LoadAsync(ct));
+        LoadCommand = _loadCommand;
+        SearchCommand = GuardedCommand(ct => SearchNowAsync(ct));
+        ClearFiltersCommand = GuardedCommand(ct => ClearFiltersAsync(ct));
+        SortCommand = GuardedCommand<object?>((parameter, _) => ApplySort(parameter as string));
+        _firstPageCommand = GuardedCommand(_ => GoToPageAsync(1), () => Page > 1);
+        _prevPageCommand = GuardedCommand(_ => GoToPageAsync(Page - 1), () => Page > 1);
+        _nextPageCommand = GuardedCommand(_ => GoToPageAsync(Page + 1), () => Page < TotalPages);
+        _lastPageCommand = GuardedCommand(_ => GoToPageAsync(TotalPages), () => Page < TotalPages);
         FirstPageCommand = _firstPageCommand;
         PrevPageCommand = _prevPageCommand;
         NextPageCommand = _nextPageCommand;
         LastPageCommand = _lastPageCommand;
-        GoToPageCommand = new ParameterizedCommand(
-            parameter => parameter is int page ? GoToPageAsync(page) : Task.CompletedTask,
+        _goToPageCommand = GuardedCommand<object?>(
+            (parameter, _) => parameter is int page ? GoToPageAsync(page) : Task.CompletedTask,
             parameter => parameter is int page && page >= 1 && page <= TotalPages && page != Page);
-        OpenCardCommand = new ParameterizedCommand(parameter => OpenCardAsync(ResolveCardStudent(parameter)));
-        CloseCardCommand = new AsyncRelayCommand(_ => { CloseCard(); return Task.CompletedTask; });
-        _printCommand = new AsyncRelayCommand(ct => PrintAsync(ct), () => Total > 0);
+        GoToPageCommand = _goToPageCommand;
+        OpenCardCommand = GuardedCommand<object?>(
+            (parameter, ct) => OpenCardAsync(ResolveCardStudent(parameter), ct));
+        CloseCardCommand = GuardedCommand(_ =>
+        {
+            CloseCard();
+            return Task.CompletedTask;
+        });
+        _printCommand = GuardedCommand(ct => PrintAsync(ct), () => Total > 0);
         PrintCommand = _printCommand;
-        NavigateToProfileCommand = new AsyncRelayCommand(ct => NavigateToProfileAsync(ct));
-        OpenImportCommand = new AsyncRelayCommand(ct => OpenImportCenterAsync(ct));
-        _deleteCommand = new AsyncRelayCommand(ct => DeleteSelectedAsync(ct), () => Selected is not null);
+        NavigateToProfileCommand = GuardedCommand(ct => NavigateToProfileAsync(ct));
+        OpenImportCommand = GuardedCommand(ct => OpenImportCenterAsync(ct));
+        _deleteCommand = GuardedCommand(ct => DeleteSelectedAsync(ct), () => Selected is not null);
         DeleteCommand = _deleteCommand;
     }
 
@@ -206,7 +137,7 @@ public sealed class StudentsListViewModel : ViewModelBase, Pencil2.App.Navigatio
         {
             if (SetProperty(ref _schoolYear, value) && _optionsLoaded)
             {
-                _ = LoadAsync();
+                _loadCommand.Execute(null);
             }
         }
     }
@@ -353,7 +284,7 @@ public sealed class StudentsListViewModel : ViewModelBase, Pencil2.App.Navigatio
         {
             if (SetProperty(ref _selected, value))
             {
-                _deleteCommand.RaiseCanExecuteChanged();
+                _deleteCommand.NotifyCanExecuteChanged();
             }
         }
     }
@@ -415,10 +346,13 @@ public sealed class StudentsListViewModel : ViewModelBase, Pencil2.App.Navigatio
     public Task ActivateAsync(CancellationToken ct = default) =>
         IsBusy ? Task.CompletedTask : LoadAsync(ct);
 
+    /// <summary>Cancels a pending debounced search. The shell disposes pages on navigation.</summary>
+    public void Dispose() => _searchDebouncer.Dispose();
+
     /// <summary>Initial load: restores persisted filters, loads the roster, renders page 1.</summary>
     public async Task LoadAsync(CancellationToken ct = default)
     {
-        IsBusy = true;
+        IDisposable busy = BeginBusy();
         try
         {
             if (string.IsNullOrWhiteSpace(SchoolYear) && _yearProvider is not null)
@@ -475,14 +409,14 @@ public sealed class StudentsListViewModel : ViewModelBase, Pencil2.App.Navigatio
         }
         finally
         {
-            IsBusy = false;
+            busy.Dispose();
             RefreshDerivedFlags();
         }
     }
 
     public Task SearchNowAsync(CancellationToken ct = default)
     {
-        CancelDebounce();
+        _searchDebouncer.Cancel();
         if (!_optionsLoaded)
         {
             return LoadAsync(ct);
@@ -494,7 +428,7 @@ public sealed class StudentsListViewModel : ViewModelBase, Pencil2.App.Navigatio
 
     public Task ClearFiltersAsync(CancellationToken ct = default)
     {
-        CancelDebounce();
+        _searchDebouncer.Cancel();
         _restoringFilters = true;
         try
         {
@@ -563,7 +497,7 @@ public sealed class StudentsListViewModel : ViewModelBase, Pencil2.App.Navigatio
             return;
         }
 
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         try
         {
             string classLabel = SelectedClass.Length > 0 ? SelectedClass : "كل الأقسام";
@@ -573,10 +507,6 @@ public sealed class StudentsListViewModel : ViewModelBase, Pencil2.App.Navigatio
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _prompts.Toast(ex.Message, isError: true);
-        }
-        finally
-        {
-            IsBusy = false;
         }
     }
 
@@ -601,8 +531,7 @@ public sealed class StudentsListViewModel : ViewModelBase, Pencil2.App.Navigatio
             return;
         }
 
-        if (_navigation is Pencil2.App.Navigation.NavigationService shell &&
-            shell.CurrentViewModel is Pencil2.App.StudentProfile.StudentProfileViewModel profile)
+        if (_navigation.CurrentViewModel is Pencil2.App.StudentProfile.StudentProfileViewModel profile)
         {
             profile.StudentCode = code;
             profile.SchoolYear = SchoolYear;
@@ -643,7 +572,7 @@ public sealed class StudentsListViewModel : ViewModelBase, Pencil2.App.Navigatio
             return;
         }
 
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         try
         {
             var (success, error, deleted) = await _commands.DeleteAsync(student.Id, ct);
@@ -660,10 +589,6 @@ public sealed class StudentsListViewModel : ViewModelBase, Pencil2.App.Navigatio
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _prompts.Toast(ex.Message, isError: true);
-        }
-        finally
-        {
-            IsBusy = false;
         }
     }
 
@@ -782,45 +707,11 @@ public sealed class StudentsListViewModel : ViewModelBase, Pencil2.App.Navigatio
             return;
         }
 
-        CancelDebounce();
-        CancellationTokenSource debounce = new();
-        _searchDebounce = debounce;
-        _ = DebouncedSearchAsync(debounce);
-    }
-
-    private async Task DebouncedSearchAsync(CancellationTokenSource debounce)
-    {
-        try
+        _searchDebouncer.Debounce(_ =>
         {
-            await Task.Delay(SearchDebounceMs, debounce.Token).ConfigureAwait(true);
-        }
-        catch (TaskCanceledException)
-        {
-            return;
-        }
-
-        if (!ReferenceEquals(_searchDebounce, debounce))
-        {
-            return;
-        }
-
-        ApplyView(resetPage: true, persist: true);
-    }
-
-    private void CancelDebounce()
-    {
-        CancellationTokenSource? debounce = _searchDebounce;
-        _searchDebounce = null;
-        try
-        {
-            debounce?.Cancel();
-        }
-        catch (ObjectDisposedException)
-        {
-            // Already disposed by a concurrent search; nothing to cancel.
-        }
-
-        debounce?.Dispose();
+            ApplyView(resetPage: true, persist: true);
+            return Task.CompletedTask;
+        });
     }
 
     private void RestoreFilters()
@@ -845,12 +736,12 @@ public sealed class StudentsListViewModel : ViewModelBase, Pencil2.App.Navigatio
 
     private void RefreshCommands()
     {
-        _firstPageCommand.RaiseCanExecuteChanged();
-        _prevPageCommand.RaiseCanExecuteChanged();
-        _nextPageCommand.RaiseCanExecuteChanged();
-        _lastPageCommand.RaiseCanExecuteChanged();
-        _printCommand.RaiseCanExecuteChanged();
-        ((ParameterizedCommand)GoToPageCommand).RaiseCanExecuteChanged();
+        _firstPageCommand.NotifyCanExecuteChanged();
+        _prevPageCommand.NotifyCanExecuteChanged();
+        _nextPageCommand.NotifyCanExecuteChanged();
+        _lastPageCommand.NotifyCanExecuteChanged();
+        _printCommand.NotifyCanExecuteChanged();
+        _goToPageCommand.NotifyCanExecuteChanged();
     }
 
     private StudentDto? ResolveCardStudent(object? parameter) => parameter switch
@@ -859,46 +750,6 @@ public sealed class StudentsListViewModel : ViewModelBase, Pencil2.App.Navigatio
         StudentDto student => student,
         _ => Selected?.Student,
     };
-
-    /// <summary>Parameter-aware command (AsyncRelayCommand carries no parameter).</summary>
-    private sealed class ParameterizedCommand : ICommand
-    {
-        private readonly Func<object?, Task> _execute;
-        private readonly Predicate<object?>? _canExecute;
-        private bool _running;
-
-        public ParameterizedCommand(Func<object?, Task> execute, Predicate<object?>? canExecute = null)
-        {
-            _execute = execute;
-            _canExecute = canExecute;
-        }
-
-        public event EventHandler? CanExecuteChanged;
-
-        public bool CanExecute(object? parameter) => !_running && (_canExecute?.Invoke(parameter) != false);
-
-        public async void Execute(object? parameter)
-        {
-            if (!CanExecute(parameter))
-            {
-                return;
-            }
-
-            _running = true;
-            CanExecuteChanged?.Invoke(this, EventArgs.Empty);
-            try
-            {
-                await _execute(parameter);
-            }
-            finally
-            {
-                _running = false;
-                CanExecuteChanged?.Invoke(this, EventArgs.Empty);
-            }
-        }
-
-        public void RaiseCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
-    }
 }
 
 /// <summary>One grid row: global 1-based index, student, and its effective level

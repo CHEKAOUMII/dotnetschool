@@ -39,7 +39,7 @@ public sealed class Notification
     public string Title { get; set; } = string.Empty;
     public string? Body { get; set; }
     public string? Mention { get; set; }
-    public int? ActorUserId { get; set; }
+    public long? ActorUserId { get; set; }
     public bool IsRead { get; set; }
     public DateTime CreatedAt { get; set; }
 }

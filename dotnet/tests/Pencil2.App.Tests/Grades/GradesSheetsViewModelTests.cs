@@ -1,3 +1,4 @@
+using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Grades;
 using Pencil2.Application.Grades;
 using Pencil2.Domain.Common;
@@ -50,10 +51,17 @@ public sealed class GradesSheetsViewModelTests
         public string? UserName => name;
     }
 
+    private sealed class StubErrors : ICommandErrorSink
+    {
+        public void Report(Exception exception)
+        {
+        }
+    }
+
     private static GradesSheetsViewModel ViewModel(IGradeStore store, ICurrentUser? user = null)
     {
         var viewModel = new GradesSheetsViewModel(
-            new GradeService(store, TestActorProvider.Admin()), user);
+            new GradeService(store, TestActorProvider.Admin()), new StubErrors(), user);
         viewModel.Filter.SchoolYear = "2025/2026";
         viewModel.Filter.CycleCode = CycleCodes.Collegial;
         return viewModel;

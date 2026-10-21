@@ -2,19 +2,24 @@
 // invitations). Spec: exams-proctors.html (split into sub-VMs),
 // js/pages/exams-proctors/*.js, tests/proctor-v3.
 using System.Collections.ObjectModel;
-using Pencil2.App.Timetable;
+using System.ComponentModel;
+using System.Windows.Input;
+using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.Application.Exams;
 
 namespace Pencil2.App.Exams;
 
-public sealed class ProctorsViewModel : ObservableObject
+public sealed class ProctorsViewModel : PageViewModel
 {
-    private bool _isBusy;
+    private readonly IAsyncRelayCommand _computeCommand;
     private string _statusKey = "Proctors_NotComputed";
 
-    public ProctorsViewModel()
+    public ProctorsViewModel(ICommandErrorSink errors)
+        : base(errors)
     {
-        ComputeCommand = new AsyncRelayCommand(ComputeAsync, () => !IsBusy);
+        _computeCommand = GuardedCommand(ct => ComputeAsync(ct), () => !IsBusy);
+        ComputeCommand = _computeCommand;
     }
 
     public List<ProctorNeed> Needs { get; } = new();
@@ -25,57 +30,47 @@ public sealed class ProctorsViewModel : ObservableObject
 
     public ProctorAlgorithmVersion Version { get; set; } = ProctorAssignmentService.CurrentVersion;
 
-    public bool IsBusy
-    {
-        get => _isBusy;
-        private set
-        {
-            if (Set(ref _isBusy, value))
-            {
-                ComputeCommand.RaiseCanExecuteChanged();
-            }
-        }
-    }
-
     public string StatusKey
     {
         get => _statusKey;
-        private set => Set(ref _statusKey, value);
+        private set => SetProperty(ref _statusKey, value);
     }
 
-    public AsyncRelayCommand ComputeCommand { get; }
+    public ICommand ComputeCommand { get; }
+
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName is null or nameof(IsBusy))
+        {
+            _computeCommand.NotifyCanExecuteChanged();
+        }
+    }
 
     private Task ComputeAsync(CancellationToken ct)
     {
-        IsBusy = true;
-        try
+        using IDisposable busy = BeginBusy();
+        ct.ThrowIfCancellationRequested();
+        var plan = ProctorAssignmentService.Assign(Needs, Candidates, version: Version);
+        Rows.Clear();
+        foreach (var row in plan.Rows)
         {
-            ct.ThrowIfCancellationRequested();
-            var plan = ProctorAssignmentService.Assign(Needs, Candidates, version: Version);
-            Rows.Clear();
-            foreach (var row in plan.Rows)
-            {
-                Rows.Add(row);
-            }
-
-            LoadSummary.Clear();
-            foreach (var load in ProctorAssignmentService.SummarizeLoad(Candidates, plan))
-            {
-                LoadSummary.Add(load);
-            }
-
-            Unfilled.Clear();
-            foreach (var need in plan.Unfilled)
-            {
-                Unfilled.Add(need);
-            }
-
-            StatusKey = Unfilled.Count == 0 ? "Proctors_Complete" : "Proctors_Partial";
-            return Task.CompletedTask;
+            Rows.Add(row);
         }
-        finally
+
+        LoadSummary.Clear();
+        foreach (var load in ProctorAssignmentService.SummarizeLoad(Candidates, plan))
         {
-            IsBusy = false;
+            LoadSummary.Add(load);
         }
+
+        Unfilled.Clear();
+        foreach (var need in plan.Unfilled)
+        {
+            Unfilled.Add(need);
+        }
+
+        StatusKey = Unfilled.Count == 0 ? "Proctors_Complete" : "Proctors_Partial";
+        return Task.CompletedTask;
     }
 }

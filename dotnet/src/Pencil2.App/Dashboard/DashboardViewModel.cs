@@ -3,9 +3,12 @@
 // busy/empty/error states and never touches the DB thread directly. The shell
 // re-navigates on school-year / cycle change, so no event subscription is needed.
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
+using System.Windows.Input;
+using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
-using Pencil2.App.Timetable;
 
 namespace Pencil2.App.Dashboard;
 
@@ -14,7 +17,7 @@ public sealed record BarPair(
     string Label, string ValueText, double FirstHeight, double SecondHeight,
     string FirstTip, string SecondTip, string Description);
 
-public sealed class DashboardViewModel : ObservableObject, IPageActivation
+public sealed class DashboardViewModel : PageViewModel, IPageActivation
 {
     public const double MaxBarHeight = 142;
     private const double MinVisibleBarHeight = 8;
@@ -22,8 +25,8 @@ public sealed class DashboardViewModel : ObservableObject, IPageActivation
     private readonly IDashboardQuery _query;
     private readonly ISchoolYearProvider _years;
     private readonly ICycleProvider _cycles;
+    private readonly IAsyncRelayCommand _refreshCommand;
 
-    private bool _isBusy;
     private bool _isLoaded;
     private string _schoolYear = string.Empty;
     private string _cycleCode = string.Empty;
@@ -35,7 +38,10 @@ public sealed class DashboardViewModel : ObservableObject, IPageActivation
     private string _activeFoot = "المواظبون على الدراسة";
     private string _sectionsFoot = "موزعون على المستويات";
 
-    public DashboardViewModel(IDashboardQuery query, ISchoolYearProvider years, ICycleProvider cycles)
+    public DashboardViewModel(
+        IDashboardQuery query, ISchoolYearProvider years, ICycleProvider cycles,
+        ICommandErrorSink errors)
+        : base(errors)
     {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(years);
@@ -43,7 +49,8 @@ public sealed class DashboardViewModel : ObservableObject, IPageActivation
         _query = query;
         _years = years;
         _cycles = cycles;
-        RefreshCommand = new AsyncRelayCommand(RefreshAsync, () => !IsBusy);
+        _refreshCommand = GuardedCommand(ct => RefreshAsync(ct), () => !IsBusy);
+        RefreshCommand = _refreshCommand;
     }
 
     public ObservableCollection<BarPair> AgeBars { get; } = new();
@@ -51,31 +58,28 @@ public sealed class DashboardViewModel : ObservableObject, IPageActivation
     public ObservableCollection<RiskCohort> Risks { get; } = new();
     public ObservableCollection<Milestone> Milestones { get; } = new();
 
-    public AsyncRelayCommand RefreshCommand { get; }
+    public ICommand RefreshCommand { get; }
+
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName is null or nameof(IsBusy))
+        {
+            _refreshCommand.NotifyCanExecuteChanged();
+            base.OnPropertyChanged(new PropertyChangedEventArgs(nameof(IsLoading)));
+        }
+    }
 
     public string SchoolYear
     {
         get => _schoolYear;
-        private set => Set(ref _schoolYear, value);
+        private set => SetProperty(ref _schoolYear, value);
     }
 
     public string CycleCode
     {
         get => _cycleCode;
-        private set => Set(ref _cycleCode, value);
-    }
-
-    public bool IsBusy
-    {
-        get => _isBusy;
-        private set
-        {
-            if (Set(ref _isBusy, value))
-            {
-                RaisePropertyChanged(nameof(IsLoading));
-                RefreshCommand.RaiseCanExecuteChanged();
-            }
-        }
+        private set => SetProperty(ref _cycleCode, value);
     }
 
     public bool IsLoaded
@@ -83,9 +87,9 @@ public sealed class DashboardViewModel : ObservableObject, IPageActivation
         get => _isLoaded;
         private set
         {
-            if (Set(ref _isLoaded, value))
+            if (SetProperty(ref _isLoaded, value))
             {
-                RaisePropertyChanged(nameof(IsLoading));
+                OnPropertyChanged(nameof(IsLoading));
             }
         }
     }
@@ -98,9 +102,9 @@ public sealed class DashboardViewModel : ObservableObject, IPageActivation
         get => _errorMessage;
         private set
         {
-            if (Set(ref _errorMessage, value))
+            if (SetProperty(ref _errorMessage, value))
             {
-                RaisePropertyChanged(nameof(HasError));
+                OnPropertyChanged(nameof(HasError));
             }
         }
     }
@@ -110,12 +114,12 @@ public sealed class DashboardViewModel : ObservableObject, IPageActivation
     public bool HasAgeData => AgeBars.Count > 0;
     public bool HasRatioData => RatioBars.Count > 0;
 
-    public string TotalText { get => _totalText; private set => Set(ref _totalText, value); }
-    public string ActiveText { get => _activeText; private set => Set(ref _activeText, value); }
-    public string SectionsText { get => _sectionsText; private set => Set(ref _sectionsText, value); }
-    public string TotalFoot { get => _totalFoot; private set => Set(ref _totalFoot, value); }
-    public string ActiveFoot { get => _activeFoot; private set => Set(ref _activeFoot, value); }
-    public string SectionsFoot { get => _sectionsFoot; private set => Set(ref _sectionsFoot, value); }
+    public string TotalText { get => _totalText; private set => SetProperty(ref _totalText, value); }
+    public string ActiveText { get => _activeText; private set => SetProperty(ref _activeText, value); }
+    public string SectionsText { get => _sectionsText; private set => SetProperty(ref _sectionsText, value); }
+    public string TotalFoot { get => _totalFoot; private set => SetProperty(ref _totalFoot, value); }
+    public string ActiveFoot { get => _activeFoot; private set => SetProperty(ref _activeFoot, value); }
+    public string SectionsFoot { get => _sectionsFoot; private set => SetProperty(ref _sectionsFoot, value); }
 
     /// <summary>Called by the shell each time the page is shown.</summary>
     public Task ActivateAsync(CancellationToken ct = default) =>
@@ -123,7 +127,7 @@ public sealed class DashboardViewModel : ObservableObject, IPageActivation
 
     private async Task RefreshAsync(CancellationToken ct)
     {
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         ErrorMessage = null;
         try
         {
@@ -150,7 +154,6 @@ public sealed class DashboardViewModel : ObservableObject, IPageActivation
         finally
         {
             IsLoaded = true;
-            IsBusy = false;
         }
     }
 
@@ -172,8 +175,8 @@ public sealed class DashboardViewModel : ObservableObject, IPageActivation
         Replace(RatioBars, BuildRatioBars(snapshot.Ratios));
         Replace(Risks, snapshot.Risks);
         Replace(Milestones, snapshot.Milestones);
-        RaisePropertyChanged(nameof(HasAgeData));
-        RaisePropertyChanged(nameof(HasRatioData));
+        OnPropertyChanged(nameof(HasAgeData));
+        OnPropertyChanged(nameof(HasRatioData));
     }
 
     private static List<BarPair> BuildAgeBars(IReadOnlyList<AgeBucket> ages)

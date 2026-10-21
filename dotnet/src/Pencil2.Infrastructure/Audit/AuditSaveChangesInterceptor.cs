@@ -203,14 +203,16 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
                 continue;
             }
 
-            StampTimestamps(entry, now);
-
             // Hard DELETE on a soft-deletable entity becomes a DeletedAt update.
+            // Convert first, then stamp: a Deleted entry is skipped by stamping,
+            // which used to leave UpdatedAt at its pre-delete value.
             if (entry.State == EntityState.Deleted && entry.Entity is ISoftDeletable)
             {
                 entry.State = EntityState.Modified;
                 entry.Property(nameof(AuditableEntity.DeletedAt)).CurrentValue = now;
             }
+
+            StampTimestamps(entry, now);
 
             if (entry.Entity is not IAudited)
             {

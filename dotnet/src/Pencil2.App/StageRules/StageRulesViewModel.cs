@@ -7,16 +7,16 @@
 // cycle come from their providers, never from a constructor argument.
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Runtime.CompilerServices;
 using System.Windows.Input;
+using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.Application.StageRules;
 using Pencil2.Domain.Grading;
-using AsyncCommand = Pencil2.App.Shell.AsyncCommand;
 
 namespace Pencil2.App.StageRules;
 
-public sealed class StageRulesViewModel : INotifyPropertyChanged, IDisposable, IPageActivation, IDirtyAware
+public sealed class StageRulesViewModel : PageViewModel, IDisposable, IPageActivation
 {
     private const int HistoryLimit = 200;
     private const string AllLevelsLabel = "كل المستويات";
@@ -32,24 +32,22 @@ public sealed class StageRulesViewModel : INotifyPropertyChanged, IDisposable, I
     private readonly ISchoolYearProvider schoolYears;
     private readonly ICycleProvider cycles;
 
-    private readonly AsyncCommand loadCommand;
-    private readonly AsyncCommand refreshCommand;
-    private readonly AsyncCommand applyFilterCommand;
-    private readonly AsyncCommand editCoefficientCommand;
-    private readonly AsyncCommand editExamCountCommand;
-    private readonly AsyncCommand editWeightCommand;
-    private readonly AsyncCommand editLabelCommand;
-    private readonly AsyncCommand saveCommand;
-    private readonly AsyncCommand cancelCommand;
-    private readonly AsyncCommand resetCommand;
-    private readonly AsyncCommand addCoefficientCommand;
-    private readonly AsyncCommand addExamCountCommand;
-    private readonly AsyncCommand addWeightCommand;
-    private readonly AsyncCommand resolveMissingCommand;
+    private readonly IAsyncRelayCommand loadCommand;
+    private readonly IAsyncRelayCommand refreshCommand;
+    private readonly IAsyncRelayCommand applyFilterCommand;
+    private readonly IAsyncRelayCommand editCoefficientCommand;
+    private readonly IAsyncRelayCommand editExamCountCommand;
+    private readonly IAsyncRelayCommand editWeightCommand;
+    private readonly IAsyncRelayCommand editLabelCommand;
+    private readonly IAsyncRelayCommand saveCommand;
+    private readonly IAsyncRelayCommand cancelCommand;
+    private readonly IAsyncRelayCommand resetCommand;
+    private readonly IAsyncRelayCommand addCoefficientCommand;
+    private readonly IAsyncRelayCommand addExamCountCommand;
+    private readonly IAsyncRelayCommand addWeightCommand;
+    private readonly IAsyncRelayCommand resolveMissingCommand;
 
     private CancellationTokenSource? loadCts;
-    private bool isBusy;
-    private bool isDirty;
     private bool isInitialized;
     private string schoolYear = string.Empty;
     private string cycleCode = string.Empty;
@@ -69,7 +67,9 @@ public sealed class StageRulesViewModel : INotifyPropertyChanged, IDisposable, I
         IReferenceDataService referenceData,
         IRuleEditAuthorizer authorizer,
         ISchoolYearProvider schoolYears,
-        ICycleProvider cycles)
+        ICycleProvider cycles,
+        ICommandErrorSink errors)
+        : base(errors)
     {
         ArgumentNullException.ThrowIfNull(referenceData);
         ArgumentNullException.ThrowIfNull(authorizer);
@@ -95,86 +95,96 @@ public sealed class StageRulesViewModel : INotifyPropertyChanged, IDisposable, I
         RuleLevelOptions = new ObservableCollection<ReferenceDataOption>();
         RuleStreamOptions = new ObservableCollection<ReferenceDataOption>();
 
-        loadCommand = new AsyncCommand(_ => LoadAsync(CancellationToken.None), ReportCommandFailure, _ => !IsBusy);
-        refreshCommand = new AsyncCommand(_ => RefreshAsync(CancellationToken.None), ReportCommandFailure, _ => !IsBusy && HasContext);
-        applyFilterCommand = new AsyncCommand(_ => ApplyFiltersAsync(CancellationToken.None), ReportCommandFailure, _ => !IsBusy && HasContext);
-        editCoefficientCommand = new AsyncCommand(
+        loadCommand = GuardedCommand(ct => LoadAsync(ct), () => !IsBusy);
+        refreshCommand = GuardedCommand(ct => RefreshAsync(ct), () => !IsBusy && HasContext);
+        applyFilterCommand = GuardedCommand(ct => ApplyFiltersAsync(ct), () => !IsBusy && HasContext);
+        editCoefficientCommand = GuardedCommand(
             _ =>
             {
                 BeginEditCoefficient(SelectedCoefficient);
                 return Task.CompletedTask;
             },
-            ReportCommandFailure,
-            _ => CanEdit && !IsBusy && SelectedCoefficient is not null);
-        editExamCountCommand = new AsyncCommand(
+            () => CanEdit && !IsBusy && SelectedCoefficient is not null);
+        editExamCountCommand = GuardedCommand(
             _ =>
             {
                 BeginEditExamCount(SelectedExamCount);
                 return Task.CompletedTask;
             },
-            ReportCommandFailure,
-            _ => CanEdit && !IsBusy && SelectedExamCount is not null);
-        editWeightCommand = new AsyncCommand(
+            () => CanEdit && !IsBusy && SelectedExamCount is not null);
+        editWeightCommand = GuardedCommand(
             _ =>
             {
                 BeginEditWeight(SelectedWeight);
                 return Task.CompletedTask;
             },
-            ReportCommandFailure,
-            _ => CanEdit && !IsBusy && SelectedWeight is not null);
-        editLabelCommand = new AsyncCommand(
+            () => CanEdit && !IsBusy && SelectedWeight is not null);
+        editLabelCommand = GuardedCommand(
             _ =>
             {
                 BeginEditLabel(SelectedLabel);
                 return Task.CompletedTask;
             },
-            ReportCommandFailure,
-            _ => CanEdit && !IsBusy && SelectedLabel is not null);
-        saveCommand = new AsyncCommand(_ => SaveEditAsync(CancellationToken.None), ReportCommandFailure, _ => CanEdit && !IsBusy && ActiveEdit is not null);
-        cancelCommand = new AsyncCommand(
+            () => CanEdit && !IsBusy && SelectedLabel is not null);
+        saveCommand = GuardedCommand(
+            ct => SaveEditAsync(ct), () => CanEdit && !IsBusy && ActiveEdit is not null);
+        cancelCommand = GuardedCommand(
             _ =>
             {
                 CancelEdit();
                 return Task.CompletedTask;
             },
-            ReportCommandFailure,
-            _ => ActiveEdit is not null);
-        resetCommand = new AsyncCommand(
-            _ => ResetEditAsync(CancellationToken.None),
-            ReportCommandFailure,
-            _ => CanEdit && !IsBusy && ActiveEdit is { CanReset: true });
-        addCoefficientCommand = new AsyncCommand(
+            () => ActiveEdit is not null);
+        resetCommand = GuardedCommand(
+            ct => ResetEditAsync(ct),
+            () => CanEdit && !IsBusy && ActiveEdit is { CanReset: true });
+        addCoefficientCommand = GuardedCommand(
             _ =>
             {
                 BeginAddCoefficient(NullIfEmpty(SelectedLevelCode), NullIfEmpty(SelectedStreamCode));
                 return Task.CompletedTask;
             },
-            ReportCommandFailure,
-            _ => CanEdit && !IsBusy && HasContext);
-        addExamCountCommand = new AsyncCommand(
+            () => CanEdit && !IsBusy && HasContext);
+        addExamCountCommand = GuardedCommand(
             _ =>
             {
                 BeginAddExamCount();
                 return Task.CompletedTask;
             },
-            ReportCommandFailure,
-            _ => CanEdit && !IsBusy && HasContext);
-        addWeightCommand = new AsyncCommand(
+            () => CanEdit && !IsBusy && HasContext);
+        addWeightCommand = GuardedCommand(
             _ =>
             {
                 BeginAddWeight();
                 return Task.CompletedTask;
             },
-            ReportCommandFailure,
-            _ => CanEdit && !IsBusy && HasContext);
-        resolveMissingCommand = new AsyncCommand(
+            () => CanEdit && !IsBusy && HasContext);
+        resolveMissingCommand = GuardedCommand(
             _ =>
             {
                 BeginResolveMissing(SelectedMissingRule);
                 return Task.CompletedTask;
             },
-            ReportCommandFailure,
-            _ => CanEdit && !IsBusy && HasContext && SelectedMissingRule is not null);
+            () => CanEdit && !IsBusy && HasContext && SelectedMissingRule is not null);
+    }
+
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        loadCommand.NotifyCanExecuteChanged();
+        refreshCommand.NotifyCanExecuteChanged();
+        applyFilterCommand.NotifyCanExecuteChanged();
+        editCoefficientCommand.NotifyCanExecuteChanged();
+        editExamCountCommand.NotifyCanExecuteChanged();
+        editWeightCommand.NotifyCanExecuteChanged();
+        editLabelCommand.NotifyCanExecuteChanged();
+        saveCommand.NotifyCanExecuteChanged();
+        cancelCommand.NotifyCanExecuteChanged();
+        resetCommand.NotifyCanExecuteChanged();
+        addCoefficientCommand.NotifyCanExecuteChanged();
+        addExamCountCommand.NotifyCanExecuteChanged();
+        addWeightCommand.NotifyCanExecuteChanged();
+        resolveMissingCommand.NotifyCanExecuteChanged();
     }
 
     // ------------------------------------------------------------ page state
@@ -191,41 +201,20 @@ public sealed class StageRulesViewModel : INotifyPropertyChanged, IDisposable, I
     public bool IsInitialized
     {
         get => isInitialized;
-        private set => SetField(ref isInitialized, value);
+        private set => SetProperty(ref isInitialized, value);
     }
 
-    public bool IsBusy
-    {
-        get => isBusy;
-        private set
-        {
-            if (SetField(ref isBusy, value))
-            {
-                RefreshCommands();
-            }
-        }
-    }
-
-    /// <summary>True while an edit panel is open with unsaved input.</summary>
-    public bool IsDirty
-    {
-        get => isDirty;
-        private set => SetField(ref isDirty, value);
-    }
-
-    /// <summary>H15: the edit panel is guarded on navigation.</summary>
-    public string DirtyMessageKey => "Nav.UnsavedMessage";
-
+    /// <summary>H15: the edit panel is guarded on navigation (base IsDirty).</summary>
     public string? StatusMessage
     {
         get => statusMessage;
-        private set => SetField(ref statusMessage, value);
+        private set => SetProperty(ref statusMessage, value);
     }
 
     public string? ErrorCode
     {
         get => errorCode;
-        private set => SetField(ref errorCode, value);
+        private set => SetProperty(ref errorCode, value);
     }
 
     /// <summary>The signed-in role may write reference data (admin/principal/developer).</summary>
@@ -268,13 +257,13 @@ public sealed class StageRulesViewModel : INotifyPropertyChanged, IDisposable, I
     public string? SelectedLevelCode
     {
         get => selectedLevelCode;
-        set => SetField(ref selectedLevelCode, value);
+        set => SetProperty(ref selectedLevelCode, value);
     }
 
     public string? SelectedStreamCode
     {
         get => selectedStreamCode;
-        set => SetField(ref selectedStreamCode, value);
+        set => SetProperty(ref selectedStreamCode, value);
     }
 
     // ----------------------------------------------------------- row lists
@@ -294,61 +283,31 @@ public sealed class StageRulesViewModel : INotifyPropertyChanged, IDisposable, I
     public CoefficientRowViewModel? SelectedCoefficient
     {
         get => selectedCoefficient;
-        set
-        {
-            if (SetField(ref selectedCoefficient, value))
-            {
-                RefreshCommands();
-            }
-        }
+        set => SetProperty(ref selectedCoefficient, value);
     }
 
     public ExamCountRowViewModel? SelectedExamCount
     {
         get => selectedExamCount;
-        set
-        {
-            if (SetField(ref selectedExamCount, value))
-            {
-                RefreshCommands();
-            }
-        }
+        set => SetProperty(ref selectedExamCount, value);
     }
 
     public WeightRowViewModel? SelectedWeight
     {
         get => selectedWeight;
-        set
-        {
-            if (SetField(ref selectedWeight, value))
-            {
-                RefreshCommands();
-            }
-        }
+        set => SetProperty(ref selectedWeight, value);
     }
 
     public LabelRowViewModel? SelectedLabel
     {
         get => selectedLabel;
-        set
-        {
-            if (SetField(ref selectedLabel, value))
-            {
-                RefreshCommands();
-            }
-        }
+        set => SetProperty(ref selectedLabel, value);
     }
 
     public MissingRuleRowViewModel? SelectedMissingRule
     {
         get => selectedMissingRule;
-        set
-        {
-            if (SetField(ref selectedMissingRule, value))
-            {
-                RefreshCommands();
-            }
-        }
+        set => SetProperty(ref selectedMissingRule, value);
     }
 
     // ------------------------------------------------------------- editing
@@ -364,17 +323,16 @@ public sealed class StageRulesViewModel : INotifyPropertyChanged, IDisposable, I
             }
 
             activeEdit = value;
-            RaisePropertyChanged();
-            RaisePropertyChanged(nameof(IsEditing));
-            RaisePropertyChanged(nameof(IsValueEdit));
-            RaisePropertyChanged(nameof(IsWeightEdit));
-            RaisePropertyChanged(nameof(IsLabelEdit));
-            RaisePropertyChanged(nameof(CanResetEdit));
-            RaisePropertyChanged(nameof(IsNewRule));
-            RaisePropertyChanged(nameof(ShowRuleLevelPicker));
-            RaisePropertyChanged(nameof(ShowRuleStreamPicker));
-            RaisePropertyChanged(nameof(ShowRuleSubjectPicker));
-            RefreshCommands();
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsEditing));
+            OnPropertyChanged(nameof(IsValueEdit));
+            OnPropertyChanged(nameof(IsWeightEdit));
+            OnPropertyChanged(nameof(IsLabelEdit));
+            OnPropertyChanged(nameof(CanResetEdit));
+            OnPropertyChanged(nameof(IsNewRule));
+            OnPropertyChanged(nameof(ShowRuleLevelPicker));
+            OnPropertyChanged(nameof(ShowRuleStreamPicker));
+            OnPropertyChanged(nameof(ShowRuleSubjectPicker));
         }
     }
 
@@ -428,8 +386,6 @@ public sealed class StageRulesViewModel : INotifyPropertyChanged, IDisposable, I
     /// <summary>Opens «إضافة قاعدة» prefilled from the selected missing-rule gap.</summary>
     public ICommand ResolveMissingCommand => resolveMissingCommand;
 
-    public event PropertyChangedEventHandler? PropertyChanged;
-
     // ---------------------------------------------------------------- load
 
     /// <summary>
@@ -446,7 +402,7 @@ public sealed class StageRulesViewModel : INotifyPropertyChanged, IDisposable, I
         loadCts?.Cancel();
         loadCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         CancellationToken token = loadCts.Token;
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         ErrorCode = null;
         try
         {
@@ -457,32 +413,32 @@ public sealed class StageRulesViewModel : INotifyPropertyChanged, IDisposable, I
             bool cycleChanged = !string.Equals(cycleCode, nextCycle, StringComparison.Ordinal);
             schoolYear = nextYear;
             cycleCode = nextCycle;
-            RaisePropertyChanged(nameof(SchoolYear));
-            RaisePropertyChanged(nameof(CycleCode));
-            RaisePropertyChanged(nameof(HasContext));
-            RaisePropertyChanged(nameof(CanEdit));
-            RaisePropertyChanged(nameof(IsReadOnly));
+            OnPropertyChanged(nameof(SchoolYear));
+            OnPropertyChanged(nameof(CycleCode));
+            OnPropertyChanged(nameof(HasContext));
+            OnPropertyChanged(nameof(CanEdit));
+            OnPropertyChanged(nameof(IsReadOnly));
 
             CancelEdit();
             ClearRows();
             ResetCatalogs();
             if (cycleChanged)
             {
-                SetField(ref selectedLevelCode, string.Empty, nameof(SelectedLevelCode));
-                SetField(ref selectedStreamCode, string.Empty, nameof(SelectedStreamCode));
+                SetProperty(ref selectedLevelCode, string.Empty, nameof(SelectedLevelCode));
+                SetProperty(ref selectedStreamCode, string.Empty, nameof(SelectedStreamCode));
             }
 
             if (!HasContext)
             {
                 StatusMessage = NoActiveContextMessage;
-                IsDirty = false;
+                MarkClean();
                 return;
             }
 
             ReferenceDataCatalogs catalogs = await referenceData.GetCatalogsAsync(cycleCode, token).ConfigureAwait(true);
             ApplyCatalogs(catalogs);
             await LoadTabDataAsync(token).ConfigureAwait(true);
-            IsDirty = false;
+            MarkClean();
             StatusMessage =
                 $"السنة الدراسية {schoolYear} — {CycleLabel} — {Coefficients.Count} معاملًا، {MissingRules.Count} قاعدة ناقصة.";
         }
@@ -497,7 +453,6 @@ public sealed class StageRulesViewModel : INotifyPropertyChanged, IDisposable, I
         finally
         {
             IsInitialized = true;
-            IsBusy = false;
         }
     }
 
@@ -511,12 +466,12 @@ public sealed class StageRulesViewModel : INotifyPropertyChanged, IDisposable, I
         }
 
         CancelEdit();
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         ErrorCode = null;
         try
         {
             await ReloadCoreAsync(ct).ConfigureAwait(true);
-            IsDirty = false;
+            MarkClean();
             StatusMessage = "تم تحديث المعطيات المرجعية.";
         }
         catch (OperationCanceledException)
@@ -525,10 +480,6 @@ public sealed class StageRulesViewModel : INotifyPropertyChanged, IDisposable, I
         catch (Exception ex)
         {
             StatusMessage = ex.Message;
-        }
-        finally
-        {
-            IsBusy = false;
         }
     }
 
@@ -541,12 +492,12 @@ public sealed class StageRulesViewModel : INotifyPropertyChanged, IDisposable, I
             return;
         }
 
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         ErrorCode = null;
         try
         {
             await LoadCoefficientsAsync(ct).ConfigureAwait(true);
-            IsDirty = false;
+            MarkClean();
             StatusMessage = $"تم تطبيق التصفية — {Coefficients.Count} معاملًا.";
         }
         catch (OperationCanceledException)
@@ -555,10 +506,6 @@ public sealed class StageRulesViewModel : INotifyPropertyChanged, IDisposable, I
         catch (Exception ex)
         {
             StatusMessage = ex.Message;
-        }
-        finally
-        {
-            IsBusy = false;
         }
     }
 
@@ -737,7 +684,7 @@ public sealed class StageRulesViewModel : INotifyPropertyChanged, IDisposable, I
 
         ActiveEdit.PropertyChanged -= OnEditPropertyChanged;
         ActiveEdit = null;
-        IsDirty = false;
+        MarkClean();
     }
 
     /// <summary>
@@ -890,7 +837,7 @@ public sealed class StageRulesViewModel : INotifyPropertyChanged, IDisposable, I
             return;
         }
 
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         ErrorCode = null;
         try
         {
@@ -909,7 +856,7 @@ public sealed class StageRulesViewModel : INotifyPropertyChanged, IDisposable, I
             await ReloadCoreAsync(ct).ConfigureAwait(true);
             ErrorCode = null;
             StatusMessage = successMessage;
-            IsDirty = false;
+            MarkClean();
         }
         catch (OperationCanceledException)
         {
@@ -917,10 +864,6 @@ public sealed class StageRulesViewModel : INotifyPropertyChanged, IDisposable, I
         catch (Exception ex)
         {
             StatusMessage = ex.Message;
-        }
-        finally
-        {
-            IsBusy = false;
         }
     }
 
@@ -1020,12 +963,12 @@ public sealed class StageRulesViewModel : INotifyPropertyChanged, IDisposable, I
             ActiveEdit.PropertyChanged -= OnEditPropertyChanged;
         }
 
-        IsDirty = false;
+        MarkClean();
         ActiveEdit = edit;
         edit.PropertyChanged += OnEditPropertyChanged;
     }
 
-    private void OnEditPropertyChanged(object? sender, PropertyChangedEventArgs e) => IsDirty = true;
+    private void OnEditPropertyChanged(object? sender, PropertyChangedEventArgs e) => MarkDirty();
 
     private void SetError(string code)
     {
@@ -1095,12 +1038,12 @@ public sealed class StageRulesViewModel : INotifyPropertyChanged, IDisposable, I
             RuleStreamOptions.Add(option);
         }
 
-        RaisePropertyChanged(nameof(ShowRuleStreamPicker));
+        OnPropertyChanged(nameof(ShowRuleStreamPicker));
 
         ReferenceDataOption? activeCycle = Cycles
             .FirstOrDefault(option => string.Equals(option.Code, CycleCode, StringComparison.Ordinal));
         cycleLabel = activeCycle?.Label ?? CycleCode;
-        RaisePropertyChanged(nameof(CycleLabel));
+        OnPropertyChanged(nameof(CycleLabel));
     }
 
     private void ResetCatalogs()
@@ -1114,7 +1057,7 @@ public sealed class StageRulesViewModel : INotifyPropertyChanged, IDisposable, I
         RuleLevelOptions.Clear();
         RuleStreamOptions.Clear();
         cycleLabel = string.Empty;
-        RaisePropertyChanged(nameof(CycleLabel));
+        OnPropertyChanged(nameof(CycleLabel));
     }
 
     private void ClearRows()
@@ -1130,24 +1073,6 @@ public sealed class StageRulesViewModel : INotifyPropertyChanged, IDisposable, I
         SelectedWeight = null;
         SelectedLabel = null;
         SelectedMissingRule = null;
-    }
-
-    private void RefreshCommands()
-    {
-        loadCommand.RaiseCanExecuteChanged();
-        refreshCommand.RaiseCanExecuteChanged();
-        applyFilterCommand.RaiseCanExecuteChanged();
-        editCoefficientCommand.RaiseCanExecuteChanged();
-        editExamCountCommand.RaiseCanExecuteChanged();
-        editWeightCommand.RaiseCanExecuteChanged();
-        editLabelCommand.RaiseCanExecuteChanged();
-        saveCommand.RaiseCanExecuteChanged();
-        cancelCommand.RaiseCanExecuteChanged();
-        resetCommand.RaiseCanExecuteChanged();
-        addCoefficientCommand.RaiseCanExecuteChanged();
-        addExamCountCommand.RaiseCanExecuteChanged();
-        addWeightCommand.RaiseCanExecuteChanged();
-        resolveMissingCommand.RaiseCanExecuteChanged();
     }
 
     private static bool IsWildcard(string? code) => string.Equals(code, "*", StringComparison.Ordinal);
@@ -1166,21 +1091,6 @@ public sealed class StageRulesViewModel : INotifyPropertyChanged, IDisposable, I
         return scope.Length == 0 ? subject : $"{subject} — {scope}";
     }
 
-    private bool SetField<T>(ref T field, T next, [CallerMemberName] string? propertyName = null)
-    {
-        if (EqualityComparer<T>.Default.Equals(field, next))
-        {
-            return false;
-        }
-
-        field = next;
-        RaisePropertyChanged(propertyName);
-        return true;
-    }
-
-    private void RaisePropertyChanged([CallerMemberName] string? propertyName = null) =>
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
-
     public void Dispose()
     {
         if (ActiveEdit is not null)
@@ -1191,16 +1101,5 @@ public sealed class StageRulesViewModel : INotifyPropertyChanged, IDisposable, I
         loadCts?.Cancel();
         loadCts?.Dispose();
         loadCts = null;
-    }
-
-    private void ReportCommandFailure(Exception ex)
-    {
-        if (ex is OperationCanceledException)
-        {
-            return;
-        }
-
-        Serilog.Log.Error(ex, "Stage rules command failed");
-        StatusMessage = ex.Message;
     }
 }

@@ -46,6 +46,21 @@ public sealed class CompositionTests
     }
 
     [Fact]
+    public void CommandErrorsResolveToTheProductionSink()
+    {
+        using TestHost host = new();
+        Assert.IsType<Pencil2.App.Common.Mvvm.CommandErrorSink>(
+            host.Services.GetRequiredService<Pencil2.App.Common.Mvvm.ICommandErrorSink>());
+    }
+
+    [Fact]
+    public void DeadSingleInstanceRegistrationIsGone()
+    {
+        using TestHost host = new();
+        Assert.Null(host.Services.GetService<SingleInstanceService>());
+    }
+
+    [Fact]
     public async Task PortsWithoutAdapterFailClosedInsteadOfReturningFakeData()
     {
         using TestHost host = new();

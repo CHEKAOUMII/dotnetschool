@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pencil2.App.Services;
 using Pencil2.App.Settings;
@@ -6,6 +7,7 @@ using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Grading;
 using Pencil2.Domain.Students;
+using Pencil2.Infrastructure.Data;
 using Xunit;
 
 namespace Pencil2.App.Tests;
@@ -170,6 +172,38 @@ public sealed class UserAccountTests
             LoginResult newLogin = await login.LoginAsync("staff1", "Staff-NewPass456!");
             Assert.True(newLogin.Succeeded);
             Assert.Equal(WellKnownRoles.Supervisor, newLogin.User!.Role);
+        }
+    }
+
+    [Fact]
+    public async Task OwnerPasswordResetUpdatesTheLiveKeyAndAllowsASecondRotation()
+    {
+        TestHost host = await CreateAdminAndSignInAsync();
+        using (host)
+        {
+            AppSession session = host.Services.GetRequiredService<AppSession>();
+            long adminId = session.Current.UserId;
+            UserAdminService userAdmin = host.Services.GetRequiredService<UserAdminService>();
+
+            PasswordResetResult first = await userAdmin.ResetPasswordAsync(adminId, "Adm1n-NewPass1!");
+            Assert.True(first.KeySlotRewrapped);
+
+            // P1: a fresh context must open with the newly provisioned live key.
+            IDbContextFactory<Pencil2DbContext> factory =
+                host.Services.GetRequiredService<IDbContextFactory<Pencil2DbContext>>();
+            await using (Pencil2DbContext db = await factory.CreateDbContextAsync())
+            {
+                Assert.True(await db.Users.AnyAsync(user => user.Id == adminId));
+            }
+
+            // A second rotation in the same session must not compare against the
+            // stale pre-reset key.
+            PasswordResetResult second = await userAdmin.ResetPasswordAsync(adminId, "Adm1n-NewPass2!");
+            Assert.True(second.KeySlotRewrapped);
+
+            LoginService login = host.Services.GetRequiredService<LoginService>();
+            Assert.False((await login.LoginAsync("admin", "Adm1n-NewPass1!")).Succeeded);
+            Assert.True((await login.LoginAsync("admin", "Adm1n-NewPass2!")).Succeeded);
         }
     }
 

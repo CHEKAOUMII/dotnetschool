@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Dashboard;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
@@ -15,6 +16,13 @@ namespace Pencil2.App.Tests;
 public sealed class DashboardTests
 {
     private const string Password = "Adm1n-passw0rd!";
+
+    private sealed class StubErrors : ICommandErrorSink
+    {
+        public void Report(Exception exception)
+        {
+        }
+    }
 
     private sealed class ThrowingQuery : IDashboardQuery
     {
@@ -149,7 +157,8 @@ public sealed class DashboardTests
             DashboardViewModel vm = new(
                 new ThrowingQuery(),
                 host.Services.GetRequiredService<AppSession>(),
-                host.Services.GetRequiredService<AppSession>());
+                host.Services.GetRequiredService<AppSession>(),
+                new StubErrors());
             vm.RefreshCommand.Execute(null);
             await WaitLoadedAsync(vm);
 

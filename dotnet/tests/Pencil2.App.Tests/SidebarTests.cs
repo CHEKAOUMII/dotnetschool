@@ -7,6 +7,7 @@ using Xunit;
 
 namespace Pencil2.App.Tests;
 
+[Collection(WpfUiCollectionDefinition.Name)]
 public sealed class SidebarTests
 {
     private static ShellViewModel NewShell(string role, out PageRegistry registry)
@@ -17,7 +18,8 @@ public sealed class SidebarTests
         NavigationService navigation = new(messages, localizer);
         PageRegistrations.RegisterFactories(navigation, _ => new object());
         return new ShellViewModel(
-            registry, navigation, messages, new ThemeManager(), localizer, null, role);
+            registry, navigation, messages, new ThemeManager(), localizer,
+            new Pencil2.App.Common.Mvvm.CommandErrorSink(messages), null, schoolYears: null, role: role);
     }
 
     [Fact]
@@ -78,20 +80,21 @@ public sealed class SidebarTests
     }
 
     [Fact]
-    public void NavigatingToAnUnregisteredPageRaisesFeedback()
+    public async Task NavigatingToAnUnregisteredPageRaisesFeedback()
     {
         ResxLocalizer localizer = new();
         WpfMessageService messages = new(localizer);
         NavigationService navigation = new(messages, localizer);
         PageRegistrations.RegisterFactories(navigation, _ => new object());
         ShellViewModel shell = new(
-            new PageRegistry(), navigation, messages, new ThemeManager(), localizer, null, "admin");
+            new PageRegistry(), navigation, messages, new ThemeManager(), localizer,
+            new Pencil2.App.Common.Mvvm.CommandErrorSink(messages), null, schoolYears: null, role: "admin");
 
         List<string> toasts = [];
         messages.ToastRaised += (_, toast) => toasts.Add(toast.Message);
 
         // "students-orientation" is in the matrix but has no registered view (H1).
-        shell.NavigateCommand.Execute("students-orientation");
+        await shell.NavigateCommand.ExecuteAsync("students-orientation");
 
         Assert.Contains(localizer.GetString("Nav.PageUnavailable"), toasts);
     }

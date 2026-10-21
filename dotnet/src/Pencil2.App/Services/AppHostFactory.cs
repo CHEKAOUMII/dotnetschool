@@ -4,6 +4,8 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Pencil2.App.Common;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.Infrastructure.Backup;
 using Pencil2.Infrastructure.Encryption;
 using Serilog;
@@ -83,12 +85,12 @@ public static class AppHostFactory
         services.AddSingleton<IPrintService, NotConfiguredPrintService>();
         services.AddSingleton<IShortcutService, ShortcutService>();
         services.AddSingleton<IFilterManager, FilterManager>();
+        services.AddSingleton<ICommandErrorSink, CommandErrorSink>();
         services.AddSingleton<Navigation.PageRegistry>();
         services.AddSingleton<Navigation.INavigationService, Navigation.NavigationService>();
         services.AddSingleton(_ => new Theming.ThemeManager(Path.Combine(options.DataDir, "settings.json")));
         services.AddSingleton<Students.IStudentListFilterStore>(
             _ => new Students.JsonStudentListFilterStore(Path.Combine(options.DataDir, "students-list-filters.json")));
-        services.AddSingleton<SingleInstanceService>();
         // Key provisioning: login/first-run unlocks via DatabaseKeyManager
         // and provisions the result into this shared source (null until
         // unlock; encrypted opens fail closed while it is null).
@@ -113,18 +115,33 @@ public static class AppHostFactory
     }
 
     /// <summary>
-    /// Global fail-safe handlers: log everything, show a localized fatal
-    /// dialog for UI-thread crashes, never let an exception escape silently.
+    /// Global fail-safe handlers: recoverable domain failures become a toast,
+    /// while an unknown UI-thread exception is fatal (dialog + shutdown).
     /// </summary>
     public static void AttachGlobalHandlers(System.Windows.Application app, IMessageService messages, ILocalizer localizer)
     {
         app.DispatcherUnhandledException += (_, e) =>
         {
+            if (ExceptionTriage.IsRecoverable(e.Exception))
+            {
+                Log.Error(e.Exception, "Recoverable UI exception");
+                e.Handled = true;
+                messages.Toast(
+                    UnhandledMessage(localizer.GetString("ErrorUnexpected"), e.Exception),
+                    MessageSeverity.Error);
+                return;
+            }
+
             Log.Fatal(e.Exception, "Unhandled UI exception");
             e.Handled = true;
-            messages.Toast(
+            System.Windows.MessageBox.Show(
                 UnhandledMessage(localizer.GetString("ErrorUnexpected"), e.Exception),
-                MessageSeverity.Error);
+                "Pencil2",
+                System.Windows.MessageBoxButton.OK,
+                System.Windows.MessageBoxImage.Error,
+                System.Windows.MessageBoxResult.OK,
+                System.Windows.MessageBoxOptions.RtlReading | System.Windows.MessageBoxOptions.RightAlign);
+            app.Shutdown(1);
         };
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
             Log.Fatal(e.ExceptionObject as Exception, "Unhandled AppDomain exception");

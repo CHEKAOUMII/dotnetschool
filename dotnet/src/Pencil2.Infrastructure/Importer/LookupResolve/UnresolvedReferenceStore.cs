@@ -100,7 +100,8 @@ public sealed class EfUnresolvedReferenceStore : IUnresolvedReferenceSink
               (entity_type, entity_row_id, column_name, raw_text, suggested_canonical, score,
                status, reviewed_by, reviewed_at, created_at, updated_at)
             VALUES ({0}, {1}, {2}, {3}, {4}, {5}, 'pending', NULL, NULL, {6}, {6})
-            ON CONFLICT (entity_type, entity_row_id, column_name) DO UPDATE SET
+            ON CONFLICT (entity_type, entity_row_id, column_name)
+            WHERE deleted_at IS NULL DO UPDATE SET
               raw_text = excluded.raw_text,
               suggested_canonical = excluded.suggested_canonical,
               score = excluded.score,

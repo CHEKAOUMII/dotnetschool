@@ -1,6 +1,6 @@
 // Card view model for each import data type (students, teachers, timetable, grades, absences).
 // Implements order, prerequisites, status badges, and record counters.
-using Pencil2.App.Timetable;
+using CommunityToolkit.Mvvm.ComponentModel;
 using Pencil2.Application.ImportCenter;
 
 namespace Pencil2.App.ImportCenter;
@@ -49,9 +49,9 @@ public sealed class ImportTypeCardViewModel : ObservableObject
         get => _status;
         set
         {
-            if (Set(ref _status, value))
+            if (SetProperty(ref _status, value))
             {
-                RaisePropertyChanged(nameof(StatusKey));
+                OnPropertyChanged(nameof(StatusKey));
             }
         }
     }
@@ -66,30 +66,30 @@ public sealed class ImportTypeCardViewModel : ObservableObject
     public int RecordCount
     {
         get => _recordCount;
-        set => Set(ref _recordCount, value);
+        set => SetProperty(ref _recordCount, value);
     }
 
     public DateTime? LastImportDate
     {
         get => _lastImportDate;
-        set => Set(ref _lastImportDate, value);
+        set => SetProperty(ref _lastImportDate, value);
     }
 
     public bool IsEnabled
     {
         get => _isEnabled;
-        set => Set(ref _isEnabled, value);
+        set => SetProperty(ref _isEnabled, value);
     }
 
     public string? DisabledReason
     {
         get => _disabledReason;
-        set => Set(ref _disabledReason, value);
+        set => SetProperty(ref _disabledReason, value);
     }
 
     public bool IsSelected
     {
         get => _isSelected;
-        set => Set(ref _isSelected, value);
+        set => SetProperty(ref _isSelected, value);
     }
 }

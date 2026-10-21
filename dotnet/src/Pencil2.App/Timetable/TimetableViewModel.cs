@@ -3,6 +3,10 @@
 // Spec: timetable.html, timetable-rooms/teachers/students.html, teachers-schedule,
 // timetable-redistribution.html.
 using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Windows.Input;
+using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.Application.Timetable;
 
 namespace Pencil2.App.Timetable;
@@ -14,18 +18,20 @@ public enum TimetableViewKind
     Class
 }
 
-public sealed class TimetableViewModel : ObservableObject
+public sealed class TimetableViewModel : PageViewModel
 {
     private readonly ITimetableQuery _query;
+    private readonly IAsyncRelayCommand _loadCommand;
     private TimetableViewKind _viewKind = TimetableViewKind.Class;
     private string _selectedKey = string.Empty;
-    private bool _isBusy;
     private string _statusKey = "Timetable_EmptyState";
 
-    public TimetableViewModel(ITimetableQuery query)
+    public TimetableViewModel(ITimetableQuery query, ICommandErrorSink errors)
+        : base(errors)
     {
         _query = query;
-        LoadCommand = new AsyncRelayCommand(LoadAsync, () => !IsBusy);
+        _loadCommand = GuardedCommand(ct => LoadAsync(ct), () => !IsBusy);
+        LoadCommand = _loadCommand;
     }
 
     public ObservableCollection<MergedBlock> Blocks { get; } = new();
@@ -33,55 +39,45 @@ public sealed class TimetableViewModel : ObservableObject
     public TimetableViewKind ViewKind
     {
         get => _viewKind;
-        set => Set(ref _viewKind, value);
+        set => SetProperty(ref _viewKind, value);
     }
 
     public string SelectedKey
     {
         get => _selectedKey;
-        set => Set(ref _selectedKey, value);
-    }
-
-    public bool IsBusy
-    {
-        get => _isBusy;
-        private set
-        {
-            if (Set(ref _isBusy, value))
-            {
-                LoadCommand.RaiseCanExecuteChanged();
-            }
-        }
+        set => SetProperty(ref _selectedKey, value);
     }
 
     public string StatusKey
     {
         get => _statusKey;
-        private set => Set(ref _statusKey, value);
+        private set => SetProperty(ref _statusKey, value);
     }
 
-    public AsyncRelayCommand LoadCommand { get; }
+    public ICommand LoadCommand { get; }
+
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName is null or nameof(IsBusy))
+        {
+            _loadCommand.NotifyCanExecuteChanged();
+        }
+    }
 
     private async Task LoadAsync(CancellationToken ct)
     {
-        IsBusy = true;
-        try
+        using IDisposable busy = BeginBusy();
+        var lessons = await _query
+            .GetLessonsAsync(ViewKind, SelectedKey, ct)
+            .ConfigureAwait(true);
+        Blocks.Clear();
+        foreach (var block in TimetableSlots.MergeConsecutive(lessons))
         {
-            var lessons = await _query
-                .GetLessonsAsync(ViewKind, SelectedKey, ct)
-                .ConfigureAwait(true);
-            Blocks.Clear();
-            foreach (var block in TimetableSlots.MergeConsecutive(lessons))
-            {
-                Blocks.Add(block);
-            }
+            Blocks.Add(block);
+        }
 
-            StatusKey = Blocks.Count == 0 ? "Timetable_EmptyState" : "Timetable_Loaded";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        StatusKey = Blocks.Count == 0 ? "Timetable_EmptyState" : "Timetable_Loaded";
     }
 
     public static string SlotLabel(string key, DayPeriod period) => TimetableSlots.SlotLabel(key, period);

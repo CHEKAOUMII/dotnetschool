@@ -3,24 +3,27 @@
 // from the student code; unknown/foreign-cycle codes surface as validation toasts.
 
 using System.Windows.Input;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.Application.Students;
 
 namespace Pencil2.App.Students;
 
-public sealed class StudentMovementsViewModel : ViewModelBase
+public sealed class StudentMovementsViewModel : PageViewModel
 {
     private readonly StudentQueryService _queries;
     private readonly StudentCommandService _commands;
     private readonly IUserPrompts _prompts;
 
     public StudentMovementsViewModel(
-        StudentQueryService queries, StudentCommandService commands, IUserPrompts prompts)
+        StudentQueryService queries, StudentCommandService commands, IUserPrompts prompts,
+        ICommandErrorSink errors)
+        : base(errors)
     {
         _queries = queries;
         _commands = commands;
         _prompts = prompts;
-        LoadCommand = new AsyncRelayCommand(_ => LoadAsync(_));
-        AddCommand = new AsyncRelayCommand(_ => AddAsync(_));
+        LoadCommand = GuardedCommand(ct => LoadAsync(ct));
+        AddCommand = GuardedCommand(ct => AddAsync(ct));
     }
 
     public ICommand LoadCommand { get; }
@@ -59,19 +62,18 @@ public sealed class StudentMovementsViewModel : ViewModelBase
 
     public async Task LoadAsync(CancellationToken ct = default)
     {
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         try
         {
             Rows = await _queries.ListMovementsAsync(SchoolYear, ct);
             Stats = await _queries.GetMovementStatsAsync(SchoolYear, ct);
         }
         catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
-        finally { IsBusy = false; }
     }
 
     public async Task AddAsync(CancellationToken ct = default)
     {
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         try
         {
             await _commands.AddMovementAsync(new AddMovementRequest(
@@ -82,6 +84,5 @@ public sealed class StudentMovementsViewModel : ViewModelBase
             await LoadAsync(ct);
         }
         catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
-        finally { IsBusy = false; }
     }
 }

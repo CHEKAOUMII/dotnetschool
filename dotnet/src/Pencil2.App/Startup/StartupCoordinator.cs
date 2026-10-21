@@ -1,5 +1,6 @@
 // Startup sequence (plan G1): unlock DB key -> migrate -> first-run? -> login.
 // Keeps all key/DB orchestration out of App.xaml.cs and out of the views.
+using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
@@ -340,7 +341,23 @@ public sealed class FirstRunSetupService : IFirstRunSetup
         if (_recoveryKey is null)
         {
             byte[] dbKey = _keySource.Key ?? throw new InvalidOperationException("قاعدة البيانات غير مفتوحة");
-            _recoveryKey = _keys.RegenerateRecoveryKey(dbKey);
+            try
+            {
+                _recoveryKey = _keys.RegenerateRecoveryKey(dbKey, out byte[] rotatedDbKey);
+                try
+                {
+                    // P1: recovery-key regeneration also rotates the live DB key.
+                    _keySource.Provision(rotatedDbKey);
+                }
+                finally
+                {
+                    CryptographicOperations.ZeroMemory(rotatedDbKey);
+                }
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(dbKey);
+            }
         }
 
         return Task.FromResult(_recoveryKey);

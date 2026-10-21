@@ -452,7 +452,10 @@ public sealed class EncryptedBackupService : IBackupService
             return; // plaintext/dev mode: there is no key file to preserve
         }
 
-        File.Copy(_keyFilePath, BackupKeyPath(backupPath), overwrite: true);
+        // Task 5 / R4: restore only uses the DPAPI slot. Never copy the password
+        // or recovery slots beside a backup: a pre-rotation sidecar would otherwise
+        // let an old secret unwrap the stable master.
+        DatabaseKeyManager.WriteDpapiOnlyKeyFile(_keyFilePath, BackupKeyPath(backupPath));
     }
 
     private static string ComputeSha256(string path)

@@ -1,5 +1,5 @@
 using System.IO;
-using System.Security.Cryptography;
+using System.Text.Json.Nodes;
 using Microsoft.Data.Sqlite;
 using Pencil2.Infrastructure.Backup;
 using Pencil2.Infrastructure.Encryption;
@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Pencil2.Infrastructure.Tests.Backup;
 
-/// <summary>H8: every backup carries its own copy of keys.json, and rotation removes it.</summary>
+/// <summary>H8/R4: every backup carries a DPAPI-only key sidecar, and rotation removes it.</summary>
 public sealed class EncryptedBackupServiceKeyCopyTests
 {
     private sealed class FakeClock : TimeProvider
@@ -26,8 +26,11 @@ public sealed class EncryptedBackupServiceKeyCopyTests
         Directory.CreateDirectory(dir);
         try
         {
-            byte[] key = RandomNumberGenerator.GetBytes(32);
             string dbPath = Path.Combine(dir, "pencil2.db");
+            string keysPath = Path.Combine(dir, "keys.json");
+            var keys = new DatabaseKeyManager(dir, dbPath: dbPath);
+            keys.Initialize("Backup-passw0rd!");
+            byte[] key = keys.UnlockWithDpapi();
             await using (SqliteConnection connection = SqliteConnectionFactory.Create(dbPath))
             {
                 await SqliteConnectionFactory.ApplyKeyAndPragmasAsync(connection, key);
@@ -36,23 +39,21 @@ public sealed class EncryptedBackupServiceKeyCopyTests
                 await command.ExecuteNonQueryAsync();
             }
 
-            string keysPath = Path.Combine(dir, "keys.json");
-            await File.WriteAllTextAsync(keysPath, "{\"version\":1}");
             var clock = new FakeClock();
             var service = new EncryptedBackupService(
-                dbPath, dir, () => (byte[])key.Clone(), new BackupOptions { KeepCount = 1 }, clock, keysPath);
+                dbPath, dir, () => keys.UnlockWithDpapi(), new BackupOptions { KeepCount = 1 }, clock, keysPath);
 
             BackupManifest first = await service.CreateBackupAsync();
             string backupDir = Path.Combine(dir, "backups");
             string firstKeys = Path.Combine(backupDir, first.FileName + ".keys.json");
             Assert.True(File.Exists(firstKeys));
-            Assert.Equal("{\"version\":1}", await File.ReadAllTextAsync(firstKeys));
+            AssertDpapiOnlySidecar(await File.ReadAllTextAsync(firstKeys));
 
             clock.Advance(TimeSpan.FromSeconds(1));
             BackupManifest second = await service.CreateBackupAsync();
             string secondKeys = Path.Combine(backupDir, second.FileName + ".keys.json");
             Assert.True(File.Exists(secondKeys));
-            Assert.Equal("{\"version\":1}", await File.ReadAllTextAsync(secondKeys));
+            AssertDpapiOnlySidecar(await File.ReadAllTextAsync(secondKeys));
 
             // The rotated backup loses its key copy along with the .db file.
             Assert.False(File.Exists(firstKeys));
@@ -70,5 +71,14 @@ public sealed class EncryptedBackupServiceKeyCopyTests
                 // best effort: SQLite may still hold a handle briefly
             }
         }
+    }
+
+    private static void AssertDpapiOnlySidecar(string json)
+    {
+        JsonObject root = JsonNode.Parse(json) as JsonObject
+            ?? throw new Xunit.Sdk.XunitException("sidecar is not a JSON object");
+        Assert.NotNull(root["DpapiWrappedKey"]);
+        Assert.Null(root["Password"]);
+        Assert.Null(root["Recovery"]);
     }
 }

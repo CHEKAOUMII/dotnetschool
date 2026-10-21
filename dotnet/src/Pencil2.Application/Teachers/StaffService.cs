@@ -184,7 +184,7 @@ public sealed class SmallDomainService
         return null;
     }
 
-    public void Notify(string title, string? body, string? mention, int? actorUserId,
+    public void Notify(string title, string? body, string? mention, long? actorUserId,
         CancellationToken ct = default)
     {
         AccessPolicy.Require(_actor.Current, Permission.Write);

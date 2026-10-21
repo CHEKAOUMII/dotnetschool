@@ -1,4 +1,5 @@
 using Pencil2.App.Navigation;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Staff;
 using Pencil2.Application.Teachers;
 using Pencil2.Domain.Teachers;
@@ -24,6 +25,13 @@ public sealed class StaffViewModelActivationTests
             ActiveYear = schoolYear;
             ActiveYearChanged?.Invoke(schoolYear);
             return Task.CompletedTask;
+        }
+    }
+
+    private sealed class StubErrors : ICommandErrorSink
+    {
+        public void Report(Exception exception)
+        {
         }
     }
 
@@ -149,6 +157,7 @@ public sealed class StaffViewModelActivationTests
             new SmallDomainService(new FakeSmallDomainRepository(), TestActorProvider.Admin()),
             new FakeSmallDomainRepository(),
             repo,
+            new StubErrors(),
             new FakeYearProvider());
 
         await vm.ActivateAsync();
@@ -175,7 +184,8 @@ public sealed class StaffViewModelActivationTests
             new StaffRecordsService(repo, TestActorProvider.Admin()),
             new SmallDomainService(new FakeSmallDomainRepository(), TestActorProvider.Admin()),
             new FakeSmallDomainRepository(),
-            repo)
+            repo,
+            new StubErrors())
         {
             SchoolYear = "2025/2026",
         };
@@ -214,6 +224,7 @@ public sealed class StaffViewModelActivationTests
             new SmallDomainService(new FakeSmallDomainRepository(), TestActorProvider.Admin()),
             new FakeSmallDomainRepository(),
             repo,
+            new StubErrors(),
             years);
 
         await vm.ActivateAsync();

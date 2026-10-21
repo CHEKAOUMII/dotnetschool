@@ -3,6 +3,7 @@
 // navigation guard; every async result ends in a toast.
 
 using System.Windows.Input;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Students;
 
@@ -11,7 +12,7 @@ namespace Pencil2.App.Students;
 /// <summary>Value/label pair for fixed-vocabulary editor dropdowns.</summary>
 public sealed record FormChoice(string Value, string Label);
 
-public sealed class StudentEditorViewModel : ViewModelBase
+public sealed class StudentEditorViewModel : PageViewModel
 {
     private readonly StudentQueryService _queries;
     private readonly StudentCommandService _commands;
@@ -19,13 +20,15 @@ public sealed class StudentEditorViewModel : ViewModelBase
     private long? _editingId;
 
     public StudentEditorViewModel(
-        StudentQueryService queries, StudentCommandService commands, IUserPrompts prompts)
+        StudentQueryService queries, StudentCommandService commands, IUserPrompts prompts,
+        ICommandErrorSink errors)
+        : base(errors)
     {
         _queries = queries;
         _commands = commands;
         _prompts = prompts;
-        SaveCommand = new AsyncRelayCommand(_ => SaveAsync(_));
-        NewCommand = new AsyncRelayCommand(_ => { BeginNew(SchoolYear); return Task.CompletedTask; });
+        SaveCommand = GuardedCommand(ct => SaveAsync(ct));
+        NewCommand = GuardedCommand(_ => { BeginNew(SchoolYear); return Task.CompletedTask; });
     }
 
     public ICommand SaveCommand { get; }
@@ -156,7 +159,7 @@ public sealed class StudentEditorViewModel : ViewModelBase
 
     public async Task BeginEditAsync(long id, CancellationToken ct = default)
     {
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         try
         {
             var rows = await _queries.ListCodeIndexAsync(SchoolYear, ct);
@@ -191,7 +194,6 @@ public sealed class StudentEditorViewModel : ViewModelBase
             MarkClean();
         }
         catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
-        finally { IsBusy = false; }
     }
 
     public async Task SaveAsync(CancellationToken ct = default)
@@ -202,7 +204,7 @@ public sealed class StudentEditorViewModel : ViewModelBase
             return;
         }
 
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         try
         {
             if (_editingId is null)
@@ -234,7 +236,6 @@ public sealed class StudentEditorViewModel : ViewModelBase
             MarkClean();
         }
         catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
-        finally { IsBusy = false; }
     }
 
     private static string? BlankToNull(string? value) =>

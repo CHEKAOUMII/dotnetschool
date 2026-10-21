@@ -166,7 +166,8 @@ public sealed class LevelAliasEntityConfiguration : IEntityTypeConfiguration<Lev
         builder.Property(e => e.CreatedAt).HasColumnName("created_at");
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at");
         builder.Property(e => e.DeletedAt).HasColumnName("deleted_at");
-        builder.HasIndex(e => new { e.CycleCode, e.NormalizedAlias }).IsUnique();
+        builder.HasIndex(e => new { e.CycleCode, e.NormalizedAlias }).IsUnique()
+            .HasFilter("deleted_at IS NULL");
     }
 }
 
@@ -186,7 +187,8 @@ public sealed class SubjectAliasEntityConfiguration : IEntityTypeConfiguration<S
         builder.Property(e => e.CreatedAt).HasColumnName("created_at");
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at");
         builder.Property(e => e.DeletedAt).HasColumnName("deleted_at");
-        builder.HasIndex(e => new { e.CycleCode, e.NormalizedAlias }).IsUnique();
+        builder.HasIndex(e => new { e.CycleCode, e.NormalizedAlias }).IsUnique()
+            .HasFilter("deleted_at IS NULL");
     }
 }
 
@@ -206,7 +208,8 @@ public sealed class TeacherAliasEntityConfiguration : IEntityTypeConfiguration<T
         builder.Property(e => e.CreatedAt).HasColumnName("created_at");
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at");
         builder.Property(e => e.DeletedAt).HasColumnName("deleted_at");
-        builder.HasIndex(e => new { e.TeacherId, e.SchoolYear, e.AliasNormalized }).IsUnique();
+        builder.HasIndex(e => new { e.TeacherId, e.SchoolYear, e.AliasNormalized }).IsUnique()
+            .HasFilter("deleted_at IS NULL");
         builder.HasIndex(e => new { e.SchoolYear, e.AliasNormalized });
         builder.HasIndex(e => new { e.TeacherId, e.SchoolYear });
     }
@@ -229,7 +232,8 @@ public sealed class SectionAliasEntityConfiguration : IEntityTypeConfiguration<S
         builder.Property(e => e.CreatedAt).HasColumnName("created_at");
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at");
         builder.Property(e => e.DeletedAt).HasColumnName("deleted_at");
-        builder.HasIndex(e => new { e.CycleCode, e.NormalizedAlias }).IsUnique();
+        builder.HasIndex(e => new { e.CycleCode, e.NormalizedAlias }).IsUnique()
+            .HasFilter("deleted_at IS NULL");
     }
 }
 
@@ -272,7 +276,8 @@ public sealed class CycleProfileAssignmentEntityConfiguration : IEntityTypeConfi
         builder.Property(e => e.CreatedAt).HasColumnName("created_at");
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at");
         builder.Property(e => e.DeletedAt).HasColumnName("deleted_at");
-        builder.HasIndex(e => new { e.SchoolYear, e.CycleCode }).IsUnique();
+        builder.HasIndex(e => new { e.SchoolYear, e.CycleCode }).IsUnique()
+            .HasFilter("deleted_at IS NULL");
     }
 }
 
@@ -293,7 +298,8 @@ public sealed class RuleSetEntityConfiguration : IEntityTypeConfiguration<RuleSe
         builder.Property(e => e.CreatedAt).HasColumnName("created_at");
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at");
         builder.Property(e => e.DeletedAt).HasColumnName("deleted_at");
-        builder.HasIndex(e => new { e.SchoolYear, e.Revision }).IsUnique();
+        builder.HasIndex(e => new { e.SchoolYear, e.Revision }).IsUnique()
+            .HasFilter("deleted_at IS NULL");
         builder.HasIndex(e => e.SchoolYear);
     }
 }

@@ -166,7 +166,19 @@ public sealed class ProfileTabService
         ArgumentException.ThrowIfNullOrWhiteSpace(studentCode);
         ArgumentException.ThrowIfNullOrWhiteSpace(schoolYear);
         ArgumentException.ThrowIfNullOrWhiteSpace(cycleCode);
-        return _repo.ListTabs(studentCode, schoolYear, cycleCode, ct);
+
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Permission.Read);
+        string actorCycle = AccessPolicy.RequireCycle(actor);
+        // P3: never let a caller read another cycle's profile by passing its code.
+        if (!string.Equals(actorCycle, cycleCode.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new AuthorizationException(
+                AuthorizationErrorCodes.Forbidden,
+                "The requested cycle is outside the active session.");
+        }
+
+        return _repo.ListTabs(studentCode, schoolYear, actorCycle, ct);
     }
 
     public SaveTabResult SaveTab(SaveTabRequest request, CancellationToken ct = default)

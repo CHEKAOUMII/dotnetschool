@@ -3,8 +3,9 @@
 // Admin-only save (settings:set policy); reads are open to the session.
 
 using System.Windows.Input;
+using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
-using Pencil2.App.Students;
 using Pencil2.Application.Auth;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
@@ -12,28 +13,30 @@ using Pencil2.Domain.Students;
 
 namespace Pencil2.App.Settings;
 
-public sealed class SchoolIdentityViewModel : ViewModelBase, Pencil2.App.Navigation.IPageActivation
+public sealed class SchoolIdentityViewModel : PageViewModel, IPageActivation
 {
     private readonly ISchoolIdentityStore _store;
     private readonly IActorProvider _actor;
     private readonly IUserPrompts _prompts;
     private readonly ISchoolYearProvider? _schoolYears;
-    private readonly AsyncRelayCommand _saveCommand;
+    private readonly IAsyncRelayCommand _saveCommand;
 
     public SchoolIdentityViewModel(
         ISchoolIdentityStore store,
         IActorProvider actor,
         IUserPrompts prompts,
+        ICommandErrorSink errors,
         ISchoolYearProvider? schoolYears = null)
+        : base(errors)
     {
         _store = store;
         _actor = actor;
         _prompts = prompts;
         _schoolYears = schoolYears;
-        LoadCommand = new AsyncRelayCommand(_ => LoadAsync(_));
+        LoadCommand = GuardedCommand(ct => LoadAsync(ct));
         // C1: saving empty defaults over the stored record must be impossible;
         // the command only lights up once the stored values are on screen.
-        _saveCommand = new AsyncRelayCommand(_ => SaveAsync(_), () => IsLoaded);
+        _saveCommand = GuardedCommand(ct => SaveAsync(ct), () => IsLoaded);
     }
 
     public ICommand LoadCommand { get; }
@@ -49,7 +52,7 @@ public sealed class SchoolIdentityViewModel : ViewModelBase, Pencil2.App.Navigat
         {
             if (SetProperty(ref _isLoaded, value))
             {
-                _saveCommand.RaiseCanExecuteChanged();
+                _saveCommand.NotifyCanExecuteChanged();
             }
         }
     }
@@ -103,7 +106,7 @@ public sealed class SchoolIdentityViewModel : ViewModelBase, Pencil2.App.Navigat
 
     public async Task LoadAsync(CancellationToken ct = default)
     {
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         try
         {
             var identity = await _store.GetAsync(ct);
@@ -123,13 +126,12 @@ public sealed class SchoolIdentityViewModel : ViewModelBase, Pencil2.App.Navigat
             IsLoaded = true;
         }
         catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
-        finally { IsBusy = false; }
     }
 
     public async Task SaveAsync(CancellationToken ct = default)
     {
         AccessPolicy.Require(_actor.Current, Permission.Admin);
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         try
         {
             var current = await _store.GetAsync(ct);
@@ -155,6 +157,5 @@ public sealed class SchoolIdentityViewModel : ViewModelBase, Pencil2.App.Navigat
             MarkClean();
         }
         catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
-        finally { IsBusy = false; }
     }
 }

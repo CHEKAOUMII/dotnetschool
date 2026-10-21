@@ -590,7 +590,8 @@ namespace Pencil2.Infrastructure.Migrations
                     b.HasIndex("CycleCode", "ProfileVersion");
 
                     b.HasIndex("SchoolYear", "CycleCode")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("deleted_at IS NULL");
 
                     b.ToTable("cycle_profile_assignments", (string)null);
                 });
@@ -844,7 +845,8 @@ namespace Pencil2.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CycleCode", "NormalizedAlias")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("deleted_at IS NULL");
 
                     b.HasIndex("LevelCode", "CycleCode");
 
@@ -973,7 +975,8 @@ namespace Pencil2.Infrastructure.Migrations
                     b.HasIndex("SchoolYear");
 
                     b.HasIndex("SchoolYear", "Revision")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("deleted_at IS NULL");
 
                     b.ToTable("stage_rule_sets", null, t =>
                         {
@@ -1115,7 +1118,8 @@ namespace Pencil2.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CycleCode", "NormalizedAlias")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("deleted_at IS NULL");
 
                     b.ToTable("section_aliases", (string)null);
                 });
@@ -1231,7 +1235,8 @@ namespace Pencil2.Infrastructure.Migrations
                     b.HasIndex("SubjectCode");
 
                     b.HasIndex("CycleCode", "NormalizedAlias")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("deleted_at IS NULL");
 
                     b.ToTable("subject_aliases", (string)null);
                 });
@@ -1367,7 +1372,8 @@ namespace Pencil2.Infrastructure.Migrations
                     b.HasIndex("TeacherId", "SchoolYear");
 
                     b.HasIndex("TeacherId", "SchoolYear", "AliasNormalized")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("deleted_at IS NULL");
 
                     b.ToTable("teacher_aliases", (string)null);
                 });
@@ -1507,7 +1513,8 @@ namespace Pencil2.Infrastructure.Migrations
                     b.HasIndex("Status");
 
                     b.HasIndex("EntityType", "EntityRowId", "ColumnName")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("deleted_at IS NULL");
 
                     b.ToTable("unresolved_reference", (string)null);
                 });

@@ -148,10 +148,20 @@ public sealed class DatabaseKeyManagerHardeningTests
 
             byte[] rotated = keys.UnlockWithPassword("New-passw0rd!");
             Assert.NotEqual(dbKey, rotated);
+            Assert.Equal(rotated, source.Key);
             Assert.Throws<KeyUnlockException>(() => keys.UnlockWithPassword("First-passw0rd!"));
             // The recovery slot is untouched by a password change and resolves the
             // same (rotated) data key.
             Assert.Equal(rotated, keys.UnlockWithRecoveryKey(recoveryKey));
+
+            // P1: a second rotation in the same session must verify the key source
+            // against the newly written keys.json, not the stale first key.
+            Assert.True(await sync.RewrapAsync(7, "Third-passw0rd!"));
+            byte[] rotatedAgain = keys.UnlockWithPassword("Third-passw0rd!");
+            Assert.NotEqual(rotated, rotatedAgain);
+            Assert.Equal(rotatedAgain, source.Key);
+            Assert.Throws<KeyUnlockException>(() => keys.UnlockWithPassword("New-passw0rd!"));
+            Assert.Equal(rotatedAgain, keys.UnlockWithRecoveryKey(recoveryKey));
         }
         finally
         {

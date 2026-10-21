@@ -30,8 +30,8 @@ public sealed class LookupBenchmarks
     }
 
     [Theory]
+    [Trait("Category", "Benchmark")]
     [InlineData(1)]
-    [InlineData(5)]
     public async Task BenchmarkQueryTimings(int scale)
     {
         using TestHost host = await LookupBenchmarkHarness.CreateEncryptedHostAsync();

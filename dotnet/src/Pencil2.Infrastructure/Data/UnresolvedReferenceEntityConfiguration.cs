@@ -25,7 +25,9 @@ public sealed class UnresolvedReferenceEntityConfiguration : IEntityTypeConfigur
         builder.Property(e => e.CreatedAt).HasColumnName("created_at");
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at");
         builder.Property(e => e.DeletedAt).HasColumnName("deleted_at");
-        builder.HasIndex(e => new { e.EntityType, e.EntityRowId, e.ColumnName }).IsUnique();
+        builder.HasIndex(e => new { e.EntityType, e.EntityRowId, e.ColumnName })
+            .IsUnique()
+            .HasFilter("deleted_at IS NULL");
         builder.HasIndex(e => e.Status);
     }
 }

@@ -3,9 +3,8 @@
 // visible unresolved count, the pending items, and accept/reject/re-resolve
 // actions over UnresolvedWorklistService.
 using System.Collections.ObjectModel;
-using System.ComponentModel;
-using System.Runtime.CompilerServices;
 using System.Windows.Input;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.Infrastructure.Importer.LookupResolve;
 
 namespace Pencil2.App.UnresolvedWorklist;
@@ -23,28 +22,24 @@ public sealed class UnresolvedWorklistItemViewModel
     public string ScopeCycle { get; set; } = string.Empty;
 }
 
-public sealed class UnresolvedWorklistViewModel : INotifyPropertyChanged
+public sealed class UnresolvedWorklistViewModel : PageViewModel
 {
-    public event PropertyChangedEventHandler? PropertyChanged;
-
     private readonly UnresolvedWorklistService _service;
     private long _pendingCount;
     private string _statusMessage = string.Empty;
-    private bool _isBusy;
 
-    public UnresolvedWorklistViewModel(UnresolvedWorklistService service)
+    public UnresolvedWorklistViewModel(UnresolvedWorklistService service, ICommandErrorSink errors)
+        : base(errors)
     {
         _service = service;
-        RefreshCommand = new Pencil2.App.Shell.AsyncCommand(_ => RefreshAsync(), ReportCommandFailure);
-        AcceptCommand = new Pencil2.App.Shell.AsyncCommand(
-            parameter => AcceptAsync(parameter as UnresolvedWorklistItemViewModel),
-            ReportCommandFailure,
+        RefreshCommand = GuardedCommand(_ => RefreshAsync());
+        AcceptCommand = GuardedCommand<object?>(
+            (parameter, _) => AcceptAsync(parameter as UnresolvedWorklistItemViewModel),
             parameter => parameter is UnresolvedWorklistItemViewModel);
-        RejectCommand = new Pencil2.App.Shell.AsyncCommand(
-            parameter => RejectAsync(parameter as UnresolvedWorklistItemViewModel),
-            ReportCommandFailure,
+        RejectCommand = GuardedCommand<object?>(
+            (parameter, _) => RejectAsync(parameter as UnresolvedWorklistItemViewModel),
             parameter => parameter is UnresolvedWorklistItemViewModel);
-        ReResolveCommand = new Pencil2.App.Shell.AsyncCommand(_ => ReResolveAsync(), ReportCommandFailure);
+        ReResolveCommand = GuardedCommand(_ => ReResolveAsync());
     }
 
     public ObservableCollection<UnresolvedWorklistItemViewModel> Items { get; } = [];
@@ -53,19 +48,13 @@ public sealed class UnresolvedWorklistViewModel : INotifyPropertyChanged
     public long PendingCount
     {
         get => _pendingCount;
-        private set => SetField(ref _pendingCount, value);
+        private set => SetProperty(ref _pendingCount, value);
     }
 
     public string StatusMessage
     {
         get => _statusMessage;
-        private set => SetField(ref _statusMessage, value);
-    }
-
-    public bool IsBusy
-    {
-        get => _isBusy;
-        private set => SetField(ref _isBusy, value);
+        private set => SetProperty(ref _statusMessage, value);
     }
 
     public ICommand RefreshCommand { get; }
@@ -75,19 +64,13 @@ public sealed class UnresolvedWorklistViewModel : INotifyPropertyChanged
 
     public async Task RefreshAsync()
     {
-        if (!BeginBusy())
+        if (IsBusy)
         {
             return;
         }
 
-        try
-        {
-            await RefreshCoreAsync().ConfigureAwait(true);
-        }
-        finally
-        {
-            EndBusy();
-        }
+        using IDisposable busy = BeginBusy();
+        await RefreshCoreAsync().ConfigureAwait(true);
     }
 
     private async Task RefreshCoreAsync()
@@ -120,11 +103,12 @@ public sealed class UnresolvedWorklistViewModel : INotifyPropertyChanged
 
     private async Task AcceptAsync(UnresolvedWorklistItemViewModel? item)
     {
-        if (item is null || !BeginBusy())
+        if (item is null || IsBusy)
         {
             return;
         }
 
+        using IDisposable busy = BeginBusy();
         try
         {
             int reResolved = await _service.AcceptSuggestionAsync(
@@ -137,19 +121,16 @@ public sealed class UnresolvedWorklistViewModel : INotifyPropertyChanged
         {
             StatusMessage = ex.Message;
         }
-        finally
-        {
-            EndBusy();
-        }
     }
 
     private async Task RejectAsync(UnresolvedWorklistItemViewModel? item)
     {
-        if (item is null || !BeginBusy())
+        if (item is null || IsBusy)
         {
             return;
         }
 
+        using IDisposable busy = BeginBusy();
         try
         {
             await _service.RejectAsync(
@@ -161,19 +142,16 @@ public sealed class UnresolvedWorklistViewModel : INotifyPropertyChanged
         {
             StatusMessage = ex.Message;
         }
-        finally
-        {
-            EndBusy();
-        }
     }
 
     private async Task ReResolveAsync()
     {
-        if (!BeginBusy())
+        if (IsBusy)
         {
             return;
         }
 
+        using IDisposable busy = BeginBusy();
         try
         {
             int reResolved = await _service.ReResolveAsync().ConfigureAwait(true);
@@ -184,45 +162,5 @@ public sealed class UnresolvedWorklistViewModel : INotifyPropertyChanged
         {
             StatusMessage = ex.Message;
         }
-        finally
-        {
-            EndBusy();
-        }
-    }
-
-    private bool BeginBusy()
-    {
-        if (_isBusy)
-        {
-            return false;
-        }
-
-        IsBusy = true;
-        return true;
-    }
-
-    private void EndBusy() => IsBusy = false;
-
-    private void ReportCommandFailure(Exception ex)
-    {
-        if (ex is OperationCanceledException)
-        {
-            return;
-        }
-
-        Serilog.Log.Error(ex, "Unresolved worklist command failed");
-        StatusMessage = ex.Message;
-    }
-
-    private bool SetField<T>(ref T field, T value, [CallerMemberName] string? name = null)
-    {
-        if (EqualityComparer<T>.Default.Equals(field, value))
-        {
-            return false;
-        }
-
-        field = value;
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-        return true;
     }
 }

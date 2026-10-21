@@ -1,3 +1,4 @@
+using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Settings;
@@ -86,6 +87,13 @@ public sealed class NavigationGuardTests
         }
     }
 
+    private sealed class NoOpErrors : ICommandErrorSink
+    {
+        public void Report(Exception exception)
+        {
+        }
+    }
+
     [Fact]
     public async Task DirtyPageAsksForConfirmationAndDecliningStaysPut()
     {
@@ -117,7 +125,7 @@ public sealed class NavigationGuardTests
         FakeMessages messages = new();
         ResxLocalizer localizer = new();
         NavigationService navigation = new(messages, localizer);
-        SchoolIdentityViewModel identity = new(new FakeSchoolIdentityStore(), new AdminActor(), new NoPrompts());
+        SchoolIdentityViewModel identity = new(new FakeSchoolIdentityStore(), new AdminActor(), new NoPrompts(), new NoOpErrors());
         await identity.ActivateAsync();
         navigation.RegisterFactory("settings-school", () => identity);
         navigation.RegisterFactory("clean", () => new object());

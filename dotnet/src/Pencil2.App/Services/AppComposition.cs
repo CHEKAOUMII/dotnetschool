@@ -74,6 +74,14 @@ public static class AppComposition
             sp.GetRequiredService<StudentQueryService>(),
             sp.GetRequiredService<IActorProvider>(),
             sp.GetRequiredService<ISectionLevelProvider>()));
+        // Task 15: the card query degrades gracefully when a store is missing or
+        // fail-closed (UnavailablePort), so the stores resolve leniently here.
+        services.AddTransient<IStudentCardQuery>(sp => new StudentCardQuery(
+            sp.GetRequiredService<IActorProvider>(),
+            sp.GetService<IAbsenceRepository>(),
+            sp.GetService<IGradeStore>(),
+            sp.GetService<IStageRuleSetStore>()));
+        services.AddTransient<IStudentListPrintService, FlowDocumentStudentListPrintService>();
         // Unresolved-reference worklist (re-resolve callback unwired: no runtime
         // re-import API exists; Accept/Reject/Refresh are fully functional).
         services.AddTransient<Pencil2.Infrastructure.Importer.LookupResolve.UnresolvedWorklistService>();
@@ -114,7 +122,8 @@ public static class AppComposition
                 sp.GetServices<IImportCommitter>(),
                 sp.GetRequiredService<IActorProvider>(),
                 key => localizer.GetString(key),
-                sp.GetService<IImportAuditSink>());
+                sp.GetService<IImportAuditSink>(),
+                sp.GetRequiredService<Pencil2.Application.Data.IUnitOfWork>());
         });
         services.AddTransient<Pencil2.App.ImportCenter.ImportCenterViewModel>();
 

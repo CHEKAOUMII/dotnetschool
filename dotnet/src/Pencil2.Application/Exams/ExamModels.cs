@@ -50,10 +50,10 @@ public interface IExamScheduleService
         string cycleCode, string schoolYear, CancellationToken ct = default);
 
     Task<ExamSession> CreateSessionAsync(
-        ExamSession session, int actorUserId, CancellationToken ct = default);
+        ExamSession session, long actorUserId, CancellationToken ct = default);
 
     Task AssignRoomsAsync(
-        int sessionId, IReadOnlyList<RoomAssignment> assignments, int actorUserId, CancellationToken ct = default);
+        int sessionId, IReadOnlyList<RoomAssignment> assignments, long actorUserId, CancellationToken ct = default);
 
     Task<IReadOnlyList<ProctorInvitation>> GetInvitationsAsync(int sessionId, CancellationToken ct = default);
 }

@@ -14,6 +14,23 @@ public interface IAbsenceStudentResolver
     Task<AbsenceStudentOwner?> ResolveAsync(
         string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default);
 
+    /// <summary>Batch form of <see cref="ResolveAsync"/>; results align with input order.</summary>
+    async Task<IReadOnlyList<AbsenceStudentOwner?>> ResolveManyAsync(
+        IReadOnlyList<(string StudentCode, string SchoolYear)> keys,
+        string cycleCode,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        var owners = new AbsenceStudentOwner?[keys.Count];
+        for (int i = 0; i < keys.Count; i++)
+        {
+            owners[i] = await ResolveAsync(
+                keys[i].StudentCode, keys[i].SchoolYear, cycleCode, ct).ConfigureAwait(false);
+        }
+
+        return owners;
+    }
+
     /// <returns>Owner when the id exists; null when unknown.</returns>
     Task<AbsenceStudentOwner?> FindByIdAsync(
         long id, string cycleCode, CancellationToken ct = default);
@@ -135,28 +152,60 @@ public sealed class AbsenceService
         var skipped = new List<SkippedRowDto>();
         await _unit.ExecuteAsync(async unitCt =>
         {
-            foreach (var absence in items)
+            List<(string StudentCode, string SchoolYear)> keys = items
+                .Select(a => ((a.StudentCode ?? string.Empty).Trim(), a.SchoolYear))
+                .ToList();
+            IReadOnlyList<AbsenceStudentOwner?> owners = await _students
+                .ResolveManyAsync(keys, cycle, unitCt).ConfigureAwait(false);
+
+            List<(int Index, Absence Row)> prepared = new(items.Count);
+            bool[] skippedFlags = new bool[items.Count];
+            string?[] skippedCodes = new string?[items.Count];
+            for (int i = 0; i < items.Count; i++)
             {
-                ValidateRow(absence);
-                var owner = await _students.ResolveAsync(
-                    absence.StudentCode, absence.SchoolYear, cycle, unitCt).ConfigureAwait(false)
-                    ?? throw new AbsenceValidationException(
-                        $"لا يوجد تلميذ بالرمز {absence.StudentCode.Trim()} في السنة الدراسية المحددة");
+                ValidateRow(items[i]);
+                AbsenceStudentOwner? owner = owners[i];
+                if (owner is null)
+                {
+                    // Reuse the single-row path for its exact validation message;
+                    // this only runs for malformed input, not the happy path.
+                    await ResolveOrThrowAsync(items[i], cycle, unitCt).ConfigureAwait(false);
+                    continue;
+                }
+
                 if (owner.ForeignCycle)
                 {
-                    skipped.Add(new SkippedRowDto(owner.Code, absence.SchoolYear));
+                    skippedFlags[i] = true;
+                    skippedCodes[i] = owner.Code;
                     continue;
                 }
 
-                int changes = await _repo.UpsertAsync(WithOwner(absence, owner), unitCt)
-                    .ConfigureAwait(false);
-                if (changes == 0)
+                prepared.Add((i, WithOwner(items[i], owner)));
+            }
+
+            IReadOnlyList<bool> results = await _repo.UpsertBatchAsync(
+                prepared.Select(p => p.Row).ToList(), unitCt).ConfigureAwait(false);
+            for (int i = 0; i < prepared.Count; i++)
+            {
+                if (!results[i])
                 {
-                    skipped.Add(new SkippedRowDto(owner.Code, absence.SchoolYear));
-                    continue;
+                    int index = prepared[i].Index;
+                    skippedFlags[index] = true;
+                    skippedCodes[index] = prepared[i].Row.StudentCode;
                 }
+            }
 
-                applied++;
+            for (int i = 0; i < items.Count; i++)
+            {
+                if (skippedFlags[i])
+                {
+                    skipped.Add(new SkippedRowDto(
+                        skippedCodes[i] ?? items[i].StudentCode, items[i].SchoolYear));
+                }
+                else
+                {
+                    applied++;
+                }
             }
         }, ct).ConfigureAwait(false);
         return new BulkAbsenceResultDto(true, applied, 0, skipped.Count, skipped);
@@ -223,11 +272,13 @@ public sealed class AbsenceService
         await _unit.ExecuteAsync(async unitCt =>
         {
             deleted = await _repo.DeleteByYearAsync(year, cycle, unitCt).ConfigureAwait(false);
-            foreach (var row in prepared)
+            IReadOnlyList<bool> results = await _repo.UpsertBatchAsync(prepared, unitCt)
+                .ConfigureAwait(false);
+            for (int i = 0; i < prepared.Count; i++)
             {
-                if (await _repo.UpsertAsync(row, unitCt).ConfigureAwait(false) == 0)
+                if (!results[i])
                 {
-                    skipped.Add(new SkippedRowDto(row.StudentCode, row.SchoolYear));
+                    skipped.Add(new SkippedRowDto(prepared[i].StudentCode, prepared[i].SchoolYear));
                 }
                 else
                 {

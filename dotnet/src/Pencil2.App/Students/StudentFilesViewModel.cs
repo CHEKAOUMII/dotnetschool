@@ -3,23 +3,26 @@
 // bulk save. Unknown codes fail loudly; foreign-cycle rows are reported + skipped.
 
 using System.Windows.Input;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.Application.Students;
 
 namespace Pencil2.App.Students;
 
-public sealed class StudentFilesViewModel : ViewModelBase
+public sealed class StudentFilesViewModel : PageViewModel
 {
     private readonly StudentQueryService _queries;
     private readonly StudentCommandService _commands;
     private readonly IUserPrompts _prompts;
 
     public StudentFilesViewModel(
-        StudentQueryService queries, StudentCommandService commands, IUserPrompts prompts)
+        StudentQueryService queries, StudentCommandService commands, IUserPrompts prompts,
+        ICommandErrorSink errors)
+        : base(errors)
     {
         _queries = queries;
         _commands = commands;
         _prompts = prompts;
-        LoadCommand = new AsyncRelayCommand(_ => LoadAsync(_));
+        LoadCommand = GuardedCommand(ct => LoadAsync(ct));
     }
 
     public ICommand LoadCommand { get; }
@@ -36,16 +39,15 @@ public sealed class StudentFilesViewModel : ViewModelBase
 
     public async Task LoadAsync(CancellationToken ct = default)
     {
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         try { Rows = await _queries.ListFilesByYearAsync(SchoolYear, ct); }
         catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
-        finally { IsBusy = false; }
     }
 
     public async Task ToggleDocumentAsync(string studentCode, string docKey, bool isPresent,
         CancellationToken ct = default)
     {
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         try
         {
             await _commands.SetDocumentStatusAsync(
@@ -53,12 +55,11 @@ public sealed class StudentFilesViewModel : ViewModelBase
             await LoadAsync(ct);
         }
         catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
-        finally { IsBusy = false; }
     }
 
     public async Task SaveBulkAsync(IReadOnlyList<FileUpsertItem> items, CancellationToken ct = default)
     {
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         try
         {
             var result = await _commands.UpsertFilesBulkAsync(items, ct);
@@ -68,6 +69,5 @@ public sealed class StudentFilesViewModel : ViewModelBase
             await LoadAsync(ct);
         }
         catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
-        finally { IsBusy = false; }
     }
 }

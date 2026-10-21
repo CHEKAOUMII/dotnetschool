@@ -1,6 +1,7 @@
 // Code-behind stays logic-free (plan DoD): it only forwards sidebar and
 // switcher events to ShellViewModel commands, and registers the implicit
 // view templates so navigated view-models render their paired views.
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using Pencil2.App.Navigation;
@@ -9,29 +10,45 @@ namespace Pencil2.App.Shell;
 
 public partial class ShellWindow : Window
 {
-    public ShellWindow()
+    private readonly ShutdownCoordinator? _shutdown;
+
+    public ShellWindow(ShutdownCoordinator? shutdown = null)
     {
+        _shutdown = shutdown;
         InitializeComponent();
         RegisterPageTemplates();
     }
 
     private ShellViewModel? ViewModel => DataContext as ShellViewModel;
 
-    private async void CycleSwitch_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void OnClosing(object? sender, CancelEventArgs e)
+    {
+        // The first close is cancelled synchronously: the backup runs, then
+        // Close is invoked again and the re-entrant call proceeds.
+        if (_shutdown is null || _shutdown.IsCompleted)
+        {
+            return;
+        }
+
+        e.Cancel = true;
+        await _shutdown.RequestCloseAsync(Close).ConfigureAwait(true);
+    }
+
+    private void CycleSwitch_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (sender is ComboBox box && box.SelectedItem is CycleOption option &&
             !option.IsDisabled && ViewModel is not null)
         {
-            await ViewModel.SwitchCycleAsync(option.CycleCode);
+            ViewModel.SwitchCycleCommand.Execute(option.CycleCode);
         }
     }
 
-    private async void SchoolYearSwitch_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void SchoolYearSwitch_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (sender is ComboBox box && box.SelectedItem is string year &&
             !string.IsNullOrWhiteSpace(year) && ViewModel is not null)
         {
-            await ViewModel.SwitchSchoolYearAsync(year);
+            ViewModel.SwitchSchoolYearCommand.Execute(year);
         }
     }
 

@@ -1,6 +1,7 @@
-using System.ComponentModel;
 using System.Globalization;
-using System.Runtime.CompilerServices;
+using System.Windows.Input;
+using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.Application.Absences;
 using Pencil2.Domain.Absences;
@@ -10,10 +11,10 @@ namespace Pencil2.App.Absences;
 /// <summary>
 /// Absence-students page model: CRUD list, medical-certificate range entry,
 /// and bulk replace with the INCOMPLETE_COVERAGE confirm flow.
-/// Framework-free (plain INPC) so the shell can bind it to any XAML view.
 /// The cycle is resolved by the service from the session actor, never by the page.
+/// Failures propagate to the guarded command sink; busy state always resets.
 /// </summary>
-public sealed class AbsencesViewModel : INotifyPropertyChanged, IPageActivation
+public sealed class AbsencesViewModel : PageViewModel, IPageActivation
 {
     private readonly AbsenceService _service;
     private readonly ISchoolYearProvider? _schoolYears;
@@ -22,13 +23,22 @@ public sealed class AbsencesViewModel : INotifyPropertyChanged, IPageActivation
     private IReadOnlyList<AbsenceDto> _rows = [];
     private string? _statusMessage;
 
-    public AbsencesViewModel(AbsenceService service, ISchoolYearProvider? schoolYears = null)
+    public AbsencesViewModel(
+        AbsenceService service, ICommandErrorSink errors, ISchoolYearProvider? schoolYears = null)
+        : base(errors)
     {
         _service = service;
         _schoolYears = schoolYears;
+        RefreshCommand = GuardedCommand(ct => RefreshAsync(ct));
+        SaveSingleCommand = GuardedCommand<Absence>((row, ct) => SaveSingleAsync(row!, ct));
+        DeleteCommand = GuardedCommand<long>((id, ct) => DeleteAsync(id, ct));
     }
 
-    public event PropertyChangedEventHandler? PropertyChanged;
+    public ICommand RefreshCommand { get; }
+
+    public ICommand SaveSingleCommand { get; }
+
+    public ICommand DeleteCommand { get; }
 
     /// <summary>H2: the page was permanently empty; it now seeds the active year and loads.</summary>
     public async Task ActivateAsync(CancellationToken ct = default)
@@ -54,26 +64,30 @@ public sealed class AbsencesViewModel : INotifyPropertyChanged, IPageActivation
     public string SchoolYear
     {
         get => _schoolYear;
-        set { _schoolYear = value; OnPropertyChanged(); }
+        set => SetProperty(ref _schoolYear, value);
     }
 
     public IReadOnlyList<AbsenceDto> Rows
     {
         get => _rows;
-        private set { _rows = value; OnPropertyChanged(); }
+        private set => SetProperty(ref _rows, value);
     }
 
     public string? StatusMessage
     {
         get => _statusMessage;
-        private set { _statusMessage = value; OnPropertyChanged(); }
+        private set => SetProperty(ref _statusMessage, value);
     }
 
-    public async Task RefreshAsync(CancellationToken ct = default) =>
+    public async Task RefreshAsync(CancellationToken ct = default)
+    {
+        using IDisposable busy = BeginBusy();
         Rows = await _service.ListByYearAsync(SchoolYear, ct).ConfigureAwait(true);
+    }
 
     public async Task SaveSingleAsync(Absence row, CancellationToken ct = default)
     {
+        using IDisposable busy = BeginBusy();
         row.SchoolYear = SchoolYear;
         var result = await _service.SaveOneAsync(row, ct).ConfigureAwait(true);
         StatusMessage = result.Count > 0 ? "تم الحفظ" : "تم التجاوز (سلك مختلف)";
@@ -82,6 +96,7 @@ public sealed class AbsencesViewModel : INotifyPropertyChanged, IPageActivation
 
     public async Task DeleteAsync(long id, CancellationToken ct = default)
     {
+        using IDisposable busy = BeginBusy();
         await _service.DeleteByIdAsync(id, ct).ConfigureAwait(true);
         await RefreshAsync(ct).ConfigureAwait(true);
     }
@@ -117,6 +132,7 @@ public sealed class AbsencesViewModel : INotifyPropertyChanged, IPageActivation
     public async Task<BulkAbsenceResultDto> ReplaceByYearAsync(
         IEnumerable<Absence> rows, bool confirm, CancellationToken ct = default)
     {
+        using IDisposable busy = BeginBusy();
         var result = await _service.ReplaceByYearAsync(SchoolYear, rows, confirm, ct)
             .ConfigureAwait(true);
         if (result.Success)
@@ -127,7 +143,4 @@ public sealed class AbsencesViewModel : INotifyPropertyChanged, IPageActivation
 
         return result;
     }
-
-    private void OnPropertyChanged([CallerMemberName] string? name = null) =>
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }

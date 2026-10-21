@@ -1,6 +1,7 @@
 // Task 8: StageRulesViewModel tests over hand-written fakes (no database, no WPF).
 // The fakes record every read/write call and mutate their own rows, so the
 // reload-after-write behaviour is observable exactly as it is in production.
+using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.App.StageRules;
 using Pencil2.Application.StageRules;
@@ -371,13 +372,20 @@ public sealed class StageRulesViewModelTests
 
     // ---------------------------------------------------------------- helpers
 
+    private sealed class StubErrors : ICommandErrorSink
+    {
+        public void Report(Exception exception)
+        {
+        }
+    }
+
     private static StageRulesViewModel CreateViewModel(
         FakeReferenceDataService service,
         FakeSchoolYearProvider? years = null,
         FakeCycleProvider? cycles = null,
         FakeRuleEditAuthorizer? authorizer = null) =>
         new(service, authorizer ?? new FakeRuleEditAuthorizer(), years ?? new FakeSchoolYearProvider(),
-            cycles ?? new FakeCycleProvider());
+            cycles ?? new FakeCycleProvider(), new StubErrors());
 
     private static FakeReferenceDataService ServiceWithCatalogs()
     {

@@ -291,6 +291,15 @@ public sealed class WriteServiceAuthorizationTests
     }
 
     [Fact]
+    public void ProfileTabReadRejectsAnotherCycle()
+    {
+        var repo = new CountingProfileRepository();
+        var service = new ProfileTabService(repo, new StubActorProvider(Writer));
+
+        Forbidden(() => service.GetAllTabs("S1", "2025/2026", CycleCodes.Primary));
+    }
+
+    [Fact]
     public void ProfileTabSaveRequiresAnActiveCycle()
     {
         var repo = new CountingProfileRepository();

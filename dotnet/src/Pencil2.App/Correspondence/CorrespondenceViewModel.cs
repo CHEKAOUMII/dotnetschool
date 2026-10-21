@@ -1,5 +1,5 @@
-using System.ComponentModel;
-using System.Runtime.CompilerServices;
+using System.Windows.Input;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.Application.Absences;
 using Pencil2.Domain.Absences;
@@ -12,7 +12,7 @@ namespace Pencil2.App.Correspondence;
 /// scenarios (outgoing dispatch vs incoming receipt); exact code mapping
 /// is recorded in the parity checklist. The cycle comes from the session actor.
 /// </summary>
-public sealed class CorrespondenceViewModel : INotifyPropertyChanged, IPageActivation
+public sealed class CorrespondenceViewModel : PageViewModel, IPageActivation
 {
     private readonly CorrespondenceService _service;
     private readonly ISchoolYearProvider? _schoolYears;
@@ -22,13 +22,21 @@ public sealed class CorrespondenceViewModel : INotifyPropertyChanged, IPageActiv
     private string? _statusMessage;
 
     public CorrespondenceViewModel(
-        CorrespondenceService service, ISchoolYearProvider? schoolYears = null)
+        CorrespondenceService service, ICommandErrorSink errors, ISchoolYearProvider? schoolYears = null)
+        : base(errors)
     {
         _service = service;
         _schoolYears = schoolYears;
+        RefreshCommand = GuardedCommand(ct => RefreshAsync(ct));
+        SaveCommand = GuardedCommand<CorrespondenceLetter>((letter, ct) => SaveAsync(letter!, ct));
+        MarkPrintedCommand = GuardedCommand<long>((id, ct) => MarkPrintedAsync(id, ct));
     }
 
-    public event PropertyChangedEventHandler? PropertyChanged;
+    public ICommand RefreshCommand { get; }
+
+    public ICommand SaveCommand { get; }
+
+    public ICommand MarkPrintedCommand { get; }
 
     /// <summary>H2: the page was permanently empty; it now seeds the active year and loads.</summary>
     public async Task ActivateAsync(CancellationToken ct = default)
@@ -54,26 +62,30 @@ public sealed class CorrespondenceViewModel : INotifyPropertyChanged, IPageActiv
     public string SchoolYear
     {
         get => _schoolYear;
-        set { _schoolYear = value; OnPropertyChanged(); }
+        set => SetProperty(ref _schoolYear, value);
     }
 
     public IReadOnlyList<CorrespondenceLetterDto> Letters
     {
         get => _letters;
-        private set { _letters = value; OnPropertyChanged(); }
+        private set => SetProperty(ref _letters, value);
     }
 
     public string? StatusMessage
     {
         get => _statusMessage;
-        private set { _statusMessage = value; OnPropertyChanged(); }
+        private set => SetProperty(ref _statusMessage, value);
     }
 
-    public async Task RefreshAsync(CancellationToken ct = default) =>
+    public async Task RefreshAsync(CancellationToken ct = default)
+    {
+        using IDisposable busy = BeginBusy();
         Letters = await _service.ListByYearAsync(SchoolYear, ct).ConfigureAwait(true);
+    }
 
     public async Task<long> SaveAsync(CorrespondenceLetter letter, CancellationToken ct = default)
     {
+        using IDisposable busy = BeginBusy();
         letter.SchoolYear = SchoolYear;
         long id = await _service.SaveAsync(letter, ct).ConfigureAwait(true);
         StatusMessage = "تم حفظ المراسلة";
@@ -83,10 +95,8 @@ public sealed class CorrespondenceViewModel : INotifyPropertyChanged, IPageActiv
 
     public async Task MarkPrintedAsync(long id, CancellationToken ct = default)
     {
+        using IDisposable busy = BeginBusy();
         await _service.MarkPrintedAsync(id, ct).ConfigureAwait(true);
         await RefreshAsync(ct).ConfigureAwait(true);
     }
-
-    private void OnPropertyChanged([CallerMemberName] string? name = null) =>
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }

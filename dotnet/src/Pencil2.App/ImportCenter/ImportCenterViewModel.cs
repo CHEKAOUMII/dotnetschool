@@ -2,19 +2,19 @@
 // Implements Card-per-type UI, safe Preview-Review-Commit pipeline, Attadbir safeguards
 // (stale-file check, departed students, order prerequisites), report export, and localized resx messages.
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.IO;
 using System.Text;
 using System.Windows;
 using System.Globalization;
+using System.Windows.Input;
+using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Students;
 using Pencil2.Application.Auth;
-using Pencil2.App.Timetable;
-using AsyncRelayCommand = Pencil2.App.Timetable.AsyncRelayCommand;
-using RelayCommand = Pencil2.App.Timetable.RelayCommand;
-using ShellRelayCommand = Pencil2.App.Shell.RelayCommand;
 using Pencil2.Application.ImportCenter;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
@@ -23,7 +23,7 @@ using Pencil2.Infrastructure.Audit;
 
 namespace Pencil2.App.ImportCenter;
 
-public sealed class ImportCenterViewModel : ObservableObject
+public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
 {
     private readonly ImportPipeline _pipeline;
     private readonly IStudentRepository _studentRepo;
@@ -34,6 +34,16 @@ public sealed class ImportCenterViewModel : ObservableObject
     private readonly IUserPrompts _prompts;
     private readonly ILocalizer _localizer;
 
+    private readonly IAsyncRelayCommand _previewCommand;
+    private readonly IAsyncRelayCommand _commitCommand;
+    private readonly RelayCommand _pickFileCommand;
+    private readonly IAsyncRelayCommand _clearCommand;
+    private readonly RelayCommand _exportReportCommand;
+    private readonly RelayCommand _copyReportCommand;
+    private readonly IAsyncRelayCommand<object?> _selectCardCommand;
+    private readonly IAsyncRelayCommand _applyDepartedStatusCommand;
+    private readonly RelayCommand _skipDepartedCommand;
+
     private ImportTypeCardViewModel? _selectedCard;
     private string _filePath = string.Empty;
     private ImportReviewReport? _review;
@@ -43,7 +53,6 @@ public sealed class ImportCenterViewModel : ObservableObject
     private string _statusKey = "Import_Idle";
     private string? _failureMessage;
     private bool _destinationContextFailed;
-    private bool _isBusy;
     private string _rejectFilter = string.Empty;
 
     private bool _isStaleFileWarningVisible;
@@ -58,7 +67,9 @@ public sealed class ImportCenterViewModel : ObservableObject
         IAuditReader auditReader,
         IUserPrompts prompts,
         ILocalizer localizer,
-        ISchoolYearProvider schoolYearProvider)
+        ISchoolYearProvider schoolYearProvider,
+        ICommandErrorSink errors)
+        : base(errors)
     {
         _pipeline = pipeline;
         _studentRepo = studentRepo;
@@ -69,23 +80,61 @@ public sealed class ImportCenterViewModel : ObservableObject
         _prompts = prompts;
         _localizer = localizer;
 
-        PreviewCommand = new AsyncRelayCommand(PreviewAsync, () => !IsBusy && FilePath.Length > 0 && SelectedCard?.IsEnabled == true);
+        _previewCommand = GuardedCommand(
+            ct => PreviewAsync(ct),
+            () => !IsBusy && FilePath.Length > 0 && SelectedCard?.IsEnabled == true);
+        PreviewCommand = _previewCommand;
         // H4: the view binds SelectCardCommand on every card; without it only the
         // initially selected card could ever be used.
-        SelectCardCommand = new ShellRelayCommand(
-            p => { if (p is ImportTypeCardViewModel { IsEnabled: true } card) { SelectedCard = card; } },
-            p => !IsBusy && p is ImportTypeCardViewModel { IsEnabled: true });
-        CommitCommand = new AsyncRelayCommand(CommitAsync, () => CanCommit);
-        PickFileCommand = new RelayCommand(PickFile, () => !IsBusy && SelectedCard?.IsEnabled == true);
-        ClearCommand = new AsyncRelayCommand(ClearDataAsync, () => !IsBusy && SelectedCard is not null && SelectedCard.RecordCount > 0);
-        ExportReportCommand = new RelayCommand(ExportReport, () => Review is not null && Review.Rejects.Count > 0);
-        CopyReportCommand = new RelayCommand(CopyReport, () => Review is not null);
-        ApplyDepartedStatusCommand = new AsyncRelayCommand(ApplyDepartedStatusAsync, () => !IsBusy && DepartedStudents.Count > 0);
-        SkipDepartedCommand = new RelayCommand(SkipDeparted, () => DepartedStudents.Count > 0);
+        _selectCardCommand = GuardedCommand<object?>(
+            (parameter, _) =>
+            {
+                if (parameter is ImportTypeCardViewModel { IsEnabled: true } card)
+                {
+                    SelectedCard = card;
+                }
+
+                return Task.CompletedTask;
+            },
+            parameter => !IsBusy && parameter is ImportTypeCardViewModel { IsEnabled: true });
+        SelectCardCommand = _selectCardCommand;
+        _commitCommand = GuardedCommand(ct => CommitAsync(ct), () => CanCommit);
+        CommitCommand = _commitCommand;
+        _pickFileCommand = new RelayCommand(PickFile, () => !IsBusy && SelectedCard?.IsEnabled == true);
+        PickFileCommand = _pickFileCommand;
+        _clearCommand = GuardedCommand(
+            ct => ClearDataAsync(ct),
+            () => !IsBusy && SelectedCard is not null && SelectedCard.RecordCount > 0);
+        ClearCommand = _clearCommand;
+        _exportReportCommand = new RelayCommand(
+            ExportReport, () => Review is not null && Review.Rejects.Count > 0);
+        ExportReportCommand = _exportReportCommand;
+        _copyReportCommand = new RelayCommand(CopyReport, () => Review is not null);
+        CopyReportCommand = _copyReportCommand;
+        _applyDepartedStatusCommand = GuardedCommand(
+            ct => ApplyDepartedStatusAsync(ct), () => !IsBusy && DepartedStudents.Count > 0);
+        ApplyDepartedStatusCommand = _applyDepartedStatusCommand;
+        _skipDepartedCommand = new RelayCommand(SkipDeparted, () => DepartedStudents.Count > 0);
+        SkipDepartedCommand = _skipDepartedCommand;
 
         InitializeCards();
+    }
 
-        _ = RefreshStateAsync();
+    /// <summary>Called by the shell each time the page is shown.</summary>
+    public Task ActivateAsync(CancellationToken ct = default) => RefreshStateAsync(ct);
+
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        _previewCommand.NotifyCanExecuteChanged();
+        _selectCardCommand.NotifyCanExecuteChanged();
+        _commitCommand.NotifyCanExecuteChanged();
+        _pickFileCommand.NotifyCanExecuteChanged();
+        _clearCommand.NotifyCanExecuteChanged();
+        _exportReportCommand.NotifyCanExecuteChanged();
+        _copyReportCommand.NotifyCanExecuteChanged();
+        _applyDepartedStatusCommand.NotifyCanExecuteChanged();
+        _skipDepartedCommand.NotifyCanExecuteChanged();
     }
 
     public ObservableCollection<ImportTypeCardViewModel> Cards { get; } = new();
@@ -100,7 +149,7 @@ public sealed class ImportCenterViewModel : ObservableObject
         get => _selectedCard;
         set
         {
-            if (Set(ref _selectedCard, value))
+            if (SetProperty(ref _selectedCard, value))
             {
                 foreach (var c in Cards)
                 {
@@ -115,8 +164,6 @@ public sealed class ImportCenterViewModel : ObservableObject
                 AcknowledgeStaleFile = false;
                 StatusKey = "Import_Idle";
                 FailureMessage = null;
-                PreviewCommand?.RaiseCanExecuteChanged();
-                ClearCommand?.RaiseCanExecuteChanged();
             }
         }
     }
@@ -124,13 +171,7 @@ public sealed class ImportCenterViewModel : ObservableObject
     public string FilePath
     {
         get => _filePath;
-        set
-        {
-            if (Set(ref _filePath, value))
-            {
-                PreviewCommand.RaiseCanExecuteChanged();
-            }
-        }
+        set => SetProperty(ref _filePath, value);
     }
 
     public ImportReviewReport? Review
@@ -138,13 +179,10 @@ public sealed class ImportCenterViewModel : ObservableObject
         get => _review;
         private set
         {
-            if (Set(ref _review, value))
+            if (SetProperty(ref _review, value))
             {
-                RaisePropertyChanged(nameof(HasReview));
-                RaisePropertyChanged(nameof(CanCommit));
-                CommitCommand.RaiseCanExecuteChanged();
-                ExportReportCommand.RaiseCanExecuteChanged();
-                CopyReportCommand.RaiseCanExecuteChanged();
+                OnPropertyChanged(nameof(HasReview));
+                OnPropertyChanged(nameof(CanCommit));
             }
         }
     }
@@ -155,8 +193,7 @@ public sealed class ImportCenterViewModel : ObservableObject
     {
         Review = review;
         _keptRows = rows ?? Array.Empty<ImportRow>();
-        RaisePropertyChanged(nameof(CanCommit));
-        CommitCommand.RaiseCanExecuteChanged();
+        OnPropertyChanged(nameof(CanCommit));
     }
 
     public ImportContext Context { get; set; } = new(string.Empty, string.Empty, string.Empty, 0);
@@ -166,9 +203,9 @@ public sealed class ImportCenterViewModel : ObservableObject
         get => _statusKey;
         private set
         {
-            if (Set(ref _statusKey, value))
+            if (SetProperty(ref _statusKey, value))
             {
-                RaisePropertyChanged(nameof(StatusText));
+                OnPropertyChanged(nameof(StatusText));
             }
         }
     }
@@ -178,24 +215,7 @@ public sealed class ImportCenterViewModel : ObservableObject
     public string? FailureMessage
     {
         get => _failureMessage;
-        private set => Set(ref _failureMessage, value);
-    }
-
-    public bool IsBusy
-    {
-        get => _isBusy;
-        private set
-        {
-            if (Set(ref _isBusy, value))
-            {
-                PreviewCommand.RaiseCanExecuteChanged();
-                CommitCommand.RaiseCanExecuteChanged();
-                PickFileCommand.RaiseCanExecuteChanged();
-                ClearCommand.RaiseCanExecuteChanged();
-                ApplyDepartedStatusCommand.RaiseCanExecuteChanged();
-                RaisePropertyChanged(nameof(CanCommit));
-            }
-        }
+        private set => SetProperty(ref _failureMessage, value);
     }
 
     public string RejectFilter
@@ -203,7 +223,7 @@ public sealed class ImportCenterViewModel : ObservableObject
         get => _rejectFilter;
         set
         {
-            if (Set(ref _rejectFilter, value))
+            if (SetProperty(ref _rejectFilter, value))
             {
                 ApplyRejectFilter();
             }
@@ -215,10 +235,9 @@ public sealed class ImportCenterViewModel : ObservableObject
         get => _isStaleFileWarningVisible;
         set
         {
-            if (Set(ref _isStaleFileWarningVisible, value))
+            if (SetProperty(ref _isStaleFileWarningVisible, value))
             {
-                RaisePropertyChanged(nameof(CanCommit));
-                CommitCommand.RaiseCanExecuteChanged();
+                OnPropertyChanged(nameof(CanCommit));
             }
         }
     }
@@ -228,10 +247,9 @@ public sealed class ImportCenterViewModel : ObservableObject
         get => _acknowledgeStaleFile;
         set
         {
-            if (Set(ref _acknowledgeStaleFile, value))
+            if (SetProperty(ref _acknowledgeStaleFile, value))
             {
-                RaisePropertyChanged(nameof(CanCommit));
-                CommitCommand.RaiseCanExecuteChanged();
+                OnPropertyChanged(nameof(CanCommit));
             }
         }
     }
@@ -239,7 +257,7 @@ public sealed class ImportCenterViewModel : ObservableObject
     public string? StaleFileWarningMessage
     {
         get => _staleFileWarningMessage;
-        set => Set(ref _staleFileWarningMessage, value);
+        set => SetProperty(ref _staleFileWarningMessage, value);
     }
 
     public bool HasDepartedStudents => DepartedStudents.Count > 0;
@@ -265,15 +283,15 @@ public sealed class ImportCenterViewModel : ObservableObject
                              Review?.CanCommit == true &&
                              (!IsStaleFileWarningVisible || AcknowledgeStaleFile);
 
-    public AsyncRelayCommand PreviewCommand { get; }
-    public ShellRelayCommand SelectCardCommand { get; }
-    public AsyncRelayCommand CommitCommand { get; }
-    public RelayCommand PickFileCommand { get; }
-    public AsyncRelayCommand ClearCommand { get; }
-    public RelayCommand ExportReportCommand { get; }
-    public RelayCommand CopyReportCommand { get; }
-    public AsyncRelayCommand ApplyDepartedStatusCommand { get; }
-    public RelayCommand SkipDepartedCommand { get; }
+    public ICommand PreviewCommand { get; }
+    public ICommand SelectCardCommand { get; }
+    public ICommand CommitCommand { get; }
+    public ICommand PickFileCommand { get; }
+    public ICommand ClearCommand { get; }
+    public ICommand ExportReportCommand { get; }
+    public ICommand CopyReportCommand { get; }
+    public ICommand ApplyDepartedStatusCommand { get; }
+    public ICommand SkipDepartedCommand { get; }
 
     private void InitializeCards()
     {
@@ -369,6 +387,7 @@ public sealed class ImportCenterViewModel : ObservableObject
 
     public async Task RefreshStateAsync(CancellationToken ct = default)
     {
+        using IDisposable busy = BeginBusy();
         try
         {
             SchoolIdentity identity = await _schoolIdentityStore.GetAsync(ct).ConfigureAwait(true);
@@ -379,11 +398,10 @@ public sealed class ImportCenterViewModel : ObservableObject
                 SchoolYear: activeYear ?? string.Empty,
                 InstitutionCode: identity.SchoolCode,
                 CycleCode: actor.CycleCode,
-                ActorUserId: checked((int)actor.UserId),
+                ActorUserId: actor.UserId,
                 InstitutionName: identity.SchoolName);
-            RaisePropertyChanged(nameof(CanWrite));
-            RaisePropertyChanged(nameof(CanCommit));
-            CommitCommand.RaiseCanExecuteChanged();
+            OnPropertyChanged(nameof(CanWrite));
+            OnPropertyChanged(nameof(CanCommit));
 
             bool yearMissing = string.IsNullOrWhiteSpace(Context.SchoolYear);
             bool cycleMissing = string.IsNullOrWhiteSpace(Context.CycleCode);
@@ -481,7 +499,7 @@ public sealed class ImportCenterViewModel : ObservableObject
         if (dlg.ShowDialog() == true)
         {
             FilePath = dlg.FileName;
-            _ = PreviewAsync(CancellationToken.None);
+            _previewCommand.Execute(null);
         }
     }
 
@@ -490,7 +508,7 @@ public sealed class ImportCenterViewModel : ObservableObject
         if (files is not null && files.Length > 0 && SelectedCard?.IsEnabled == true)
         {
             FilePath = files[0];
-            _ = PreviewAsync(CancellationToken.None);
+            _previewCommand.Execute(null);
         }
     }
 
@@ -501,7 +519,7 @@ public sealed class ImportCenterViewModel : ObservableObject
             return;
         }
 
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         IsStaleFileWarningVisible = false;
         AcknowledgeStaleFile = false;
         FailureMessage = null;
@@ -567,8 +585,7 @@ public sealed class ImportCenterViewModel : ObservableObject
         }
         finally
         {
-            IsBusy = false;
-            RaisePropertyChanged(nameof(CanCommit));
+            OnPropertyChanged(nameof(CanCommit));
         }
     }
 
@@ -591,7 +608,7 @@ public sealed class ImportCenterViewModel : ObservableObject
             }
         }
 
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         try
         {
             // Filter valid rows from kept rows
@@ -631,8 +648,7 @@ public sealed class ImportCenterViewModel : ObservableObject
         }
         finally
         {
-            IsBusy = false;
-            RaisePropertyChanged(nameof(CanCommit));
+            OnPropertyChanged(nameof(CanCommit));
         }
     }
 
@@ -653,7 +669,7 @@ public sealed class ImportCenterViewModel : ObservableObject
                 section: student.Section));
         }
 
-        RaisePropertyChanged(nameof(HasDepartedStudents));
+        OnPropertyChanged(nameof(HasDepartedStudents));
     }
 
     private async Task ApplyDepartedStatusAsync(CancellationToken ct)
@@ -670,20 +686,13 @@ public sealed class ImportCenterViewModel : ObservableObject
 
         if (itemsToUpdate.Count > 0)
         {
-            IsBusy = true;
-            try
-            {
-                int count = await _studentRepo.UpdateStatusBulkAsync(itemsToUpdate, Context.CycleCode, ct)
-                    .ConfigureAwait(true);
-                _prompts.Toast($"تم تحديث وضعية {count} تلميذ بنجاح.");
-                DepartedStudents.Clear();
-                RaisePropertyChanged(nameof(HasDepartedStudents));
-                await RefreshStateAsync(ct).ConfigureAwait(true);
-            }
-            finally
-            {
-                IsBusy = false;
-            }
+            using IDisposable busy = BeginBusy();
+            int count = await _studentRepo.UpdateStatusBulkAsync(itemsToUpdate, Context.CycleCode, ct)
+                .ConfigureAwait(true);
+            _prompts.Toast($"تم تحديث وضعية {count} تلميذ بنجاح.");
+            DepartedStudents.Clear();
+            OnPropertyChanged(nameof(HasDepartedStudents));
+            await RefreshStateAsync(ct).ConfigureAwait(true);
         }
     }
 
@@ -702,7 +711,7 @@ public sealed class ImportCenterViewModel : ObservableObject
     private void SkipDeparted()
     {
         DepartedStudents.Clear();
-        RaisePropertyChanged(nameof(HasDepartedStudents));
+        OnPropertyChanged(nameof(HasDepartedStudents));
     }
 
     private async Task ClearDataAsync(CancellationToken ct)
@@ -721,24 +730,17 @@ public sealed class ImportCenterViewModel : ObservableObject
             return;
         }
 
-        IsBusy = true;
-        try
+        using IDisposable busy = BeginBusy();
+        if (SelectedCard.Kind == ImportKind.MassarStudents)
         {
-            if (SelectedCard.Kind == ImportKind.MassarStudents)
-            {
-                int deleted = await _studentRepo.SoftDeleteByYearAsync(Context.SchoolYear, Context.CycleCode, ct).ConfigureAwait(true);
-                _prompts.Toast($"تم حذف بيانات {deleted} تلميذ بنجاح.");
-            }
+            int deleted = await _studentRepo.SoftDeleteByYearAsync(Context.SchoolYear, Context.CycleCode, ct).ConfigureAwait(true);
+            _prompts.Toast($"تم حذف بيانات {deleted} تلميذ بنجاح.");
+        }
 
-            await RefreshStateAsync(ct).ConfigureAwait(true);
-            Review = null;
-            Rejects.Clear();
-            FilteredRejects.Clear();
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        await RefreshStateAsync(ct).ConfigureAwait(true);
+        Review = null;
+        Rejects.Clear();
+        FilteredRejects.Clear();
     }
 
     private void ApplyRejectFilter()

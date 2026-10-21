@@ -1,21 +1,26 @@
 // M8: exam rooms sub-VM (capacity, availability, per-room student assignment).
 // Spec: exams-rooms.html + exams-rooms.js.
 using System.Collections.ObjectModel;
-using Pencil2.App.Timetable;
+using System.ComponentModel;
+using System.Windows.Input;
+using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.Application.Exams;
 
 namespace Pencil2.App.Exams;
 
-public sealed class ExamsRoomsViewModel : ObservableObject
+public sealed class ExamsRoomsViewModel : PageViewModel
 {
     private readonly IExamScheduleService _schedule;
+    private readonly IAsyncRelayCommand _loadCommand;
     private ExamSession? _selectedSession;
-    private bool _isBusy;
 
-    public ExamsRoomsViewModel(IExamScheduleService schedule)
+    public ExamsRoomsViewModel(IExamScheduleService schedule, ICommandErrorSink errors)
+        : base(errors)
     {
         _schedule = schedule;
-        LoadCommand = new AsyncRelayCommand(LoadAsync, () => !IsBusy && SelectedSession is not null);
+        _loadCommand = GuardedCommand(ct => LoadAsync(ct), () => !IsBusy && SelectedSession is not null);
+        LoadCommand = _loadCommand;
     }
 
     public ObservableCollection<ProctorInvitation> Invitations { get; } = new();
@@ -23,28 +28,19 @@ public sealed class ExamsRoomsViewModel : ObservableObject
     public ExamSession? SelectedSession
     {
         get => _selectedSession;
-        set
-        {
-            if (Set(ref _selectedSession, value))
-            {
-                LoadCommand.RaiseCanExecuteChanged();
-            }
-        }
+        set => SetProperty(ref _selectedSession, value);
     }
 
-    public bool IsBusy
+    public ICommand LoadCommand { get; }
+
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
     {
-        get => _isBusy;
-        private set
+        base.OnPropertyChanged(e);
+        if (e.PropertyName is null or nameof(IsBusy) or nameof(SelectedSession))
         {
-            if (Set(ref _isBusy, value))
-            {
-                LoadCommand.RaiseCanExecuteChanged();
-            }
+            _loadCommand.NotifyCanExecuteChanged();
         }
     }
-
-    public AsyncRelayCommand LoadCommand { get; }
 
     private async Task LoadAsync(CancellationToken ct)
     {
@@ -53,19 +49,12 @@ public sealed class ExamsRoomsViewModel : ObservableObject
             return;
         }
 
-        IsBusy = true;
-        try
+        using IDisposable busy = BeginBusy();
+        var invitations = await _schedule.GetInvitationsAsync(SelectedSession.Id, ct).ConfigureAwait(true);
+        Invitations.Clear();
+        foreach (var i in invitations.OrderBy(i => i.RoomId).ThenBy(i => i.TeacherName))
         {
-            var invitations = await _schedule.GetInvitationsAsync(SelectedSession.Id, ct).ConfigureAwait(true);
-            Invitations.Clear();
-            foreach (var i in invitations.OrderBy(i => i.RoomId).ThenBy(i => i.TeacherName))
-            {
-                Invitations.Add(i);
-            }
-        }
-        finally
-        {
-            IsBusy = false;
+            Invitations.Add(i);
         }
     }
 }

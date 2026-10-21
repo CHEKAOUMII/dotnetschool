@@ -1,5 +1,5 @@
 // Departed student item for review after student list imports (Phase C.2).
-using Pencil2.App.Timetable;
+using CommunityToolkit.Mvvm.ComponentModel;
 using Pencil2.Domain.Students;
 
 namespace Pencil2.App.ImportCenter;
@@ -25,12 +25,12 @@ public sealed class DepartedStudentItem : ObservableObject
     public string SelectedStatus
     {
         get => _selectedStatus;
-        set => Set(ref _selectedStatus, value);
+        set => SetProperty(ref _selectedStatus, value);
     }
 
     public bool IsSelected
     {
         get => _isSelected;
-        set => Set(ref _isSelected, value);
+        set => SetProperty(ref _isSelected, value);
     }
 }

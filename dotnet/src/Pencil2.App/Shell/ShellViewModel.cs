@@ -2,9 +2,9 @@
 // stage switcher, theme toggle, toast area. ViewModels register their page
 // factories with INavigationService at module startup.
 using System.Collections.ObjectModel;
-using System.ComponentModel;
-using System.Runtime.CompilerServices;
-using System.Windows.Input;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Theming;
@@ -13,27 +13,7 @@ namespace Pencil2.App.Shell;
 
 public sealed record ToastItem(string Message, MessageSeverity Severity);
 
-public abstract class ViewModelBase : INotifyPropertyChanged
-{
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    protected void OnPropertyChanged(string name) =>
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-
-    protected bool Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
-    {
-        if (EqualityComparer<T>.Default.Equals(field, value))
-        {
-            return false;
-        }
-
-        field = value;
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-        return true;
-    }
-}
-
-public sealed class SidebarItem : ViewModelBase
+public sealed class SidebarItem : ObservableObject
 {
     private bool _isActive;
 
@@ -50,12 +30,12 @@ public sealed class SidebarItem : ViewModelBase
     public bool IsActive
     {
         get => _isActive;
-        set => Set(ref _isActive, value);
+        set => SetProperty(ref _isActive, value);
     }
 }
 
 /// <summary>Accordion section. A "direct" group (Home) navigates instead of expanding.</summary>
-public sealed class SidebarGroup : ViewModelBase
+public sealed class SidebarGroup : ObservableObject
 {
     private bool _isExpanded;
     private bool _hasActive;
@@ -87,7 +67,7 @@ public sealed class SidebarGroup : ViewModelBase
         get => _isExpanded;
         set
         {
-            if (Set(ref _isExpanded, value))
+            if (SetProperty(ref _isExpanded, value))
             {
                 OnPropertyChanged(nameof(ShowItems));
             }
@@ -97,35 +77,13 @@ public sealed class SidebarGroup : ViewModelBase
     public bool HasActive
     {
         get => _hasActive;
-        set => Set(ref _hasActive, value);
+        set => SetProperty(ref _hasActive, value);
     }
 
     public bool ShowItems => IsExpanded && !IsDirect;
 }
 
-public sealed class RelayCommand : ICommand
-{
-    private readonly Action<object?> _execute;
-    private readonly Func<object?, bool>? _canExecute;
-
-    public RelayCommand(Action<object?> execute, Func<object?, bool>? canExecute = null)
-    {
-        _execute = execute;
-        _canExecute = canExecute;
-    }
-
-    public event EventHandler? CanExecuteChanged
-    {
-        add => CommandManager.RequerySuggested += value;
-        remove => CommandManager.RequerySuggested -= value;
-    }
-
-    public bool CanExecute(object? parameter) => _canExecute?.Invoke(parameter) ?? true;
-
-    public void Execute(object? parameter) => _execute(parameter);
-}
-
-public sealed class ShellViewModel : ViewModelBase, IDisposable
+public sealed class ShellViewModel : PageViewModel, IDisposable
 {
     private readonly PageRegistry _registry;
     private readonly INavigationService _navigation;
@@ -139,6 +97,7 @@ public sealed class ShellViewModel : ViewModelBase, IDisposable
     private string? _currentPageId;
     private StageSwitcherState _switcherState;
     private bool _isSidebarCollapsed;
+    private bool _isShutdownBusy;
     private bool _isLoadingSwitchers;
     private bool _isSwitchingSchoolYear;
     private string? _selectedSchoolYear;
@@ -150,21 +109,11 @@ public sealed class ShellViewModel : ViewModelBase, IDisposable
         IMessageService messages,
         ThemeManager themes,
         ILocalizer localizer,
-        ICycleProvider? cycles,
-        string role)
-        : this(registry, navigation, messages, themes, localizer, cycles, null, role)
-    {
-    }
-
-    public ShellViewModel(
-        PageRegistry registry,
-        INavigationService navigation,
-        IMessageService messages,
-        ThemeManager themes,
-        ILocalizer localizer,
+        ICommandErrorSink errors,
         ICycleProvider? cycles = null,
         ISchoolYearProvider? schoolYears = null,
         string role = "viewer")
+        : base(errors)
     {
         _registry = registry;
         _navigation = navigation;
@@ -183,17 +132,18 @@ public sealed class ShellViewModel : ViewModelBase, IDisposable
         CycleOptions = [];
         SchoolYearOptions = [];
         Toasts = [];
-        NavigateCommand = new RelayCommand(p => _ = NavigateAsync(p as string));
-        ToggleThemeCommand = new RelayCommand(_ => _themes.Toggle());
-        ToggleSidebarCommand = new RelayCommand(_ => IsSidebarCollapsed = !IsSidebarCollapsed);
-        GroupCommand = new RelayCommand(p => OnGroupInvoked(p as SidebarGroup));
-        DismissToastCommand = new RelayCommand(p =>
-        {
-            if (p is ToastItem toast)
-            {
-                Toasts.Remove(toast);
-            }
-        });
+        NavigateCommand = GuardedCommand<string>((pageId, ct) => NavigateAsync(pageId, ct));
+        SwitchCycleCommand = GuardedCommand<string>((cycle, ct) => SwitchCycleAsync(cycle, ct));
+        SwitchSchoolYearCommand = GuardedCommand<string>((year, ct) => SwitchSchoolYearAsync(year, ct));
+        ActivatePageCommand = GuardedCommand<IPageActivation>(
+            (page, ct) => page.ActivateAsync(ct),
+            options: AsyncRelayCommandOptions.AllowConcurrentExecutions);
+        RefreshSchoolYearsCommand = GuardedCommand(ct => LoadSchoolYearsAsync(ct));
+        ToggleThemeCommand = new CommunityToolkit.Mvvm.Input.RelayCommand(_themes.Toggle);
+        ToggleSidebarCommand = new CommunityToolkit.Mvvm.Input.RelayCommand(
+            () => IsSidebarCollapsed = !IsSidebarCollapsed);
+        GroupCommand = new CommunityToolkit.Mvvm.Input.RelayCommand<SidebarGroup?>(OnGroupInvoked);
+        DismissToastCommand = new CommunityToolkit.Mvvm.Input.RelayCommand<ToastItem?>(DismissToast);
 
         _navigation.Navigated += OnNavigated;
         _messages.ToastRaised += OnToastRaised;
@@ -201,6 +151,7 @@ public sealed class ShellViewModel : ViewModelBase, IDisposable
         {
             _schoolYears.ActiveYearChanged += OnActiveSchoolYearChanged;
         }
+
         RebuildSidebar();
     }
 
@@ -215,7 +166,7 @@ public sealed class ShellViewModel : ViewModelBase, IDisposable
         get => _isSidebarCollapsed;
         set
         {
-            if (Set(ref _isSidebarCollapsed, value))
+            if (SetProperty(ref _isSidebarCollapsed, value))
             {
                 OnPropertyChanged(nameof(SidebarWidth));
             }
@@ -224,11 +175,18 @@ public sealed class ShellViewModel : ViewModelBase, IDisposable
 
     public double SidebarWidth => IsSidebarCollapsed ? SidebarCollapsedWidth : SidebarExpandedWidth;
 
+    /// <summary>True while the exit backup runs; the shell shows a blocking overlay.</summary>
+    public bool IsShutdownBusy
+    {
+        get => _isShutdownBusy;
+        set => SetProperty(ref _isShutdownBusy, value);
+    }
+
     public string ToggleSidebarLabel => _localizer.GetString("Nav.ToggleSidebar");
 
-    public ICommand ToggleSidebarCommand { get; }
+    public IRelayCommand ToggleSidebarCommand { get; }
 
-    public ICommand GroupCommand { get; }
+    public IRelayCommand<SidebarGroup?> GroupCommand { get; }
 
     public ObservableCollection<CycleOption> CycleOptions { get; }
 
@@ -237,13 +195,13 @@ public sealed class ShellViewModel : ViewModelBase, IDisposable
     public CycleOption? SelectedCycle
     {
         get => _selectedCycle;
-        set => Set(ref _selectedCycle, value);
+        set => SetProperty(ref _selectedCycle, value);
     }
 
     public string? SelectedSchoolYear
     {
         get => _selectedSchoolYear;
-        set => Set(ref _selectedSchoolYear, value);
+        set => SetProperty(ref _selectedSchoolYear, value);
     }
 
     public string SwitcherLabel => _localizer.GetString("Switcher.Label");
@@ -252,28 +210,36 @@ public sealed class ShellViewModel : ViewModelBase, IDisposable
 
     public ObservableCollection<ToastItem> Toasts { get; }
 
-    public ICommand NavigateCommand { get; }
+    public IAsyncRelayCommand<string> NavigateCommand { get; }
 
-    public ICommand ToggleThemeCommand { get; }
+    public IAsyncRelayCommand<string> SwitchCycleCommand { get; }
 
-    public ICommand DismissToastCommand { get; }
+    public IAsyncRelayCommand<string> SwitchSchoolYearCommand { get; }
+
+    public IAsyncRelayCommand<IPageActivation> ActivatePageCommand { get; }
+
+    public IAsyncRelayCommand RefreshSchoolYearsCommand { get; }
+
+    public IRelayCommand ToggleThemeCommand { get; }
+
+    public IRelayCommand<ToastItem?> DismissToastCommand { get; }
 
     public object? CurrentContent
     {
         get => _currentContent;
-        private set => Set(ref _currentContent, value);
+        private set => SetProperty(ref _currentContent, value);
     }
 
     public string? CurrentPageId
     {
         get => _currentPageId;
-        private set => Set(ref _currentPageId, value);
+        private set => SetProperty(ref _currentPageId, value);
     }
 
     public StageSwitcherState SwitcherState
     {
         get => _switcherState;
-        private set => Set(ref _switcherState, value);
+        private set => SetProperty(ref _switcherState, value);
     }
 
     public string Role
@@ -281,7 +247,7 @@ public sealed class ShellViewModel : ViewModelBase, IDisposable
         get => _role;
         set
         {
-            if (Set(ref _role, PageRegistry.ResolveRole(value)))
+            if (SetProperty(ref _role, PageRegistry.ResolveRole(value)))
             {
                 RebuildSidebar();
             }
@@ -435,7 +401,7 @@ public sealed class ShellViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        _ = LoadSchoolYearsAsync();
+        RefreshSchoolYearsCommand.Execute(null);
     }
 
     private async Task NavigateAsync(string? pageId, CancellationToken ct = default)
@@ -459,30 +425,10 @@ public sealed class ShellViewModel : ViewModelBase, IDisposable
     {
         CurrentPageId = pageId;
         UpdateActiveItem();
-        if (_navigation is NavigationService service)
+        CurrentContent = _navigation.CurrentViewModel;
+        if (CurrentContent is IPageActivation page)
         {
-            CurrentContent = service.CurrentViewModel;
-            if (CurrentContent is IPageActivation page)
-            {
-                _ = ActivatePageAsync(page);
-            }
-        }
-    }
-
-    private async Task ActivatePageAsync(IPageActivation page)
-    {
-        try
-        {
-            await page.ActivateAsync().ConfigureAwait(true);
-        }
-        catch (OperationCanceledException)
-        {
-            // Superseded by a newer navigation.
-        }
-        catch (Exception ex)
-        {
-            Serilog.Log.Error(ex, "Page activation failed for {Page}", page.GetType().Name);
-            _messages.Toast(ex.Message, MessageSeverity.Error);
+            ActivatePageCommand.Execute(page);
         }
     }
 
@@ -504,6 +450,14 @@ public sealed class ShellViewModel : ViewModelBase, IDisposable
         while (Toasts.Count > 5)
         {
             Toasts.RemoveAt(0);
+        }
+    }
+
+    private void DismissToast(ToastItem? toast)
+    {
+        if (toast is not null)
+        {
+            Toasts.Remove(toast);
         }
     }
 

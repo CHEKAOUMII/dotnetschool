@@ -3,6 +3,7 @@
 using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Settings;
@@ -23,6 +24,7 @@ public partial class App : System.Windows.Application
 {
     private IHost? _host;
     private SingleInstanceService? _singleInstance;
+    private ShutdownCoordinator? _shutdown;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -67,10 +69,15 @@ public partial class App : System.Windows.Application
                 messages,
                 services.GetRequiredService<ThemeManager>(),
                 localizer,
+                services.GetRequiredService<Pencil2.App.Common.Mvvm.ICommandErrorSink>(),
                 session,
                 session,
                 session.User?.Role ?? "viewer");
-            ShellWindow window = new() { DataContext = shellViewModel };
+            _shutdown = new ShutdownCoordinator(
+                services.GetRequiredService<IBackupService>(),
+                visible => shellViewModel.IsShutdownBusy = visible,
+                ex => Log.Error(ex, "Backup on exit failed"));
+            ShellWindow window = new(_shutdown) { DataContext = shellViewModel };
             MainWindow = window;
             ShutdownMode = ShutdownMode.OnMainWindowClose;
             window.Show();
@@ -128,6 +135,7 @@ public partial class App : System.Windows.Application
         Pencil2Options options = services.GetRequiredService<Pencil2Options>();
         LoginWindow login = new(
             services.GetRequiredService<LoginService>(),
+            services.GetRequiredService<ICommandErrorSink>(),
             new RememberedLogin(Path.Combine(options.DataDir, "login.json")));
         if (login.ShowDialog() != true)
         {
@@ -151,7 +159,13 @@ public partial class App : System.Windows.Application
     {
         if (_host is not null)
         {
-            BackupOnExit(_host.Services);
+            // The shell Closing path already attempted the backup; OnExit only
+            // covers exits that never showed a window (startup/login cancelled).
+            if (_shutdown?.BackupAttempted != true)
+            {
+                BackupOnExit(_host.Services);
+            }
+
             Task.Run(() => _host.StopAsync()).GetAwaiter().GetResult();
             _host.Dispose();
             _host = null;

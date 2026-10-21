@@ -6,10 +6,10 @@
 // the Phase 1a Teacher extension; this VM binds the current entity shape.
 
 using System.ComponentModel;
-using System.Runtime.CompilerServices;
 using System.Windows.Input;
+using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Services;
-using Pencil2.App.Shell;
 using Pencil2.Application.Teachers;
 using Pencil2.Domain.Teachers;
 
@@ -23,14 +23,16 @@ public sealed record TeacherAffiliationRow(
     string? Note,
     bool CanRemove);
 
-public sealed class TeacherDetailViewModel : INotifyPropertyChanged
+public sealed class TeacherDetailViewModel : PageViewModel
 {
     private readonly TeacherService _teachers;
     private readonly ITeacherRepository _repository;
     private readonly IAffiliationRepository _affiliations;
     private readonly AffiliationService _affiliationService;
     private readonly IMessageService? _messages;
-    private bool _isBusy;
+    private readonly IAsyncRelayCommand _deleteCommand;
+    private readonly IAsyncRelayCommand _addAffiliationCommand;
+    private readonly IAsyncRelayCommand<object?> _removeAffiliationCommand;
     private bool _isOpen;
     private bool _hasTeacher;
     private string? _statusMessage;
@@ -53,24 +55,27 @@ public sealed class TeacherDetailViewModel : INotifyPropertyChanged
         ITeacherRepository repository,
         IAffiliationRepository affiliations,
         AffiliationService affiliationService,
+        ICommandErrorSink errors,
         IMessageService? messages = null)
+        : base(errors)
     {
         _teachers = teachers;
         _repository = repository;
         _affiliations = affiliations;
         _affiliationService = affiliationService;
         _messages = messages;
-        CloseCommand = new RelayCommand(_ => Close());
-        DeleteCommand = new RelayCommand(_ => _ = DeleteTeacherAsync(), _ => !IsBusy && HasTeacher);
-        AddAffiliationCommand = new RelayCommand(
-            _ => _ = AddAffiliationAsync(),
-            _ => !IsBusy && HasTeacher && !string.IsNullOrWhiteSpace(AffiliationCycleCode));
-        RemoveAffiliationCommand = new RelayCommand(
-            parameter => _ = RemoveAffiliationAsync(parameter as string ?? string.Empty),
+        CloseCommand = new RelayCommand(Close);
+        _deleteCommand = GuardedCommand(ct => DeleteTeacherAsync(ct), () => !IsBusy && HasTeacher);
+        DeleteCommand = _deleteCommand;
+        _addAffiliationCommand = GuardedCommand(
+            ct => AddAffiliationAsync(ct),
+            () => !IsBusy && HasTeacher && !string.IsNullOrWhiteSpace(AffiliationCycleCode));
+        AddAffiliationCommand = _addAffiliationCommand;
+        _removeAffiliationCommand = GuardedCommand<object?>(
+            (parameter, ct) => RemoveAffiliationAsync(parameter as string ?? string.Empty, ct),
             parameter => !IsBusy && HasTeacher && !string.IsNullOrWhiteSpace(parameter as string));
+        RemoveAffiliationCommand = _removeAffiliationCommand;
     }
-
-    public event PropertyChangedEventHandler? PropertyChanged;
 
     /// <summary>Raised after a successful delete so the host list can refresh.</summary>
     public event EventHandler<int>? Deleted;
@@ -86,6 +91,17 @@ public sealed class TeacherDetailViewModel : INotifyPropertyChanged
 
     public ICommand RemoveAffiliationCommand { get; }
 
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName is null or nameof(IsBusy) or nameof(HasTeacher) or nameof(AffiliationCycleCode))
+        {
+            _deleteCommand.NotifyCanExecuteChanged();
+            _addAffiliationCommand.NotifyCanExecuteChanged();
+            _removeAffiliationCommand.NotifyCanExecuteChanged();
+        }
+    }
+
     public bool IsOpen
     {
         get => _isOpen;
@@ -96,12 +112,6 @@ public sealed class TeacherDetailViewModel : INotifyPropertyChanged
     {
         get => _hasTeacher;
         private set => SetProperty(ref _hasTeacher, value);
-    }
-
-    public bool IsBusy
-    {
-        get => _isBusy;
-        private set => SetProperty(ref _isBusy, value);
     }
 
     public string? StatusMessage
@@ -194,53 +204,46 @@ public sealed class TeacherDetailViewModel : INotifyPropertyChanged
     /// <summary>Loads the teacher + affiliations and opens the drawer.</summary>
     public async Task<bool> LoadAsync(int teacherId, CancellationToken ct = default)
     {
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         StatusMessage = null;
-        try
+        var teacher = await Task.Run(() => _repository.Find(teacherId, ct), ct)
+            .ConfigureAwait(true);
+        if (teacher is null || teacher.DeletedAt is not null)
         {
-            var teacher = await Task.Run(() => _repository.Find(teacherId, ct), ct)
-                .ConfigureAwait(true);
-            if (teacher is null || teacher.DeletedAt is not null)
-            {
-                HasTeacher = false;
-                IsOpen = false;
-                StatusMessage = "الأستاذ غير موجود";
-                return false;
-            }
-
-            var rows = await Task.Run(
-                () => _affiliations.ListForTeacher(teacher.Id, teacher.SchoolYear, ct), ct)
-                .ConfigureAwait(true);
-
-            var scope = MinistryFunctionClassifier.Classify(teacher.FunctionCode);
-            TeacherId = teacher.Id;
-            SchoolYear = teacher.SchoolYear;
-            FullName = teacher.FullName;
-            Ppr = teacher.Ppr;
-            Subject = teacher.Subject;
-            FunctionCode = teacher.FunctionCode;
-            Phone = teacher.Phone;
-            Email = teacher.Email;
-            ScopeLabel = scope.ScopeType == TeacherScopeType.TeachingAssignment
-                ? "مكلّف"
-                : "مشترك على مستوى المؤسسة";
-            NeedsReview = scope.NeedsReview;
-            Initials = BuildInitials(teacher.FullName);
-            AffiliationRows = rows
-                .OrderBy(a => a.CycleCode, StringComparer.Ordinal)
-                .Select(a => new TeacherAffiliationRow(
-                    a.CycleCode, a.Source, a.IsActive, a.Note,
-                    a.Source == AffiliationSource.Manual))
-                .ToList();
-            OnPropertyChanged(nameof(AffiliationRows));
-            HasTeacher = true;
-            IsOpen = true;
-            return true;
+            HasTeacher = false;
+            IsOpen = false;
+            StatusMessage = "الأستاذ غير موجود";
+            return false;
         }
-        finally
-        {
-            IsBusy = false;
-        }
+
+        var rows = await Task.Run(
+            () => _affiliations.ListForTeacher(teacher.Id, teacher.SchoolYear, ct), ct)
+            .ConfigureAwait(true);
+
+        var scope = MinistryFunctionClassifier.Classify(teacher.FunctionCode);
+        TeacherId = teacher.Id;
+        SchoolYear = teacher.SchoolYear;
+        FullName = teacher.FullName;
+        Ppr = teacher.Ppr;
+        Subject = teacher.Subject;
+        FunctionCode = teacher.FunctionCode;
+        Phone = teacher.Phone;
+        Email = teacher.Email;
+        ScopeLabel = scope.ScopeType == TeacherScopeType.TeachingAssignment
+            ? "مكلّف"
+            : "مشترك على مستوى المؤسسة";
+        NeedsReview = scope.NeedsReview;
+        Initials = BuildInitials(teacher.FullName);
+        AffiliationRows = rows
+            .OrderBy(a => a.CycleCode, StringComparer.Ordinal)
+            .Select(a => new TeacherAffiliationRow(
+                a.CycleCode, a.Source, a.IsActive, a.Note,
+                a.Source == AffiliationSource.Manual))
+            .ToList();
+        OnPropertyChanged(nameof(AffiliationRows));
+        HasTeacher = true;
+        IsOpen = true;
+        return true;
     }
 
     public void Close() => IsOpen = false;
@@ -268,30 +271,23 @@ public sealed class TeacherDetailViewModel : INotifyPropertyChanged
             return false;
         }
 
-        IsBusy = true;
-        try
+        using IDisposable busy = BeginBusy();
+        int id = TeacherId;
+        var failure = await Task.Run(() => _teachers.Delete(id, ct), ct)
+            .ConfigureAwait(true);
+        if (failure is not null)
         {
-            int id = TeacherId;
-            var failure = await Task.Run(() => _teachers.Delete(id, ct), ct)
-                .ConfigureAwait(true);
-            if (failure is not null)
-            {
-                StatusMessage = failure.Message;
-                _messages?.Toast(failure.Message, MessageSeverity.Error);
-                return false;
-            }
+            StatusMessage = failure.Message;
+            _messages?.Toast(failure.Message, MessageSeverity.Error);
+            return false;
+        }
 
-            HasTeacher = false;
-            IsOpen = false;
-            StatusMessage = "تم حذف الأستاذ";
-            _messages?.Toast("تم حذف الأستاذ", MessageSeverity.Success);
-            Deleted?.Invoke(this, id);
-            return true;
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        HasTeacher = false;
+        IsOpen = false;
+        StatusMessage = "تم حذف الأستاذ";
+        _messages?.Toast("تم حذف الأستاذ", MessageSeverity.Success);
+        Deleted?.Invoke(this, id);
+        return true;
     }
 
     /// <summary>Adds a manual affiliation for the loaded teacher.</summary>
@@ -302,31 +298,24 @@ public sealed class TeacherDetailViewModel : INotifyPropertyChanged
             return false;
         }
 
-        IsBusy = true;
-        try
+        using IDisposable busy = BeginBusy();
+        var (id, year, cycle, note) = (TeacherId, SchoolYear, AffiliationCycleCode.Trim(), AffiliationNote);
+        var failure = await Task.Run(
+            () => _affiliationService.AddManual(id, year, cycle, note, ct), ct)
+            .ConfigureAwait(true);
+        StatusMessage = failure?.Message ?? "تمت إضافة الانتماء";
+        if (failure is null)
         {
-            var (id, year, cycle, note) = (TeacherId, SchoolYear, AffiliationCycleCode.Trim(), AffiliationNote);
-            var failure = await Task.Run(
-                () => _affiliationService.AddManual(id, year, cycle, note, ct), ct)
-                .ConfigureAwait(true);
-            StatusMessage = failure?.Message ?? "تمت إضافة الانتماء";
-            if (failure is null)
-            {
-                AffiliationCycleCode = string.Empty;
-                AffiliationNote = null;
-                await RefreshAffiliationsAsync(ct).ConfigureAwait(true);
-            }
-            else
-            {
-                _messages?.Toast(failure.Message, MessageSeverity.Error);
-            }
+            AffiliationCycleCode = string.Empty;
+            AffiliationNote = null;
+            await RefreshAffiliationsAsync(ct).ConfigureAwait(true);
+        }
+        else
+        {
+            _messages?.Toast(failure.Message, MessageSeverity.Error);
+        }
 
-            return failure is null;
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        return failure is null;
     }
 
     /// <summary>
@@ -357,29 +346,22 @@ public sealed class TeacherDetailViewModel : INotifyPropertyChanged
             return false;
         }
 
-        IsBusy = true;
-        try
+        using IDisposable busy = BeginBusy();
+        var (id, year) = (TeacherId, SchoolYear);
+        var failure = await Task.Run(
+            () => _affiliationService.RemoveManual(id, year, cycle, ct), ct)
+            .ConfigureAwait(true);
+        StatusMessage = failure?.Message ?? "تم حذف الانتماء";
+        if (failure is null)
         {
-            var (id, year) = (TeacherId, SchoolYear);
-            var failure = await Task.Run(
-                () => _affiliationService.RemoveManual(id, year, cycle, ct), ct)
-                .ConfigureAwait(true);
-            StatusMessage = failure?.Message ?? "تم حذف الانتماء";
-            if (failure is null)
-            {
-                await RefreshAffiliationsAsync(ct).ConfigureAwait(true);
-            }
-            else
-            {
-                _messages?.Toast(failure.Message, MessageSeverity.Error);
-            }
+            await RefreshAffiliationsAsync(ct).ConfigureAwait(true);
+        }
+        else
+        {
+            _messages?.Toast(failure.Message, MessageSeverity.Error);
+        }
 
-            return failure is null;
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        return failure is null;
     }
 
     private async Task RefreshAffiliationsAsync(CancellationToken ct)
@@ -410,19 +392,4 @@ public sealed class TeacherDetailViewModel : INotifyPropertyChanged
             first.Length > 0 ? first[..1] : string.Empty,
             last.Length > 0 ? last[..1] : string.Empty);
     }
-
-    private bool SetProperty<T>(ref T field, T value, [CallerMemberName] string? name = null)
-    {
-        if (EqualityComparer<T>.Default.Equals(field, value))
-        {
-            return false;
-        }
-
-        field = value;
-        OnPropertyChanged(name);
-        return true;
-    }
-
-    private void OnPropertyChanged(string? name) =>
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }

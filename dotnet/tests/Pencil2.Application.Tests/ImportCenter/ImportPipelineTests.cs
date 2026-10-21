@@ -1,4 +1,5 @@
 using Pencil2.Application.Auth;
+using Pencil2.Application.Data;
 using Pencil2.Application.ImportCenter;
 using Pencil2.Application.Tests.Auth;
 using Xunit;
@@ -81,6 +82,15 @@ public sealed class ImportPipelineTests
         }
     }
 
+    private sealed class ImmediateUnitOfWork : IUnitOfWork
+    {
+        public Task ExecuteAsync(
+            Func<CancellationToken, Task> work, CancellationToken ct = default) => work(ct);
+
+        public Task<T> ExecuteAsync<T>(
+            Func<CancellationToken, Task<T>> work, CancellationToken ct = default) => work(ct);
+    }
+
     private static ImportContext Context(DateTime? lastImportUtc = null) =>
         new("2025/2026", "INST1", "collegial", 1, lastImportUtc);
 
@@ -91,7 +101,14 @@ public sealed class ImportPipelineTests
         ActorContext? actor = null,
         Func<string, string>? localize = null,
         IImportAuditSink? auditSink = null) =>
-        new(readers, validators, committers, new StubActorProvider(actor ?? Writer), localize, auditSink);
+        new(
+            readers,
+            validators,
+            committers,
+            new StubActorProvider(actor ?? Writer),
+            localize,
+            auditSink,
+            auditSink is null ? null : new ImmediateUnitOfWork());
 
     private static ImportReviewReport GoodReview() =>
         new(ImportKind.MassarStudents, "f.csv", 1, 1, Array.Empty<RowReject>(), Array.Empty<string>(), true);
@@ -283,6 +300,19 @@ public sealed class ImportPipelineTests
         Assert.Equal(ImportKind.MassarStudents, recorded.Kind);
         Assert.Equal("f.csv", recorded.FileName);
         Assert.Equal("collegial", context.CycleCode);
+    }
+
+    [Fact]
+    public void AuditSinkWithoutUnitOfWorkFailsClosed()
+    {
+        ArgumentException error = Assert.Throws<ArgumentException>(() => new ImportPipeline(
+            Array.Empty<IImportReader>(),
+            Array.Empty<IImportValidator>(),
+            Array.Empty<IImportCommitter>(),
+            new StubActorProvider(Writer),
+            auditSink: new FakeAuditSink()));
+
+        Assert.Contains("unit of work", error.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

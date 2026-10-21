@@ -223,9 +223,14 @@ public sealed class EfAliasWriter : IAliasWriter
             }
 
             await using DbCommand cmd = connection.CreateCommand();
+            // The alias unique indexes are partial (deleted_at IS NULL), so the
+            // conflict target must carry the same predicate to match them.
+            string conflictFilter = existing.Contains("deleted_at")
+                ? " WHERE deleted_at IS NULL"
+                : string.Empty;
             cmd.CommandText = $"INSERT INTO {Q(table)} ({string.Join(", ", columns.Select(Q))}) " +
                 $"VALUES ({string.Join(", ", columns.Select((_, i) => "$p" + i.ToString(CultureInfo.InvariantCulture)))}) " +
-                $"ON CONFLICT ({string.Join(", ", conflictTarget.Select(Q))}) DO NOTHING;";
+                $"ON CONFLICT ({string.Join(", ", conflictTarget.Select(Q))}){conflictFilter} DO NOTHING;";
             for (int i = 0; i < columns.Count; i++)
             {
                 DbParameter parameter = cmd.CreateParameter();

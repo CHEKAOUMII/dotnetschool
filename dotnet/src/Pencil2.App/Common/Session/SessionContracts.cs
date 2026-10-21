@@ -1,0 +1,33 @@
+// Session-facing providers owned by AppSession. Kept in Common/Session so the
+// shell, navigation and feature view-models do not depend on the navigation file.
+
+namespace Pencil2.App.Common.Session;
+
+/// <summary>Active-cycle source owned by the settings module (M0); navigation only consumes it.</summary>
+public interface ICycleProvider
+{
+    Task<IReadOnlyList<(string CycleCode, string LabelAr, bool IsActive, string Capability)>> ListAsync(CancellationToken ct = default);
+    Task<string?> GetActiveAsync(CancellationToken ct = default);
+    Task SetActiveAsync(string cycleCode, CancellationToken ct = default);
+}
+
+/// <summary>Active school-year source; shell and import center consume it.</summary>
+public interface ISchoolYearProvider
+{
+    Task<IReadOnlyList<string>> ListAsync(CancellationToken ct = default);
+    Task<string?> GetActiveAsync(CancellationToken ct = default);
+    Task SetActiveAsync(string schoolYear, CancellationToken ct = default);
+    event Action<string>? ActiveYearChanged;
+}
+
+/// <summary>
+/// Awaited work that must finish before a school-year switch completes (e.g. the
+/// official stage rules of the new year). Handlers run inside
+/// <see cref="ISchoolYearProvider.SetActiveAsync"/>, before
+/// <see cref="ISchoolYearProvider.ActiveYearChanged"/> is raised, so pages the
+/// shell re-opens after the switch already see the provisioned data.
+/// </summary>
+public interface ISchoolYearActivationHooks
+{
+    void AddActivationHandler(Func<string, CancellationToken, Task> handler);
+}

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Services;
 using Pencil2.App.Students;
 using Pencil2.Application.Auth;
@@ -30,6 +31,13 @@ public sealed class StudentCardViewModelTests
             Task.FromResult(true);
 
         public void Toast(string message, bool isError = false) => Toasts.Add(message);
+    }
+
+    private sealed class StubErrors : ICommandErrorSink
+    {
+        public void Report(Exception exception)
+        {
+        }
     }
 
     private sealed class StubGradeStore(IReadOnlyList<GradeRecord> rows) : IGradeStore
@@ -99,7 +107,8 @@ public sealed class StudentCardViewModelTests
         new(
             cards,
             host.Services.GetRequiredService<StudentQueryService>(),
-            prompts);
+            prompts,
+            new StubErrors());
 
     [Fact]
     public async Task LoadUnknownCodeSetsNotFoundAndToasts()
@@ -192,6 +201,25 @@ public sealed class StudentCardViewModelTests
             Assert.Equal(2, vm.Card.Kpis.GradeCount);
             Assert.Equal(14.0, vm.Card.Kpis.Max);
             Assert.Equal(12.0, vm.Card.Kpis.Min);
+        }
+    }
+
+    [Fact]
+    public async Task LoadAsyncWithInvalidYearToastsAndResetsBusy()
+    {
+        var signedIn = await SignedInHostAsync();
+        using (signedIn.Host)
+        {
+            var prompts = new StubPrompts();
+            var vm = CreateVm(signedIn.Host, signedIn.Cycle, Cards(signedIn.Cycle), prompts);
+            vm.StudentCode = "G9";
+            vm.SchoolYear = "bogus";
+
+            await vm.LoadAsync();
+
+            Assert.Null(vm.Card);
+            Assert.False(vm.IsBusy);
+            Assert.Single(prompts.Toasts);
         }
     }
 

@@ -10,15 +10,17 @@
 // so a crash at any point still leaves an unlockable key file.
 //
 // Rotation cannot rewrap a slot whose secret is not presented (the recovery secret
-// is never kept in memory), so the master is stable across password changes. The
-// threat model documents the consequence: an old keys.json plus the old password
-// reveals the master, but not the current DB key; opening the live database still
-// requires the current key file.
+// is never kept in memory), so the master is stable across password changes.
+// D-HP1: an old keys.json plus its old password/recovery key reveals the master
+// permanently; if the attacker also copies the current keys.json, that master
+// unseals the current DB key. See threat-model.md section 5. Backup sidecars
+// therefore carry only the DPAPI slot, and full new-master rotation is pending.
 //
 // Requires NuGet: System.Security.Cryptography.ProtectedData (Windows-only app).
 
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Pencil2.Infrastructure.Encryption;
 
@@ -170,7 +172,10 @@ public sealed class DatabaseKeyManager
     public static byte[] UnlockKeyFileWithDpapi(string keyFilePath, string? probeDbPath = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(keyFilePath);
-        KeyFile file = LoadFile(keyFilePath);
+        // Backup sidecars intentionally omit the password/recovery slots: restore
+        // only uses DPAPI, and keeping an old password slot beside a pre-rotation
+        // backup would let the old password unwrap the stable master.
+        KeyFile file = LoadFileForDpapi(keyFilePath);
         byte[] master = TryUnwrap(
                 () => UnprotectDpapi(Convert.FromBase64String(file.DpapiWrappedKey)))
             ?? throw new KeyUnlockException(
@@ -205,23 +210,92 @@ public sealed class DatabaseKeyManager
     }
 
     /// <summary>
+    /// Writes a backup sidecar containing only the DPAPI-wrapped slots. A restore
+    /// only needs DPAPI; omitting the password and recovery slots prevents an old
+    /// secret from unwrapping the stable master through a pre-rotation sidecar.
+    /// </summary>
+    public static void WriteDpapiOnlyKeyFile(string sourcePath, string destinationPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath);
+
+        // Validate the source as a real key file before exporting a reduced copy.
+        _ = LoadFile(sourcePath);
+        JsonObject root = JsonNode.Parse(File.ReadAllText(sourcePath)) as JsonObject
+            ?? throw new KeyUnlockException("Key file is corrupt.");
+        root["Password"] = null;
+        root["Recovery"] = null;
+        if (root["Pending"] is JsonObject pending)
+        {
+            pending["Password"] = null;
+            pending["Recovery"] = null;
+        }
+
+        string tempPath = destinationPath + ".tmp";
+        try
+        {
+            using (var stream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
+            using (var writer = new StreamWriter(
+                stream,
+                new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false)))
+            {
+                writer.Write(root.ToJsonString());
+                writer.Flush();
+                stream.Flush(flushToDisk: true);
+            }
+
+            if (File.Exists(destinationPath))
+            {
+                File.Replace(tempPath, destinationPath, destinationBackupFileName: null);
+            }
+            else
+            {
+                File.Move(tempPath, destinationPath);
+            }
+        }
+        catch
+        {
+            TryDeleteFile(tempPath);
+            throw;
+        }
+    }
+
+    /// <summary>
     /// Re-wraps the password slot under <paramref name="newPassword"/> and rotates
     /// the DB key, so the old password and any older keys.json stop opening the
-    /// live database. The recovery and DPAPI slots are preserved.
+    /// live database. The recovery and DPAPI slots are preserved. The caller owns
+    /// the returned key buffer and must zero it after provisioning the live key
+    /// source (<see cref="DatabaseKeySource.Provision"/>).
     /// </summary>
-    public void ChangePassword(byte[] dbKey, string newPassword)
+    public byte[] ChangePassword(byte[] dbKey, string newPassword)
     {
         ArgumentNullException.ThrowIfNull(dbKey);
         ArgumentException.ThrowIfNullOrWhiteSpace(newPassword);
-        byte[] rotated = RotateDbKey(dbKey, newPassword, out _);
-        CryptographicOperations.ZeroMemory(rotated);
+        return RotateDbKey(dbKey, newPassword, out _);
     }
 
     /// <summary>
     /// Rotates the DB key and replaces the recovery slot; the old recovery key can
     /// no longer open the live database. Returns the new formatted recovery key.
+    /// The rotated DB key is zeroed here because this overload has no way to
+    /// update the live key source.
     /// </summary>
     public string RegenerateRecoveryKey(byte[] dbKey, string? currentPassword = null)
+    {
+        string recoveryKey = RegenerateRecoveryKey(dbKey, out byte[] rotatedDbKey, currentPassword);
+        CryptographicOperations.ZeroMemory(rotatedDbKey);
+        return recoveryKey;
+    }
+
+    /// <summary>
+    /// Rotates the DB key and replaces the recovery slot, returning both the new
+    /// formatted recovery key and the rotated DB key. The caller owns the returned
+    /// DB key buffer and must zero it after provisioning the live key source.
+    /// </summary>
+    public string RegenerateRecoveryKey(
+        byte[] dbKey,
+        out byte[] rotatedDbKey,
+        string? currentPassword = null)
     {
         ArgumentNullException.ThrowIfNull(dbKey);
         KeyFile file = LoadAndVerify(dbKey, out byte[] masterKey);
@@ -233,8 +307,16 @@ public sealed class DatabaseKeyManager
                 masterKey,
                 currentPassword is null ? file.Password : WrapWithPassword(masterKey, currentPassword),
                 recoveryRaw);
-            CryptographicOperations.ZeroMemory(newKey);
-            return RecoveryKey.Format(recoveryRaw);
+            try
+            {
+                rotatedDbKey = newKey;
+                return RecoveryKey.Format(recoveryRaw);
+            }
+            catch
+            {
+                CryptographicOperations.ZeroMemory(newKey);
+                throw;
+            }
         }
         finally
         {
@@ -630,6 +712,38 @@ public sealed class DatabaseKeyManager
 
     private KeyFile Load() => LoadFile(_keyFilePath);
 
+    private static KeyFile LoadFileForDpapi(string keyFilePath)
+    {
+        if (!File.Exists(keyFilePath))
+        {
+            throw new KeyUnlockException("Key file is missing; run first-time setup.");
+        }
+
+        string json = File.ReadAllText(keyFilePath);
+        KeyFile? file;
+        try
+        {
+            file = JsonSerializer.Deserialize<KeyFile>(json);
+        }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException)
+        {
+            throw new KeyUnlockException("Key file is corrupt.", ex);
+        }
+
+        // Backup sidecars legitimately omit Password/Recovery; DPAPI restore only
+        // needs the wrapped master and the sealed data key.
+        if (file is null
+            || file.Version is not (1 or 2)
+            || string.IsNullOrWhiteSpace(file.DpapiWrappedKey)
+            || (file.Version == 2 && !IsUsableSealedKey(file.DataKey))
+            || (file.Pending is not null && !IsUsableDpapiPending(file.Pending)))
+        {
+            throw new KeyUnlockException("Key file is corrupt.");
+        }
+
+        return file;
+    }
+
     private static KeyFile LoadFile(string keyFilePath)
     {
         if (!File.Exists(keyFilePath))
@@ -679,6 +793,10 @@ public sealed class DatabaseKeyManager
         !string.IsNullOrWhiteSpace(pending.DpapiWrappedKey)
         && IsUsableSlot(pending.Password)
         && IsUsableSlot(pending.Recovery)
+        && IsUsableSealedKey(pending.DataKey);
+
+    private static bool IsUsableDpapiPending(PendingKey pending) =>
+        !string.IsNullOrWhiteSpace(pending.DpapiWrappedKey)
         && IsUsableSealedKey(pending.DataKey);
 
     private void Save(KeyFile file)

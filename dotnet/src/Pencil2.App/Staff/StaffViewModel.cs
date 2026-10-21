@@ -1,36 +1,42 @@
 // M6 staff view model: daily attendance, teacher absences, compensation,
 // performance + M10 small domains (inspectors, events, tags, notifications).
 
-using System.ComponentModel;
-using System.Runtime.CompilerServices;
+using System.Windows.Input;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.Application.Teachers;
 using Pencil2.Domain.Teachers;
 
 namespace Pencil2.App.Staff;
 
-public sealed class StaffViewModel : INotifyPropertyChanged, IPageActivation
+public sealed class StaffViewModel : PageViewModel, IPageActivation
 {
     private readonly StaffRecordsService _records;
     private readonly SmallDomainService _small;
     private readonly ISmallDomainRepository _smallRepo;
     private readonly IStaffRecordsRepository _attendance;
     private readonly ISchoolYearProvider? _schoolYears;
-    private bool _isBusy;
     private string? _statusMessage;
 
-    public StaffViewModel(StaffRecordsService records, SmallDomainService small,
+    public StaffViewModel(
+        StaffRecordsService records, SmallDomainService small,
         ISmallDomainRepository smallRepo, IStaffRecordsRepository attendance,
-        ISchoolYearProvider? schoolYears = null)
+        ICommandErrorSink errors, ISchoolYearProvider? schoolYears = null)
+        : base(errors)
     {
         _records = records;
         _small = small;
         _smallRepo = smallRepo;
         _attendance = attendance;
         _schoolYears = schoolYears;
+        RefreshAttendanceCommand = GuardedCommand(ct => RefreshAttendanceAsync(_attendance, ct));
+        RefreshNotificationsCommand =
+            GuardedCommand<bool>((unreadOnly, ct) => RefreshNotificationsAsync(unreadOnly, ct));
     }
 
-    public event PropertyChangedEventHandler? PropertyChanged;
+    public ICommand RefreshAttendanceCommand { get; }
+
+    public ICommand RefreshNotificationsCommand { get; }
 
     public string SchoolYear { get; set; } = string.Empty;
     public DateOnly Date { get; set; } = DateOnly.FromDateTime(DateTime.Today);
@@ -59,12 +65,6 @@ public sealed class StaffViewModel : INotifyPropertyChanged, IPageActivation
     public List<StaffAttendanceDay> Attendance { get; private set; } = [];
     public List<Notification> Notifications { get; private set; } = [];
 
-    public bool IsBusy
-    {
-        get => _isBusy;
-        private set => SetProperty(ref _isBusy, value);
-    }
-
     public string? StatusMessage
     {
         get => _statusMessage;
@@ -73,7 +73,7 @@ public sealed class StaffViewModel : INotifyPropertyChanged, IPageActivation
 
     public async Task RefreshAttendanceAsync(IStaffRecordsRepository repo, CancellationToken ct = default)
     {
-        IsBusy = true;
+        using IDisposable busy = BeginBusy();
         try
         {
             var (year, date) = (SchoolYear, Date);
@@ -87,104 +87,50 @@ public sealed class StaffViewModel : INotifyPropertyChanged, IPageActivation
         }
         catch (Exception ex)
         {
-            // Called from fire-and-forget commands; surface the failure on the page
-            // instead of leaving an unobserved task (H2/H17).
+            // A failed refresh surfaces on the page instead of leaving it empty (H2/H17).
             StatusMessage = ex.Message;
-        }
-        finally
-        {
-            IsBusy = false;
         }
     }
 
     public async Task<bool> MarkAttendanceAsync(StaffAttendanceDay day, CancellationToken ct = default)
     {
-        IsBusy = true;
-        try
-        {
-            string? error = await Task.Run(() => _records.UpsertAttendance(day, ct), ct).ConfigureAwait(true);
-            StatusMessage = error ?? "تم تسجيل الحضور";
-            return error is null;
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        using IDisposable busy = BeginBusy();
+        string? error = await Task.Run(() => _records.UpsertAttendance(day, ct), ct).ConfigureAwait(true);
+        StatusMessage = error ?? "تم تسجيل الحضور";
+        return error is null;
     }
 
     public async Task<bool> AddAbsenceAsync(TeacherAbsence absence, CancellationToken ct = default)
     {
-        IsBusy = true;
-        try
-        {
-            string? error = await Task.Run(() => _records.AddAbsence(absence, ct), ct).ConfigureAwait(true);
-            StatusMessage = error ?? "تم تسجيل الغياب";
-            return error is null;
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        using IDisposable busy = BeginBusy();
+        string? error = await Task.Run(() => _records.AddAbsence(absence, ct), ct).ConfigureAwait(true);
+        StatusMessage = error ?? "تم تسجيل الغياب";
+        return error is null;
     }
 
     public async Task<bool> AddCompensationAsync(CompensationEntry entry, CancellationToken ct = default)
     {
-        IsBusy = true;
-        try
-        {
-            string? error = await Task.Run(() => _records.AddCompensation(entry, ct), ct).ConfigureAwait(true);
-            StatusMessage = error ?? "تم تسجيل التعويض";
-            return error is null;
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        using IDisposable busy = BeginBusy();
+        string? error = await Task.Run(() => _records.AddCompensation(entry, ct), ct).ConfigureAwait(true);
+        StatusMessage = error ?? "تم تسجيل التعويض";
+        return error is null;
     }
 
     public async Task RefreshNotificationsAsync(bool unreadOnly, CancellationToken ct = default)
     {
-        IsBusy = true;
-        try
-        {
-            var rows = await Task.Run(() => _smallRepo.ListNotifications(unreadOnly, ct), ct)
-                .ConfigureAwait(true);
-            Notifications = rows.ToList();
-            OnPropertyChanged(nameof(Notifications));
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        using IDisposable busy = BeginBusy();
+        var rows = await Task.Run(() => _smallRepo.ListNotifications(unreadOnly, ct), ct)
+            .ConfigureAwait(true);
+        Notifications = rows.ToList();
+        OnPropertyChanged(nameof(Notifications));
     }
 
-    public async Task NotifyAsync(string title, string? body, string? mention, int? actorUserId,
+    public async Task NotifyAsync(string title, string? body, string? mention, long? actorUserId,
         CancellationToken ct = default)
     {
-        IsBusy = true;
-        try
-        {
-            await Task.Run(() => _small.Notify(title, body, mention, actorUserId, ct), ct)
-                .ConfigureAwait(true);
-            StatusMessage = "تم إرسال الإشعار";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        using IDisposable busy = BeginBusy();
+        await Task.Run(() => _small.Notify(title, body, mention, actorUserId, ct), ct)
+            .ConfigureAwait(true);
+        StatusMessage = "تم إرسال الإشعار";
     }
-
-    private void SetProperty<T>(ref T field, T value, [CallerMemberName] string? name = null)
-    {
-        if (EqualityComparer<T>.Default.Equals(field, value))
-        {
-            return;
-        }
-
-        field = value;
-        OnPropertyChanged(name);
-    }
-
-    private void OnPropertyChanged(string? name) =>
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }

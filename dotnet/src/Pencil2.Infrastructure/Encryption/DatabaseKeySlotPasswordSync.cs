@@ -43,7 +43,20 @@ public sealed class DatabaseKeySlotPasswordSync : IDatabaseKeyPasswordSlot
             }
 
             // PBKDF2 + SQLCipher rekey are CPU/file bound: keep them off the UI thread.
-            await Task.Run(() => _keys.ChangePassword(dbKey, newPassword), ct).ConfigureAwait(false);
+            byte[] rotated = await Task.Run(
+                () => _keys.ChangePassword(dbKey, newPassword),
+                ct).ConfigureAwait(false);
+            try
+            {
+                // P1: the live key source must follow the rekey immediately. A
+                // second rotation in this session verifies against the new key.
+                _keySource.Provision(rotated);
+            }
+            finally
+            {
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(rotated);
+            }
+
             return true;
         }
         finally
