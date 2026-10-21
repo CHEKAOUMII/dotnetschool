@@ -323,7 +323,9 @@ public sealed class CoefficientRuleEntityConfiguration : IEntityTypeConfiguratio
         builder.Property(e => e.CreatedAt).HasColumnName("created_at");
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at");
         builder.Property(e => e.DeletedAt).HasColumnName("deleted_at");
-        builder.HasIndex(e => new { e.RuleSetId, e.CycleCode, e.LevelCode, e.StreamCode, e.SubjectCode, e.Source }).IsUnique();
+        builder.HasIndex(e => new { e.RuleSetId, e.CycleCode, e.LevelCode, e.StreamCode, e.SubjectCode, e.Source })
+            .IsUnique()
+            .HasFilter("deleted_at IS NULL");
     }
 }
 
@@ -351,7 +353,9 @@ public sealed class ExamCountRuleEntityConfiguration : IEntityTypeConfiguration<
         builder.Property(e => e.CreatedAt).HasColumnName("created_at");
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at");
         builder.Property(e => e.DeletedAt).HasColumnName("deleted_at");
-        builder.HasIndex(e => new { e.RuleSetId, e.CycleCode, e.LevelCode, e.SubjectCode, e.Source }).IsUnique();
+        builder.HasIndex(e => new { e.RuleSetId, e.CycleCode, e.LevelCode, e.SubjectCode, e.Source })
+            .IsUnique()
+            .HasFilter("deleted_at IS NULL");
     }
 }
 
@@ -381,6 +385,8 @@ public sealed class SubjectWeightRuleEntityConfiguration : IEntityTypeConfigurat
         builder.Property(e => e.CreatedAt).HasColumnName("created_at");
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at");
         builder.Property(e => e.DeletedAt).HasColumnName("deleted_at");
-        builder.HasIndex(e => new { e.RuleSetId, e.CycleCode, e.SubjectCode, e.Source }).IsUnique();
+        builder.HasIndex(e => new { e.RuleSetId, e.CycleCode, e.SubjectCode, e.Source })
+            .IsUnique()
+            .HasFilter("deleted_at IS NULL");
     }
 }

@@ -36,7 +36,8 @@ dev database; encryption is a runtime connection concern, not a schema concern.
 
 **Decision D1: recreate every existing dev DB.** The baseline has been
 regenerated several times while the project is still pre-release; the current id
-is `20261021023935_0001_Baseline` (hardening Task 6: audit actor is `long`). A
+is `20261021034657_0001_Baseline` (hardening Task 8: rule natural-key
+indexes are partial on `deleted_at`). A
 database created from an older baseline still lists the old migration id in
 `__EFMigrationsHistory`, so the next startup sees the new baseline as *pending*
 and tries to re-create tables that already exist. There is deliberately **no

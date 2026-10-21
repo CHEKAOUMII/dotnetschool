@@ -42,8 +42,8 @@ Remove an entry in `AppComposition.AddPencil2Application` as each adapter lands.
 
 ## Hardening pass (2026-10-21)
 
-Tasks 1–7 of `hardening-plan.md` are complete. Full suite green at 1,265 tests (Domain 14, Application 687,
-Infrastructure 326, App 238).
+Tasks 1–8 of `hardening-plan.md` are complete. Full suite green at 1,272 tests (Domain 14, Application 687,
+Infrastructure 333, App 238).
 
 - Task 1: baseline remeasured — 32 tables, 1,235 tests.
 - Task 2: startup/design-time fail closed unless `PRAGMA cipher_version` proves SQLCipher is active.
@@ -57,3 +57,6 @@ Infrastructure 326, App 238).
   so `EntityId`/`AfterJson` carry the real key; actor ids are `long?`; baseline regenerated (D-HP3).
 - Task 7: users, cycle access, page role overrides, settings and school identity are audited; password hashes are
   redacted as `"***"`; composite keys are addressable; each committed import run writes one `Imported` row (D-HP4).
+- Task 8: rule resets and seed retirements soft-delete through tracked removals; the three rule natural-key unique
+  indexes are partial, so a reset value can be re-added; a source-scan test bans non-allowlisted EF bulk writes in
+  Infrastructure; baseline regenerated (D-HP5).

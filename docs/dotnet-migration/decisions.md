@@ -71,4 +71,13 @@ Dated entries; G0 approval pending. Numbers D-001… are discovery-local.
   `IImportAuditSink`/`EfImportAuditSink` after the committer returns (`EntityId` = import kind). Preview/dry runs and
   no-op Import Center runs write none. The Import Center event is not yet atomic with its committer; a unit of work
   (Task 10) can fold it into the same transaction.
+- D-HP5: Soft-deletable rule rows are no longer hard-deleted. `Reset*ToOfficialAsync` and the `RuleProvisioner`
+  retire paths use tracked `Remove`, so the interceptor writes `deleted_at` and the rows survive as history;
+  `rule_change_log` rows and the reported inserted/updated/deleted counts are unchanged. The natural-key UNIQUE
+  indexes on `subject_coefficients`, `exam_count_rules` and `subject_weight_rules` are now partial
+  (`deleted_at IS NULL`), so a reset custom value can be re-added under the same key. Official rows already
+  soft-deleted are still never resurrected (existing policy): a key retired by one seed that reappears in a later
+  seed for the same year stays inactive; the next school year builds a fresh set from the current seed. A
+  source-scan test rejects any non-allowlisted `ExecuteDelete`/`ExecuteUpdate` in Infrastructure. Baseline
+  regenerated as `20261021034657_0001_Baseline`.
 

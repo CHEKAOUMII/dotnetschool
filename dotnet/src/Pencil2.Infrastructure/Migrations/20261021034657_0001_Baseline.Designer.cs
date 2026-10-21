@@ -11,7 +11,7 @@ using Pencil2.Infrastructure.Data;
 namespace Pencil2.Infrastructure.Migrations
 {
     [DbContext(typeof(Pencil2DbContext))]
-    [Migration("20261021023935_0001_Baseline")]
+    [Migration("20261021034657_0001_Baseline")]
     partial class _0001_Baseline
     {
         /// <inheritdoc />
@@ -314,7 +314,8 @@ namespace Pencil2.Infrastructure.Migrations
 
                     b.Property<string>("PasswordHash")
                         .HasColumnType("TEXT")
-                        .HasColumnName("password_hash");
+                        .HasColumnName("password_hash")
+                        .HasAnnotation("Audit:Redacted", true);
 
                     b.Property<string>("Role")
                         .IsRequired()
@@ -421,7 +422,8 @@ namespace Pencil2.Infrastructure.Migrations
                     b.HasIndex("StreamCode", "CycleCode");
 
                     b.HasIndex("RuleSetId", "CycleCode", "LevelCode", "StreamCode", "SubjectCode", "Source")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("deleted_at IS NULL");
 
                     b.ToTable("subject_coefficients", null, t =>
                         {
@@ -782,7 +784,8 @@ namespace Pencil2.Infrastructure.Migrations
                     b.HasIndex("LevelCode", "CycleCode");
 
                     b.HasIndex("RuleSetId", "CycleCode", "LevelCode", "SubjectCode", "Source")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("deleted_at IS NULL");
 
                     b.ToTable("exam_count_rules", null, t =>
                         {
@@ -1299,7 +1302,8 @@ namespace Pencil2.Infrastructure.Migrations
                     b.HasIndex("SubjectCode");
 
                     b.HasIndex("RuleSetId", "CycleCode", "SubjectCode", "Source")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("deleted_at IS NULL");
 
                     b.ToTable("subject_weight_rules", null, t =>
                         {

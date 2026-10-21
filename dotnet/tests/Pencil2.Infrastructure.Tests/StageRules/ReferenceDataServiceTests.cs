@@ -130,7 +130,7 @@ public sealed class ReferenceDataServiceTests
     }
 
     [Fact]
-    public async Task ResetHardDeletesTheCustomRowAndLogsTheOldValue()
+    public async Task ResetSoftDeletesTheCustomRowAndAllowsReAddingTheSameKey()
     {
         await using ReferenceDataFixture fixture = await ReferenceDataFixture.CreateAsync();
         EfReferenceDataService service = fixture.CreateService();
@@ -142,9 +142,14 @@ public sealed class ReferenceDataServiceTests
 
         await using (Pencil2DbContext db = fixture.Factory.CreateDbContext())
         {
+            CoefficientRule retired = await db.CoefficientRules.IgnoreQueryFilters()
+                .SingleAsync(row => row.Source == RuleSource.Custom);
+            Assert.NotNull(retired.DeletedAt);
+            Assert.Equal(6, retired.Coefficient);
             Assert.Equal(
                 0,
-                await db.CoefficientRules.IgnoreQueryFilters().CountAsync(row => row.Source == RuleSource.Custom));
+                await db.CoefficientRules.CountAsync(row => row.Source == RuleSource.Custom));
+
             RuleChangeLog log = await db.RuleChangeLogs.SingleAsync(row => row.Action == RuleChangeActions.ResetOfficial);
             Assert.Null(log.NewValue);
             using JsonDocument oldValue = JsonDocument.Parse(log.OldValue!);
@@ -157,6 +162,83 @@ public sealed class ReferenceDataServiceTests
         Assert.Null(math.CustomCoefficient);
         Assert.Equal(4, math.EffectiveCoefficient);
         Assert.Equal("official", math.Source);
+
+        // The natural-key UNIQUE index is partial, so the same key can come back.
+        RuleEditResult readded = await service.UpsertCustomCoefficientAsync(
+            Year, Coefficient("MATH", 7), "تصحيح جديد", null);
+        Assert.True(readded.Ok, readded.ErrorCode);
+
+        await using (Pencil2DbContext db = fixture.Factory.CreateDbContext())
+        {
+            List<CoefficientRule> custom = await db.CoefficientRules.IgnoreQueryFilters()
+                .Where(row => row.Source == RuleSource.Custom)
+                .ToListAsync();
+            Assert.Equal(2, custom.Count);
+            Assert.Single(custom, row => row.DeletedAt == null && row.Coefficient == 7);
+            Assert.Single(custom, row => row.DeletedAt != null && row.Coefficient == 6);
+        }
+    }
+
+    [Fact]
+    public async Task ExamCountAndWeightResetsSoftDeleteTheCustomRowsAndAllowReAddingTheSameKey()
+    {
+        await using ReferenceDataFixture fixture = await ReferenceDataFixture.CreateAsync();
+        EfReferenceDataService service = fixture.CreateService();
+
+        ExamCountEdit examCount = new()
+        {
+            CycleCode = Qualifiant, LevelCode = "TC", SubjectCode = "MATH", ExamCount = 5,
+        };
+        SubjectWeightEdit weight = new()
+        {
+            CycleCode = Collegial, SubjectCode = "TECHNOLOGY", ExamWeightBps = 7500, ActivityWeightBps = 2500,
+        };
+        Assert.True((await service.UpsertCustomExamCountAsync(Year, examCount, "عدد", null)).Ok);
+        Assert.True((await service.UpsertCustomWeightAsync(Year, weight, "نسبة", null)).Ok);
+
+        Assert.True((await service.ResetExamCountToOfficialAsync(
+            Year, Qualifiant, "TC", "MATH", "إرجاع", null)).Ok);
+        Assert.True((await service.ResetWeightToOfficialAsync(
+            Year, Collegial, "TECHNOLOGY", "إرجاع", null)).Ok);
+
+        await using (Pencil2DbContext db = fixture.Factory.CreateDbContext())
+        {
+            ExamCountRule retiredExam = await db.ExamCountRules.IgnoreQueryFilters()
+                .SingleAsync(row => row.Source == RuleSource.Custom);
+            Assert.NotNull(retiredExam.DeletedAt);
+            SubjectWeightRule retiredWeight = await db.SubjectWeightRules.IgnoreQueryFilters()
+                .SingleAsync(row => row.Source == RuleSource.Custom);
+            Assert.NotNull(retiredWeight.DeletedAt);
+
+            Assert.Equal(0, await db.ExamCountRules.CountAsync(row => row.Source == RuleSource.Custom));
+            Assert.Equal(0, await db.SubjectWeightRules.CountAsync(row => row.Source == RuleSource.Custom));
+            Assert.Equal(
+                2,
+                await db.RuleChangeLogs.CountAsync(row => row.Action == RuleChangeActions.ResetOfficial));
+        }
+
+        examCount.ExamCount = 4;
+        weight.ExamWeightBps = 8000;
+        weight.ActivityWeightBps = 2000;
+        Assert.True((await service.UpsertCustomExamCountAsync(Year, examCount, "عدد جديد", null)).Ok);
+        Assert.True((await service.UpsertCustomWeightAsync(Year, weight, "نسبة جديدة", null)).Ok);
+
+        await using (Pencil2DbContext db = fixture.Factory.CreateDbContext())
+        {
+            List<ExamCountRule> examRows = await db.ExamCountRules.IgnoreQueryFilters()
+                .Where(row => row.Source == RuleSource.Custom)
+                .ToListAsync();
+            Assert.Equal(2, examRows.Count);
+            Assert.Single(examRows, row => row.DeletedAt == null && row.ExamCount == 4);
+            Assert.Single(examRows, row => row.DeletedAt != null && row.ExamCount == 5);
+
+            List<SubjectWeightRule> weightRows = await db.SubjectWeightRules.IgnoreQueryFilters()
+                .Where(row => row.Source == RuleSource.Custom)
+                .ToListAsync();
+            Assert.Equal(2, weightRows.Count);
+            Assert.Single(weightRows, row => row.DeletedAt == null && row.ExamWeightBps == 8000);
+            Assert.Single(weightRows, row => row.DeletedAt != null && row.ExamWeightBps == 7500);
+        }
     }
 
     [Fact]

@@ -298,7 +298,7 @@ public sealed class RuleProvisionerTests
     }
 
     [Fact]
-    public async Task VersionBumpInsertsNewKeysAndHardDeletesRetiredOnes()
+    public async Task VersionBumpInsertsNewKeysAndSoftDeletesRetiredOnes()
     {
         (Pencil2DbContextFactory factory, string dbPath) = CreateFactory();
         try
@@ -333,9 +333,17 @@ public sealed class RuleProvisionerTests
                     && row.LevelCode == "1APIC"
                     && row.SubjectCode == "TECHNOLOGY"));
 
-                // Retired official rows are removed physically (not soft-deleted).
-                Assert.Equal(0, await db.CoefficientRules.IgnoreQueryFilters()
-                    .CountAsync(row => row.DeletedAt != null));
+                // Retired official rows are kept, with deleted_at set.
+                CoefficientRule retired = await db.CoefficientRules.IgnoreQueryFilters().SingleAsync(row =>
+                    row.Source == RuleSource.Official
+                    && row.CycleCode == CycleCodes.Collegial
+                    && row.LevelCode == "3APIC"
+                    && row.SubjectCode == "TECHNOLOGY");
+                Assert.NotNull(retired.DeletedAt);
+                Assert.Equal(1, retired.Coefficient);
+                Assert.Equal(
+                    1,
+                    await db.CoefficientRules.IgnoreQueryFilters().CountAsync(row => row.DeletedAt != null));
 
                 List<RuleChangeLog> logs = await db.RuleChangeLogs.AsNoTracking()
                     .Where(row => row.TableName == "subject_coefficients")
@@ -345,8 +353,8 @@ public sealed class RuleProvisionerTests
                 Assert.Contains(logs, log => log.OldValue is null && log.NewValue is not null);
             }
 
-            // Re-adding the retired key proves it was hard-deleted: a soft-deleted row
-            // would still occupy the non-partial UNIQUE index and fail this insert.
+            // Soft-deleted official rows are never resurrected: the key the v3 seed
+            // retired stays inactive even though the v4 snapshot lists it again.
             RuleProvisionResult restore;
             await using (Pencil2DbContext db = factory.CreateDbContext())
             {
@@ -356,8 +364,21 @@ public sealed class RuleProvisionerTests
                     ReferenceDataLoader.Load() with { SeedVersion = 4 });
             }
 
-            Assert.Equal(1, restore.Inserted);
+            Assert.Equal(0, restore.Inserted);
             Assert.Equal(1, restore.Deleted);
+
+            await using (Pencil2DbContext db = factory.CreateDbContext())
+            {
+                CoefficientRule technology = await db.CoefficientRules.IgnoreQueryFilters()
+                    .SingleAsync(row => row.Source == RuleSource.Official
+                        && row.CycleCode == CycleCodes.Collegial
+                        && row.LevelCode == "3APIC"
+                        && row.SubjectCode == "TECHNOLOGY");
+                Assert.NotNull(technology.DeletedAt);
+                Assert.Equal(
+                    2,
+                    await db.CoefficientRules.IgnoreQueryFilters().CountAsync(row => row.DeletedAt != null));
+            }
         }
         finally
         {

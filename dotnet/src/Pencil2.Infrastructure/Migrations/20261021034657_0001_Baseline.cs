@@ -963,7 +963,8 @@ namespace Pencil2.Infrastructure.Migrations
                 name: "IX_exam_count_rules_rule_set_id_cycle_code_level_code_subject_code_source",
                 table: "exam_count_rules",
                 columns: new[] { "rule_set_id", "cycle_code", "level_code", "subject_code", "source" },
-                unique: true);
+                unique: true,
+                filter: "deleted_at IS NULL");
 
             migrationBuilder.CreateIndex(
                 name: "IX_exam_count_rules_subject_code",
@@ -1127,7 +1128,8 @@ namespace Pencil2.Infrastructure.Migrations
                 name: "IX_subject_coefficients_rule_set_id_cycle_code_level_code_stream_code_subject_code_source",
                 table: "subject_coefficients",
                 columns: new[] { "rule_set_id", "cycle_code", "level_code", "stream_code", "subject_code", "source" },
-                unique: true);
+                unique: true,
+                filter: "deleted_at IS NULL");
 
             migrationBuilder.CreateIndex(
                 name: "IX_subject_coefficients_stream_code_cycle_code",
@@ -1148,7 +1150,8 @@ namespace Pencil2.Infrastructure.Migrations
                 name: "IX_subject_weight_rules_rule_set_id_cycle_code_subject_code_source",
                 table: "subject_weight_rules",
                 columns: new[] { "rule_set_id", "cycle_code", "subject_code", "source" },
-                unique: true);
+                unique: true,
+                filter: "deleted_at IS NULL");
 
             migrationBuilder.CreateIndex(
                 name: "IX_subject_weight_rules_subject_code",

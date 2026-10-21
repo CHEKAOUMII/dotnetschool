@@ -2,9 +2,10 @@
 // One active set per school year (revision 1), created by this class from the
 // ReferenceDataLoader snapshot; every rule row carries Source = official.
 // A newer seed version syncs ONLY the official rows of that set: insert missing
-// keys, update changed scalar values, hard-delete retired keys, and record one
-// seed_update log row per touched key. Custom rows, soft-deleted rows and other
-// school years are never touched. All writes share one explicit transaction.
+// keys, update changed scalar values, soft-delete retired keys through a tracked
+// Remove, and record one seed_update log row per touched key. Custom rows,
+// soft-deleted rows and other school years are never modified. All writes share
+// one explicit transaction.
 //
 // Guards:
 // - CreateOnly mode (any year that is not the school's persisted year) creates a
@@ -282,8 +283,9 @@ public static class RuleProvisioner
         string reason,
         CancellationToken ct)
     {
-        // Soft-deleted official rows are loaded too: their keys are left alone
-        // (never resurrected), and re-inserting them would hit the UNIQUE key.
+        // Soft-deleted official rows are loaded too: they are never resurrected
+        // (the same rule that protected them under the old non-partial UNIQUE
+        // index), so their keys stay out of the active dictionary.
         List<CoefficientRule> official = await db.CoefficientRules
             .IgnoreQueryFilters()
             .Where(row => row.RuleSetId == ruleSetId && row.Source == RuleSource.Official)
@@ -345,7 +347,7 @@ public static class RuleProvisioner
             updated++;
         }
 
-        List<int> retired = [];
+        List<CoefficientRule> retired = [];
         foreach (KeyValuePair<(string, string, string, string), CoefficientRule> pair in byKey)
         {
             if (seen.Contains(pair.Key))
@@ -361,19 +363,12 @@ public static class RuleProvisioner
                 CoefficientValue(pair.Value.Coefficient),
                 null,
                 reason));
-            retired.Add(pair.Value.Id);
+            retired.Add(pair.Value);
         }
 
-        if (retired.Count > 0)
-        {
-            // Hard delete: Remove would be turned into a soft delete by the audit
-            // interceptor, and the non-partial UNIQUE key would then reject a
-            // later re-insert of the same natural key.
-            await db.CoefficientRules
-                .Where(row => retired.Contains(row.Id))
-                .ExecuteDeleteAsync(ct)
-                .ConfigureAwait(false);
-        }
+        // Tracked removal: the audit interceptor turns it into deleted_at, so the
+        // retired row stays in the table as history instead of being destroyed.
+        db.CoefficientRules.RemoveRange(retired);
 
         return (inserted, updated, retired.Count);
     }
@@ -445,7 +440,7 @@ public static class RuleProvisioner
             updated++;
         }
 
-        List<int> retired = [];
+        List<ExamCountRule> retired = [];
         foreach (KeyValuePair<(string, string, string), ExamCountRule> pair in byKey)
         {
             if (seen.Contains(pair.Key))
@@ -461,16 +456,10 @@ public static class RuleProvisioner
                 ExamCountValue(pair.Value.ExamCount),
                 null,
                 reason));
-            retired.Add(pair.Value.Id);
+            retired.Add(pair.Value);
         }
 
-        if (retired.Count > 0)
-        {
-            await db.ExamCountRules
-                .Where(row => retired.Contains(row.Id))
-                .ExecuteDeleteAsync(ct)
-                .ConfigureAwait(false);
-        }
+        db.ExamCountRules.RemoveRange(retired);
 
         return (inserted, updated, retired.Count);
     }
@@ -544,7 +533,7 @@ public static class RuleProvisioner
             updated++;
         }
 
-        List<int> retired = [];
+        List<SubjectWeightRule> retired = [];
         foreach (KeyValuePair<(string, string), SubjectWeightRule> pair in byKey)
         {
             if (seen.Contains(pair.Key))
@@ -560,16 +549,10 @@ public static class RuleProvisioner
                 WeightValue(pair.Value.ExamWeightBps, pair.Value.ActivityWeightBps),
                 null,
                 reason));
-            retired.Add(pair.Value.Id);
+            retired.Add(pair.Value);
         }
 
-        if (retired.Count > 0)
-        {
-            await db.SubjectWeightRules
-                .Where(row => retired.Contains(row.Id))
-                .ExecuteDeleteAsync(ct)
-                .ConfigureAwait(false);
-        }
+        db.SubjectWeightRules.RemoveRange(retired);
 
         return (inserted, updated, retired.Count);
     }

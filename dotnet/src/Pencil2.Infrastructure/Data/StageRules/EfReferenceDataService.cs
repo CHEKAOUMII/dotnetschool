@@ -4,9 +4,10 @@
 //   (REASON_REQUIRED), then validated by StageRuleEditing (single guard source)
 //   plus catalog-existence checks (RULES_INPUT_INVALID);
 // - the row write and its rule_change_log row share one transaction;
-// - "reset to official" HARD-deletes the custom row with ExecuteDeleteAsync: the
-//   audit interceptor would soft-delete a Remove(), and the non-partial UNIQUE
-//   index would then block re-adding the same natural key.
+// - "reset to official" soft-deletes the custom row through a tracked Remove
+//   (the interceptor turns it into deleted_at) so the audit trail and the row
+//   survive; the natural-key UNIQUE indexes are partial (deleted_at IS NULL),
+//   so the same key can be added again later.
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -761,7 +762,7 @@ public sealed class EfReferenceDataService : IReferenceDataService
             return Unavailable();
         }
 
-        CoefficientRule? custom = await db.CoefficientRules.AsNoTracking().FirstOrDefaultAsync(
+        CoefficientRule? custom = await db.CoefficientRules.FirstOrDefaultAsync(
             row => row.RuleSetId == set.Id
                 && row.CycleCode == cycle
                 && row.LevelCode == level
@@ -776,28 +777,18 @@ public sealed class EfReferenceDataService : IReferenceDataService
 
         string oldValue = CoefficientJson(custom);
         await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct);
-        int deleted = await db.CoefficientRules
-            .Where(row => row.RuleSetId == set.Id
-                && row.CycleCode == cycle
-                && row.LevelCode == level
-                && row.StreamCode == stream
-                && row.SubjectCode == subject
-                && row.Source == RuleSource.Custom)
-            .ExecuteDeleteAsync(ct);
-        if (deleted > 0)
-        {
-            db.RuleChangeLogs.Add(Log(
-                db,
-                ReferenceDataTables.Coefficients,
-                set.Id,
-                CoefficientKey(cycle, level, stream, subject),
-                RuleChangeActions.ResetOfficial,
-                oldValue,
-                null,
-                reason,
-                memoRef));
-            await db.SaveChangesAsync(ct);
-        }
+        db.CoefficientRules.Remove(custom);
+        db.RuleChangeLogs.Add(Log(
+            db,
+            ReferenceDataTables.Coefficients,
+            set.Id,
+            CoefficientKey(cycle, level, stream, subject),
+            RuleChangeActions.ResetOfficial,
+            oldValue,
+            null,
+            reason,
+            memoRef));
+        await db.SaveChangesAsync(ct);
 
         await transaction.CommitAsync(ct);
         return Ok();
@@ -828,7 +819,7 @@ public sealed class EfReferenceDataService : IReferenceDataService
             return Unavailable();
         }
 
-        ExamCountRule? custom = await db.ExamCountRules.AsNoTracking().FirstOrDefaultAsync(
+        ExamCountRule? custom = await db.ExamCountRules.FirstOrDefaultAsync(
             row => row.RuleSetId == set.Id
                 && row.CycleCode == cycle
                 && row.LevelCode == level
@@ -842,27 +833,18 @@ public sealed class EfReferenceDataService : IReferenceDataService
 
         string oldValue = ExamCountJson(custom);
         await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct);
-        int deleted = await db.ExamCountRules
-            .Where(row => row.RuleSetId == set.Id
-                && row.CycleCode == cycle
-                && row.LevelCode == level
-                && row.SubjectCode == subject
-                && row.Source == RuleSource.Custom)
-            .ExecuteDeleteAsync(ct);
-        if (deleted > 0)
-        {
-            db.RuleChangeLogs.Add(Log(
-                db,
-                ReferenceDataTables.ExamCounts,
-                set.Id,
-                ExamCountKey(cycle, level, subject),
-                RuleChangeActions.ResetOfficial,
-                oldValue,
-                null,
-                reason,
-                memoRef));
-            await db.SaveChangesAsync(ct);
-        }
+        db.ExamCountRules.Remove(custom);
+        db.RuleChangeLogs.Add(Log(
+            db,
+            ReferenceDataTables.ExamCounts,
+            set.Id,
+            ExamCountKey(cycle, level, subject),
+            RuleChangeActions.ResetOfficial,
+            oldValue,
+            null,
+            reason,
+            memoRef));
+        await db.SaveChangesAsync(ct);
 
         await transaction.CommitAsync(ct);
         return Ok();
@@ -892,7 +874,7 @@ public sealed class EfReferenceDataService : IReferenceDataService
             return Unavailable();
         }
 
-        SubjectWeightRule? custom = await db.SubjectWeightRules.AsNoTracking().FirstOrDefaultAsync(
+        SubjectWeightRule? custom = await db.SubjectWeightRules.FirstOrDefaultAsync(
             row => row.RuleSetId == set.Id
                 && row.CycleCode == cycle
                 && row.SubjectCode == subject
@@ -905,26 +887,18 @@ public sealed class EfReferenceDataService : IReferenceDataService
 
         string oldValue = WeightJson(custom);
         await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct);
-        int deleted = await db.SubjectWeightRules
-            .Where(row => row.RuleSetId == set.Id
-                && row.CycleCode == cycle
-                && row.SubjectCode == subject
-                && row.Source == RuleSource.Custom)
-            .ExecuteDeleteAsync(ct);
-        if (deleted > 0)
-        {
-            db.RuleChangeLogs.Add(Log(
-                db,
-                ReferenceDataTables.Weights,
-                set.Id,
-                WeightKey(cycle, subject),
-                RuleChangeActions.ResetOfficial,
-                oldValue,
-                null,
-                reason,
-                memoRef));
-            await db.SaveChangesAsync(ct);
-        }
+        db.SubjectWeightRules.Remove(custom);
+        db.RuleChangeLogs.Add(Log(
+            db,
+            ReferenceDataTables.Weights,
+            set.Id,
+            WeightKey(cycle, subject),
+            RuleChangeActions.ResetOfficial,
+            oldValue,
+            null,
+            reason,
+            memoRef));
+        await db.SaveChangesAsync(ct);
 
         await transaction.CommitAsync(ct);
         return Ok();
