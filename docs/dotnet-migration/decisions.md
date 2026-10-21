@@ -60,4 +60,15 @@ Dated entries; G0 approval pending. Numbers D-001… are discovery-local.
   the normal single-save path. `ICurrentUser.UserId` and `AuditLogEntry.ActorUserId` are `long?` (user ids are
   `long`); `SessionCurrentUser` is verified as the production registration. `0001_Baseline` was regenerated with the
   new audit actor type (id `20261021023935_0001_Baseline`).
+- D-HP4: Identity, access and settings tables are audited: `UserAccount`, `UserCycleAccessRow`, `SettingRow`,
+  `SchoolIdentityRow` and `PageRoleAccessRow` implement `IAudited`. Composite keys are written in metadata order as
+  `UserId|CycleCode` and `PageKey|Role`. `UserAccount.PasswordHash` is marked with the Infrastructure-only EF
+  annotation `Audit:Redacted`; Before/After store `"***"`, never the hash, and Domain stays annotation-free.
+  `LoginAttemptRow` is deliberately not audited (high-frequency lockout state, not an administrative identity change),
+  while `TouchLastLoginAsync` does appear as a `UserAccount` update. Committed import runs write exactly one `Imported`
+  row: the Electron database importer inserts it in `SqliteImportTarget.CommitAsync` inside the import transaction
+  (`EntityId = "ElectronDb"`, counts summary in `AfterJson`), and the Import Center pipeline writes one through
+  `IImportAuditSink`/`EfImportAuditSink` after the committer returns (`EntityId` = import kind). Preview/dry runs and
+  no-op Import Center runs write none. The Import Center event is not yet atomic with its committer; a unit of work
+  (Task 10) can fold it into the same transaction.
 

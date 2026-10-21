@@ -4,6 +4,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Pencil2.Domain.Identity;
+using Pencil2.Infrastructure.Audit;
 
 namespace Pencil2.Infrastructure.Data;
 
@@ -17,7 +18,7 @@ public sealed class UserAccountConfiguration : IEntityTypeConfiguration<UserAcco
         builder.Property(e => e.Name).HasColumnName("name").IsRequired();
         builder.Property(e => e.Email).HasColumnName("email");
         builder.Property(e => e.Role).HasColumnName("role").IsRequired();
-        builder.Property(e => e.PasswordHash).HasColumnName("password_hash");
+        builder.Property(e => e.PasswordHash).HasColumnName("password_hash").IsAuditRedacted();
         builder.Property(e => e.Disabled).HasColumnName("disabled");
         builder.Property(e => e.MustChangePassword).HasColumnName("must_change_password");
         builder.Property(e => e.LastLoginAt).HasColumnName("last_login_at");

@@ -12,7 +12,7 @@ Infrastructure 299, App 237).
 | First run | key hierarchy + recovery key + initial admin; second admin refused; short password refused before key material is written | `StartupFlowTests` |
 | Login | scrypt (legacy) / PBKDF2 verify, lockout, rehash-on-login, last-login stamp | `EfUserCredentialStore`, `ElectronImportEndToEndTests` |
 | Persistence (EF) | students, files, movements, absences, correspondence, users, cycle access, settings, school identity, page-role overrides, login attempts, audit log (`0001_Baseline`, 32 tables) | migration, `RepositoryRoundTripTests` |
-| Audit | soft delete -> audit row with actor; restore | `AuditAndBackupTests` |
+| Audit | soft delete -> audit row with actor; identity/access/settings changes audited with the password hash redacted; one `Imported` row per committed import run | `AuditAndBackupTests`, `IdentityAuditTests` |
 | Backup | encrypted `VACUUM INTO`, manifest hash, tamper detection, restore | `AuditAndBackupTests` |
 | Importer | read-only plaintext source -> encrypted target via `SqliteImportTarget`; timestamp normalization, rejects, NULL coercion, idempotent re-run, dry run | `ElectronImportEndToEndTests` |
 | DI | every registered page view-model resolves from the production container | `CompositionTests` |
@@ -23,7 +23,8 @@ No persistence adapter yet; pages open but every data call reports "module not a
 `ITeacherRepository`, `IAffiliationRepository`, `IStaffRecordsRepository`, `ISmallDomainRepository`,
 `IProfileRepository`, `IOrientationRepository`, `IStageTransitionRepository`, `IGradeStore`,
 `IStageRuleSetStore`, `IDashboardQuery`, `ITimetableQuery`, `IExamScheduleService`,
-`IReportRenderer`, `IStudentStatusExcelExporter`; `ImportPipeline` has no readers/validators/committers.
+`IReportRenderer`, `IStudentStatusExcelExporter`; `ImportPipeline` only has readers/validators/committers for Massar
+students and student status.
 Remove an entry in `AppComposition.AddPencil2Application` as each adapter lands.
 
 ## Known gaps vs. the plan
@@ -41,8 +42,8 @@ Remove an entry in `AppComposition.AddPencil2Application` as each adapter lands.
 
 ## Hardening pass (2026-10-21)
 
-Tasks 1–6 of `hardening-plan.md` are complete. Full suite green at 1,255 tests (Domain 14, Application 685,
-Infrastructure 318, App 238).
+Tasks 1–7 of `hardening-plan.md` are complete. Full suite green at 1,265 tests (Domain 14, Application 687,
+Infrastructure 326, App 238).
 
 - Task 1: baseline remeasured — 32 tables, 1,235 tests.
 - Task 2: startup/design-time fail closed unless `PRAGMA cipher_version` proves SQLCipher is active.
@@ -54,3 +55,5 @@ Infrastructure 318, App 238).
   a tampered sidecar cleanly (D-HP2). Threat model: `threat-model.md`.
 - Task 6: the audit interceptor owns the audited write transaction and defers `Created` rows until after the insert,
   so `EntityId`/`AfterJson` carry the real key; actor ids are `long?`; baseline regenerated (D-HP3).
+- Task 7: users, cycle access, page role overrides, settings and school identity are audited; password hashes are
+  redacted as `"***"`; composite keys are addressable; each committed import run writes one `Imported` row (D-HP4).

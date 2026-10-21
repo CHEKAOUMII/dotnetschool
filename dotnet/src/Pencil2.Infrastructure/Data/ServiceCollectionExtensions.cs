@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
+using Pencil2.Application.ImportCenter;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Common;
@@ -58,6 +59,7 @@ public static class Pencil2ServiceCollectionExtensions
         services.AddTransient<IUserAdminStore, EfUserAdminStore>();
         services.AddTransient<EfPageRoleAccessRepository>();
         services.AddTransient<IAuditReader, AuditReader>();
+        services.AddTransient<IImportAuditSink, EfImportAuditSink>();
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.TryAddSingleton(LookupResolvePolicy.Default);
         services.AddTransient<ILookupResolveStage, LookupResolveStage>();

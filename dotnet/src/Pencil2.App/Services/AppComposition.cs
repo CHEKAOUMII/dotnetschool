@@ -113,7 +113,8 @@ public static class AppComposition
                 sp.GetServices<IImportReader>(),
                 sp.GetServices<IImportValidator>(),
                 sp.GetServices<IImportCommitter>(),
-                key => localizer.GetString(key));
+                key => localizer.GetString(key),
+                sp.GetService<IImportAuditSink>());
         });
         services.AddTransient<Pencil2.App.ImportCenter.ImportCenterViewModel>();
 

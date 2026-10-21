@@ -17,11 +17,14 @@
 
 using System.Data.Common;
 using System.Globalization;
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage;
+using Pencil2.Domain.Common;
 using Pencil2.Domain.Lookups;
+using Pencil2.Infrastructure.Audit;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Infrastructure.Importer.LookupResolve;
 
@@ -34,6 +37,8 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
 
     private readonly IDbContextFactory<Pencil2DbContext> _factory;
     private readonly string _importTime;
+    private readonly TimeProvider _clock;
+    private readonly ICurrentUser? _currentUser;
     private Pencil2DbContext? _db;
     private IDbContextTransaction? _tx;
     private HashSet<string> _targetColumns = new(StringComparer.Ordinal);
@@ -48,6 +53,8 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
     private bool _skipCurrent;
     private readonly Dictionary<string, long> _skippedTables = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<string>> _droppedColumns = new(StringComparer.Ordinal);
+    private long _importedRows;
+    private long _rejectedRows;
     private List<string> _writeColumns = [];
     private Dictionary<string, string> _sourceByTarget = new(StringComparer.Ordinal);
     private List<string> _pkColumns = [];
@@ -58,9 +65,14 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
     private readonly Dictionary<string, HashSet<string>> _quarantinedKeys = new(StringComparer.Ordinal);
     // LOOKUP-COERCION-2B-END
 
-    public SqliteImportTarget(IDbContextFactory<Pencil2DbContext> factory, TimeProvider clock)
+    public SqliteImportTarget(
+        IDbContextFactory<Pencil2DbContext> factory,
+        TimeProvider clock,
+        ICurrentUser? currentUser = null)
     {
         _factory = factory;
+        _clock = clock;
+        _currentUser = currentUser;
         _importTime = clock.GetUtcNow().UtcDateTime.ToString(TimestampNormalizer.Format, CultureInfo.InvariantCulture);
     }
 
@@ -262,6 +274,8 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
             }
         }
 
+        _importedRows += written;
+        _rejectedRows += rejects.Count;
         return new ImportBatchResult(written, rejects) { RecoveredRowKeys = recoveredKeys };
     }
 
@@ -299,10 +313,40 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
     {
         if (_tx is not null)
         {
+            // Task 7: one Imported row per committed Electron import, written
+            // inside the import transaction so it disappears on rollback.
+            await WriteImportAuditRowAsync(ct).ConfigureAwait(false);
             await _tx.CommitAsync(ct).ConfigureAwait(false);
             await _tx.DisposeAsync().ConfigureAwait(false);
             _tx = null;
         }
+    }
+
+    private async Task WriteImportAuditRowAsync(CancellationToken ct)
+    {
+        var summary = new SortedDictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["importedRows"] = _importedRows,
+            ["rejectedRows"] = _rejectedRows,
+            ["skippedTables"] = _skippedTables.Count,
+            ["skippedRows"] = _skippedTables.Values.Sum(),
+            ["nullCoercions"] = _nullCoercions.Values.Sum(),
+            ["droppedColumns"] = _droppedColumns.Values.Sum(columns => (long)columns.Count),
+        };
+
+        _db!.AuditLog.Add(new AuditLogEntry
+        {
+            UtcAt = _clock.GetUtcNow().UtcDateTime,
+            ActorUserId = _currentUser?.UserId,
+            Action = AuditAction.Imported,
+            EntityType = "ImportRun",
+            EntityId = "ElectronDb",
+            CycleCode = null,
+            BeforeJson = null,
+            AfterJson = JsonSerializer.Serialize(summary),
+            Reason = "Electron database import",
+        });
+        await _db.SaveChangesAsync(ct).ConfigureAwait(false);
     }
 
     public async Task RollbackAsync(CancellationToken ct = default)

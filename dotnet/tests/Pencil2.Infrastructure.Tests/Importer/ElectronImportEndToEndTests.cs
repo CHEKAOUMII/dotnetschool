@@ -1,9 +1,12 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Pencil2.Application.Auth;
+using Pencil2.Domain.Common;
 using Pencil2.Domain.Lookups;
+using Pencil2.Infrastructure.Audit;
 using Pencil2.Infrastructure.Auth;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Infrastructure.Encryption;
@@ -97,6 +100,51 @@ public sealed class ElectronImportEndToEndTests : IDisposable
         UserCredential? after = await store.FindByNameAsync("legacy.admin");
         Assert.StartsWith("pbkdf2$", after!.PasswordHash, StringComparison.Ordinal);
         Assert.False((await login.LoginAsync("legacy.admin", "nope")).Succeeded);
+    }
+
+    [Fact]
+    public async Task CommittedImportWritesOneImportedAuditRowAndDryRunWritesNone()
+    {
+        string source = CreateSyntheticSource();
+        Pencil2DbContextFactory factory = new(
+            Path.Combine(_dir, "audit-target.db"), () => (byte[])_key.Clone(), true);
+        await using (Pencil2DbContext migrate = factory.CreateDbContext())
+        {
+            await migrate.Database.MigrateAsync();
+            await SeedLookupParentsAsync(migrate);
+        }
+
+        ElectronDbImporter importer = new(TimeProvider.System);
+        await using (SqliteImportTarget dry = new(factory, TimeProvider.System))
+        {
+            await importer.ImportAsync(
+                new ImportOptions { SourceDbPath = source, ExpectedSchemaVersion = 1, DryRun = true }, dry);
+        }
+
+        await using (Pencil2DbContext db = factory.CreateDbContext())
+        {
+            Assert.Equal(0, await db.AuditLog.CountAsync(a => a.Action == AuditAction.Imported));
+        }
+
+        ImportReport report;
+        await using (SqliteImportTarget target = new(factory, TimeProvider.System))
+        {
+            report = await importer.ImportAsync(
+                new ImportOptions { SourceDbPath = source, ExpectedSchemaVersion = 1 }, target);
+        }
+
+        await using (Pencil2DbContext db = factory.CreateDbContext())
+        {
+            AuditLogEntry row = await db.AuditLog.AsNoTracking()
+                .SingleAsync(a => a.Action == AuditAction.Imported);
+
+            Assert.Equal("ImportRun", row.EntityType);
+            Assert.Equal("ElectronDb", row.EntityId);
+            Assert.Null(row.BeforeJson);
+            using JsonDocument json = JsonDocument.Parse(row.AfterJson!);
+            Assert.Equal(report.TotalImportedRows, json.RootElement.GetProperty("importedRows").GetInt64());
+            Assert.True(json.RootElement.GetProperty("rejectedRows").GetInt64() >= 1);
+        }
     }
 
     [Fact]

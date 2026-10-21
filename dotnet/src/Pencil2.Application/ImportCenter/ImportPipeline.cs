@@ -107,17 +107,20 @@ public sealed class ImportPipeline
     private readonly IReadOnlyList<IImportValidator> _validators;
     private readonly IReadOnlyList<IImportCommitter> _committers;
     private readonly Func<string, string>? _localize;
+    private readonly IImportAuditSink? _auditSink;
 
     public ImportPipeline(
         IEnumerable<IImportReader> readers,
         IEnumerable<IImportValidator> validators,
         IEnumerable<IImportCommitter> committers,
-        Func<string, string>? localize = null)
+        Func<string, string>? localize = null,
+        IImportAuditSink? auditSink = null)
     {
         _readers = readers.ToList();
         _validators = validators.ToList();
         _committers = committers.ToList();
         _localize = localize;
+        _auditSink = auditSink;
     }
 
     public IReadOnlyList<IImportReader> Readers => _readers;
@@ -342,6 +345,15 @@ public sealed class ImportPipeline
         try
         {
             var result = await committer.CommitAsync(validRows, review, context, ct).ConfigureAwait(false);
+
+            // Task 7: exactly one audit event per run that persisted rows. A run
+            // that saved nothing (e.g. an empty validated batch) is not recorded.
+            // The unit of work (Task 10) will fold this into the import transaction.
+            if (_auditSink is not null && result.SaveState != ImportSaveState.NoneSaved)
+            {
+                await _auditSink.RecordCommittedAsync(result, context, ct).ConfigureAwait(false);
+            }
+
             return (result, null);
         }
         catch (OperationCanceledException)

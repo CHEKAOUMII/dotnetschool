@@ -62,6 +62,18 @@ public sealed class ImportPipelineTests
         }
     }
 
+    private sealed class FakeAuditSink : IImportAuditSink
+    {
+        public List<(ImportCommitResult Result, ImportContext Context)> Calls { get; } = new();
+
+        public Task RecordCommittedAsync(
+            ImportCommitResult result, ImportContext context, CancellationToken ct = default)
+        {
+            Calls.Add((result, context));
+            return Task.CompletedTask;
+        }
+    }
+
     private static ImportContext Context(IReadOnlySet<string>? roles, DateTime? lastImportUtc = null) =>
         new("2025/2026", "INST1", "collegial", 1, roles, lastImportUtc);
 
@@ -229,6 +241,68 @@ public sealed class ImportPipelineTests
         Assert.NotNull(preview.Failure);
         string detail = Assert.Single(preview.Failure.Details);
         Assert.Contains("année scolaire non spécifiée", detail);
+    }
+
+    [Fact]
+    public async Task CommittedImportRecordsExactlyOneAuditEvent()
+    {
+        var committer = new FakeCommitter();
+        var sink = new FakeAuditSink();
+        var pipeline = new ImportPipeline(
+            Array.Empty<IImportReader>(),
+            Array.Empty<IImportValidator>(),
+            new[] { committer },
+            auditSink: sink);
+
+        var (result, failure) = await pipeline.CommitAsync(
+            ImportKind.MassarStudents, Array.Empty<ImportRow>(), GoodReview(), Context(Writer));
+
+        Assert.Null(failure);
+        Assert.NotNull(result);
+        (ImportCommitResult recorded, ImportContext context) = Assert.Single(sink.Calls);
+        Assert.Equal(ImportKind.MassarStudents, recorded.Kind);
+        Assert.Equal("f.csv", recorded.FileName);
+        Assert.Equal("collegial", context.CycleCode);
+    }
+
+    [Fact]
+    public async Task PreviewAndNoOpCommitDoNotRecordAnImportAuditEvent()
+    {
+        var sink = new FakeAuditSink();
+        var pipeline = new ImportPipeline(
+            new[] { new FakeReader() },
+            new[] { new FakeValidator() },
+            Array.Empty<IImportCommitter>(),
+            auditSink: sink);
+
+        _ = await pipeline.PreviewWithRowsAsync(
+            ImportKind.MassarStudents, "f.csv", Context(Writer));
+
+        var noOpCommitter = new NoOpCommitter();
+        var noOpPipeline = new ImportPipeline(
+            Array.Empty<IImportReader>(),
+            Array.Empty<IImportValidator>(),
+            new[] { noOpCommitter },
+            auditSink: sink);
+
+        var (noOpResult, noOpFailure) = await noOpPipeline.CommitAsync(
+            ImportKind.MassarStudents, Array.Empty<ImportRow>(), GoodReview(), Context(Writer));
+
+        Assert.NotNull(noOpResult);
+        Assert.Null(noOpFailure);
+        Assert.Equal(ImportSaveState.NoneSaved, noOpResult.SaveState);
+        Assert.Empty(sink.Calls);
+    }
+
+    private sealed class NoOpCommitter : IImportCommitter
+    {
+        public ImportKind Kind => ImportKind.MassarStudents;
+
+        public Task<ImportCommitResult> CommitAsync(
+            IReadOnlyList<ImportRow> validRows, ImportReviewReport review, ImportContext context,
+            CancellationToken ct = default) =>
+            Task.FromResult(new ImportCommitResult(
+                Kind, review.FileName, 0, 0, Array.Empty<RowReject>(), ImportSaveState.NoneSaved));
     }
 }
 

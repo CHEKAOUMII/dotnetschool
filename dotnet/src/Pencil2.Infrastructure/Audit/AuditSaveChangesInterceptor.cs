@@ -340,8 +340,17 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
 
     private static string EntityIdOf(EntityEntry entry)
     {
-        var key = entry.Properties.FirstOrDefault(p => p.Metadata.IsPrimaryKey());
-        return key?.CurrentValue?.ToString() ?? "?";
+        // Task 7: composite keys (user_id|cycle_code, page_key|role) use every
+        // key property in metadata order so audit rows stay addressable.
+        var key = entry.Metadata.FindPrimaryKey();
+        if (key is null)
+        {
+            return "?";
+        }
+
+        return string.Join(
+            "|",
+            key.Properties.Select(p => entry.Property(p.Name).CurrentValue?.ToString() ?? "?"));
     }
 
     private static string? Snapshot(EntityEntry entry, bool original, AuditAction action)
@@ -359,7 +368,9 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
         var values = new SortedDictionary<string, object?>(StringComparer.Ordinal);
         foreach (var prop in entry.Properties)
         {
-            values[prop.Metadata.Name] = original ? prop.OriginalValue : prop.CurrentValue;
+            values[prop.Metadata.Name] = prop.Metadata.IsAuditRedacted()
+                ? AuditRedaction.Mask
+                : original ? prop.OriginalValue : prop.CurrentValue;
         }
 
         return JsonSerializer.Serialize(values);
