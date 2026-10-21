@@ -38,3 +38,17 @@ Remove an entry in `AppComposition.AddPencil2Application` as each adapter lands.
   live `sqlite_master` dump (`schema.final.sql` is statically reconstructed).
 - Not started: print/PDF renderer, bundled fonts (F3), packaging spike (F14), H-phase items, UI automation.
 - `ImportTables` column/table names are unverified against a live Electron DB.
+
+## Hardening pass (2026-10-21)
+
+Tasks 1–5 of `hardening-plan.md` are complete. Full suite green at 1,251 tests (Domain 14, Application 685,
+Infrastructure 315, App 237).
+
+- Task 1: baseline remeasured — 32 tables, 1,235 tests.
+- Task 2: startup/design-time fail closed unless `PRAGMA cipher_version` proves SQLCipher is active.
+- Task 3: keys go through `sqlite3_key`/`sqlite3_rekey` spans, never command text; buffers are zeroed and pools
+  cleared on lock/logout.
+- Task 4: `keys.json` v2 (stable master + sealed DB key), crash-safe `Pending` rotation, no `.bak`; password change
+  and recovery regeneration rotate the DB key (D-HP1).
+- Task 5: restore uses the backup's DPAPI key sidecar and rekeys the staged copy, refuses newer schemas, and refuses
+  a tampered sidecar cleanly (D-HP2). Threat model: `threat-model.md`.

@@ -47,4 +47,10 @@ Dated entries; G0 approval pending. Numbers D-001… are discovery-local.
   key; because the recovery secret is never kept in memory, a password change cannot rewrap the recovery slot, so the
   master is stable. Consequence: an old keys.json plus the old password reveals the master, but not the current data
   key; opening the live DB still requires the current key file. Documented in `threat-model.md`.
+- D-HP2: Restore falls back to the `*.keys.json` sidecar captured with the backup. The sidecar is read-only and
+  unlocked through its DPAPI slot (pending keys included), never promoted; the staged copy is rekeyed to the current
+  live key before the swap, so the live `keys.json` is unchanged. A missing/tampered sidecar is a clean validation
+  failure. Restore also refuses a backup whose newest migration id is newer than the newest migration compiled into
+  the app (ordinal id comparison); a backup with no `__EFMigrationsHistory` is treated as unknown and allowed.
+  Threat model: `threat-model.md`.
 

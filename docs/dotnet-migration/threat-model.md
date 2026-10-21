@@ -1,0 +1,88 @@
+# Threat model — local encryption, keys and backups
+
+Hardening-pass scope: the SQLCipher database, the `keys.json` key hierarchy, online backups/restores and the audit
+trail. It does not restate the functional migration plan.
+
+## 1. System and trust boundaries
+
+Pencil2 is a single-user Windows desktop application. All data lives on the local machine; there is no server or
+network synchronization.
+
+```
+  [ Windows user session ]                     [ filesystem ]                    [ removable media ]
+            |                                       |                                     |
+   app process + DPAPI  ---- keys.json ---->  pencil2.db (SQLCipher)  --VACUUM INTO--> backups\*.db
+            |                                 keys.json (live)                        *.manifest.json
+            |                                                                         *.keys.json (copy)
+       audit rows in the same DB
+```
+
+Trusted:
+
+- The Windows account that runs the app, and the OS user profile/DPAPI boundary.
+- The machine while the app is running; malware with the user's privileges is outside the defence.
+
+Untrusted / at risk:
+
+- A copied `pencil2.db`, `keys.json`, backup directory, or backup media.
+- Anyone who obtains an old copy of `keys.json` or an old password/recovery key.
+- A backup produced by a newer app build, or a damaged/tampered backup.
+
+## 2. Assets
+
+| Asset | Why it matters |
+|---|---|
+| `pencil2.db` | Student records, grades, absences, users, settings, audit log. Personal data. |
+| `keys.json` | Wrapped master key and wrapped DB key; the only way to open the live DB. |
+| Admin password | Human secret that unwraps `keys.json`; also the login credential. |
+| Recovery key | 160-bit secret that unwraps `keys.json`; printed/stored by the owner. |
+| Backups (`*.db`, `*.keys.json`) | Historical copies of all of the above. |
+| Audit log | Who changed what; supports accountability, not tamper evidence. |
+
+## 3. Key hierarchy (v2)
+
+- The DB key is a random 256-bit SQLCipher key.
+- A random 256-bit **master key** is wrapped three ways in `keys.json`:
+  DPAPI `CurrentUser`, PBKDF2-SHA256 (600,000 iterations) of the admin password, and PBKDF2-SHA256 (100,000
+  iterations) of the recovery key.
+- The DB key is sealed under the master with AES-256-GCM. The master itself never touches disk unwrapped.
+- Rotation (password change or recovery regeneration) writes a `Pending` record, rekeys the database in place,
+  then promotes the pending record. Unlock promotes a pending record if a crash interrupted those steps.
+- Every backup copies the then-current `keys.json` beside the `.db`, so a later rotation does not orphan it.
+  Restore unlocks that sidecar through DPAPI and rekeys the staged copy to the current live key.
+
+## 4. Threats and mitigations
+
+| # | Threat | Mitigation | Residual |
+|---|---|---|---|
+| T1 | Offline theft of `pencil2.db` | SQLCipher page encryption; key is not stored in the DB. | A weak user password can be attacked offline; the DB key itself is 256-bit random. |
+| T2 | Theft of `keys.json` alone | DPAPI binds one slot to the Windows user; the other slots need the password or recovery key. AES-GCM authenticates the wrapped material. | An attacker with the file can run an offline password/recovery guess. |
+| T3 | Offline password guessing | PBKDF2-SHA256, 600,000 iterations, 16-byte salt per slot; stored iteration counts are capped at 2,000,000. | GPU/ASIC guessing remains possible for weak passwords; login lockout only protects the running app. |
+| T4 | Old `keys.json` or old password after a change | Password change and recovery regeneration rotate the DB key. Old secrets no longer open the live DB (D-HP1). | The old file plus old password still reveals the stable master key, but not the current DB key. See T5. |
+| T5 | Rollback to an old `keys.json` + old DB pair | Both are required to match; a stale pair opens only stale data. | No anti-rollback counter: a user who restores both old files deliberately gets old data. This is indistinguishable from restoring a backup. |
+| T6 | Theft of a backup and its sidecar | The backup is encrypted with the key that was current when it was made. The sidecar's DPAPI slot does not transfer to another machine/user; password/recovery slots still guard it. | Treat a backup plus sidecar like `keys.json`: offline guessing applies. Backups inherit the password strength at backup time. |
+| T7 | Tampered or corrupt backup | SHA-256 manifest covers the `.db`; `integrity_check` runs on a temporary copy; restore stages and revalidates before swapping. | The manifest is an unkeyed hash. An attacker who can rewrite the backup can also rewrite the manifest; SQLCipher page authentication still rejects arbitrary bit-flips. |
+| T8 | Backup from a newer app/schema | Restore compares the newest migration id in the backup with the newest one compiled into the running app and refuses a newer schema. | A backup with no `__EFMigrationsHistory` is treated as unknown and allowed (development/test databases). |
+| T9 | Tampered backup sidecar | Sidecar unlock validates the JSON shape and AES-GCM tags; failure is a clean refusal, never a partial restore. | A copied sidecar from another user/machine fails DPAPI and is refused. |
+| T10 | Keys in memory, swap or crash dumps | Key buffers are owned by callers and zeroed after use; keys reach SQLCipher through `sqlite3_key`/`sqlite3_rekey` spans, not command text; pooled handles are cleared on lock/logout. | .NET may copy buffers, and the OS may page memory or write a crash dump while the app is unlocked. Full memory protection needs OS-level controls. |
+| T11 | Recovery key exposure | 160-bit random secret; stored offline by the owner; regeneration rotates the DB key and invalidates the old recovery key. | Anyone who photographed the old recovery key before regeneration and also kept the old `keys.json` can recover the stable master (D-HP1), not the current DB key. |
+| T12 | Plaintext fallback | Encryption is on by default. Startup asserts `PRAGMA cipher_version` is non-empty and fails closed before opening the DB. | `Encryption.Enabled=false` is a deliberate dev/test mode and provides no confidentiality. |
+| T13 | Audit log manipulation | Audit rows share the database transaction with the change (hardening Tasks 6–8), so a failed change does not leave a phantom row. | A user who can open the DB can edit or delete audit rows; the log is not cryptographically tamper-evident. |
+| T14 | Restore of a backup encrypted with a rotated-away key | Sidecar DPAPI unlock + staged rekey to the current key; the live `keys.json` is not modified. | Without the sidecar (pre-H8 backup) or on a different Windows user, restore is refused. |
+
+## 5. D-HP1 residual risk (stable master key)
+
+`keys.json` v2 wraps a **stable** master key. Password changes rewrap the password slot and rotate the DB key, but
+the recovery secret is not held in memory, so the recovery slot cannot be rewrapped during a password change.
+Consequently an attacker who keeps an old `keys.json` **and** knows the old password can unwrap the master key.
+That does not open the live database, because the live DB key is sealed under the master in the *current* file and
+has been rotated. The attacker can open only backups made before the rotation, which the old password protected
+at the time anyway. This trade-off is accepted to keep recovery-key regeneration robust and crash-safe.
+
+## 6. Out of scope
+
+- A compromised Windows account, keylogger, debugger, or malicious process running as the same user.
+- Physical access while the app is unlocked.
+- Network sync, multi-user server deployment, and remote backup storage.
+- Denial of service (file deletion, disk-full, backup-media failure).
+- Legal retention requirements; see `legal.md`.

@@ -162,6 +162,49 @@ public sealed class DatabaseKeyManager
     }
 
     /// <summary>
+    /// Task 5: read-only unlock of the key file stored beside a backup. Only the
+    /// DPAPI slot is used (silent restore on the same user/machine). When a probe
+    /// database is supplied, the returned data key is the one that opens it,
+    /// including a pending key left by a crash during rotation.
+    /// </summary>
+    public static byte[] UnlockKeyFileWithDpapi(string keyFilePath, string? probeDbPath = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(keyFilePath);
+        KeyFile file = LoadFile(keyFilePath);
+        byte[] master = TryUnwrap(
+                () => UnprotectDpapi(Convert.FromBase64String(file.DpapiWrappedKey)))
+            ?? throw new KeyUnlockException(
+                "DPAPI unlock failed (different user/machine or corrupt key file).");
+        try
+        {
+            byte[] current = UnsealDataKey(file, master);
+            if (probeDbPath is null || SqliteConnectionFactory.TryValidateKey(probeDbPath, current))
+            {
+                return current;
+            }
+
+            Zero(current);
+
+            if (file.Pending is not null)
+            {
+                byte[] pending = UnsealDataKey(file.Pending, master);
+                if (SqliteConnectionFactory.TryValidateKey(probeDbPath, pending))
+                {
+                    return pending;
+                }
+
+                Zero(pending);
+            }
+
+            throw new KeyUnlockException("The backup key file does not open this backup.");
+        }
+        finally
+        {
+            Zero(master);
+        }
+    }
+
+    /// <summary>
     /// Re-wraps the password slot under <paramref name="newPassword"/> and rotates
     /// the DB key, so the old password and any older keys.json stop opening the
     /// live database. The recovery and DPAPI slots are preserved.
@@ -585,14 +628,16 @@ public sealed class DatabaseKeyManager
         }
     }
 
-    private KeyFile Load()
+    private KeyFile Load() => LoadFile(_keyFilePath);
+
+    private static KeyFile LoadFile(string keyFilePath)
     {
-        if (!IsInitialized)
+        if (!File.Exists(keyFilePath))
         {
             throw new KeyUnlockException("Key file is missing; run first-time setup.");
         }
 
-        string json = File.ReadAllText(_keyFilePath);
+        string json = File.ReadAllText(keyFilePath);
         KeyFile? file;
         try
         {

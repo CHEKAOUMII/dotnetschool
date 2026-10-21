@@ -3,9 +3,12 @@
 // rekeyed, lives only in the protected data folder) -> SHA-256 manifest -> rotate.
 // Restore validates everything first, safety-copies the live DB (*.pre-restore-*), then swaps.
 
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Pencil2.Infrastructure.Data;
 using Pencil2.Infrastructure.Encryption;
 
 namespace Pencil2.Infrastructure.Backup;
@@ -18,6 +21,7 @@ public sealed class EncryptedBackupService : IBackupService
     private readonly Func<byte[]?> _keyProvider;
     private readonly TimeProvider _clock;
     private readonly string? _keyFilePath;
+    private readonly string? _latestSchemaVersion;
 
     public EncryptedBackupService(
         string dbPath,
@@ -25,7 +29,8 @@ public sealed class EncryptedBackupService : IBackupService
         Func<byte[]?> keyProvider,
         BackupOptions? options = null,
         TimeProvider? clock = null,
-        string? keyFilePath = null)
+        string? keyFilePath = null,
+        string? latestSchemaVersion = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dbPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
@@ -38,6 +43,7 @@ public sealed class EncryptedBackupService : IBackupService
         // H8: the wrapped DB key (keys.json) is required to read a backup; copy it
         // beside every backup so a restore does not depend on the live key file.
         _keyFilePath = keyFilePath ?? Path.Combine(dataDirectory, new EncryptionOptions().KeyFileName);
+        _latestSchemaVersion = latestSchemaVersion ?? FindLatestKnownMigration();
     }
 
     public async Task<BackupManifest> CreateBackupAsync(CancellationToken cancellationToken = default)
@@ -131,6 +137,7 @@ public sealed class EncryptedBackupService : IBackupService
         }
 
         byte[]? key = _keyProvider();
+        byte[]? sidecarKey = null;
         try
         {
             // M: validate a temporary copy, not the artifact itself. Opening the
@@ -147,18 +154,43 @@ public sealed class EncryptedBackupService : IBackupService
                     File.Copy(backupPath + suffix, probePath + suffix, overwrite: false);
                 }
             }
-            if (!SqliteConnectionFactory.TryValidateKey(probePath, key))
+
+            byte[]? openKey = key;
+            if (!SqliteConnectionFactory.TryValidateKey(probePath, openKey))
             {
-                return new BackupValidationResult(false, "Backup cannot be opened with the current key.", manifest, null);
+                // Task 5: a backup older than the last key rotation carries its
+                // own keys.json. Its DPAPI slot still opens it on this machine.
+                sidecarKey = TryUnlockBackupSidecar(backupPath, probePath);
+                if (sidecarKey is null ||
+                    !SqliteConnectionFactory.TryValidateKey(probePath, sidecarKey))
+                {
+                    return new BackupValidationResult(
+                        false,
+                        "Backup cannot be opened with the current key or the key file stored beside it.",
+                        manifest,
+                        null);
+                }
+
+                openKey = sidecarKey;
             }
 
-            string integrity = SqliteConnectionFactory.IntegrityCheck(probePath, key);
+            string integrity = SqliteConnectionFactory.IntegrityCheck(probePath, openKey);
             if (!string.Equals(integrity, "ok", StringComparison.OrdinalIgnoreCase))
             {
                 return new BackupValidationResult(false, $"integrity_check failed: {integrity}", manifest, null);
             }
 
-            string? schema = ReadSchemaVersion(probePath, key);
+            string? schema = ReadSchemaVersion(probePath, openKey);
+            if (IsNewerSchema(schema))
+            {
+                return new BackupValidationResult(
+                    false,
+                    $"Backup schema '{schema}' is newer than this app's schema '{_latestSchemaVersion}'; " +
+                    "update the app before restoring.",
+                    manifest,
+                    schema);
+            }
+
             return new BackupValidationResult(true, null, manifest, schema);
         }
         finally
@@ -173,6 +205,7 @@ public sealed class EncryptedBackupService : IBackupService
         finally
         {
             ZeroKey(key);
+            ZeroKey(sidecarKey);
         }
     }
 
@@ -185,6 +218,7 @@ public sealed class EncryptedBackupService : IBackupService
         }
 
         byte[]? key = _keyProvider();
+        byte[]? sidecarKey = null;
         try
         {
             // Pooled (and unreferenced-but-unfinalized) connections hold file locks
@@ -211,6 +245,36 @@ public sealed class EncryptedBackupService : IBackupService
         {
             File.Copy(backupPath, tempPath, overwrite: false);
             SqliteConnection.ClearAllPools();
+
+            byte[]? openKey = key;
+            if (!SqliteConnectionFactory.TryValidateKey(tempPath, openKey))
+            {
+                // Task 5: fall back to the key sidecar captured with the backup,
+                // then re-key the staged copy to the live key so the next startup
+                // opens it with the current keys.json.
+                sidecarKey = TryUnlockBackupSidecar(backupPath, tempPath);
+                if (sidecarKey is null ||
+                    !SqliteConnectionFactory.TryValidateKey(tempPath, sidecarKey))
+                {
+                    throw new InvalidOperationException(
+                        "Restore refused: the backup cannot be opened with the current key " +
+                        "or the key file stored beside it.");
+                }
+
+                openKey = sidecarKey;
+            }
+
+            if (!ReferenceEquals(openKey, key))
+            {
+                if (key is null)
+                {
+                    throw new InvalidOperationException(
+                        "Restore refused: encryption is disabled but the backup is encrypted.");
+                }
+
+                SqliteConnectionFactory.Rekey(tempPath, openKey, key);
+            }
+
             if (!SqliteConnectionFactory.TryValidateKey(tempPath, key))
             {
                 throw new InvalidOperationException(
@@ -247,6 +311,7 @@ public sealed class EncryptedBackupService : IBackupService
         finally
         {
             ZeroKey(key);
+            ZeroKey(sidecarKey);
         }
     }
 
@@ -331,6 +396,54 @@ public sealed class EncryptedBackupService : IBackupService
     private static string ManifestPath(string backupPath) => backupPath + ".manifest.json";
 
     private static string BackupKeyPath(string backupPath) => backupPath + ".keys.json";
+
+    /// <summary>
+    /// Task 5: unlocks the keys.json captured beside a backup through its DPAPI
+    /// slot. The probe path selects the pending key after a crash mid-rotation
+    /// and is never mutated. Returns null for a missing/tampered sidecar.
+    /// </summary>
+    private static byte[]? TryUnlockBackupSidecar(string backupPath, string probePath)
+    {
+        string keyPath = BackupKeyPath(backupPath);
+        if (!File.Exists(keyPath))
+        {
+            return null;
+        }
+
+        try
+        {
+            return DatabaseKeyManager.UnlockKeyFileWithDpapi(keyPath, probePath);
+        }
+        catch (Exception ex) when (ex is KeyUnlockException or CryptographicException
+            or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private bool IsNewerSchema(string? schema) =>
+        schema is not null
+        && _latestSchemaVersion is not null
+        && string.CompareOrdinal(schema, _latestSchemaVersion) > 0;
+
+    /// <summary>
+    /// The newest migration compiled into this build. Migration ids sort
+    /// chronologically, so an ordinal comparison detects a newer backup.
+    /// </summary>
+    private static string? FindLatestKnownMigration()
+    {
+        string? latest = null;
+        foreach (Type type in typeof(Pencil2DbContext).Assembly.GetTypes())
+        {
+            string? id = type.GetCustomAttribute<MigrationAttribute>(inherit: false)?.Id;
+            if (id is not null && (latest is null || string.CompareOrdinal(id, latest) > 0))
+            {
+                latest = id;
+            }
+        }
+
+        return latest;
+    }
 
     private void CopyKeyFileBesideBackup(string backupPath)
     {
