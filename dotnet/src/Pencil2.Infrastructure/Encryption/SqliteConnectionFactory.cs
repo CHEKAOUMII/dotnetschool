@@ -27,6 +27,33 @@ public static class SqliteConnectionFactory
     {
     }
 
+    /// <summary>
+    /// Fails closed when encryption is enabled but the active SQLite provider is
+    /// not SQLCipher: an empty <c>PRAGMA cipher_version</c> means the database would
+    /// silently open as plaintext.
+    /// </summary>
+    public static void AssertCipherProvider() => AssertCipherProvider(ProbeCipherVersion);
+
+    internal static void AssertCipherProvider(Func<string?> cipherVersionProbe)
+    {
+        ArgumentNullException.ThrowIfNull(cipherVersionProbe);
+        if (string.IsNullOrWhiteSpace(cipherVersionProbe()))
+        {
+            throw new InvalidOperationException(
+                "Encryption is enabled but SQLCipher is not the active SQLite provider " +
+                "(PRAGMA cipher_version is empty). Refusing to open the database as plaintext.");
+        }
+    }
+
+    private static string? ProbeCipherVersion()
+    {
+        using SqliteConnection connection = Create(":memory:");
+        connection.Open();
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = "PRAGMA cipher_version;";
+        return Convert.ToString(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     // Standard pragmas, ported from Electron main/db/context.js applyConnectionPragmas (R3).
     public const string StandardPragmas =
         "PRAGMA journal_mode = WAL; " +

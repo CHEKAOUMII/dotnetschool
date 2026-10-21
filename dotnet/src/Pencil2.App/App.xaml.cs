@@ -32,6 +32,7 @@ public partial class App : System.Windows.Application
         try
         {
             SqliteConnectionFactory.EnsureInitialized();
+            SqliteConnectionFactory.AssertCipherProvider();
 
             // M13: refuse a second copy before it can open the same database.
             _singleInstance = new SingleInstanceService();

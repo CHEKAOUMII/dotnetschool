@@ -65,13 +65,15 @@ public sealed class Pencil2DbContextFactory : IDbContextFactory<Pencil2DbContext
     private readonly TimeProvider _clock;
     private readonly ICurrentUser _currentUser;
     private readonly AuditSaveChangesInterceptor _auditInterceptor;
+    private readonly Lazy<bool> _cipherProviderVerified;
 
     public Pencil2DbContextFactory(
         string dbPath,
         Func<byte[]?> keyProvider,
         bool encryptionEnabled,
         TimeProvider? clock = null,
-        ICurrentUser? currentUser = null)
+        ICurrentUser? currentUser = null,
+        Func<string?>? cipherVersionProbe = null)
     {
         _dbPath = dbPath;
         _keyProvider = keyProvider;
@@ -79,10 +81,26 @@ public sealed class Pencil2DbContextFactory : IDbContextFactory<Pencil2DbContext
         _clock = clock ?? TimeProvider.System;
         _currentUser = currentUser ?? SystemCurrentUser.Instance;
         _auditInterceptor = new AuditSaveChangesInterceptor(_clock, _currentUser);
+        _cipherProviderVerified = new Lazy<bool>(() =>
+        {
+            if (cipherVersionProbe is null)
+            {
+                SqliteConnectionFactory.AssertCipherProvider();
+            }
+            else
+            {
+                SqliteConnectionFactory.AssertCipherProvider(cipherVersionProbe);
+            }
+
+            return true;
+        });
     }
 
     public Pencil2DbContext CreateDbContext()
     {
+        // R4: fail closed before the first encrypted connection is opened.
+        _ = _encryptionEnabled && _cipherProviderVerified.Value;
+
         var options = new DbContextOptionsBuilder<Pencil2DbContext>()
             .UseSqlite(SqliteConnectionFactory.BuildConnectionString(_dbPath))
             .AddInterceptors(
