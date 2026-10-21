@@ -22,7 +22,7 @@ public sealed class ClockStampingTests
     {
         byte[] key = RandomNumberGenerator.GetBytes(32);
         string dbPath = Path.Combine(Path.GetTempPath(), "pencil2-clock-" + Guid.NewGuid().ToString("N") + ".db");
-        var factory = new Pencil2DbContextFactory(dbPath, () => key, true, new FixedClock());
+        var factory = new Pencil2DbContextFactory(dbPath, () => (byte[])key.Clone(), true, new FixedClock());
         try
         {
             await using (Pencil2DbContext context = factory.CreateDbContext())

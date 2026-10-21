@@ -46,7 +46,7 @@ public sealed class LegacyEdgeCaseImportTests : IDisposable
         }
     }
 
-    private Pencil2DbContextFactory Factory(string name) => new(Path.Combine(_dir, name), () => _key, true);
+    private Pencil2DbContextFactory Factory(string name) => new(Path.Combine(_dir, name), () => (byte[])_key.Clone(), true);
 
     private static async Task MigrateAsync(Pencil2DbContextFactory factory)
     {

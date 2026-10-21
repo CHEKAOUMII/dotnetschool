@@ -1,6 +1,6 @@
 // F8: SQLCipher connection helpers (Microsoft.Data.Sqlite + SQLitePCLRaw.bundle_e_sqlcipher).
-// The key is applied via `PRAGMA key = "x'hex'"` as the FIRST statement on every fresh
-// connection (see SqlitePragmaInterceptor), which works regardless of provider Password semantics.
+// The key is applied through raw.sqlite3_key(handle, span) as the FIRST operation on every
+// fresh connection, so key bytes never appear in command text.
 
 using Microsoft.Data.Sqlite;
 
@@ -80,12 +80,8 @@ public static class SqliteConnectionFactory
             connection.Open();
         }
 
-        using (var cmd = connection.CreateCommand())
-        {
-            cmd.CommandText = (key != null ? KeyPragma(key) : string.Empty) + StandardPragmas;
-            cmd.ExecuteNonQuery();
-        }
-
+        ApplyKey(connection, key);
+        ExecuteStandardPragmas(connection);
         Validate(connection);
     }
 
@@ -100,13 +96,45 @@ public static class SqliteConnectionFactory
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         }
 
+        ApplyKey(connection, key);
         using (var cmd = connection.CreateCommand())
         {
-            cmd.CommandText = (key != null ? KeyPragma(key) : string.Empty) + StandardPragmas;
+            cmd.CommandText = StandardPragmas;
             await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
         await ValidateAsync(connection, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Applies the key through <c>sqlite3_key(handle, span)</c>, so the raw key
+    /// bytes are never formatted into a command string. SQLCipher copies the key
+    /// internally; the caller keeps ownership of the buffer and can zero it.
+    /// </summary>
+    private static void ApplyKey(SqliteConnection connection, byte[]? key)
+    {
+        if (key is null)
+        {
+            return;
+        }
+
+        if (key.Length == 0)
+        {
+            throw new ArgumentException("Database key must not be empty.", nameof(key));
+        }
+
+        int rc = SQLitePCL.raw.sqlite3_key(connection.Handle, key);
+        if (rc != SQLitePCL.raw.SQLITE_OK)
+        {
+            throw new InvalidOperationException($"sqlite3_key failed with SQLite result code {rc}.");
+        }
+    }
+
+    private static void ExecuteStandardPragmas(SqliteConnection connection)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = StandardPragmas;
+        cmd.ExecuteNonQuery();
     }
 
     /// <summary>True when the file opens with this key (null key = plaintext file).</summary>
@@ -166,16 +194,21 @@ public static class SqliteConnectionFactory
         using (SqliteConnection connection = Create(dbPath))
         {
             connection.Open();
+            ApplyKey(connection, oldKey);
             using (SqliteCommand cmd = connection.CreateCommand())
             {
                 // M: fold the WAL back into the main file under the old key
                 // before rekeying; otherwise the sidecar can keep the old key.
-                cmd.CommandText = (oldKey != null ? KeyPragma(oldKey) : string.Empty) +
-                    "PRAGMA wal_checkpoint(TRUNCATE);";
+                cmd.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
                 cmd.ExecuteNonQuery();
-                cmd.CommandText = (oldKey != null ? KeyPragma(oldKey) : string.Empty) +
-                    $"PRAGMA rekey = \"x'{Convert.ToHexString(newKey)}\";";
-                cmd.ExecuteNonQuery();
+            }
+
+            // The span API exists in SQLitePCLRaw 2.1.11: rekey without ever
+            // formatting the key into a PRAGMA string.
+            int rc = SQLitePCL.raw.sqlite3_rekey(connection.Handle, newKey);
+            if (rc != SQLitePCL.raw.SQLITE_OK)
+            {
+                throw new InvalidOperationException($"sqlite3_rekey failed with SQLite result code {rc}.");
             }
         }
 
@@ -195,8 +228,6 @@ public static class SqliteConnectionFactory
         cmd.CommandText = "PRAGMA integrity_check;";
         return Convert.ToString(cmd.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
     }
-
-    private static string KeyPragma(byte[] key) => $"PRAGMA key = \"x'{Convert.ToHexString(key)}\";";
 
     private static void Validate(SqliteConnection connection)
     {

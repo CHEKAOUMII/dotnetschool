@@ -20,7 +20,7 @@ public sealed class RepositoryRoundTripTests
     {
         byte[] key = RandomNumberGenerator.GetBytes(32);
         string dbPath = Path.Combine(Path.GetTempPath(), "pencil2-repo-" + Guid.NewGuid().ToString("N") + ".db");
-        Pencil2DbContextFactory factory = new(dbPath, () => key, true);
+        Pencil2DbContextFactory factory = new(dbPath, () => (byte[])key.Clone(), true);
         try
         {
             using (Pencil2DbContext context = factory.CreateDbContext())
@@ -582,7 +582,7 @@ public sealed class RepositoryRoundTripTests
     {
         byte[] key = RandomNumberGenerator.GetBytes(32);
         string dbPath = Path.Combine(Path.GetTempPath(), "pencil2-repo-" + Guid.NewGuid().ToString("N") + ".db");
-        Pencil2DbContextFactory factory = new(dbPath, () => key, true);
+        Pencil2DbContextFactory factory = new(dbPath, () => (byte[])key.Clone(), true);
         using (Pencil2DbContext context = factory.CreateDbContext())
         {
             await context.Database.MigrateAsync();

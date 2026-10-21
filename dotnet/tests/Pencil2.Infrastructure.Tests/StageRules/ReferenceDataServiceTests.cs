@@ -559,7 +559,7 @@ public sealed class ReferenceDataServiceTests
             byte[] key = RandomNumberGenerator.GetBytes(32);
             string dbPath = Path.Combine(
                 Path.GetTempPath(), "pencil2-refdata-" + Guid.NewGuid().ToString("N") + ".db");
-            var factory = new Pencil2DbContextFactory(dbPath, () => key, true);
+            var factory = new Pencil2DbContextFactory(dbPath, () => (byte[])key.Clone(), true);
             int ruleSetId;
             try
             {

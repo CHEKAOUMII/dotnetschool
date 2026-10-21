@@ -16,7 +16,7 @@ public sealed class AuditReaderTests
     {
         byte[] key = RandomNumberGenerator.GetBytes(32);
         string dbPath = Path.Combine(Path.GetTempPath(), "pencil2-audit-" + Guid.NewGuid().ToString("N") + ".db");
-        var factory = new Pencil2DbContextFactory(dbPath, () => key, true);
+        var factory = new Pencil2DbContextFactory(dbPath, () => (byte[])key.Clone(), true);
         long id;
         try
         {
@@ -76,7 +76,7 @@ public sealed class AuditReaderTests
     {
         byte[] key = RandomNumberGenerator.GetBytes(32);
         string dbPath = Path.Combine(Path.GetTempPath(), "pencil2-audit-" + Guid.NewGuid().ToString("N") + ".db");
-        var factory = new Pencil2DbContextFactory(dbPath, () => key, true);
+        var factory = new Pencil2DbContextFactory(dbPath, () => (byte[])key.Clone(), true);
         try
         {
             await using (Pencil2DbContext db = factory.CreateDbContext())

@@ -75,7 +75,7 @@ public sealed class EncryptedBackupServiceRotationTests
         byte[] key = RandomNumberGenerator.GetBytes(32);
         string dbPath = await CreateDatabaseAsync(dir, key);
         var service = new EncryptedBackupService(
-            dbPath, dir, () => key, new BackupOptions { KeepCount = 10 }, new FixedClock());
+            dbPath, dir, () => (byte[])key.Clone(), new BackupOptions { KeepCount = 10 }, new FixedClock());
 
         BackupManifest first = await service.CreateBackupAsync();
         BackupManifest second = await service.CreateBackupAsync();
@@ -93,7 +93,7 @@ public sealed class EncryptedBackupServiceRotationTests
         byte[] key = RandomNumberGenerator.GetBytes(32);
         string dbPath = await CreateDatabaseAsync(dir, key);
         var service = new EncryptedBackupService(
-            dbPath, dir, () => key, new BackupOptions { KeepCount = 2 }, new FixedClock());
+            dbPath, dir, () => (byte[])key.Clone(), new BackupOptions { KeepCount = 2 }, new FixedClock());
 
         BackupManifest first = await service.CreateBackupAsync();
         string backupDir = Path.Combine(dir, "backups");
@@ -115,7 +115,7 @@ public sealed class EncryptedBackupServiceRotationTests
         byte[] key = RandomNumberGenerator.GetBytes(32);
         string dbPath = await CreateDatabaseAsync(dir, key);
         var service = new EncryptedBackupService(
-            dbPath, dir, () => key, new BackupOptions { KeepCount = 0 }, new FixedClock());
+            dbPath, dir, () => (byte[])key.Clone(), new BackupOptions { KeepCount = 0 }, new FixedClock());
 
         BackupManifest first = await service.CreateBackupAsync();
         BackupManifest second = await service.CreateBackupAsync();
@@ -130,7 +130,7 @@ public sealed class EncryptedBackupServiceRotationTests
     {
         byte[] key = RandomNumberGenerator.GetBytes(32);
         string dbPath = await CreateDatabaseAsync(dir, key);
-        var service = new EncryptedBackupService(dbPath, dir, () => key, new BackupOptions(), new FixedClock());
+        var service = new EncryptedBackupService(dbPath, dir, () => (byte[])key.Clone(), new BackupOptions(), new FixedClock());
 
         await AddRowAsync(dbPath, key, 1);
         BackupManifest backup = await service.CreateBackupAsync();
@@ -150,7 +150,7 @@ public sealed class EncryptedBackupServiceRotationTests
     {
         byte[] key = RandomNumberGenerator.GetBytes(32);
         string dbPath = await CreateDatabaseAsync(dir, key);
-        var service = new EncryptedBackupService(dbPath, dir, () => key);
+        var service = new EncryptedBackupService(dbPath, dir, () => (byte[])key.Clone());
 
         await AddRowAsync(dbPath, key, 1);
         BackupManifest backup = await service.CreateBackupAsync();

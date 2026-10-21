@@ -98,5 +98,9 @@ public sealed class DatabaseKeySource
                 _key = null;
             }
         }
+
+        // R4: pooled connections still hold the old key on their native handles.
+        // Lock/logout must drop them, not just the managed key buffer.
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
     }
 }

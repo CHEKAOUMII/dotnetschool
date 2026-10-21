@@ -28,7 +28,14 @@ public sealed class DatabaseKeySlotPasswordSync : IDatabaseKeyPasswordSlot
 
         byte[] dbKey = _keySource.Key
             ?? throw new InvalidOperationException("قاعدة البيانات غير مفتوحة؛ تعذر تحديث كلمة فك التشفير");
-        _keys.ChangePassword(dbKey, newPassword);
-        return Task.FromResult(true);
+        try
+        {
+            _keys.ChangePassword(dbKey, newPassword);
+            return Task.FromResult(true);
+        }
+        finally
+        {
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(dbKey);
+        }
     }
 }

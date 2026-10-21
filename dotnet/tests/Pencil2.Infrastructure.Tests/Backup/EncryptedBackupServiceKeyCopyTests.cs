@@ -40,7 +40,7 @@ public sealed class EncryptedBackupServiceKeyCopyTests
             await File.WriteAllTextAsync(keysPath, "{\"version\":1}");
             var clock = new FakeClock();
             var service = new EncryptedBackupService(
-                dbPath, dir, () => key, new BackupOptions { KeepCount = 1 }, clock, keysPath);
+                dbPath, dir, () => (byte[])key.Clone(), new BackupOptions { KeepCount = 1 }, clock, keysPath);
 
             BackupManifest first = await service.CreateBackupAsync();
             string backupDir = Path.Combine(dir, "backups");

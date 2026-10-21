@@ -45,7 +45,7 @@ public sealed class ElectronImportEndToEndTests : IDisposable
     public async Task ImportsSyntheticElectronDbIntoEncryptedTargetAndLegacyUserCanLogIn()
     {
         string source = CreateSyntheticSource();
-        Pencil2DbContextFactory factory = new(Path.Combine(_dir, "target.db"), () => _key, true);
+        Pencil2DbContextFactory factory = new(Path.Combine(_dir, "target.db"), () => (byte[])_key.Clone(), true);
         await using (Pencil2DbContext migrate = factory.CreateDbContext())
         {
             await migrate.Database.MigrateAsync();
@@ -103,7 +103,7 @@ public sealed class ElectronImportEndToEndTests : IDisposable
     public async Task RerunIsIdempotentAndDryRunWritesNothing()
     {
         string source = CreateSyntheticSource();
-        Pencil2DbContextFactory factory = new(Path.Combine(_dir, "target.db"), () => _key, true);
+        Pencil2DbContextFactory factory = new(Path.Combine(_dir, "target.db"), () => (byte[])_key.Clone(), true);
         await using (Pencil2DbContext migrate = factory.CreateDbContext())
         {
             await migrate.Database.MigrateAsync();
@@ -156,7 +156,7 @@ public sealed class ElectronImportEndToEndTests : IDisposable
             }
         }
 
-        Pencil2DbContextFactory factory = new(Path.Combine(_dir, "fnv-target.db"), () => _key, true);
+        Pencil2DbContextFactory factory = new(Path.Combine(_dir, "fnv-target.db"), () => (byte[])_key.Clone(), true);
         ImportReport report = await new ElectronDbImporter(TimeProvider.System).ImportAsync(
             new ImportOptions { SourceDbPath = source, ExpectedSchemaVersion = 1, DryRun = true },
             new SqliteImportTarget(factory, TimeProvider.System));
@@ -171,7 +171,7 @@ public sealed class ElectronImportEndToEndTests : IDisposable
     public async Task SourceBelowExpectedSchemaVersionIsRefused()
     {
         string source = CreateSyntheticSource();
-        Pencil2DbContextFactory factory = new(Path.Combine(_dir, "target.db"), () => _key, true);
+        Pencil2DbContextFactory factory = new(Path.Combine(_dir, "target.db"), () => (byte[])_key.Clone(), true);
         await using SqliteImportTarget target = new(factory, TimeProvider.System);
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             new ElectronDbImporter(TimeProvider.System).ImportAsync(

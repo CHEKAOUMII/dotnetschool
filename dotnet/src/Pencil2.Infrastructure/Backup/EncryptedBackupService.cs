@@ -44,7 +44,9 @@ public sealed class EncryptedBackupService : IBackupService
     {
         Directory.CreateDirectory(_backupDir);
         byte[]? key = _keyProvider();
-        string stamp = _clock.GetUtcNow().ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+        try
+        {
+            string stamp = _clock.GetUtcNow().ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
         string baseName = $"{_options.FilePrefix}-{stamp}";
         string fileName = baseName + ".db";
         string path = Path.Combine(_backupDir, fileName);
@@ -94,6 +96,11 @@ public sealed class EncryptedBackupService : IBackupService
 
         Rotate();
         return manifest;
+        }
+        finally
+        {
+            ZeroKey(key);
+        }
     }
 
     public async Task<BackupValidationResult> ValidateBackupAsync(
@@ -124,12 +131,14 @@ public sealed class EncryptedBackupService : IBackupService
         }
 
         byte[]? key = _keyProvider();
-        // M: validate a temporary copy, not the artifact itself. Opening the
-        // backup with WAL pragmas creates sidecars and fails on read-only media.
-        string probePath = Path.Combine(
-            Path.GetTempPath(), "pencil2-backup-probe-" + Guid.NewGuid().ToString("N") + ".db");
         try
         {
+            // M: validate a temporary copy, not the artifact itself. Opening the
+            // backup with WAL pragmas creates sidecars and fails on read-only media.
+            string probePath = Path.Combine(
+                Path.GetTempPath(), "pencil2-backup-probe-" + Guid.NewGuid().ToString("N") + ".db");
+            try
+            {
             File.Copy(backupPath, probePath, overwrite: false);
             foreach (string suffix in new[] { "-wal", "-shm" })
             {
@@ -160,6 +169,11 @@ public sealed class EncryptedBackupService : IBackupService
                 TryDeleteFile(probePath + suffix);
             }
         }
+        }
+        finally
+        {
+            ZeroKey(key);
+        }
     }
 
     public async Task RestoreBackupAsync(string backupPath, CancellationToken cancellationToken = default)
@@ -171,10 +185,11 @@ public sealed class EncryptedBackupService : IBackupService
         }
 
         byte[]? key = _keyProvider();
-
-        // Pooled (and unreferenced-but-unfinalized) connections hold file locks
-        // and the old key: release them before swapping files.
-        GC.Collect();
+        try
+        {
+            // Pooled (and unreferenced-but-unfinalized) connections hold file locks
+            // and the old key: release them before swapping files.
+            GC.Collect();
         GC.WaitForPendingFinalizers();
         SqliteConnection.ClearAllPools();
         string stamp = _clock.GetUtcNow().ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
@@ -227,6 +242,19 @@ public sealed class EncryptedBackupService : IBackupService
             RollbackPreRestore(stamp, suffixes);
             throw new InvalidOperationException(
                 "Restore failed post-swap validation (wrong key or corrupt copy); the previous database was restored.");
+        }
+        }
+        finally
+        {
+            ZeroKey(key);
+        }
+    }
+
+    private static void ZeroKey(byte[]? key)
+    {
+        if (key is not null)
+        {
+            CryptographicOperations.ZeroMemory(key);
         }
     }
 

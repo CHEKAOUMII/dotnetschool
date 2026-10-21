@@ -500,7 +500,7 @@ public sealed class LookupPlumbingTests
     {
         byte[] key = RandomNumberGenerator.GetBytes(32);
         string dbPath = Path.Combine(Path.GetTempPath(), "pencil2-lookups-" + Guid.NewGuid().ToString("N") + ".db");
-        return (new Pencil2DbContextFactory(dbPath, () => key, true), dbPath);
+        return (new Pencil2DbContextFactory(dbPath, () => (byte[])key.Clone(), true), dbPath);
     }
 
     private static void DeleteDatabase(string dbPath)

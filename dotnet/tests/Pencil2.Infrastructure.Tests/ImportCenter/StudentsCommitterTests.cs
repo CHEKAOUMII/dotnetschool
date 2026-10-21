@@ -61,7 +61,7 @@ public sealed class StudentsCommitterTests
     {
         byte[] key = RandomNumberGenerator.GetBytes(32);
         string dbPath = Path.Combine(Path.GetTempPath(), $"pencil2-import-{Guid.NewGuid():N}.db");
-        Pencil2DbContextFactory factory = new(dbPath, () => key, true);
+        Pencil2DbContextFactory factory = new(dbPath, () => (byte[])key.Clone(), true);
 
         try
         {
@@ -136,7 +136,7 @@ public sealed class StudentsCommitterTests
     {
         byte[] key = RandomNumberGenerator.GetBytes(32);
         string dbPath = Path.Combine(Path.GetTempPath(), $"pencil2-partial-{Guid.NewGuid():N}.db");
-        Pencil2DbContextFactory factory = new(dbPath, () => key, true);
+        Pencil2DbContextFactory factory = new(dbPath, () => (byte[])key.Clone(), true);
 
         try
         {
@@ -183,7 +183,7 @@ public sealed class StudentsCommitterTests
     {
         byte[] key = RandomNumberGenerator.GetBytes(32);
         string dbPath = Path.Combine(Path.GetTempPath(), $"pencil2-nosections-{Guid.NewGuid():N}.db");
-        Pencil2DbContextFactory factory = new(dbPath, () => key, true);
+        Pencil2DbContextFactory factory = new(dbPath, () => (byte[])key.Clone(), true);
 
         try
         {
@@ -242,7 +242,7 @@ public sealed class StudentsCommitterTests
     {
         byte[] key = RandomNumberGenerator.GetBytes(32);
         string dbPath = Path.Combine(Path.GetTempPath(), $"pencil2-crosscycle-{Guid.NewGuid():N}.db");
-        Pencil2DbContextFactory factory = new(dbPath, () => key, true);
+        Pencil2DbContextFactory factory = new(dbPath, () => (byte[])key.Clone(), true);
 
         try
         {

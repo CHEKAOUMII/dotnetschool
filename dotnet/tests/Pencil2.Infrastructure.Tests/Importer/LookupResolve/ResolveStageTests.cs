@@ -111,7 +111,7 @@ public sealed class ResolveStageTests : IDisposable
     };
 
     private Pencil2DbContextFactory TargetFactory(string name) =>
-        new(Path.Combine(_dir, name), () => _key, true);
+        new(Path.Combine(_dir, name), () => (byte[])_key.Clone(), true);
 
     private static async Task EnsureTargetAsync(Pencil2DbContextFactory factory)
     {

@@ -41,7 +41,15 @@ public sealed class SqlitePragmaInterceptor : DbConnectionInterceptor
     {
         if (connection is SqliteConnection sqlite)
         {
-            SqliteConnectionFactory.ApplyKeyAndPragmas(sqlite, _encryptionEnabled ? _keyProvider() : null);
+            byte[]? key = _encryptionEnabled ? _keyProvider() : null;
+            try
+            {
+                SqliteConnectionFactory.ApplyKeyAndPragmas(sqlite, key);
+            }
+            finally
+            {
+                ZeroKey(key);
+            }
         }
     }
 
@@ -49,10 +57,24 @@ public sealed class SqlitePragmaInterceptor : DbConnectionInterceptor
     {
         if (connection is SqliteConnection sqlite)
         {
-            await SqliteConnectionFactory.ApplyKeyAndPragmasAsync(
-                sqlite,
-                _encryptionEnabled ? _keyProvider() : null,
-                cancellationToken).ConfigureAwait(false);
+            byte[]? key = _encryptionEnabled ? _keyProvider() : null;
+            try
+            {
+                await SqliteConnectionFactory.ApplyKeyAndPragmasAsync(sqlite, key, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            finally
+            {
+                ZeroKey(key);
+            }
+        }
+    }
+
+    private static void ZeroKey(byte[]? key)
+    {
+        if (key is not null)
+        {
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(key);
         }
     }
 }
