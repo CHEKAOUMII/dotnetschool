@@ -1,3 +1,5 @@
+using Pencil2.Application.Auth;
+using Pencil2.Application.Data;
 using Pencil2.Domain.Absences;
 
 namespace Pencil2.Application.Absences;
@@ -6,63 +8,89 @@ namespace Pencil2.Application.Absences;
 /// Correspondence application service. Ports <c>saveCorrespondence</c> /
 /// <c>markCorrespondencePrinted</c> owner-resolution semantics: student_code
 /// first, student_id fallback; unknown or foreign-cycle students throw in Arabic.
+/// The cycle comes from the session actor and writes are viewer-forbidden
+/// (Electron <c>handleWrite</c> parity).
 /// </summary>
 public sealed class CorrespondenceService
 {
     private readonly ICorrespondenceRepository _repo;
     private readonly IAbsenceStudentResolver _students;
-    private readonly Func<long, string, AbsenceStudentOwner?> _findById;
+    private readonly IUnitOfWork _unit;
+    private readonly IActorProvider _actor;
 
     public CorrespondenceService(
         ICorrespondenceRepository repo,
         IAbsenceStudentResolver students,
-        Func<long, string, AbsenceStudentOwner?> findStudentById)
+        IUnitOfWork unit,
+        IActorProvider actor)
     {
+        ArgumentNullException.ThrowIfNull(repo);
+        ArgumentNullException.ThrowIfNull(students);
+        ArgumentNullException.ThrowIfNull(unit);
+        ArgumentNullException.ThrowIfNull(actor);
         _repo = repo;
         _students = students;
-        _findById = findStudentById;
+        _unit = unit;
+        _actor = actor;
     }
 
-    public IReadOnlyList<CorrespondenceLetterDto> ListByYear(string schoolYear, string cycleCode) =>
-        _repo.ListByYear(RequireSchoolYear(schoolYear), RequireCycle(cycleCode));
-
-    public IReadOnlyList<CorrespondenceLetterDto> ListByStudent(long studentId, string cycleCode)
+    public async Task<IReadOnlyList<CorrespondenceLetterDto>> ListByYearAsync(
+        string schoolYear, CancellationToken ct = default)
     {
+        string cycle = AccessPolicy.RequireCycle(_actor.Current);
+        return await _repo.ListByYearAsync(RequireSchoolYear(schoolYear), cycle, ct)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<CorrespondenceLetterDto>> ListByStudentAsync(
+        long studentId, CancellationToken ct = default)
+    {
+        string cycle = AccessPolicy.RequireCycle(_actor.Current);
         if (studentId <= 0)
         {
             return [];
         }
 
-        return _repo.ListByStudent(studentId, RequireCycle(cycleCode));
+        return await _repo.ListByStudentAsync(studentId, cycle, ct).ConfigureAwait(false);
     }
 
-    public long Save(CorrespondenceLetter letter, string cycleCode)
+    public async Task<long> SaveAsync(
+        CorrespondenceLetter letter, CancellationToken ct = default)
     {
-        string cycle = RequireCycle(cycleCode);
+        ArgumentNullException.ThrowIfNull(letter);
+        ActorContext actor = AuthorizeWrite();
+        string cycle = AccessPolicy.RequireCycle(actor);
         string year = RequireSchoolYear(letter.SchoolYear);
-        var owner = ResolveOwner(letter, year, cycle);
-        letter.StudentId = owner.Id;
-        letter.StudentCode = owner.Code;
-        letter.CycleCode = owner.CycleCode;
-        return _repo.Insert(letter);
+        return await _unit.ExecuteAsync(async unitCt =>
+        {
+            AbsenceStudentOwner owner =
+                await ResolveOwnerAsync(letter, year, cycle, unitCt).ConfigureAwait(false);
+            letter.StudentId = owner.Id;
+            letter.StudentCode = owner.Code;
+            letter.CycleCode = owner.CycleCode;
+            return await _repo.InsertAsync(letter, unitCt).ConfigureAwait(false);
+        }, ct).ConfigureAwait(false);
     }
 
-    public void MarkPrinted(long id, string cycleCode)
+    public async Task MarkPrintedAsync(long id, CancellationToken ct = default)
     {
+        string cycle = RequireWriteCycle();
         if (id <= 0)
         {
             throw new AbsenceValidationException("Invalid ID");
         }
 
-        _repo.MarkPrinted(id, RequireCycle(cycleCode));
+        await _unit.ExecuteAsync(
+            unitCt => _repo.MarkPrintedAsync(id, cycle, unitCt), ct).ConfigureAwait(false);
     }
 
-    private AbsenceStudentOwner ResolveOwner(CorrespondenceLetter letter, string year, string cycle)
+    private async Task<AbsenceStudentOwner> ResolveOwnerAsync(
+        CorrespondenceLetter letter, string year, string cycle, CancellationToken ct)
     {
         string code = (letter.StudentCode ?? string.Empty).Trim();
         if (code.Length > 0)
         {
-            var byCode = _students.Resolve(code, year, cycle)
+            var byCode = await _students.ResolveAsync(code, year, cycle, ct).ConfigureAwait(false)
                 ?? throw new AbsenceValidationException($"لا يوجد تلميذ بالرمز {code} في السنة الدراسية المحددة");
             if (byCode.ForeignCycle)
             {
@@ -73,13 +101,15 @@ public sealed class CorrespondenceService
         }
 
         long id = letter.StudentId ?? 0;
-        var byId = id > 0 ? _findById(id, year) : null;
+        var byId = id > 0
+            ? await _students.FindByIdAsync(id, cycle, ct).ConfigureAwait(false)
+            : null;
         if (byId is null)
         {
             throw new AbsenceValidationException($"لا يوجد تلميذ بالرقم {letter.StudentId} في السنة الدراسية المحددة");
         }
 
-        if (!string.Equals(byId.CycleCode, cycle, StringComparison.Ordinal))
+        if (byId.ForeignCycle)
         {
             throw new AbsenceValidationException($"التلميذ بالرقم {letter.StudentId} لا ينتمي إلى السلك التعليمي النشط");
         }
@@ -87,21 +117,24 @@ public sealed class CorrespondenceService
         return byId;
     }
 
+    private ActorContext AuthorizeWrite()
+    {
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Permission.Write);
+        return actor;
+    }
+
+    private string RequireWriteCycle()
+    {
+        string cycle = AccessPolicy.RequireCycle(AuthorizeWrite());
+        return cycle;
+    }
+
     private static string RequireSchoolYear(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
             throw new AbsenceValidationException("school_year: مطلوب");
-        }
-
-        return value;
-    }
-
-    private static string RequireCycle(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            throw new AbsenceValidationException("cycle_code: مطلوب");
         }
 
         return value;

@@ -57,12 +57,11 @@ public sealed class RepositoryRoundTripTests
                 SchoolYear = "2025-2026",
                 CycleCode = "C",
             };
-            Assert.Equal(1, absences.Upsert(row));
-            Assert.Single(absences.ListByYear("2025-2026", "C"));
+            Assert.Equal(1, await absences.UpsertAsync(row));
+            Assert.Single(await absences.ListByYearAsync("2025-2026", "C"));
 
             Assert.Equal(1, await students.SoftDeleteByIdAsync(id, "C"));
             Assert.Empty(await students.ListByYearAsync("2025-2026", "C"));
-            absences.Dispose();
         }
         finally
         {
@@ -328,7 +327,7 @@ public sealed class RepositoryRoundTripTests
             EfStudentRepository students = new(factory);
             long ownerId = await students.InsertAsync(NewStudent("ST-A1", section: "S1"));
             await students.InsertAsync(NewStudent("ST-A2", cycle: "Q"));
-            using EfAbsenceRepository absences = new(factory);
+            EfAbsenceRepository absences = new(factory);
 
             Absence unknown = new()
             {
@@ -339,7 +338,7 @@ public sealed class RepositoryRoundTripTests
                 SchoolYear = "2025-2026",
                 CycleCode = "C",
             };
-            Assert.Throws<AbsenceValidationException>(() => absences.Upsert(unknown));
+            await Assert.ThrowsAsync<AbsenceValidationException>(() => absences.UpsertAsync(unknown));
 
             Absence foreign = new()
             {
@@ -350,7 +349,7 @@ public sealed class RepositoryRoundTripTests
                 SchoolYear = "2025-2026",
                 CycleCode = "C",
             };
-            Assert.Equal(0, absences.Upsert(foreign));
+            Assert.Equal(0, await absences.UpsertAsync(foreign));
 
             Absence row = new()
             {
@@ -364,7 +363,7 @@ public sealed class RepositoryRoundTripTests
                 SchoolYear = "2025-2026",
                 CycleCode = "C",
             };
-            Assert.Equal(1, absences.Upsert(row));
+            Assert.Equal(1, await absences.UpsertAsync(row));
             Assert.True(row.StudentId == ownerId);
 
             Absence update = new()
@@ -376,25 +375,26 @@ public sealed class RepositoryRoundTripTests
                 SchoolYear = "2025-2026",
                 CycleCode = "C",
             };
-            Assert.Equal(1, absences.Upsert(update));
-            IReadOnlyList<AbsenceDto> listed = absences.ListByYear("2025-2026", "C");
+            Assert.Equal(1, await absences.UpsertAsync(update));
+            IReadOnlyList<AbsenceDto> listed = await absences.ListByYearAsync("2025-2026", "C");
             AbsenceDto single = Assert.Single(listed);
             Assert.Equal(5.0, single.Hours);
             Assert.True(single.StudentId == ownerId);
             Assert.True(single.FullName == "Eleve ST-A1");
             Assert.True(single.Section == "S1");
 
-            Assert.Empty(absences.GetByStudentId(0, "2025-2026", "C"));
-            Assert.Single(absences.GetByStudentId(ownerId, "2025-2026", "C"));
-            Assert.Single(absences.GetByStudentCode("ST-A1", "2025-2026", "C"));
-            Assert.Single(absences.GetBySection("S1", "2025-2026", "C"));
-            Assert.Empty(absences.GetBySection("S9", "2025-2026", "C"));
+            Assert.Empty(await absences.GetByStudentIdAsync(0, "2025-2026", "C"));
+            Assert.Single(await absences.GetByStudentIdAsync(ownerId, "2025-2026", "C"));
+            Assert.Single(await absences.GetByStudentCodeAsync("ST-A1", "2025-2026", "C"));
+            Assert.Single(await absences.GetBySectionAsync("S1", "2025-2026", "C"));
+            Assert.Empty(await absences.GetBySectionAsync("S9", "2025-2026", "C"));
 
-            AbsenceStatsDto stats = absences.GetStats("2025-2026", "C");
+            AbsenceStatsDto stats = await absences.GetStatsAsync("2025-2026", "C");
             Assert.Equal(5.0, stats.TotalHours);
             Assert.True(Assert.Single(stats.TopAbsentees).StudentId == ownerId);
 
-            StudentAbsenceSummaryDto summary = Assert.Single(absences.GetSummaryByStudent("2025-2026", "C"));
+            StudentAbsenceSummaryDto summary =
+                Assert.Single(await absences.GetSummaryByStudentAsync("2025-2026", "C"));
             Assert.Equal(5.0, summary.TotalHours);
             Assert.Equal(5.0, summary.UnjustifiedHours);
             Assert.Equal(0.0, summary.JustifiedHours);
@@ -414,8 +414,8 @@ public sealed class RepositoryRoundTripTests
             EfStudentRepository students = new(factory);
             await students.InsertAsync(NewStudent("ST-I1"));
             await students.InsertAsync(NewStudent("ST-I2", cycle: "Q"));
-            using EfAbsenceRepository absences = new(factory);
-            Assert.Equal(1, absences.Upsert(new Absence
+            EfAbsenceRepository absences = new(factory);
+            Assert.Equal(1, await absences.UpsertAsync(new Absence
             {
                 StudentCode = "ST-I1",
                 Month = "2025-10",
@@ -424,7 +424,7 @@ public sealed class RepositoryRoundTripTests
                 SchoolYear = "2025-2026",
                 CycleCode = "C",
             }));
-            Assert.Equal(1, absences.Upsert(new Absence
+            Assert.Equal(1, await absences.UpsertAsync(new Absence
             {
                 StudentCode = "ST-I2",
                 Month = "2025-10",
@@ -433,9 +433,9 @@ public sealed class RepositoryRoundTripTests
                 SchoolYear = "2025-2026",
                 CycleCode = "Q",
             }));
-            Assert.Single(absences.ListByYear("2025-2026", "C"));
-            Assert.Single(absences.ListByYear("2025-2026", "Q"));
-            Assert.Empty(absences.GetByStudentCode("ST-I1", "2025-2026", "Q"));
+            Assert.Single(await absences.ListByYearAsync("2025-2026", "C"));
+            Assert.Single(await absences.ListByYearAsync("2025-2026", "Q"));
+            Assert.Empty(await absences.GetByStudentCodeAsync("ST-I1", "2025-2026", "Q"));
         }
         finally
         {
@@ -461,7 +461,7 @@ public sealed class RepositoryRoundTripTests
                 SchoolYear = "2025-2026",
                 CycleCode = "C",
             };
-            Assert.Throws<AbsenceValidationException>(() => letters.Insert(unknown));
+            await Assert.ThrowsAsync<AbsenceValidationException>(() => letters.InsertAsync(unknown));
 
             CorrespondenceLetter foreign = new()
             {
@@ -470,7 +470,7 @@ public sealed class RepositoryRoundTripTests
                 SchoolYear = "2025-2026",
                 CycleCode = "C",
             };
-            Assert.Throws<AbsenceValidationException>(() => letters.Insert(foreign));
+            await Assert.ThrowsAsync<AbsenceValidationException>(() => letters.InsertAsync(foreign));
 
             CorrespondenceLetter letter = new()
             {
@@ -481,7 +481,7 @@ public sealed class RepositoryRoundTripTests
                 SchoolYear = "2025-2026",
                 CycleCode = "C",
             };
-            long letterId = letters.Insert(letter);
+            long letterId = await letters.InsertAsync(letter);
             Assert.True(letterId > 0);
             Assert.True(letter.StudentId == ownerId);
 
@@ -492,23 +492,23 @@ public sealed class RepositoryRoundTripTests
                 SchoolYear = "2025-2026",
                 CycleCode = "C",
             };
-            Assert.True(letters.Insert(byId) > 0);
+            Assert.True(await letters.InsertAsync(byId) > 0);
             Assert.True(byId.StudentCode == "ST-C1");
 
-            IReadOnlyList<CorrespondenceLetterDto> listed = letters.ListByYear("2025-2026", "C");
+            IReadOnlyList<CorrespondenceLetterDto> listed = await letters.ListByYearAsync("2025-2026", "C");
             Assert.Equal(2, listed.Count);
             Assert.All(listed, l => Assert.True(l.FullName == "Eleve ST-C1"));
 
-            Assert.Equal(2, letters.ListByStudent(ownerId, "C").Count);
-            Assert.Empty(letters.ListByStudent(0, "C"));
+            Assert.Equal(2, (await letters.ListByStudentAsync(ownerId, "C")).Count);
+            Assert.Empty(await letters.ListByStudentAsync(0, "C"));
 
-            letters.MarkPrinted(letterId, "C");
-            CorrespondenceLetterDto printed = letters.ListByYear("2025-2026", "C")
+            await letters.MarkPrintedAsync(letterId, "C");
+            CorrespondenceLetterDto printed = (await letters.ListByYearAsync("2025-2026", "C"))
                 .First(l => l.Id == letterId);
             Assert.True(printed.Printed);
-            letters.MarkPrinted(0, "C");
+            await letters.MarkPrintedAsync(0, "C");
 
-            Assert.Empty(letters.ListByYear("2025-2026", "Q"));
+            Assert.Empty(await letters.ListByYearAsync("2025-2026", "Q"));
         }
         finally
         {
@@ -534,19 +534,17 @@ public sealed class RepositoryRoundTripTests
                 CycleCode = "C",
             }, "ST-D1");
             await students.SetDocumentStatusAsync("ST-D1", "2025-2026", "C", "cin", true);
-            using (EfAbsenceRepository absences = new(factory))
+            EfAbsenceRepository absences = new(factory);
+            Absence row = new()
             {
-                Absence row = new()
-                {
-                    StudentCode = "ST-D1",
-                    Month = "2025-09",
-                    AbsenceType = AbsenceType.Justified,
-                    Hours = 1,
-                    SchoolYear = "2025-2026",
-                    CycleCode = "C",
-                };
-                Assert.Equal(1, absences.Upsert(row));
-            }
+                StudentCode = "ST-D1",
+                Month = "2025-09",
+                AbsenceType = AbsenceType.Justified,
+                Hours = 1,
+                SchoolYear = "2025-2026",
+                CycleCode = "C",
+            };
+            Assert.Equal(1, await absences.UpsertAsync(row));
 
             EfCorrespondenceRepository letters = new(factory);
             CorrespondenceLetter letter = new()
@@ -556,19 +554,15 @@ public sealed class RepositoryRoundTripTests
                 SchoolYear = "2025-2026",
                 CycleCode = "C",
             };
-            Assert.True(letters.Insert(letter) > 0);
+            Assert.True(await letters.InsertAsync(letter) > 0);
 
             int deleted = await students.SoftDeleteByYearAsync("2025-2026", "C");
             Assert.Equal(1, deleted);
             Assert.Empty(await students.ListByYearAsync("2025-2026", "C"));
             Assert.Empty(await students.ListMovementsAsync("2025-2026", "C"));
             Assert.Empty(await students.ListFilesByYearAsync("2025-2026", "C"));
-            using (EfAbsenceRepository absences = new(factory))
-            {
-                Assert.Empty(absences.ListByYear("2025-2026", "C"));
-            }
-
-            Assert.Empty(letters.ListByYear("2025-2026", "C"));
+            Assert.Empty(await absences.ListByYearAsync("2025-2026", "C"));
+            Assert.Empty(await letters.ListByYearAsync("2025-2026", "C"));
             Assert.Single(await students.ListByYearAsync("2025-2026", "Q"));
             Assert.Single(await students.ListByYearAsync("2026-2027", "C"));
         }

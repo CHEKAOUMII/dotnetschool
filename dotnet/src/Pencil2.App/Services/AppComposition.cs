@@ -79,12 +79,7 @@ public static class AppComposition
         services.AddTransient<Pencil2.Infrastructure.Importer.LookupResolve.UnresolvedWorklistService>();
         services.AddTransient<StudentCommandService>();
         services.AddTransient<AbsenceService>();
-        services.AddTransient<CorrespondenceService>(sp =>
-        {
-            EfAbsenceStudentResolver resolver = sp.GetRequiredService<EfAbsenceStudentResolver>();
-            return new CorrespondenceService(
-                sp.GetRequiredService<ICorrespondenceRepository>(), resolver, resolver.FindById);
-        });
+        services.AddTransient<CorrespondenceService>();
         services.AddTransient<SettingsMinService>();
         services.AddTransient<UserAdminService>();
         services.AddTransient<LoginService>();

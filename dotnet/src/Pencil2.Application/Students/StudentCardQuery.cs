@@ -80,7 +80,7 @@ public sealed class StudentCardQuery : IStudentCardQuery
         string year = StudentValidation.NormalizeYear(schoolYear);
 
         (double justified, double unjustified, bool absencesAvailable) =
-            LoadAbsenceHours(student.Code, year, cycle);
+            await LoadAbsenceHoursAsync(student.Code, year, cycle, ct).ConfigureAwait(false);
 
         if (_grades is null)
         {
@@ -208,8 +208,8 @@ public sealed class StudentCardQuery : IStudentCardQuery
         }
     }
 
-    private (double Justified, double Unjustified, bool Available) LoadAbsenceHours(
-        string studentCode, string year, string cycle)
+    private async Task<(double Justified, double Unjustified, bool Available)> LoadAbsenceHoursAsync(
+        string studentCode, string year, string cycle, CancellationToken ct)
     {
         if (_absences is null)
         {
@@ -220,7 +220,8 @@ public sealed class StudentCardQuery : IStudentCardQuery
         {
             double justified = 0;
             double unjustified = 0;
-            IReadOnlyList<AbsenceDto> rows = _absences.GetByStudentCode(studentCode, year, cycle);
+            IReadOnlyList<AbsenceDto> rows =
+                await _absences.GetByStudentCodeAsync(studentCode, year, cycle, ct).ConfigureAwait(false);
             foreach (AbsenceDto row in rows)
             {
                 if (row.AbsenceType == AbsenceType.Justified)

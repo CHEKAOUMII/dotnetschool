@@ -264,45 +264,68 @@ public sealed class StudentCardQueryTests
 
         public FakeAbsenceRepository(IReadOnlyList<AbsenceDto> rows) => _rows = rows;
 
-        public IReadOnlyList<AbsenceDto> GetByStudentCode(string studentCode, string schoolYear, string cycleCode) =>
-            _rows.Where(r => r.StudentCode == studentCode).ToList();
+        public Task<IReadOnlyList<AbsenceDto>> GetByStudentCodeAsync(
+            string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<AbsenceDto>>(
+                _rows.Where(r => r.StudentCode == studentCode).ToList());
 
-        public IReadOnlyList<AbsenceDto> ListByYear(string schoolYear, string cycleCode) =>
+        public Task<IReadOnlyList<AbsenceDto>> ListByYearAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
             throw new NotImplementedException();
-        public IReadOnlyList<AbsenceDto> GetByStudentId(long studentId, string schoolYear, string cycleCode) =>
+        public Task<IReadOnlyList<AbsenceDto>> GetByStudentIdAsync(
+            long studentId, string schoolYear, string cycleCode, CancellationToken ct = default) =>
             throw new NotImplementedException();
-        public IReadOnlyList<AbsenceDto> GetBySection(string section, string schoolYear, string cycleCode) =>
+        public Task<IReadOnlyList<AbsenceDto>> GetBySectionAsync(
+            string section, string schoolYear, string cycleCode, CancellationToken ct = default) =>
             throw new NotImplementedException();
-        public int Upsert(Absence row) => throw new NotImplementedException();
-        public int DeleteById(long id, string cycleCode) => throw new NotImplementedException();
-        public int DeleteByYear(string schoolYear, string cycleCode) => throw new NotImplementedException();
-        public AbsenceStatsDto GetStats(string schoolYear, string cycleCode) => throw new NotImplementedException();
-        public IReadOnlyList<StudentAbsenceSummaryDto> GetSummaryByStudent(string schoolYear, string cycleCode) =>
+        public Task<int> UpsertAsync(Absence row, CancellationToken ct = default) =>
             throw new NotImplementedException();
-        public IReadOnlyList<(string StudentCode, string Month, string AbsenceType)> DistinctKeysByYear(string schoolYear, string cycleCode) =>
+        public Task<int> DeleteByIdAsync(long id, string cycleCode, CancellationToken ct = default) =>
             throw new NotImplementedException();
-        public void RunInTransaction(Action work) => throw new NotImplementedException();
+        public Task<int> DeleteByYearAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<AbsenceStatsDto> GetStatsAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<StudentAbsenceSummaryDto>> GetSummaryByStudentAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<(string StudentCode, string Month, string AbsenceType)>>
+            DistinctKeysByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
     }
 
     private sealed class ThrowingAbsenceRepository : IAbsenceRepository
     {
-        public IReadOnlyList<AbsenceDto> GetByStudentCode(string studentCode, string schoolYear, string cycleCode) =>
+        public Task<IReadOnlyList<AbsenceDto>> GetByStudentCodeAsync(
+            string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) =>
             throw new InvalidOperationException("store down");
-        public IReadOnlyList<AbsenceDto> ListByYear(string schoolYear, string cycleCode) =>
+        public Task<IReadOnlyList<AbsenceDto>> ListByYearAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
             throw new NotImplementedException();
-        public IReadOnlyList<AbsenceDto> GetByStudentId(long studentId, string schoolYear, string cycleCode) =>
+        public Task<IReadOnlyList<AbsenceDto>> GetByStudentIdAsync(
+            long studentId, string schoolYear, string cycleCode, CancellationToken ct = default) =>
             throw new NotImplementedException();
-        public IReadOnlyList<AbsenceDto> GetBySection(string section, string schoolYear, string cycleCode) =>
+        public Task<IReadOnlyList<AbsenceDto>> GetBySectionAsync(
+            string section, string schoolYear, string cycleCode, CancellationToken ct = default) =>
             throw new NotImplementedException();
-        public int Upsert(Absence row) => throw new NotImplementedException();
-        public int DeleteById(long id, string cycleCode) => throw new NotImplementedException();
-        public int DeleteByYear(string schoolYear, string cycleCode) => throw new NotImplementedException();
-        public AbsenceStatsDto GetStats(string schoolYear, string cycleCode) => throw new NotImplementedException();
-        public IReadOnlyList<StudentAbsenceSummaryDto> GetSummaryByStudent(string schoolYear, string cycleCode) =>
+        public Task<int> UpsertAsync(Absence row, CancellationToken ct = default) =>
             throw new NotImplementedException();
-        public IReadOnlyList<(string StudentCode, string Month, string AbsenceType)> DistinctKeysByYear(string schoolYear, string cycleCode) =>
+        public Task<int> DeleteByIdAsync(long id, string cycleCode, CancellationToken ct = default) =>
             throw new NotImplementedException();
-        public void RunInTransaction(Action work) => throw new NotImplementedException();
+        public Task<int> DeleteByYearAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<AbsenceStatsDto> GetStatsAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<StudentAbsenceSummaryDto>> GetSummaryByStudentAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<(string StudentCode, string Month, string AbsenceType)>>
+            DistinctKeysByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
     }
 
     private sealed class FakeGradeStore : IGradeStore

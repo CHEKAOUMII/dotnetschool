@@ -22,8 +22,6 @@ public sealed class ApplicationAuthorizationArchitectureTests
     private static readonly IReadOnlyDictionary<string, string> PendingTask12 =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["Pencil2.Application.Absences.AbsenceService"] = "Task 11: async atomic authorized absence writes.",
-            ["Pencil2.Application.Absences.CorrespondenceService"] = "Task 11: correspondence writes join the unit.",
             ["Pencil2.Application.ImportCenter.ImportPipeline"] = "Task 12: ImportContext.CanWrite is the current gate.",
             ["Pencil2.Application.ImportCenter.StudentsCommitter"] =
                 "Called only by ImportPipeline after the ImportContext gate.",

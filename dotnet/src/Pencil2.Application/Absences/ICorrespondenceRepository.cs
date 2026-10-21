@@ -13,11 +13,17 @@ public sealed record CorrespondenceLetterDto(
     string CycleCode,
     bool Printed);
 
-/// <summary>Persistence port for correspondence letters (EF implementation in Infrastructure).</summary>
+/// <summary>
+/// Persistence port for correspondence letters (EF implementation in
+/// Infrastructure). Operations lease the ambient unit-of-work context so a
+/// letter write commits or rolls back with the service transaction.
+/// </summary>
 public interface ICorrespondenceRepository
 {
-    IReadOnlyList<CorrespondenceLetterDto> ListByYear(string schoolYear, string cycleCode);
-    IReadOnlyList<CorrespondenceLetterDto> ListByStudent(long studentId, string cycleCode);
-    long Insert(Domain.Absences.CorrespondenceLetter letter);
-    void MarkPrinted(long id, string cycleCode);
+    Task<IReadOnlyList<CorrespondenceLetterDto>> ListByYearAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default);
+    Task<IReadOnlyList<CorrespondenceLetterDto>> ListByStudentAsync(
+        long studentId, string cycleCode, CancellationToken ct = default);
+    Task<long> InsertAsync(Domain.Absences.CorrespondenceLetter letter, CancellationToken ct = default);
+    Task MarkPrintedAsync(long id, string cycleCode, CancellationToken ct = default);
 }

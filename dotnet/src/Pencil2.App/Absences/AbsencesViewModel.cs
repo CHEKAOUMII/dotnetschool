@@ -11,21 +11,20 @@ namespace Pencil2.App.Absences;
 /// Absence-students page model: CRUD list, medical-certificate range entry,
 /// and bulk replace with the INCOMPLETE_COVERAGE confirm flow.
 /// Framework-free (plain INPC) so the shell can bind it to any XAML view.
+/// The cycle is resolved by the service from the session actor, never by the page.
 /// </summary>
 public sealed class AbsencesViewModel : INotifyPropertyChanged, IPageActivation
 {
     private readonly AbsenceService _service;
-    private readonly string _cycleCode;
     private readonly ISchoolYearProvider? _schoolYears;
 
     private string _schoolYear = string.Empty;
     private IReadOnlyList<AbsenceDto> _rows = [];
     private string? _statusMessage;
 
-    public AbsencesViewModel(AbsenceService service, [CycleCode] string cycleCode, ISchoolYearProvider? schoolYears = null)
+    public AbsencesViewModel(AbsenceService service, ISchoolYearProvider? schoolYears = null)
     {
         _service = service;
-        _cycleCode = cycleCode;
         _schoolYears = schoolYears;
     }
 
@@ -49,7 +48,7 @@ public sealed class AbsencesViewModel : INotifyPropertyChanged, IPageActivation
             return;
         }
 
-        await Task.Run(Refresh, ct).ConfigureAwait(true);
+        await RefreshAsync(ct).ConfigureAwait(true);
     }
 
     public string SchoolYear
@@ -70,20 +69,21 @@ public sealed class AbsencesViewModel : INotifyPropertyChanged, IPageActivation
         private set { _statusMessage = value; OnPropertyChanged(); }
     }
 
-    public void Refresh() => Rows = _service.ListByYear(SchoolYear, _cycleCode);
+    public async Task RefreshAsync(CancellationToken ct = default) =>
+        Rows = await _service.ListByYearAsync(SchoolYear, ct).ConfigureAwait(true);
 
-    public void SaveSingle(Absence row)
+    public async Task SaveSingleAsync(Absence row, CancellationToken ct = default)
     {
         row.SchoolYear = SchoolYear;
-        var result = _service.SaveOne(row, _cycleCode);
+        var result = await _service.SaveOneAsync(row, ct).ConfigureAwait(true);
         StatusMessage = result.Count > 0 ? "تم الحفظ" : "تم التجاوز (سلك مختلف)";
-        Refresh();
+        await RefreshAsync(ct).ConfigureAwait(true);
     }
 
-    public void Delete(long id)
+    public async Task DeleteAsync(long id, CancellationToken ct = default)
     {
-        _service.DeleteById(id, _cycleCode);
-        Refresh();
+        await _service.DeleteByIdAsync(id, ct).ConfigureAwait(true);
+        await RefreshAsync(ct).ConfigureAwait(true);
     }
 
     /// <summary>
@@ -107,7 +107,6 @@ public sealed class AbsencesViewModel : INotifyPropertyChanged, IPageActivation
                     AbsenceType = AbsenceType.Justified,
                     Reason = "شهادة طبية",
                     SchoolYear = SchoolYear,
-                    CycleCode = _cycleCode,
                 });
             }
         }
@@ -115,13 +114,15 @@ public sealed class AbsencesViewModel : INotifyPropertyChanged, IPageActivation
         return rows;
     }
 
-    public BulkAbsenceResultDto ReplaceByYear(IEnumerable<Absence> rows, bool confirm)
+    public async Task<BulkAbsenceResultDto> ReplaceByYearAsync(
+        IEnumerable<Absence> rows, bool confirm, CancellationToken ct = default)
     {
-        var result = _service.ReplaceByYear(SchoolYear, rows, _cycleCode, confirm);
+        var result = await _service.ReplaceByYearAsync(SchoolYear, rows, confirm, ct)
+            .ConfigureAwait(true);
         if (result.Success)
         {
             StatusMessage = $"تم الاستبدال: {result.Count} (حذف {result.Deleted})";
-            Refresh();
+            await RefreshAsync(ct).ConfigureAwait(true);
         }
 
         return result;

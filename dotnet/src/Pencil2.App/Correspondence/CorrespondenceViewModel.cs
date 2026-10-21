@@ -10,12 +10,11 @@ namespace Pencil2.App.Correspondence;
 /// Correspondence page model: letters in/out per year, save + mark-printed.
 /// Letter direction/type vocabulary follows Attadbir feuil_irsal/warid
 /// scenarios (outgoing dispatch vs incoming receipt); exact code mapping
-/// is recorded in the parity checklist.
+/// is recorded in the parity checklist. The cycle comes from the session actor.
 /// </summary>
 public sealed class CorrespondenceViewModel : INotifyPropertyChanged, IPageActivation
 {
     private readonly CorrespondenceService _service;
-    private readonly string _cycleCode;
     private readonly ISchoolYearProvider? _schoolYears;
 
     private string _schoolYear = string.Empty;
@@ -23,10 +22,9 @@ public sealed class CorrespondenceViewModel : INotifyPropertyChanged, IPageActiv
     private string? _statusMessage;
 
     public CorrespondenceViewModel(
-        CorrespondenceService service, [CycleCode] string cycleCode, ISchoolYearProvider? schoolYears = null)
+        CorrespondenceService service, ISchoolYearProvider? schoolYears = null)
     {
         _service = service;
-        _cycleCode = cycleCode;
         _schoolYears = schoolYears;
     }
 
@@ -50,7 +48,7 @@ public sealed class CorrespondenceViewModel : INotifyPropertyChanged, IPageActiv
             return;
         }
 
-        await Task.Run(Refresh, ct).ConfigureAwait(true);
+        await RefreshAsync(ct).ConfigureAwait(true);
     }
 
     public string SchoolYear
@@ -71,21 +69,22 @@ public sealed class CorrespondenceViewModel : INotifyPropertyChanged, IPageActiv
         private set { _statusMessage = value; OnPropertyChanged(); }
     }
 
-    public void Refresh() => Letters = _service.ListByYear(SchoolYear, _cycleCode);
+    public async Task RefreshAsync(CancellationToken ct = default) =>
+        Letters = await _service.ListByYearAsync(SchoolYear, ct).ConfigureAwait(true);
 
-    public long Save(CorrespondenceLetter letter)
+    public async Task<long> SaveAsync(CorrespondenceLetter letter, CancellationToken ct = default)
     {
         letter.SchoolYear = SchoolYear;
-        long id = _service.Save(letter, _cycleCode);
+        long id = await _service.SaveAsync(letter, ct).ConfigureAwait(true);
         StatusMessage = "تم حفظ المراسلة";
-        Refresh();
+        await RefreshAsync(ct).ConfigureAwait(true);
         return id;
     }
 
-    public void MarkPrinted(long id)
+    public async Task MarkPrintedAsync(long id, CancellationToken ct = default)
     {
-        _service.MarkPrinted(id, _cycleCode);
-        Refresh();
+        await _service.MarkPrintedAsync(id, ct).ConfigureAwait(true);
+        await RefreshAsync(ct).ConfigureAwait(true);
     }
 
     private void OnPropertyChanged([CallerMemberName] string? name = null) =>

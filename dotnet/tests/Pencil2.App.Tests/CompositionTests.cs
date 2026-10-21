@@ -34,7 +34,7 @@ public sealed class CompositionTests
     [Fact]
     public void CycleCodeViewModelsReceiveTheActiveCycleSlot()
     {
-        Assert.True(PageViewModelFactory.RequiresCycleCode(typeof(Pencil2.App.Absences.AbsencesViewModel)));
+        Assert.True(PageViewModelFactory.RequiresCycleCode(typeof(Pencil2.App.Absences.AbsenceWeeklyViewModel)));
         Assert.False(PageViewModelFactory.RequiresCycleCode(typeof(Pencil2.App.Students.StudentsListViewModel)));
     }
 

@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Pencil2.Application.Absences;
+using Pencil2.Application.Auth;
+using Pencil2.Application.Data;
+using Pencil2.Application.Tests.Auth;
 using Pencil2.Domain.Absences;
 using Xunit;
 
@@ -161,7 +164,7 @@ public sealed class QuirkVerificationTests
     }
 
     [Fact]
-    public void AnalyticsViewPipelineBucketsStudentShares()
+    public async Task AnalyticsViewPipelineBucketsStudentShares()
     {
         AbsenceStatsDto stats = new(100.0, new List<SectionAbsenceDto>(), new List<MonthAbsenceDto>(), new List<TopAbsenteeDto>());
         List<StudentAbsenceSummaryDto> summaries = new()
@@ -170,10 +173,10 @@ public sealed class QuirkVerificationTests
             new StudentAbsenceSummaryDto(2, "S002", "Test Student Two", "Two", "1APIC-A", 30.0, 5.0, 25.0),
             new StudentAbsenceSummaryDto(3, "S003", "Test Student Three", "Three", "1APIC-B", 10.0, 10.0, 0.0),
         };
-        AbsenceService service = new(new FakeAbsenceRepository(stats, summaries), new FakeStudentResolver());
+        AbsenceService service = CreateService(new FakeAbsenceRepository(stats, summaries));
 
-        AbsenceStatsDto actual = service.GetStats("2024-2025", "C");
-        IReadOnlyList<StudentAbsenceSummaryDto> rows = service.GetSummaryByStudent("2024-2025", "C");
+        AbsenceStatsDto actual = await service.GetStatsAsync("2024-2025");
+        IReadOnlyList<StudentAbsenceSummaryDto> rows = await service.GetSummaryByStudentAsync("2024-2025");
         Assert.Equal(100.0, actual.TotalHours);
         Assert.Equal(3, rows.Count);
 
@@ -190,13 +193,14 @@ public sealed class QuirkVerificationTests
     }
 
     [Fact]
-    public void AnalyticsViewEmptyStateYieldsZeroBuckets()
+    public async Task AnalyticsViewEmptyStateYieldsZeroBuckets()
     {
         AbsenceStatsDto stats = new(0.0, new List<SectionAbsenceDto>(), new List<MonthAbsenceDto>(), new List<TopAbsenteeDto>());
-        AbsenceService service = new(new FakeAbsenceRepository(stats, new List<StudentAbsenceSummaryDto>()), new FakeStudentResolver());
+        AbsenceService service = CreateService(
+            new FakeAbsenceRepository(stats, new List<StudentAbsenceSummaryDto>()));
 
-        AbsenceStatsDto actual = service.GetStats("2024-2025", "C");
-        IReadOnlyList<StudentAbsenceSummaryDto> rows = service.GetSummaryByStudent("2024-2025", "C");
+        AbsenceStatsDto actual = await service.GetStatsAsync("2024-2025");
+        IReadOnlyList<StudentAbsenceSummaryDto> rows = await service.GetSummaryByStudentAsync("2024-2025");
 
         double total = actual.TotalHours;
         List<double> shares = rows.Select(s => total > 0 ? s.TotalHours / total * 100.0 : 0).ToList();
@@ -211,16 +215,15 @@ public sealed class QuirkVerificationTests
     }
 
     [Fact]
-    public void AnalyticsStatsShapeFlowsToView()
+    public async Task AnalyticsStatsShapeFlowsToView()
     {
         List<SectionAbsenceDto> bySection = new() { new SectionAbsenceDto("1APIC-A", 42.0, 3) };
         List<MonthAbsenceDto> byMonth = new() { new MonthAbsenceDto("2024-10", 42.0) };
         List<TopAbsenteeDto> top = new() { new TopAbsenteeDto(7, "S007", "Test Student Seven", "2AP-A", 12.5) };
-        AbsenceService service = new(
-            new FakeAbsenceRepository(new AbsenceStatsDto(42.0, bySection, byMonth, top), new List<StudentAbsenceSummaryDto>()),
-            new FakeStudentResolver());
+        AbsenceService service = CreateService(
+            new FakeAbsenceRepository(new AbsenceStatsDto(42.0, bySection, byMonth, top), new List<StudentAbsenceSummaryDto>()));
 
-        AbsenceStatsDto actual = service.GetStats("2024-2025", "C");
+        AbsenceStatsDto actual = await service.GetStatsAsync("2024-2025");
 
         Assert.Equal(42.0, actual.TotalHours);
         Assert.Equal("1APIC-A", actual.BySection[0].Section);
@@ -254,34 +257,68 @@ public sealed class QuirkVerificationTests
             _summaries = summaries;
         }
 
-        public IReadOnlyList<AbsenceDto> ListByYear(string schoolYear, string cycleCode) => Array.Empty<AbsenceDto>();
+        public Task<IReadOnlyList<AbsenceDto>> ListByYearAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<AbsenceDto>>(Array.Empty<AbsenceDto>());
 
-        public IReadOnlyList<AbsenceDto> GetByStudentId(long studentId, string schoolYear, string cycleCode) => Array.Empty<AbsenceDto>();
+        public Task<IReadOnlyList<AbsenceDto>> GetByStudentIdAsync(
+            long studentId, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<AbsenceDto>>(Array.Empty<AbsenceDto>());
 
-        public IReadOnlyList<AbsenceDto> GetByStudentCode(string studentCode, string schoolYear, string cycleCode) => Array.Empty<AbsenceDto>();
+        public Task<IReadOnlyList<AbsenceDto>> GetByStudentCodeAsync(
+            string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<AbsenceDto>>(Array.Empty<AbsenceDto>());
 
-        public IReadOnlyList<AbsenceDto> GetBySection(string section, string schoolYear, string cycleCode) => Array.Empty<AbsenceDto>();
+        public Task<IReadOnlyList<AbsenceDto>> GetBySectionAsync(
+            string section, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<AbsenceDto>>(Array.Empty<AbsenceDto>());
 
-        public int Upsert(Absence row) => 0;
+        public Task<int> UpsertAsync(Absence row, CancellationToken ct = default) =>
+            Task.FromResult(0);
 
-        public int DeleteById(long id, string cycleCode) => 0;
+        public Task<int> DeleteByIdAsync(long id, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult(0);
 
-        public int DeleteByYear(string schoolYear, string cycleCode) => 0;
+        public Task<int> DeleteByYearAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult(0);
 
-        public AbsenceStatsDto GetStats(string schoolYear, string cycleCode) => _stats;
+        public Task<AbsenceStatsDto> GetStatsAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult(_stats);
 
-        public IReadOnlyList<StudentAbsenceSummaryDto> GetSummaryByStudent(string schoolYear, string cycleCode) => _summaries;
+        public Task<IReadOnlyList<StudentAbsenceSummaryDto>> GetSummaryByStudentAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<StudentAbsenceSummaryDto>>(_summaries);
 
-        public IReadOnlyList<(string StudentCode, string Month, string AbsenceType)> DistinctKeysByYear(string schoolYear, string cycleCode)
-        {
-            return new List<(string StudentCode, string Month, string AbsenceType)>();
-        }
-
-        public void RunInTransaction(Action work) => work();
+        public Task<IReadOnlyList<(string StudentCode, string Month, string AbsenceType)>>
+            DistinctKeysByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<(string StudentCode, string Month, string AbsenceType)>>(
+                new List<(string StudentCode, string Month, string AbsenceType)>());
     }
 
     private sealed class FakeStudentResolver : IAbsenceStudentResolver
     {
-        public AbsenceStudentOwner? Resolve(string studentCode, string schoolYear, string cycleCode) => null;
+        public Task<AbsenceStudentOwner?> ResolveAsync(
+            string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<AbsenceStudentOwner?>(null);
+
+        public Task<AbsenceStudentOwner?> FindByIdAsync(
+            long id, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<AbsenceStudentOwner?>(null);
     }
+
+    private sealed class StubUnitOfWork : IUnitOfWork
+    {
+        public Task ExecuteAsync(Func<CancellationToken, Task> work, CancellationToken ct = default) =>
+            work(ct);
+
+        public Task<T> ExecuteAsync<T>(
+            Func<CancellationToken, Task<T>> work, CancellationToken ct = default) => work(ct);
+    }
+
+    private static AbsenceService CreateService(IAbsenceRepository repo) =>
+        new(repo, new FakeStudentResolver(), new StubUnitOfWork(),
+            new StubActorProvider(new ActorContext(
+                1, "C", new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin })));
 }

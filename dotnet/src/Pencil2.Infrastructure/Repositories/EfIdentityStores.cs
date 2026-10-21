@@ -350,23 +350,26 @@ public sealed class EfAbsenceStudentResolver : IAbsenceStudentResolver
         _db = ambient ?? new AmbientDbScope(factory);
     }
 
-    public AbsenceStudentOwner? Resolve(string studentCode, string schoolYear, string cycleCode)
+    public async Task<AbsenceStudentOwner?> ResolveAsync(
+        string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default)
     {
-        using DbContextLease lease = _db.Lease();
+        await using DbContextLease lease = _db.Lease();
         Pencil2DbContext db = lease.Context;
-        var row = db.Students.AsNoTracking()
+        var row = await db.Students.AsNoTracking()
             .Where(s => s.Code == studentCode && s.SchoolYear == schoolYear)
             .Select(s => new { s.Id, s.Code, s.CycleCode })
-            .FirstOrDefault();
+            .FirstOrDefaultAsync(ct).ConfigureAwait(false);
         return row is null ? null : ToOwner(row.Id, row.Code, row.CycleCode, cycleCode);
     }
 
-    public AbsenceStudentOwner? FindById(long id, string cycleCode)
+    public async Task<AbsenceStudentOwner?> FindByIdAsync(
+        long id, string cycleCode, CancellationToken ct = default)
     {
-        using DbContextLease lease = _db.Lease();
+        await using DbContextLease lease = _db.Lease();
         Pencil2DbContext db = lease.Context;
-        var row = db.Students.AsNoTracking().Where(s => s.Id == id)
-            .Select(s => new { s.Id, s.Code, s.CycleCode }).FirstOrDefault();
+        var row = await db.Students.AsNoTracking().Where(s => s.Id == id)
+            .Select(s => new { s.Id, s.Code, s.CycleCode })
+            .FirstOrDefaultAsync(ct).ConfigureAwait(false);
         return row is null ? null : ToOwner(row.Id, row.Code, row.CycleCode, cycleCode);
     }
 

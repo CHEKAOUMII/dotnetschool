@@ -104,4 +104,16 @@ Dated entries; G0 approval pending. Numbers D-001… are discovery-local.
   them (password hashing still happens inside the unit until Task 13). `EfAbsenceStudentResolver` keeps its synchronous
   API until Task 11 but leases; `EfAbsenceRepository` keeps its own context/`RunInTransaction` until Task 11. Work
   inside one unit must stay sequential (one `DbContext` is not thread-safe).
+- D-HP8: Absences and correspondence are fully async and actor-scoped. `IAbsenceRepository`,
+  `ICorrespondenceRepository` and `IAbsenceStudentResolver` take a `CancellationToken`, lease the ambient
+  unit-of-work context, and no longer expose `RunInTransaction`; read queries are `AsNoTracking`. `AbsenceService`
+  and `CorrespondenceService` resolve the cycle from `IActorProvider` (never from caller input) and require
+  `Permission.Write` on every write, so a viewer is refused with `FORBIDDEN` exactly like Electron `handleWrite`.
+  `SaveOne`, `SaveBulk` and `ReplaceByYear` each run in one `IUnitOfWork`, so a mid-batch validation/upsert failure
+  rolls back every prior row and `ReplaceByYear`'s delete is atomic with its upserts. A row's payload cycle is
+  ignored: the resolved student owner stamps the authoritative cycle. The correspondence id fallback previously
+  passed the school year into the resolver's cycle parameter; it now passes the actor cycle and enforces the same
+  foreign-cycle check as the code path. The absence/analytics/correspondence VMs await the services and no longer
+  take a cycle constructor argument; the weekly sheet keeps one for the roster query. Tests cover viewer-forbidden
+  on every write, `CYCLE_REQUIRED`, actor-cycle stamping, and real-SQLCipher rollback of bulk/replace writes.
 

@@ -3,6 +3,8 @@ using Pencil2.App.Absences;
 using Pencil2.App.Correspondence;
 using Pencil2.App.Navigation;
 using Pencil2.Application.Absences;
+using Pencil2.Application.Auth;
+using Pencil2.Application.Data;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Absences;
 using Pencil2.Domain.Students;
@@ -34,9 +36,24 @@ public sealed class PageActivationTests
         }
     }
 
+    private sealed class StubUnitOfWork : IUnitOfWork
+    {
+        public Task ExecuteAsync(Func<CancellationToken, Task> work, CancellationToken ct = default) =>
+            work(ct);
+
+        public Task<T> ExecuteAsync<T>(
+            Func<CancellationToken, Task<T>> work, CancellationToken ct = default) => work(ct);
+    }
+
     private sealed class FakeStudentResolver : IAbsenceStudentResolver
     {
-        public AbsenceStudentOwner? Resolve(string studentCode, string schoolYear, string cycleCode) => null;
+        public Task<AbsenceStudentOwner?> ResolveAsync(
+            string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<AbsenceStudentOwner?>(null);
+
+        public Task<AbsenceStudentOwner?> FindByIdAsync(
+            long id, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<AbsenceStudentOwner?>(null);
     }
 
     private sealed class FakeAbsenceRepository : IAbsenceRepository
@@ -44,37 +61,54 @@ public sealed class PageActivationTests
         public List<AbsenceDto> Rows { get; } = [];
         public List<StudentAbsenceSummaryDto> Summary { get; } = [];
 
-        public IReadOnlyList<AbsenceDto> ListByYear(string schoolYear, string cycleCode) => Rows;
+        public Task<IReadOnlyList<AbsenceDto>> ListByYearAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<AbsenceDto>>(Rows);
 
-        public AbsenceStatsDto GetStats(string schoolYear, string cycleCode) =>
-            new(Rows.Sum(r => r.Hours), [], [], []);
+        public Task<AbsenceStatsDto> GetStatsAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult(new AbsenceStatsDto(Rows.Sum(r => r.Hours), [], [], []));
 
-        public IReadOnlyList<StudentAbsenceSummaryDto> GetSummaryByStudent(string schoolYear, string cycleCode) =>
-            Summary;
+        public Task<IReadOnlyList<StudentAbsenceSummaryDto>> GetSummaryByStudentAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<StudentAbsenceSummaryDto>>(Summary);
 
-        public IReadOnlyList<AbsenceDto> GetByStudentCode(string studentCode, string schoolYear, string cycleCode) =>
+        public Task<IReadOnlyList<AbsenceDto>> GetByStudentCodeAsync(
+            string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) =>
             throw new NotImplementedException();
-        public IReadOnlyList<AbsenceDto> GetByStudentId(long studentId, string schoolYear, string cycleCode) =>
+        public Task<IReadOnlyList<AbsenceDto>> GetByStudentIdAsync(
+            long studentId, string schoolYear, string cycleCode, CancellationToken ct = default) =>
             throw new NotImplementedException();
-        public IReadOnlyList<AbsenceDto> GetBySection(string section, string schoolYear, string cycleCode) =>
+        public Task<IReadOnlyList<AbsenceDto>> GetBySectionAsync(
+            string section, string schoolYear, string cycleCode, CancellationToken ct = default) =>
             throw new NotImplementedException();
-        public int Upsert(Absence row) => throw new NotImplementedException();
-        public int DeleteById(long id, string cycleCode) => throw new NotImplementedException();
-        public int DeleteByYear(string schoolYear, string cycleCode) => throw new NotImplementedException();
-        public IReadOnlyList<(string StudentCode, string Month, string AbsenceType)> DistinctKeysByYear(string schoolYear, string cycleCode) =>
+        public Task<int> UpsertAsync(Absence row, CancellationToken ct = default) =>
             throw new NotImplementedException();
-        public void RunInTransaction(Action work) => throw new NotImplementedException();
+        public Task<int> DeleteByIdAsync(long id, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<int> DeleteByYearAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<(string StudentCode, string Month, string AbsenceType)>>
+            DistinctKeysByYearAsync(
+                string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
     }
 
     private sealed class FakeCorrespondenceRepository : ICorrespondenceRepository
     {
         public List<CorrespondenceLetterDto> Rows { get; } = [];
 
-        public IReadOnlyList<CorrespondenceLetterDto> ListByYear(string schoolYear, string cycleCode) => Rows;
-        public IReadOnlyList<CorrespondenceLetterDto> ListByStudent(long studentId, string cycleCode) =>
+        public Task<IReadOnlyList<CorrespondenceLetterDto>> ListByYearAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<CorrespondenceLetterDto>>(Rows);
+        public Task<IReadOnlyList<CorrespondenceLetterDto>> ListByStudentAsync(
+            long studentId, string cycleCode, CancellationToken ct = default) =>
             throw new NotImplementedException();
-        public long Insert(CorrespondenceLetter letter) => throw new NotImplementedException();
-        public void MarkPrinted(long id, string cycleCode) => throw new NotImplementedException();
+        public Task<long> InsertAsync(CorrespondenceLetter letter, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task MarkPrintedAsync(long id, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
     }
 
     private sealed class FakeStudentRepository : IStudentRepository
@@ -138,6 +172,14 @@ public sealed class PageActivationTests
             throw new NotImplementedException();
     }
 
+    private static AbsenceService AbsenceService(IAbsenceRepository repo) =>
+        new(repo, new FakeStudentResolver(), new StubUnitOfWork(),
+            new StubActorProvider(new ActorContext(1, Cycle, new HashSet<string> { Roles.Admin })));
+
+    private static CorrespondenceService CorrespondenceService(ICorrespondenceRepository repo) =>
+        new(repo, new FakeStudentResolver(), new StubUnitOfWork(),
+            new StubActorProvider(new ActorContext(1, Cycle, new HashSet<string> { Roles.Admin })));
+
     private static AbsenceDto Absence(string code, DateOnly date, AbsenceType type, double hours = 2) =>
         new(1, null, code, "تلميذ", "1AC-1", date, date.Month.ToString(CultureInfo.InvariantCulture), type, hours, 0, null, Year, Cycle);
 
@@ -157,8 +199,7 @@ public sealed class PageActivationTests
     {
         FakeAbsenceRepository repo = new();
         repo.Rows.Add(Absence("M1", new DateOnly(2025, 10, 6), AbsenceType.Unjustified));
-        AbsencesViewModel vm = new(
-            new AbsenceService(repo, new FakeStudentResolver()), Cycle, new FakeYearProvider());
+        AbsencesViewModel vm = new(AbsenceService(repo), new FakeYearProvider());
 
         await vm.ActivateAsync();
 
@@ -172,8 +213,7 @@ public sealed class PageActivationTests
         FakeAbsenceRepository repo = new();
         repo.Rows.Add(Absence("M1", new DateOnly(2025, 10, 6), AbsenceType.Unjustified));
         repo.Summary.Add(new StudentAbsenceSummaryDto(1, "M1", "تلميذ", null, "1AC-1", 2, 0, 2));
-        AbsenceAnalyticsViewModel vm = new(
-            new AbsenceService(repo, new FakeStudentResolver()), Cycle, new FakeYearProvider());
+        AbsenceAnalyticsViewModel vm = new(AbsenceService(repo), new FakeYearProvider());
 
         await vm.ActivateAsync();
 
@@ -190,9 +230,7 @@ public sealed class PageActivationTests
         repo.Rows.Add(new CorrespondenceLetterDto(
             1, null, "M1", "تلميذ", "1AC-1", "outgoing", new DateOnly(2025, 10, 6),
             2, Year, Cycle, false));
-        CorrespondenceViewModel vm = new(
-            new CorrespondenceService(repo, new FakeStudentResolver(), (_, _) => null),
-            Cycle, new FakeYearProvider());
+        CorrespondenceViewModel vm = new(CorrespondenceService(repo), new FakeYearProvider());
 
         await vm.ActivateAsync();
 
@@ -212,7 +250,7 @@ public sealed class PageActivationTests
         FakeAbsenceRepository absences = new();
         absences.Rows.Add(Absence("M1", monday, AbsenceType.Justified));
         absences.Rows.Add(Absence("M2", monday.AddDays(1), AbsenceType.Unjustified));
-        AbsenceService service = new(absences, new FakeStudentResolver());
+        AbsenceService service = AbsenceService(absences);
 
         AbsenceWeeklyViewModel vm = new(
             Cycle, students, service, new FakeYearProvider())
@@ -229,5 +267,10 @@ public sealed class PageActivationTests
         WeeklySheetRow second = vm.Sheet.First(r => r.StudentCode == "M2");
         Assert.Equal(AbsenceWeeklyViewModel.UnjustifiedMark, second.DayMarks[1]);
         Assert.Equal(string.Empty, second.DayMarks[0]);
+    }
+
+    private sealed class StubActorProvider(ActorContext actor) : IActorProvider
+    {
+        public ActorContext Current { get; } = actor;
     }
 }

@@ -74,11 +74,14 @@ public sealed class LookupBenchmarks
             await students.GetByStatusAsync(year, cycle, string.Empty, "SEC-01", LookupBenchmarkHarness.BroadTerm);
         Assert.Equal(seed.SectionScopeHits, scoped.Rows.Count);
 
-        (double absenceMean, double absenceMin, double absenceMax) = LookupBenchmarkHarness.TimeSync(() =>
+        (double absenceMean, double absenceMin, double absenceMax) =
+            await LookupBenchmarkHarness.TimeAsync(async () =>
         {
-            AbsenceStatsDto stats = absences.GetStats(year, cycle);
+            AbsenceStatsDto stats = await absences.GetStatsAsync(year, cycle);
             Assert.Equal(seed.AbsenceHours, stats.TotalHours);
-            Assert.Equal(seed.AbsenceStudents, absences.GetSummaryByStudent(year, cycle).Count);
+            IReadOnlyList<StudentAbsenceSummaryDto> summary =
+                await absences.GetSummaryByStudentAsync(year, cycle);
+            Assert.Equal(seed.AbsenceStudents, summary.Count);
         }, 2);
         rows.Add(("absence stats+summary", absenceMean, absenceMin, absenceMax));
 

@@ -9,21 +9,20 @@ namespace Pencil2.App.Absences;
 /// <summary>
 /// Absence-analytics page model: totals + ratio buckets (half-open [min,max),
 /// with the legacy max−0.01 band ladder available for continuous scales).
+/// The cycle is resolved by the service from the session actor.
 /// </summary>
 public sealed class AbsenceAnalyticsViewModel : INotifyPropertyChanged, IPageActivation
 {
     private readonly AbsenceService _service;
-    private readonly string _cycleCode;
     private readonly ISchoolYearProvider? _schoolYears;
 
     private string _schoolYear = string.Empty;
     private AbsenceStatsDto? _stats;
     private IReadOnlyList<AnalyticsBand> _ratioBuckets = [];
 
-    public AbsenceAnalyticsViewModel(AbsenceService service, [CycleCode] string cycleCode, ISchoolYearProvider? schoolYears = null)
+    public AbsenceAnalyticsViewModel(AbsenceService service, ISchoolYearProvider? schoolYears = null)
     {
         _service = service;
-        _cycleCode = cycleCode;
         _schoolYears = schoolYears;
     }
 
@@ -46,7 +45,7 @@ public sealed class AbsenceAnalyticsViewModel : INotifyPropertyChanged, IPageAct
             return;
         }
 
-        await Task.Run(Refresh, ct).ConfigureAwait(true);
+        await RefreshAsync(ct).ConfigureAwait(true);
     }
 
     public string SchoolYear
@@ -67,10 +66,10 @@ public sealed class AbsenceAnalyticsViewModel : INotifyPropertyChanged, IPageAct
         private set { _ratioBuckets = value; OnPropertyChanged(); }
     }
 
-    public void Refresh()
+    public async Task RefreshAsync(CancellationToken ct = default)
     {
-        Stats = _service.GetStats(SchoolYear, _cycleCode);
-        var summary = _service.GetSummaryByStudent(SchoolYear, _cycleCode);
+        Stats = await _service.GetStatsAsync(SchoolYear, ct).ConfigureAwait(true);
+        var summary = await _service.GetSummaryByStudentAsync(SchoolYear, ct).ConfigureAwait(true);
         double total = Stats.TotalHours;
         RatioBuckets = AbsenceAnalytics.BucketRatios(
             summary.Select(s => total > 0 ? s.TotalHours / total * 100.0 : 0));

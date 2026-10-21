@@ -7,62 +7,85 @@ using Pencil2.Infrastructure.Data;
 namespace Pencil2.Infrastructure.Repositories;
 
 /// <summary>
-/// EF implementation of <see cref="IAbsenceRepository"/>. Holds one context per
-/// instance (scoped) so <see cref="RunInTransaction"/> wraps real work. Every
-/// query is partitioned by (schoolYear, cycleCode); soft-deleted rows are
-/// excluded by the global filter. There is no database FK to students (the
-/// legacy <c>student_id</c> is long while <c>Student.Id</c> is int), so
-/// <see cref="Upsert"/> resolves the owner by (code, school_year) and stamps
-/// the authoritative id, code and cycle onto every row it writes.
+/// EF implementation of <see cref="IAbsenceRepository"/>. Each operation leases
+/// a context from the ambient scope: a short-lived context of its own, or the
+/// unit-of-work context when one is active, so service writes commit or roll
+/// back together. Every query is partitioned by (schoolYear, cycleCode);
+/// soft-deleted rows are excluded by the global filter. There is no database FK
+/// to students (the legacy <c>student_id</c> is long while <c>Student.Id</c> is
+/// int), so <see cref="UpsertAsync"/> resolves the owner by (code, school_year)
+/// and stamps the authoritative id, code and cycle onto every row it writes.
 /// </summary>
-public sealed class EfAbsenceRepository : IAbsenceRepository, IDisposable
+public sealed class EfAbsenceRepository : IAbsenceRepository
 {
-    private readonly Pencil2DbContext _context;
-    private bool _disposed;
+    private readonly AmbientDbScope _db;
 
-    public EfAbsenceRepository(IDbContextFactory<Pencil2DbContext> factory)
+    public EfAbsenceRepository(IDbContextFactory<Pencil2DbContext> factory, AmbientDbScope? ambient = null)
     {
         ArgumentNullException.ThrowIfNull(factory);
-        _context = factory.CreateDbContext();
+        _db = ambient ?? new AmbientDbScope(factory);
     }
 
-    public IReadOnlyList<AbsenceDto> ListByYear(string schoolYear, string cycleCode) =>
-        WithStudents(Base(schoolYear, cycleCode), schoolYear, cycleCode);
+    public async Task<IReadOnlyList<AbsenceDto>> ListByYearAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        List<Absence> rows = await Base(context, schoolYear, cycleCode).ToListAsync(ct)
+            .ConfigureAwait(false);
+        return await WithStudentsAsync(context, rows, schoolYear, cycleCode, ct).ConfigureAwait(false);
+    }
 
-    public IReadOnlyList<AbsenceDto> GetByStudentId(long studentId, string schoolYear, string cycleCode)
+    public async Task<IReadOnlyList<AbsenceDto>> GetByStudentIdAsync(
+        long studentId, string schoolYear, string cycleCode, CancellationToken ct = default)
     {
         if (studentId <= 0)
         {
             return [];
         }
 
-        return WithStudents(
-            Base(schoolYear, cycleCode).Where(a => a.StudentId == studentId),
-            schoolYear,
-            cycleCode);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        List<Absence> rows = await Base(context, schoolYear, cycleCode)
+            .Where(a => a.StudentId == studentId)
+            .ToListAsync(ct).ConfigureAwait(false);
+        return await WithStudentsAsync(context, rows, schoolYear, cycleCode, ct).ConfigureAwait(false);
     }
 
-    public IReadOnlyList<AbsenceDto> GetByStudentCode(string studentCode, string schoolYear, string cycleCode) =>
-        WithStudents(
-            Base(schoolYear, cycleCode).Where(a => a.StudentCode == studentCode),
-            schoolYear,
-            cycleCode);
-
-    public IReadOnlyList<AbsenceDto> GetBySection(string section, string schoolYear, string cycleCode)
+    public async Task<IReadOnlyList<AbsenceDto>> GetByStudentCodeAsync(
+        string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default)
     {
-        List<Student> students = Students(schoolYear, cycleCode);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        List<Absence> rows = await Base(context, schoolYear, cycleCode)
+            .Where(a => a.StudentCode == studentCode)
+            .ToListAsync(ct).ConfigureAwait(false);
+        return await WithStudentsAsync(context, rows, schoolYear, cycleCode, ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<AbsenceDto>> GetBySectionAsync(
+        string section, string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        List<Student> students = await StudentsAsync(context, schoolYear, cycleCode, ct)
+            .ConfigureAwait(false);
         Dictionary<int, Student> byId = students.ToDictionary(s => s.Id);
         Dictionary<string, Student> byCode = students.ToDictionary(s => s.Code, StringComparer.Ordinal);
-        List<Absence> rows = Base(schoolYear, cycleCode)
+        List<Absence> rows = await Base(context, schoolYear, cycleCode).ToListAsync(ct)
+            .ConfigureAwait(false);
+        return rows
             .Where(a => string.Equals(OwnerOf(a, byId, byCode)?.Section, section, StringComparison.Ordinal))
+            .Select(a => ToDto(a, byId, byCode))
             .ToList();
-        return rows.Select(a => ToDto(a, byId, byCode)).ToList();
     }
 
-    public int Upsert(Absence row)
+    public async Task<int> UpsertAsync(Absence row, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(row);
-        Student? owner = ResolveOwner(row);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        Student? owner = await ResolveOwnerAsync(context, row, ct).ConfigureAwait(false);
         if (owner == null)
         {
             return 0;
@@ -71,9 +94,9 @@ public sealed class EfAbsenceRepository : IAbsenceRepository, IDisposable
         row.StudentId = owner.Id;
         row.StudentCode = owner.Code;
         row.CycleCode = owner.CycleCode;
-        Absence? existing = _context.Absences.FirstOrDefault(a =>
+        Absence? existing = await context.Absences.FirstOrDefaultAsync(a =>
             a.StudentCode == row.StudentCode && a.Month == row.Month &&
-            a.SchoolYear == row.SchoolYear && a.AbsenceType == row.AbsenceType);
+            a.SchoolYear == row.SchoolYear && a.AbsenceType == row.AbsenceType, ct).ConfigureAwait(false);
         if (existing != null)
         {
             if (!string.Equals(existing.CycleCode, row.CycleCode, StringComparison.Ordinal))
@@ -86,45 +109,59 @@ public sealed class EfAbsenceRepository : IAbsenceRepository, IDisposable
             existing.Hours = row.Hours;
             existing.Days = row.Days;
             existing.Reason = row.Reason;
-            _context.SaveChanges();
+            await context.SaveChangesAsync(ct).ConfigureAwait(false);
             return 1;
         }
 
-        _context.Absences.Add(row);
-        _context.SaveChanges();
+        context.Absences.Add(row);
+        await context.SaveChangesAsync(ct).ConfigureAwait(false);
         return 1;
     }
 
-    public int DeleteById(long id, string cycleCode)
+    public async Task<int> DeleteByIdAsync(long id, string cycleCode, CancellationToken ct = default)
     {
         if (id <= 0)
         {
             return 0;
         }
 
-        Absence? row = _context.Absences.FirstOrDefault(a => a.Id == id && a.CycleCode == cycleCode);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        Absence? row = await context.Absences.FirstOrDefaultAsync(
+            a => a.Id == id && a.CycleCode == cycleCode, ct).ConfigureAwait(false);
         if (row == null)
         {
             return 0;
         }
 
-        _context.Absences.Remove(row);
-        _context.SaveChanges();
+        context.Absences.Remove(row);
+        await context.SaveChangesAsync(ct).ConfigureAwait(false);
         return 1;
     }
 
-    public int DeleteByYear(string schoolYear, string cycleCode)
+    public async Task<int> DeleteByYearAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default)
     {
-        List<Absence> rows = Base(schoolYear, cycleCode);
-        _context.Absences.RemoveRange(rows);
-        _context.SaveChanges();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        List<Absence> rows = await context.Absences
+            .Where(a => a.SchoolYear == schoolYear && a.CycleCode == cycleCode)
+            .OrderBy(a => a.StudentCode).ThenBy(a => a.Month)
+            .ToListAsync(ct).ConfigureAwait(false);
+        context.Absences.RemoveRange(rows);
+        await context.SaveChangesAsync(ct).ConfigureAwait(false);
         return rows.Count;
     }
 
-    public AbsenceStatsDto GetStats(string schoolYear, string cycleCode)
+    public async Task<AbsenceStatsDto> GetStatsAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default)
     {
-        List<Absence> rows = Base(schoolYear, cycleCode);
-        List<Student> students = Students(schoolYear, cycleCode);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        List<Absence> rows = await Base(context, schoolYear, cycleCode).ToListAsync(ct)
+            .ConfigureAwait(false);
+        List<Student> students = await StudentsAsync(context, schoolYear, cycleCode, ct)
+            .ConfigureAwait(false);
         Dictionary<int, Student> byId = students.ToDictionary(s => s.Id);
         Dictionary<string, Student> byCode = students.ToDictionary(s => s.Code, StringComparer.Ordinal);
         List<SectionAbsenceDto> bySection = rows
@@ -159,10 +196,15 @@ public sealed class EfAbsenceRepository : IAbsenceRepository, IDisposable
         return new AbsenceStatsDto(rows.Sum(a => a.Hours), bySection, byMonth, top);
     }
 
-    public IReadOnlyList<StudentAbsenceSummaryDto> GetSummaryByStudent(string schoolYear, string cycleCode)
+    public async Task<IReadOnlyList<StudentAbsenceSummaryDto>> GetSummaryByStudentAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default)
     {
-        List<Absence> rows = Base(schoolYear, cycleCode);
-        List<Student> students = Students(schoolYear, cycleCode);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        List<Absence> rows = await Base(context, schoolYear, cycleCode).ToListAsync(ct)
+            .ConfigureAwait(false);
+        List<Student> students = await StudentsAsync(context, schoolYear, cycleCode, ct)
+            .ConfigureAwait(false);
         Dictionary<int, Student> byId = students.ToDictionary(s => s.Id);
         Dictionary<string, Student> byCode = students.ToDictionary(s => s.Code, StringComparer.Ordinal);
         return rows
@@ -184,32 +226,23 @@ public sealed class EfAbsenceRepository : IAbsenceRepository, IDisposable
             .ToList();
     }
 
-    public IReadOnlyList<(string StudentCode, string Month, string AbsenceType)> DistinctKeysByYear(
-        string schoolYear, string cycleCode) =>
-        Base(schoolYear, cycleCode)
-            .Select(a => (a.StudentCode, a.Month, AbsenceTypeText.ToText(a.AbsenceType)))
+    public async Task<IReadOnlyList<(string StudentCode, string Month, string AbsenceType)>>
+        DistinctKeysByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        return await Base(lease.Context, schoolYear, cycleCode)
+            .Select(a => new ValueTuple<string, string, string>(
+                a.StudentCode, a.Month, AbsenceTypeText.ToText(a.AbsenceType)))
             .Distinct()
-            .ToList();
-
-    public void RunInTransaction(Action work)
-    {
-        ArgumentNullException.ThrowIfNull(work);
-        using var transaction = _context.Database.BeginTransaction();
-        work();
-        transaction.Commit();
+            .ToListAsync(ct).ConfigureAwait(false);
     }
 
-    public void Dispose()
-    {
-        Dispose(true);
-        GC.SuppressFinalize(this);
-    }
-
-    private List<Absence> Base(string schoolYear, string cycleCode) =>
-        _context.Absences
+    private static IQueryable<Absence> Base(
+        Pencil2DbContext context, string schoolYear, string cycleCode) =>
+        context.Absences
+            .AsNoTracking()
             .Where(a => a.SchoolYear == schoolYear && a.CycleCode == cycleCode)
-            .OrderBy(a => a.StudentCode).ThenBy(a => a.Month)
-            .ToList();
+            .OrderBy(a => a.StudentCode).ThenBy(a => a.Month);
 
     /// <summary>
     /// Resolves the authoritative student owner for an absence write. The owner is
@@ -220,12 +253,14 @@ public sealed class EfAbsenceRepository : IAbsenceRepository, IDisposable
     /// cycle onto the row — child payloads never determine them.
     /// </summary>
     /// <returns>The owner, or null when the owner studies in another cycle.</returns>
-    private Student? ResolveOwner(Absence row)
+    private static async Task<Student?> ResolveOwnerAsync(
+        Pencil2DbContext context, Absence row, CancellationToken ct)
     {
         string code = (row.StudentCode ?? string.Empty).Trim();
         Student? owner = code.Length == 0
             ? null
-            : _context.Students.FirstOrDefault(s => s.Code == code && s.SchoolYear == row.SchoolYear);
+            : await context.Students.FirstOrDefaultAsync(
+                s => s.Code == code && s.SchoolYear == row.SchoolYear, ct).ConfigureAwait(false);
         if (owner == null)
         {
             throw new AbsenceValidationException(
@@ -240,15 +275,19 @@ public sealed class EfAbsenceRepository : IAbsenceRepository, IDisposable
         return owner;
     }
 
-    private List<Student> Students(string schoolYear, string cycleCode) =>
-        _context.Students
+    private static async Task<List<Student>> StudentsAsync(
+        Pencil2DbContext context, string schoolYear, string cycleCode, CancellationToken ct) =>
+        await context.Students
+            .AsNoTracking()
             .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode)
-            .ToList();
+            .ToListAsync(ct).ConfigureAwait(false);
 
-    private List<AbsenceDto> WithStudents(
-        IEnumerable<Absence> rows, string schoolYear, string cycleCode)
+    private static async Task<List<AbsenceDto>> WithStudentsAsync(
+        Pencil2DbContext context, IEnumerable<Absence> rows, string schoolYear, string cycleCode,
+        CancellationToken ct)
     {
-        List<Student> students = Students(schoolYear, cycleCode);
+        List<Student> students = await StudentsAsync(context, schoolYear, cycleCode, ct)
+            .ConfigureAwait(false);
         Dictionary<int, Student> byId = students.ToDictionary(s => s.Id);
         Dictionary<string, Student> byCode = students.ToDictionary(s => s.Code, StringComparer.Ordinal);
         return rows.Select(a => ToDto(a, byId, byCode)).ToList();
@@ -280,14 +319,5 @@ public sealed class EfAbsenceRepository : IAbsenceRepository, IDisposable
 
         byCode.TryGetValue(row.StudentCode, out Student? byCodeStudent);
         return byCodeStudent;
-    }
-
-    private void Dispose(bool disposing)
-    {
-        if (disposing && !_disposed)
-        {
-            _disposed = true;
-            _context.Dispose();
-        }
     }
 }
