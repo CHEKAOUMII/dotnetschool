@@ -78,8 +78,10 @@ public sealed class TeachersViewModelListTests
 
     private static TeachersViewModel CreateViewModel(IReadOnlyList<Teacher> teachers)
     {
-        var service = new TeacherService(new FakeTeacherRepository(teachers));
-        var affiliations = new AffiliationService(new FakeAffiliationRepository());
+        var service = new TeacherService(
+            new FakeTeacherRepository(teachers), TestActorProvider.Admin());
+        var affiliations = new AffiliationService(
+            new FakeAffiliationRepository(), TestActorProvider.Admin());
         return new TeachersViewModel(service, affiliations) { SchoolYear = "2025/2026" };
     }
 
@@ -249,8 +251,10 @@ public sealed class TeachersViewModelListTests
     [Fact]
     public async Task ActivationSeedsActiveYearAndLoadsTeachers()
     {
-        var service = new TeacherService(new FakeTeacherRepository(ManyTeachers(3)));
-        var affiliations = new AffiliationService(new FakeAffiliationRepository());
+        var service = new TeacherService(
+            new FakeTeacherRepository(ManyTeachers(3)), TestActorProvider.Admin());
+        var affiliations = new AffiliationService(
+            new FakeAffiliationRepository(), TestActorProvider.Admin());
         var vm = new TeachersViewModel(service, affiliations, null, new FakeYearProvider());
 
         await vm.ActivateAsync();
@@ -264,8 +268,10 @@ public sealed class TeachersViewModelListTests
     [Fact]
     public async Task RefreshSurfacesStoreFailureInsteadOfThrowing()
     {
-        var service = new TeacherService(new ThrowingTeacherRepository());
-        var affiliations = new AffiliationService(new FakeAffiliationRepository());
+        var service = new TeacherService(
+            new ThrowingTeacherRepository(), TestActorProvider.Admin());
+        var affiliations = new AffiliationService(
+            new FakeAffiliationRepository(), TestActorProvider.Admin());
         var vm = new TeachersViewModel(service, affiliations, null, new FakeYearProvider());
 
         await vm.ActivateAsync();

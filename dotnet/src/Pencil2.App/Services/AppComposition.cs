@@ -94,6 +94,9 @@ public static class AppComposition
         services.AddTransient<StaffRecordsService>();
         services.AddTransient<SmallDomainService>();
         services.AddTransient<ProfileTabService>();
+        services.AddTransient<GradeService>();
+        services.AddTransient<OrientationService>();
+        services.AddTransient<StageTransitionService>();
         // Import Center real pipeline (Phase A: students + readers)
         services.AddTransient<IImportReader, Pencil2.Infrastructure.ImportCenter.Readers.XlsxReader>();
         services.AddTransient<IImportReader, Pencil2.Infrastructure.ImportCenter.Readers.XlsReader>();
@@ -109,6 +112,7 @@ public static class AppComposition
                 sp.GetServices<IImportReader>(),
                 sp.GetServices<IImportValidator>(),
                 sp.GetServices<IImportCommitter>(),
+                sp.GetRequiredService<IActorProvider>(),
                 key => localizer.GetString(key),
                 sp.GetService<IImportAuditSink>());
         });

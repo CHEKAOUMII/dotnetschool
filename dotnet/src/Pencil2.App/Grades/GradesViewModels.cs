@@ -43,7 +43,7 @@ public sealed class GradeRowViewModel : INotifyPropertyChanged
 
 public sealed class GradesSheetsViewModel : INotifyPropertyChanged, IDisposable
 {
-    private readonly IGradeStore store;
+    private readonly GradeService grades;
     private readonly ICurrentUser? currentUser;
     private CancellationTokenSource? loadCts;
     private bool isBusy;
@@ -51,9 +51,9 @@ public sealed class GradesSheetsViewModel : INotifyPropertyChanged, IDisposable
     private int page = 1;
     private string? statusMessage;
 
-    public GradesSheetsViewModel(IGradeStore store, ICurrentUser? currentUser = null)
+    public GradesSheetsViewModel(GradeService grades, ICurrentUser? currentUser = null)
     {
-        this.store = store;
+        this.grades = grades;
         this.currentUser = currentUser;
         Rows = new ObservableCollection<GradeRowViewModel>();
         LoadCommand = new Pencil2.App.Shell.AsyncCommand(_ => LoadAsync(), ReportCommandFailure);
@@ -102,7 +102,7 @@ public sealed class GradesSheetsViewModel : INotifyPropertyChanged, IDisposable
         try
         {
             Filter.Page = Page;
-            var result = await store.ListAsync(Filter, loadCts.Token).ConfigureAwait(true);
+            var result = await grades.ListAsync(Filter, loadCts.Token).ConfigureAwait(true);
             Rows.Clear();
             foreach (var row in result.Rows)
             {
@@ -165,7 +165,7 @@ public sealed class GradesSheetsViewModel : INotifyPropertyChanged, IDisposable
         try
         {
             // One atomic batch, attributed to the signed-in user.
-            await store.SaveManyAsync(records, currentUser?.UserName, ct).ConfigureAwait(true);
+            await grades.SaveManyAsync(records, currentUser?.UserName, ct).ConfigureAwait(true);
             StatusMessage = $"{records.Count} نتيجة محفوظة";
         }
         catch (OperationCanceledException)

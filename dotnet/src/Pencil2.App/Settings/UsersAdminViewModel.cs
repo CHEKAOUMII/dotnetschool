@@ -4,7 +4,6 @@
 
 using System.Windows.Input;
 using Pencil2.App.Students;
-using Pencil2.Application.Auth;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
 
@@ -13,13 +12,11 @@ namespace Pencil2.App.Settings;
 public sealed class UsersAdminViewModel : ViewModelBase
 {
     private readonly UserAdminService _service;
-    private readonly IActorProvider _actor;
     private readonly IUserPrompts _prompts;
 
-    public UsersAdminViewModel(UserAdminService service, IActorProvider actor, IUserPrompts prompts)
+    public UsersAdminViewModel(UserAdminService service, IUserPrompts prompts)
     {
         _service = service;
-        _actor = actor;
         _prompts = prompts;
         LoadCommand = new AsyncRelayCommand(_ => LoadAsync(_));
         CreateCommand = new AsyncRelayCommand(_ => CreateAsync(_));
@@ -62,7 +59,7 @@ public sealed class UsersAdminViewModel : ViewModelBase
     public async Task LoadAsync(CancellationToken ct = default)
     {
         IsBusy = true;
-        try { Users = await _service.ListAsync(_actor.Current, ct); }
+        try { Users = await _service.ListAsync(ct); }
         catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
         finally { IsBusy = false; }
     }
@@ -73,7 +70,7 @@ public sealed class UsersAdminViewModel : ViewModelBase
         try
         {
             await _service.CreateAsync(new CreateUserRequest(
-                NewName, NewEmail, NewRole, NewPassword, NewCycleAccess), _actor.Current, ct);
+                NewName, NewEmail, NewRole, NewPassword, NewCycleAccess), ct);
             _prompts.Toast("تم إنشاء المستخدم");
             NewName = NewEmail = string.Empty;
             NewRole = WellKnownRoles.Viewer;
@@ -94,7 +91,7 @@ public sealed class UsersAdminViewModel : ViewModelBase
         IsBusy = true;
         try
         {
-            await _service.SetRoleAsync(id, role, _actor.Current, ct);
+            await _service.SetRoleAsync(id, role, ct);
             _prompts.Toast("تم تحديث الدور");
             await LoadAsync(ct);
         }
@@ -116,7 +113,7 @@ public sealed class UsersAdminViewModel : ViewModelBase
         IsBusy = true;
         try
         {
-            await _service.SetDisabledAsync(id, disabled, _actor.Current, ct);
+            await _service.SetDisabledAsync(id, disabled, ct);
             _prompts.Toast(disabled ? "تم تعطيل الحساب" : "تم تفعيل الحساب");
             await LoadAsync(ct);
         }
@@ -130,7 +127,7 @@ public sealed class UsersAdminViewModel : ViewModelBase
         IsBusy = true;
         try
         {
-            await _service.SetCycleAccessAsync(id, cycles, _actor.Current, ct);
+            await _service.SetCycleAccessAsync(id, cycles, ct);
             _prompts.Toast("تم تحديث الولوج للأسلاك");
             await LoadAsync(ct);
         }
@@ -150,7 +147,7 @@ public sealed class UsersAdminViewModel : ViewModelBase
         IsBusy = true;
         try
         {
-            PasswordResetResult result = await _service.ResetPasswordAsync(id, newPassword, _actor.Current, ct);
+            PasswordResetResult result = await _service.ResetPasswordAsync(id, newPassword, ct);
             _prompts.Toast("تمت إعادة تعيين كلمة المرور");
             if (result.KeySlotOwnerMismatch)
             {

@@ -35,18 +35,24 @@ public interface ISettingsStore
 public sealed class SettingsMinService
 {
     private readonly ISettingsStore _store;
+    private readonly IActorProvider _actor;
 
-    public SettingsMinService(ISettingsStore store) => _store = store;
+    public SettingsMinService(ISettingsStore store, IActorProvider actor)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(actor);
+        _store = store;
+        _actor = actor;
+    }
 
     /// <summary>settings:get — open read (mirrors handleRead).</summary>
     public Task<string?> GetAsync(string key, CancellationToken ct = default) =>
         _store.GetAsync(key, ct);
 
     /// <summary>settings:set — admin only, allow-listed keys only.</summary>
-    public async Task SetAsync(
-        string key, string value, ActorContext actor, CancellationToken ct = default)
+    public async Task SetAsync(string key, string value, CancellationToken ct = default)
     {
-        AccessPolicy.Require(actor, Permission.Admin);
+        AccessPolicy.Require(_actor.Current, Permission.Admin);
         if (!AllowedSettingsKeys.All.Contains(key))
         {
             throw new StudentValidationException("Invalid setting key");
@@ -56,18 +62,13 @@ public sealed class SettingsMinService
     }
 
     /// <summary>
-    /// settings:setSchoolYear — any write role, allowed pre-login. The year must
-    /// match YYYY/YYYY. No admin session required (login-screen switch).
+    /// settings:setSchoolYear — any write role. The year must match YYYY/YYYY.
+    /// The login-screen switch is an in-memory <c>ISchoolYearProvider</c> concern;
+    /// persisted settings writes require a signed-in non-viewer.
     /// </summary>
-    public async Task SetSchoolYearAsync(
-        string year, IReadOnlySet<string> roles, CancellationToken ct = default)
+    public async Task SetSchoolYearAsync(string year, CancellationToken ct = default)
     {
-        if (!AccessPolicy.HasWriteRole(roles))
-        {
-            throw new AuthorizationException(
-                AuthorizationErrorCodes.Forbidden, "This operation requires a non-viewer role.");
-        }
-
+        AccessPolicy.Require(_actor.Current, Permission.Write);
         string next = StudentValidation.RequireSchoolYear(year);
         await _store.SetAsync(AllowedSettingsKeys.CurrentSchoolYear, next, ct);
     }

@@ -1,11 +1,18 @@
+using Pencil2.Application.Auth;
 using Pencil2.Application.ImportCenter;
+using Pencil2.Application.Tests.Auth;
 using Xunit;
 
 namespace Pencil2.Application.Tests.ImportCenter;
 
 public sealed class ImportPipelineTests
 {
-    private static readonly IReadOnlySet<string> Writer = new HashSet<string> { "teacher" };
+    private static readonly ActorContext Writer =
+        new(1, "collegial", new HashSet<string> { "teacher" });
+    private static readonly ActorContext Viewer =
+        new(1, "collegial", new HashSet<string> { "viewer" });
+    private static readonly ActorContext NoRole =
+        new(1, "collegial", new HashSet<string>());
 
     private sealed class FakeReader : IImportReader
     {
@@ -74,8 +81,17 @@ public sealed class ImportPipelineTests
         }
     }
 
-    private static ImportContext Context(IReadOnlySet<string>? roles, DateTime? lastImportUtc = null) =>
-        new("2025/2026", "INST1", "collegial", 1, roles, lastImportUtc);
+    private static ImportContext Context(DateTime? lastImportUtc = null) =>
+        new("2025/2026", "INST1", "collegial", 1, lastImportUtc);
+
+    private static ImportPipeline Pipeline(
+        IEnumerable<IImportReader> readers,
+        IEnumerable<IImportValidator> validators,
+        IEnumerable<IImportCommitter> committers,
+        ActorContext? actor = null,
+        Func<string, string>? localize = null,
+        IImportAuditSink? auditSink = null) =>
+        new(readers, validators, committers, new StubActorProvider(actor ?? Writer), localize, auditSink);
 
     private static ImportReviewReport GoodReview() =>
         new(ImportKind.MassarStudents, "f.csv", 1, 1, Array.Empty<RowReject>(), Array.Empty<string>(), true);
@@ -84,10 +100,10 @@ public sealed class ImportPipelineTests
     public async Task PreviewPassesKindToReaderAndReturnsTheValidatedRows()
     {
         var reader = new FakeReader();
-        var pipeline = new ImportPipeline(new[] { reader }, new[] { new FakeValidator { Kind = ImportKind.StudentStatus } }, Array.Empty<IImportCommitter>());
+        var pipeline = Pipeline(new[] { reader }, new[] { new FakeValidator { Kind = ImportKind.StudentStatus } }, Array.Empty<IImportCommitter>());
 
         ImportPreview preview = await pipeline.PreviewWithRowsAsync(
-            ImportKind.StudentStatus, "f.csv", Context(Writer));
+            ImportKind.StudentStatus, "f.csv", Context());
 
         Assert.Equal(ImportKind.StudentStatus, reader.SeenKind);
         Assert.Single(preview.Rows);
@@ -99,11 +115,15 @@ public sealed class ImportPipelineTests
     public async Task CommitIsForbiddenWithoutWriteRole(string? role)
     {
         var committer = new FakeCommitter();
-        var pipeline = new ImportPipeline(Array.Empty<IImportReader>(), Array.Empty<IImportValidator>(), new[] { committer });
-        IReadOnlySet<string>? roles = role is null ? null : new HashSet<string> { role };
+        ActorContext actor = role is null
+            ? NoRole
+            : new ActorContext(1, "collegial", new HashSet<string> { role });
+        var pipeline = new ImportPipeline(
+            Array.Empty<IImportReader>(), Array.Empty<IImportValidator>(), new[] { committer },
+            new StubActorProvider(actor));
 
         var (result, failure) = await pipeline.CommitAsync(
-            ImportKind.MassarStudents, Array.Empty<ImportRow>(), GoodReview(), Context(roles));
+            ImportKind.MassarStudents, Array.Empty<ImportRow>(), GoodReview(), Context());
 
         Assert.Null(result);
         Assert.Equal(ImportErrorCodes.Forbidden, failure!.Code);
@@ -115,10 +135,10 @@ public sealed class ImportPipelineTests
     public async Task CommitRunsForWriteRole()
     {
         var committer = new FakeCommitter();
-        var pipeline = new ImportPipeline(Array.Empty<IImportReader>(), Array.Empty<IImportValidator>(), new[] { committer });
+        var pipeline = Pipeline(Array.Empty<IImportReader>(), Array.Empty<IImportValidator>(), new[] { committer });
 
         var (result, failure) = await pipeline.CommitAsync(
-            ImportKind.MassarStudents, Array.Empty<ImportRow>(), GoodReview(), Context(Writer));
+            ImportKind.MassarStudents, Array.Empty<ImportRow>(), GoodReview(), Context());
 
         Assert.Null(failure);
         Assert.Equal(ImportSaveState.FullySaved, result!.SaveState);
@@ -129,10 +149,10 @@ public sealed class ImportPipelineTests
     public async Task CancelledCommitIsNotReportedAsRollback()
     {
         var committer = new FakeCommitter { Throw = new OperationCanceledException("cancelled") };
-        var pipeline = new ImportPipeline(Array.Empty<IImportReader>(), Array.Empty<IImportValidator>(), new[] { committer });
+        var pipeline = Pipeline(Array.Empty<IImportReader>(), Array.Empty<IImportValidator>(), new[] { committer });
 
         await Assert.ThrowsAsync<OperationCanceledException>(() => pipeline.CommitAsync(
-            ImportKind.MassarStudents, Array.Empty<ImportRow>(), GoodReview(), Context(Writer)));
+            ImportKind.MassarStudents, Array.Empty<ImportRow>(), GoodReview(), Context()));
 
         Assert.Equal(1, committer.Calls);
     }
@@ -141,9 +161,9 @@ public sealed class ImportPipelineTests
     public async Task ValidatorFailureFailsClosedInsteadOfProducingAReview()
     {
         var validator = new FakeValidator { Throw = new InvalidOperationException("db down") };
-        var pipeline = new ImportPipeline(new[] { new FakeReader() }, new[] { validator }, Array.Empty<IImportCommitter>());
+        var pipeline = Pipeline(new[] { new FakeReader() }, new[] { validator }, Array.Empty<IImportCommitter>());
 
-        ImportPreview preview = await pipeline.PreviewWithRowsAsync(ImportKind.MassarStudents, "f.csv", Context(Writer));
+        ImportPreview preview = await pipeline.PreviewWithRowsAsync(ImportKind.MassarStudents, "f.csv", Context());
 
         Assert.Null(preview.Review);
         Assert.Equal(ImportErrorCodes.StudentsUnavailable, preview.Failure!.Code);
@@ -158,10 +178,10 @@ public sealed class ImportPipelineTests
         File.SetLastWriteTimeUtc(path, new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc));
         try
         {
-            var pipeline = new ImportPipeline(new[] { new FakeReader() }, new[] { new FakeValidator() }, Array.Empty<IImportCommitter>());
+            var pipeline = Pipeline(new[] { new FakeReader() }, new[] { new FakeValidator() }, Array.Empty<IImportCommitter>());
 
             ImportPreview preview = await pipeline.PreviewWithRowsAsync(
-                ImportKind.MassarStudents, path, Context(Writer, lastImportUtc: new DateTime(2025, 6, 1, 0, 0, 0, DateTimeKind.Utc)));
+                ImportKind.MassarStudents, path, Context(lastImportUtc: new DateTime(2025, 6, 1, 0, 0, 0, DateTimeKind.Utc)));
 
             Assert.Null(preview.Failure);
             Assert.Empty(preview.Review!.Rejects);
@@ -180,8 +200,8 @@ public sealed class ImportPipelineTests
     [InlineData("2025/2026", "", "السلك التعليمي غير محدد")]
     public async Task PreviewFailsClosedWhenDestinationContextIsMissing(string schoolYear, string cycleCode, string expectedDetailSubstring)
     {
-        var pipeline = new ImportPipeline(new[] { new FakeReader() }, new[] { new FakeValidator() }, Array.Empty<IImportCommitter>());
-        var context = new ImportContext(schoolYear, "INST1", cycleCode, 1, Writer);
+        var pipeline = Pipeline(new[] { new FakeReader() }, new[] { new FakeValidator() }, Array.Empty<IImportCommitter>());
+        var context = new ImportContext(schoolYear, "INST1", cycleCode, 1);
 
         ImportPreview preview = await pipeline.PreviewWithRowsAsync(ImportKind.MassarStudents, "f.csv", context);
 
@@ -229,13 +249,13 @@ public sealed class ImportPipelineTests
             ["Import_Error_DESTINATION_YEAR_MISSING"] = "Impossible de déterminer la destination d'enregistrement (année scolaire non spécifiée).",
         };
 
-        var pipeline = new ImportPipeline(
+        var pipeline = Pipeline(
             new[] { new FakeReader() },
             new[] { new FakeValidator() },
             Array.Empty<IImportCommitter>(),
-            key => frMap.GetValueOrDefault(key, string.Empty));
+            localize: key => frMap.GetValueOrDefault(key, string.Empty));
 
-        var context = new ImportContext("", "INST1", "collegial", 1, Writer);
+        var context = new ImportContext("", "INST1", "collegial", 1);
         ImportPreview preview = await pipeline.PreviewWithRowsAsync(ImportKind.MassarStudents, "f.csv", context);
 
         Assert.NotNull(preview.Failure);
@@ -248,14 +268,14 @@ public sealed class ImportPipelineTests
     {
         var committer = new FakeCommitter();
         var sink = new FakeAuditSink();
-        var pipeline = new ImportPipeline(
+        var pipeline = Pipeline(
             Array.Empty<IImportReader>(),
             Array.Empty<IImportValidator>(),
             new[] { committer },
             auditSink: sink);
 
         var (result, failure) = await pipeline.CommitAsync(
-            ImportKind.MassarStudents, Array.Empty<ImportRow>(), GoodReview(), Context(Writer));
+            ImportKind.MassarStudents, Array.Empty<ImportRow>(), GoodReview(), Context());
 
         Assert.Null(failure);
         Assert.NotNull(result);
@@ -269,24 +289,24 @@ public sealed class ImportPipelineTests
     public async Task PreviewAndNoOpCommitDoNotRecordAnImportAuditEvent()
     {
         var sink = new FakeAuditSink();
-        var pipeline = new ImportPipeline(
+        var pipeline = Pipeline(
             new[] { new FakeReader() },
             new[] { new FakeValidator() },
             Array.Empty<IImportCommitter>(),
             auditSink: sink);
 
         _ = await pipeline.PreviewWithRowsAsync(
-            ImportKind.MassarStudents, "f.csv", Context(Writer));
+            ImportKind.MassarStudents, "f.csv", Context());
 
         var noOpCommitter = new NoOpCommitter();
-        var noOpPipeline = new ImportPipeline(
+        var noOpPipeline = Pipeline(
             Array.Empty<IImportReader>(),
             Array.Empty<IImportValidator>(),
             new[] { noOpCommitter },
             auditSink: sink);
 
         var (noOpResult, noOpFailure) = await noOpPipeline.CommitAsync(
-            ImportKind.MassarStudents, Array.Empty<ImportRow>(), GoodReview(), Context(Writer));
+            ImportKind.MassarStudents, Array.Empty<ImportRow>(), GoodReview(), Context());
 
         Assert.NotNull(noOpResult);
         Assert.Null(noOpFailure);

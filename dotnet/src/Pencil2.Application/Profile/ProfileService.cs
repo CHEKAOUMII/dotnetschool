@@ -4,6 +4,7 @@
 // Role/cycle checks are enforced here in Application, not in the UI.
 
 using System.Text.Json;
+using Pencil2.Application.Auth;
 using Pencil2.Domain.Profile;
 
 namespace Pencil2.Application.Profile;
@@ -13,7 +14,6 @@ public sealed record ProfileTabRow(string TabKey, string DataJson, string? Updat
 public sealed record SaveTabRequest(
     string StudentCode,
     string SchoolYear,
-    string CycleCode,
     string TabKey,
     string RawDataJson,
     string? UpdatedBy);
@@ -23,7 +23,6 @@ public sealed record SaveTabResult(bool Ok, string? Error);
 public sealed record SaveRiskSnapshotRequest(
     string StudentCode,
     string SchoolYear,
-    string CycleCode,
     double RiskScore,
     string? RiskLevel,
     string? UpdatedBy);
@@ -151,8 +150,15 @@ public static class ProfileTabSanitizer
 public sealed class ProfileTabService
 {
     private readonly IProfileRepository _repo;
+    private readonly IActorProvider _actor;
 
-    public ProfileTabService(IProfileRepository repo) => _repo = repo;
+    public ProfileTabService(IProfileRepository repo, IActorProvider actor)
+    {
+        ArgumentNullException.ThrowIfNull(repo);
+        ArgumentNullException.ThrowIfNull(actor);
+        _repo = repo;
+        _actor = actor;
+    }
 
     public IReadOnlyList<ProfileTabRow> GetAllTabs(string studentCode, string schoolYear, string cycleCode,
         CancellationToken ct = default)
@@ -165,9 +171,11 @@ public sealed class ProfileTabService
 
     public SaveTabResult SaveTab(SaveTabRequest request, CancellationToken ct = default)
     {
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Permission.Write);
+        string cycleCode = AccessPolicy.RequireCycle(actor);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.StudentCode);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.SchoolYear);
-        ArgumentException.ThrowIfNullOrWhiteSpace(request.CycleCode);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.TabKey);
 
         var result = ProfileTabSanitizer.Sanitize(request.TabKey, request.RawDataJson, out string? sanitized);
@@ -176,7 +184,7 @@ public sealed class ProfileTabService
             return result;
         }
 
-        bool written = _repo.SaveTab(request.StudentCode, request.SchoolYear, request.CycleCode,
+        bool written = _repo.SaveTab(request.StudentCode, request.SchoolYear, cycleCode,
             request.TabKey, sanitized, request.UpdatedBy, ct);
         return written
             ? new SaveTabResult(true, null)
@@ -185,6 +193,7 @@ public sealed class ProfileTabService
 
     public void SaveRiskSnapshot(SaveRiskSnapshotRequest request, CancellationToken ct = default)
     {
+        AccessPolicy.Require(_actor.Current, Permission.Write);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.StudentCode);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.SchoolYear);
 

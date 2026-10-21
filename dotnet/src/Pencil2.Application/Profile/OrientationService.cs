@@ -4,6 +4,7 @@
 // main/repos/stage-transition.js (Slice 6 seam).
 
 using System.Text.RegularExpressions;
+using Pencil2.Application.Auth;
 using Pencil2.Domain.Profile;
 
 namespace Pencil2.Application.Profile;
@@ -230,6 +231,43 @@ public interface IOrientationRepository
     bool Delete(string studentCode, string schoolYear, CancellationToken ct = default);
 }
 
+/// <summary>Actor-scoped application boundary over the orientation port.</summary>
+public sealed class OrientationService
+{
+    private readonly IOrientationRepository _repo;
+    private readonly IActorProvider _actor;
+
+    public OrientationService(IOrientationRepository repo, IActorProvider actor)
+    {
+        ArgumentNullException.ThrowIfNull(repo);
+        ArgumentNullException.ThrowIfNull(actor);
+        _repo = repo;
+        _actor = actor;
+    }
+
+    public IReadOnlyList<OrientationRecord> List(string schoolYear, CancellationToken ct = default) =>
+        _repo.List(schoolYear, ct);
+
+    public OrientationImportResult BulkUpsert(
+        string schoolYear, IReadOnlyList<OrientationRecord> records, CancellationToken ct = default)
+    {
+        AccessPolicy.Require(_actor.Current, Permission.Write);
+        return _repo.BulkUpsert(schoolYear, records, ct);
+    }
+
+    public int ClearYear(string schoolYear, CancellationToken ct = default)
+    {
+        AccessPolicy.Require(_actor.Current, Permission.Write);
+        return _repo.ClearYear(schoolYear, ct);
+    }
+
+    public bool Delete(string studentCode, string schoolYear, CancellationToken ct = default)
+    {
+        AccessPolicy.Require(_actor.Current, Permission.Write);
+        return _repo.Delete(studentCode, schoolYear, ct);
+    }
+}
+
 /// <summary>M9 import validation before commit: year format, per-row checks, year match.</summary>
 public static class OrientationImportValidator
 {
@@ -318,6 +356,28 @@ public sealed record StageTransitionResult(bool Ok, string? ErrorCode, string? M
 public interface IStageTransitionRepository
 {
     StageTransitionResult Apply(StageTransitionRequest request, CancellationToken ct = default);
+}
+
+/// <summary>Actor-scoped application boundary over the stage-transition port.</summary>
+public sealed class StageTransitionService
+{
+    private readonly IStageTransitionRepository _repo;
+    private readonly IActorProvider _actor;
+
+    public StageTransitionService(IStageTransitionRepository repo, IActorProvider actor)
+    {
+        ArgumentNullException.ThrowIfNull(repo);
+        ArgumentNullException.ThrowIfNull(actor);
+        _repo = repo;
+        _actor = actor;
+    }
+
+    public StageTransitionResult Apply(StageTransitionRequest request, CancellationToken ct = default)
+    {
+        AccessPolicy.Require(_actor.Current, Permission.Write);
+        StageTransitionResult validation = StageTransitionValidator.Validate(request);
+        return validation.Ok ? _repo.Apply(request, ct) : validation;
+    }
 }
 
 public static class StageTransitionValidator

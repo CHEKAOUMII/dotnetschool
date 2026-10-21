@@ -12,6 +12,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Pencil2.Application.Auth;
 using Pencil2.Application.StageRules;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
@@ -42,20 +43,36 @@ public sealed class EfReferenceDataService : IReferenceDataService
         LookupSeedData.Subjects.ToDictionary(subject => subject.SubjectCode, subject => subject.LabelAr);
 
     private readonly IDbContextFactory<Pencil2DbContext> _factory;
-    private readonly IRuleEditAuthorizer _authorizer;
+    private readonly IActorProvider _actor;
     private readonly ICurrentUser _currentUser;
 
     public EfReferenceDataService(
         IDbContextFactory<Pencil2DbContext> factory,
-        IRuleEditAuthorizer authorizer,
+        IActorProvider actor,
         ICurrentUser currentUser)
     {
         ArgumentNullException.ThrowIfNull(factory);
-        ArgumentNullException.ThrowIfNull(authorizer);
+        ArgumentNullException.ThrowIfNull(actor);
         ArgumentNullException.ThrowIfNull(currentUser);
         _factory = factory;
-        _authorizer = authorizer;
+        _actor = actor;
         _currentUser = currentUser;
+    }
+
+    private bool CanEditRules
+    {
+        get
+        {
+            try
+            {
+                return AccessPolicy.IsAllowed(_actor.Current, Permission.RuleEdit);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Preserve the pre-Task-12 contract: no session means no rule edits.
+                return false;
+            }
+        }
     }
 
     // ---------------------------------------------------------------- catalogs
@@ -486,7 +503,7 @@ public sealed class EfReferenceDataService : IReferenceDataService
         string schoolYear, CoefficientEdit edit, string? reason, string? memoRef, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(edit);
-        if (!_authorizer.CanEditRules)
+        if (!CanEditRules)
         {
             return Forbidden();
         }
@@ -573,7 +590,7 @@ public sealed class EfReferenceDataService : IReferenceDataService
         string schoolYear, ExamCountEdit edit, string? reason, string? memoRef, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(edit);
-        if (!_authorizer.CanEditRules)
+        if (!CanEditRules)
         {
             return Forbidden();
         }
@@ -656,7 +673,7 @@ public sealed class EfReferenceDataService : IReferenceDataService
         string schoolYear, SubjectWeightEdit edit, string? reason, string? memoRef, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(edit);
-        if (!_authorizer.CanEditRules)
+        if (!CanEditRules)
         {
             return Forbidden();
         }
@@ -740,7 +757,7 @@ public sealed class EfReferenceDataService : IReferenceDataService
         string schoolYear, string cycleCode, string levelCode, string streamCode, string subjectCode,
         string? reason, string? memoRef, CancellationToken ct = default)
     {
-        if (!_authorizer.CanEditRules)
+        if (!CanEditRules)
         {
             return Forbidden();
         }
@@ -798,7 +815,7 @@ public sealed class EfReferenceDataService : IReferenceDataService
         string schoolYear, string cycleCode, string levelCode, string subjectCode,
         string? reason, string? memoRef, CancellationToken ct = default)
     {
-        if (!_authorizer.CanEditRules)
+        if (!CanEditRules)
         {
             return Forbidden();
         }
@@ -854,7 +871,7 @@ public sealed class EfReferenceDataService : IReferenceDataService
         string schoolYear, string cycleCode, string subjectCode,
         string? reason, string? memoRef, CancellationToken ct = default)
     {
-        if (!_authorizer.CanEditRules)
+        if (!CanEditRules)
         {
             return Forbidden();
         }
@@ -910,7 +927,7 @@ public sealed class EfReferenceDataService : IReferenceDataService
         string schoolYear, string tableName, string code, string? cycleCode, string labelAr,
         string? reason, string? memoRef, CancellationToken ct = default)
     {
-        if (!_authorizer.CanEditRules)
+        if (!CanEditRules)
         {
             return Forbidden();
         }
@@ -959,7 +976,7 @@ public sealed class EfReferenceDataService : IReferenceDataService
         string schoolYear, string tableName, string code, string? cycleCode,
         string? reason, string? memoRef, CancellationToken ct = default)
     {
-        if (!_authorizer.CanEditRules)
+        if (!CanEditRules)
         {
             return Forbidden();
         }

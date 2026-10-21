@@ -140,13 +140,13 @@ public sealed class TeacherDetailEditTests
 
     private static TeacherEditorViewModel NewEditor(
         FakeTeacherRepository repo, IMessageService? messages = null) =>
-        new(new TeacherService(repo), repo, messages);
+        new(new TeacherService(repo, TestActorProvider.Admin()), repo, messages);
 
     private static TeacherDetailViewModel NewDetail(
         FakeTeacherRepository teachers, FakeAffiliationRepository affiliations,
         IMessageService? messages = null) =>
-        new(new TeacherService(teachers), teachers, affiliations,
-            new AffiliationService(affiliations), messages);
+        new(new TeacherService(teachers, TestActorProvider.Admin()), teachers, affiliations,
+            new AffiliationService(affiliations, TestActorProvider.Admin()), messages);
 
     private static int SeedTeacher(FakeTeacherRepository repo, string name = "أحمد العلوي",
         string? functionCode = "E001") => repo.Add(new Teacher

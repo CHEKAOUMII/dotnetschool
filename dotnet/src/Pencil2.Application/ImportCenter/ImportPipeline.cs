@@ -18,22 +18,15 @@ public enum ImportKind
     Orientation
 }
 
-/// <param name="Roles">
-/// Stored role slugs of the acting user. Commit fails closed when null/empty or viewer-only
-/// (the same rule as <see cref="AccessPolicy.HasWriteRole"/>).
-/// </param>
+/// <param name="ActorUserId">Acting user id recorded by the import audit sink.</param>
 /// <param name="LastImportUtc">Time of the last successful import of this kind (stale-file preflight); null if none.</param>
 public sealed record ImportContext(
     string SchoolYear,
     string InstitutionCode,
     string CycleCode,
     int ActorUserId,
-    IReadOnlySet<string>? Roles = null,
     DateTime? LastImportUtc = null,
-    string InstitutionName = "")
-{
-    public bool CanWrite => AccessPolicy.HasWriteRole(Roles);
-}
+    string InstitutionName = "");
 
 /// <summary>Result of a preview: the review plus the exact rows that were validated (reused by commit).</summary>
 public sealed record ImportPreview(
@@ -105,6 +98,7 @@ public sealed class ImportPipeline
     private readonly IReadOnlyList<IImportReader> _readers;
     private readonly IReadOnlyList<IImportValidator> _validators;
     private readonly IReadOnlyList<IImportCommitter> _committers;
+    private readonly IActorProvider _actor;
     private readonly Func<string, string>? _localize;
     private readonly IImportAuditSink? _auditSink;
 
@@ -112,12 +106,15 @@ public sealed class ImportPipeline
         IEnumerable<IImportReader> readers,
         IEnumerable<IImportValidator> validators,
         IEnumerable<IImportCommitter> committers,
+        IActorProvider actor,
         Func<string, string>? localize = null,
         IImportAuditSink? auditSink = null)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         _readers = readers.ToList();
         _validators = validators.ToList();
         _committers = committers.ToList();
+        _actor = actor;
         _localize = localize;
         _auditSink = auditSink;
     }
@@ -319,7 +316,7 @@ public sealed class ImportPipeline
         ImportContext context,
         CancellationToken ct = default)
     {
-        if (!context.CanWrite)
+        if (!AccessPolicy.IsAllowed(_actor.Current, Permission.ImportWrite))
         {
             return (null, new ImportFailure(
                 ImportErrorCodes.Forbidden, ImportSaveState.NoneSaved, review.FileName, Array.Empty<string>()));

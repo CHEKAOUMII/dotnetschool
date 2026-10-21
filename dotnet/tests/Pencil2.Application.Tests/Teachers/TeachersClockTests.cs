@@ -1,4 +1,6 @@
+using Pencil2.Application.Auth;
 using Pencil2.Application.Teachers;
+using Pencil2.Application.Tests.Auth;
 using Pencil2.Domain.Teachers;
 using Xunit;
 
@@ -8,6 +10,8 @@ namespace Pencil2.Application.Tests.Teachers;
 public sealed class TeachersClockTests
 {
     private static readonly DateTimeOffset FixedNow = new(2030, 1, 2, 3, 4, 5, TimeSpan.Zero);
+    private static readonly ActorContext Writer =
+        new(1, "collegial", new HashSet<string> { "teacher" });
 
     private sealed class FixedClock : TimeProvider
     {
@@ -79,7 +83,7 @@ public sealed class TeachersClockTests
     public void AddingATeacherUsesTheInjectedClock()
     {
         var repo = new CapturingTeacherRepository();
-        var service = new TeacherService(repo, new FixedClock());
+        var service = new TeacherService(repo, new StubActorProvider(Writer), new FixedClock());
 
         TeacherFailure? failure = service.Add(Upsert());
 
@@ -101,7 +105,7 @@ public sealed class TeachersClockTests
         };
         var repo = new CapturingTeacherRepository();
         repo.Update(existing);
-        var service = new TeacherService(repo, new FixedClock());
+        var service = new TeacherService(repo, new StubActorProvider(Writer), new FixedClock());
 
         TeacherFailure? failure = service.Update(1, Upsert());
 
@@ -113,7 +117,7 @@ public sealed class TeachersClockTests
     public void NotificationsUseTheInjectedClock()
     {
         var repo = new CapturingDomainRepository();
-        var service = new SmallDomainService(repo, new FixedClock());
+        var service = new SmallDomainService(repo, new StubActorProvider(Writer), new FixedClock());
 
         service.Notify("title", null, null, null);
 

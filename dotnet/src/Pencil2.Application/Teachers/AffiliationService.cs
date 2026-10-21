@@ -2,6 +2,7 @@
 // Spec: js/shared/education/ministry-function-codes.js (E001/E002 contract),
 // main/repos/teacher-affiliations.js §3.3 (ministry vs manual ownership).
 
+using Pencil2.Application.Auth;
 using Pencil2.Domain.Teachers;
 
 namespace Pencil2.Application.Teachers;
@@ -56,8 +57,15 @@ public interface IAffiliationRepository
 public sealed class AffiliationService
 {
     private readonly IAffiliationRepository _repo;
+    private readonly IActorProvider _actor;
 
-    public AffiliationService(IAffiliationRepository repo) => _repo = repo;
+    public AffiliationService(IAffiliationRepository repo, IActorProvider actor)
+    {
+        ArgumentNullException.ThrowIfNull(repo);
+        ArgumentNullException.ThrowIfNull(actor);
+        _repo = repo;
+        _actor = actor;
+    }
 
     /// <summary>
     /// Director-owned manual row. Imports never touch manual rows; manual wins on
@@ -66,6 +74,7 @@ public sealed class AffiliationService
     public AffiliationFailure? AddManual(int teacherId, string schoolYear, string cycleCode,
         string? note, CancellationToken ct = default)
     {
+        AccessPolicy.Require(_actor.Current, Permission.Write);
         var failure = RequireTeacherInYear(teacherId, schoolYear, ct)
             ?? RequireInstitutionCycle(cycleCode);
         if (failure is not null)
@@ -96,6 +105,7 @@ public sealed class AffiliationService
     public AffiliationFailure? RemoveManual(int teacherId, string schoolYear, string cycleCode,
         CancellationToken ct = default)
     {
+        AccessPolicy.Require(_actor.Current, Permission.Write);
         var failure = RequireTeacherInYear(teacherId, schoolYear, ct)
             ?? RequireInstitutionCycle(cycleCode);
         if (failure is not null)
@@ -128,6 +138,7 @@ public sealed class AffiliationService
     public AffiliationFailure? ApplyMinistryImport(MinistryAffiliationImport import,
         CancellationToken ct = default)
     {
+        AccessPolicy.Require(_actor.Current, Permission.Write);
         var failure = RequireTeacherInYear(import.TeacherId, import.SchoolYear, ct);
         if (failure is not null)
         {

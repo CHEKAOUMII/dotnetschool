@@ -3,6 +3,7 @@
 // add/update/delete/deleteByYear/importBulk. Delete is admin-only in Electron;
 // target policy: soft delete + audit for core records (P0.18).
 
+using Pencil2.Application.Auth;
 using Pencil2.Domain.Teachers;
 
 namespace Pencil2.Application.Teachers;
@@ -74,11 +75,15 @@ public interface ITeacherRepository
 public sealed class TeacherService
 {
     private readonly ITeacherRepository _repo;
+    private readonly IActorProvider _actor;
     private readonly TimeProvider _clock;
 
-    public TeacherService(ITeacherRepository repo, TimeProvider? clock = null)
+    public TeacherService(ITeacherRepository repo, IActorProvider actor, TimeProvider? clock = null)
     {
+        ArgumentNullException.ThrowIfNull(repo);
+        ArgumentNullException.ThrowIfNull(actor);
         _repo = repo;
+        _actor = actor;
         _clock = clock ?? TimeProvider.System;
     }
 
@@ -125,6 +130,7 @@ public sealed class TeacherService
 
     public TeacherFailure? Add(TeacherUpsert upsert, CancellationToken ct = default)
     {
+        AccessPolicy.Require(_actor.Current, Permission.Write);
         var failure = Validate(upsert);
         if (failure is not null)
         {
@@ -149,6 +155,7 @@ public sealed class TeacherService
 
     public TeacherFailure? Update(int id, TeacherUpsert upsert, CancellationToken ct = default)
     {
+        AccessPolicy.Require(_actor.Current, Permission.Write);
         var failure = Validate(upsert);
         if (failure is not null)
         {
@@ -180,6 +187,7 @@ public sealed class TeacherService
 
     public TeacherFailure? Delete(int id, CancellationToken ct = default)
     {
+        AccessPolicy.Require(_actor.Current, Permission.Admin);
         var existing = _repo.Find(id, ct);
         if (existing is null || existing.DeletedAt is not null)
         {

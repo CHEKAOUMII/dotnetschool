@@ -19,34 +19,39 @@ public static class ReferenceDataComposition
         services.AddSingleton<IRuleEditAuthorizer, SessionRuleEditAuthorizer>();
         services.AddSingleton<IReferenceDataService>(sp => new EfReferenceDataService(
             sp.GetRequiredService<IDbContextFactory<Pencil2DbContext>>(),
-            sp.GetRequiredService<IRuleEditAuthorizer>(),
+            sp.GetRequiredService<IActorProvider>(),
             sp.GetRequiredService<ICurrentUser>()));
         return services;
     }
 }
 
 /// <summary>
-/// Reference-data writes are limited to admin, principal and developer (Task 7).
-/// The role is read from the in-memory session; before login nobody may write.
+/// Reference-data writes are limited to admin, principal and developer (Task 7/12).
+/// The single rule lives in <see cref="AccessPolicy"/>; before login nobody may write.
 /// </summary>
 public sealed class SessionRuleEditAuthorizer : IRuleEditAuthorizer
 {
-    private static readonly string[] EditorRoles = [Roles.Admin, Roles.Principal, Roles.Developer];
+    private readonly IActorProvider _actor;
 
-    private readonly SessionContext _session;
-
-    public SessionRuleEditAuthorizer(SessionContext session)
+    public SessionRuleEditAuthorizer(IActorProvider actor)
     {
-        ArgumentNullException.ThrowIfNull(session);
-        _session = session;
+        ArgumentNullException.ThrowIfNull(actor);
+        _actor = actor;
     }
 
     public bool CanEditRules
     {
         get
         {
-            string role = Roles.ResolveRole(_session.Current?.Role);
-            return EditorRoles.Contains(role, StringComparer.Ordinal);
+            try
+            {
+                return AccessPolicy.IsAllowed(_actor.Current, Permission.RuleEdit);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Pre-login the page stays read-only instead of crashing on a getter.
+                return false;
+            }
         }
     }
 }

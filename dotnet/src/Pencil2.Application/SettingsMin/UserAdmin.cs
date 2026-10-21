@@ -84,25 +84,29 @@ public sealed record PasswordResetResult(bool KeySlotRewrapped, bool KeySlotOwne
 public sealed class UserAdminService
 {
     private readonly IUserAdminStore _store;
+    private readonly IActorProvider _actor;
     private readonly IDatabaseKeyPasswordSlot? _keySlot;
 
-    public UserAdminService(IUserAdminStore store, IDatabaseKeyPasswordSlot? keySlot = null)
+    public UserAdminService(
+        IUserAdminStore store, IActorProvider actor, IDatabaseKeyPasswordSlot? keySlot = null)
     {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(actor);
         _store = store;
+        _actor = actor;
         _keySlot = keySlot;
     }
 
-    public async Task<IReadOnlyList<UserAdminDto>> ListAsync(
-        ActorContext actor, CancellationToken ct = default)
+    public async Task<IReadOnlyList<UserAdminDto>> ListAsync(CancellationToken ct = default)
     {
-        AccessPolicy.Require(actor, Permission.UserAdmin);
+        AccessPolicy.Require(_actor.Current, Permission.UserAdmin);
         return await _store.ListAsync(ct);
     }
 
     public async Task<long> CreateAsync(
-        CreateUserRequest request, ActorContext actor, CancellationToken ct = default)
+        CreateUserRequest request, CancellationToken ct = default)
     {
-        AccessPolicy.Require(actor, Permission.UserAdmin);
+        AccessPolicy.Require(_actor.Current, Permission.UserAdmin);
         if (string.IsNullOrWhiteSpace(request.Name) || string.IsNullOrWhiteSpace(request.Email))
         {
             throw new StudentValidationException("اسم المستخدم وبريده مطلوبان");
@@ -128,9 +132,9 @@ public sealed class UserAdminService
     }
 
     public async Task SetRoleAsync(
-        long id, string role, ActorContext actor, CancellationToken ct = default)
+        long id, string role, CancellationToken ct = default)
     {
-        AccessPolicy.Require(actor, Permission.UserAdmin);
+        AccessPolicy.Require(_actor.Current, Permission.UserAdmin);
         if (id <= 0)
         {
             throw new StudentValidationException("Invalid user id");
@@ -155,8 +159,9 @@ public sealed class UserAdminService
     }
 
     public async Task SetDisabledAsync(
-        long id, bool disabled, ActorContext actor, CancellationToken ct = default)
+        long id, bool disabled, CancellationToken ct = default)
     {
+        ActorContext actor = _actor.Current;
         AccessPolicy.Require(actor, Permission.UserAdmin);
         if (id <= 0)
         {
@@ -194,10 +199,10 @@ public sealed class UserAdminService
     /// Removing the final cycle is refused rather than leaving an unusable login.
     /// </summary>
     public async Task SetCycleAccessAsync(
-        long id, IReadOnlyList<string> cycleCodes, ActorContext actor,
+        long id, IReadOnlyList<string> cycleCodes,
         CancellationToken ct = default)
     {
-        AccessPolicy.Require(actor, Permission.UserAdmin);
+        AccessPolicy.Require(_actor.Current, Permission.UserAdmin);
         if (id <= 0)
         {
             throw new StudentValidationException("Invalid user id");
@@ -208,9 +213,9 @@ public sealed class UserAdminService
     }
 
     public async Task<PasswordResetResult> ResetPasswordAsync(
-        long id, string newPassword, ActorContext actor, CancellationToken ct = default)
+        long id, string newPassword, CancellationToken ct = default)
     {
-        AccessPolicy.Require(actor, Permission.UserAdmin);
+        AccessPolicy.Require(_actor.Current, Permission.UserAdmin);
         if (id <= 0)
         {
             throw new StudentValidationException("Invalid user id");

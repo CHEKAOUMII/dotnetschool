@@ -1,6 +1,7 @@
 using Pencil2.Application.Auth;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
+using Pencil2.Application.Tests.Auth;
 using Xunit;
 
 namespace Pencil2.Application.Tests.Settings;
@@ -68,9 +69,9 @@ public sealed class UserAdminPasswordResetTests
     {
         FakeStore store = new();
         FakeKeySlot slot = new(store);
-        UserAdminService service = new(store, slot);
+        UserAdminService service = new(store, new StubActorProvider(Admin), slot);
 
-        PasswordResetResult result = await service.ResetPasswordAsync(7, "New-passw0rd!", Admin);
+        PasswordResetResult result = await service.ResetPasswordAsync(7, "New-passw0rd!");
 
         Assert.Equal(["slot:rewrap", "store:reset"], store.Calls);
         Assert.True(result.KeySlotRewrapped);
@@ -83,9 +84,9 @@ public sealed class UserAdminPasswordResetTests
     {
         FakeStore store = new();
         FakeKeySlot slot = new(store);
-        UserAdminService service = new(store, slot);
+        UserAdminService service = new(store, new StubActorProvider(Admin), slot);
 
-        PasswordResetResult result = await service.ResetPasswordAsync(9, "New-passw0rd!", Admin);
+        PasswordResetResult result = await service.ResetPasswordAsync(9, "New-passw0rd!");
 
         Assert.Equal(["store:reset"], store.Calls);
         Assert.False(result.KeySlotRewrapped);
@@ -97,10 +98,10 @@ public sealed class UserAdminPasswordResetTests
     {
         FakeStore store = new();
         FakeKeySlot slot = new(store) { FailRewrap = true };
-        UserAdminService service = new(store, slot);
+        UserAdminService service = new(store, new StubActorProvider(Admin), slot);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            service.ResetPasswordAsync(7, "New-passw0rd!", Admin));
+            service.ResetPasswordAsync(7, "New-passw0rd!"));
 
         Assert.Equal(0, store.ResetId);
         Assert.Equal(["slot:rewrap"], store.Calls);
@@ -111,9 +112,9 @@ public sealed class UserAdminPasswordResetTests
     {
         FakeStore store = new();
         FakeKeySlot slot = new(store) { Owner = 0 };
-        UserAdminService service = new(store, slot);
+        UserAdminService service = new(store, new StubActorProvider(Admin), slot);
 
-        PasswordResetResult result = await service.ResetPasswordAsync(7, "New-passw0rd!", Admin);
+        PasswordResetResult result = await service.ResetPasswordAsync(7, "New-passw0rd!");
 
         Assert.Equal(["store:reset"], store.Calls);
         Assert.False(result.KeySlotRewrapped);
@@ -124,9 +125,9 @@ public sealed class UserAdminPasswordResetTests
     public async Task ResetWorksWithoutAKeySlotPort()
     {
         FakeStore store = new();
-        UserAdminService service = new(store);
+        UserAdminService service = new(store, new StubActorProvider(Admin));
 
-        PasswordResetResult result = await service.ResetPasswordAsync(7, "New-passw0rd!", Admin);
+        PasswordResetResult result = await service.ResetPasswordAsync(7, "New-passw0rd!");
 
         Assert.Equal(["store:reset"], store.Calls);
         Assert.False(result.KeySlotRewrapped);
@@ -138,10 +139,10 @@ public sealed class UserAdminPasswordResetTests
     {
         FakeStore store = new();
         FakeKeySlot slot = new(store);
-        UserAdminService service = new(store, slot);
+        UserAdminService service = new(store, new StubActorProvider(Admin), slot);
 
         await Assert.ThrowsAsync<Pencil2.Domain.Students.StudentValidationException>(() =>
-            service.ResetPasswordAsync(7, "short", Admin));
+            service.ResetPasswordAsync(7, "short"));
 
         Assert.Empty(store.Calls);
     }

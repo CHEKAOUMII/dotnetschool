@@ -1,7 +1,7 @@
 using Pencil2.Application.Auth;
-using Pencil2.Application.ImportCenter;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
+using Pencil2.Application.Tests.Auth;
 using Pencil2.Domain.Students;
 using Xunit;
 
@@ -54,10 +54,10 @@ public sealed class UserAdminGuardTests
         FakeStore store = new();
         store.Users.Add(User(1, WellKnownRoles.Admin));
         store.Users.Add(User(2, WellKnownRoles.Teacher));
-        UserAdminService service = new(store);
+        UserAdminService service = new(store, new StubActorProvider(Admin));
 
         await Assert.ThrowsAsync<StudentValidationException>(() =>
-            service.SetRoleAsync(1, WellKnownRoles.Teacher, Admin));
+            service.SetRoleAsync(1, WellKnownRoles.Teacher));
 
         Assert.Empty(store.Calls);
     }
@@ -68,9 +68,9 @@ public sealed class UserAdminGuardTests
         FakeStore store = new();
         store.Users.Add(User(1, WellKnownRoles.Admin));
         store.Users.Add(User(2, WellKnownRoles.Admin));
-        UserAdminService service = new(store);
+        UserAdminService service = new(store, new StubActorProvider(Admin));
 
-        await service.SetRoleAsync(1, WellKnownRoles.Teacher, Admin);
+        await service.SetRoleAsync(1, WellKnownRoles.Teacher);
 
         Assert.Equal(["role:teacher"], store.Calls);
     }
@@ -80,10 +80,11 @@ public sealed class UserAdminGuardTests
     {
         FakeStore store = new();
         store.Users.Add(User(1, WellKnownRoles.Admin));
-        UserAdminService service = new(store);
+        UserAdminService service = new(
+            store, new StubActorProvider(new ActorContext(2, "C", new HashSet<string> { "admin" })));
 
         await Assert.ThrowsAsync<StudentValidationException>(() =>
-            service.SetDisabledAsync(1, true, new ActorContext(2, "C", new HashSet<string> { "admin" })));
+            service.SetDisabledAsync(1, true));
 
         Assert.Empty(store.Calls);
     }
@@ -94,9 +95,9 @@ public sealed class UserAdminGuardTests
         FakeStore store = new();
         store.Users.Add(User(1, WellKnownRoles.Admin));
         store.Users.Add(User(2, "Admin"));
-        UserAdminService service = new(store);
+        UserAdminService service = new(store, new StubActorProvider(Admin));
 
-        await service.SetRoleAsync(1, WellKnownRoles.Teacher, Admin);
+        await service.SetRoleAsync(1, WellKnownRoles.Teacher);
 
         Assert.Equal(["role:teacher"], store.Calls);
     }
@@ -118,10 +119,5 @@ public sealed class UserAdminGuardTests
 
         ActorContext admin = new(1, "C", new HashSet<string> { "ADMIN" });
         AccessPolicy.Require(admin, Permission.Admin);
-
-        ImportContext import = new(
-            "2025-2026", "I", "secondary_collegial", 1,
-            new HashSet<string> { "VIEWER" });
-        Assert.False(import.CanWrite);
     }
 }

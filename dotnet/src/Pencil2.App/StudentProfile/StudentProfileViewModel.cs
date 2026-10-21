@@ -127,7 +127,7 @@ public sealed class StudentProfileViewModel : INotifyPropertyChanged, IDirtyAwar
         {
             TabJson.TryGetValue(tabKey, out string? json);
             var result = await Task.Run(() => _tabs.SaveTab(new SaveTabRequest(
-                StudentCode, SchoolYear, CycleCode, tabKey, json ?? "{}", UpdatedBy: null), ct), ct)
+                StudentCode, SchoolYear, tabKey, json ?? "{}", UpdatedBy: null), ct), ct)
                 .ConfigureAwait(true);
             StatusMessage = result.Ok ? "تم الحفظ" : result.Error;
             if (result.Ok)
@@ -160,7 +160,7 @@ public sealed class StudentProfileViewModel : INotifyPropertyChanged, IDirtyAwar
             {
                 TabJson.TryGetValue(tabKey, out string? json);
                 SaveTabResult result = await Task.Run(() => _tabs.SaveTab(new SaveTabRequest(
-                    StudentCode, SchoolYear, CycleCode, tabKey, json ?? "{}", UpdatedBy: null), ct), ct)
+                    StudentCode, SchoolYear, tabKey, json ?? "{}", UpdatedBy: null), ct), ct)
                     .ConfigureAwait(true);
                 if (result.Ok)
                 {
@@ -235,7 +235,7 @@ public sealed class StudentProfileViewModel : INotifyPropertyChanged, IDirtyAwar
         {
             var risk = Risk;
             await Task.Run(() => _tabs.SaveRiskSnapshot(new SaveRiskSnapshotRequest(
-                StudentCode, SchoolYear, CycleCode, risk.Final.Score,
+                StudentCode, SchoolYear, risk.Final.Score,
                 risk.Final.Label, UpdatedBy: null), ct), ct).ConfigureAwait(true);
             StatusMessage = "تم حفظ لقطة المؤشر";
         }

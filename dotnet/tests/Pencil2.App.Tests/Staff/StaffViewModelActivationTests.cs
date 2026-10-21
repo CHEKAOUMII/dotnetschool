@@ -145,8 +145,8 @@ public sealed class StaffViewModelActivationTests
             Status = "present",
         });
         StaffViewModel vm = new(
-            new StaffRecordsService(repo),
-            new SmallDomainService(new FakeSmallDomainRepository()),
+            new StaffRecordsService(repo, TestActorProvider.Admin()),
+            new SmallDomainService(new FakeSmallDomainRepository(), TestActorProvider.Admin()),
             new FakeSmallDomainRepository(),
             repo,
             new FakeYearProvider());
@@ -172,8 +172,8 @@ public sealed class StaffViewModelActivationTests
             Status = "present",
         });
         StaffViewModel vm = new(
-            new StaffRecordsService(repo),
-            new SmallDomainService(new FakeSmallDomainRepository()),
+            new StaffRecordsService(repo, TestActorProvider.Admin()),
+            new SmallDomainService(new FakeSmallDomainRepository(), TestActorProvider.Admin()),
             new FakeSmallDomainRepository(),
             repo)
         {
@@ -210,8 +210,8 @@ public sealed class StaffViewModelActivationTests
         FakeStaffRecordsRepository repo = new();
         FakeYearProvider years = new() { ActiveYear = null };
         StaffViewModel vm = new(
-            new StaffRecordsService(repo),
-            new SmallDomainService(new FakeSmallDomainRepository()),
+            new StaffRecordsService(repo, TestActorProvider.Admin()),
+            new SmallDomainService(new FakeSmallDomainRepository(), TestActorProvider.Admin()),
             new FakeSmallDomainRepository(),
             repo,
             years);

@@ -18,7 +18,7 @@ public sealed class UserAccountTests
 {
     private const string AdminPassword = "Adm1n-passw0rd!";
 
-    private static async Task<(TestHost Host, ActorContext AdminActor)> CreateAdminAndSignInAsync()
+    private static async Task<TestHost> CreateAdminAndSignInAsync()
     {
         TestHost host = new();
         IFirstRunSetup setup = host.Services.GetRequiredService<IFirstRunSetup>();
@@ -32,13 +32,13 @@ public sealed class UserAccountTests
         AppSession session = host.Services.GetRequiredService<AppSession>();
         await session.InitializeAfterLoginAsync();
 
-        return (host, session.Current);
+        return host;
     }
 
     [Fact]
     public async Task AdminCanCreateUserAccountsAndTheyCanLogin()
     {
-        (TestHost host, ActorContext adminActor) = await CreateAdminAndSignInAsync();
+        TestHost host = await CreateAdminAndSignInAsync();
         using (host)
         {
             UserAdminService userAdmin = host.Services.GetRequiredService<UserAdminService>();
@@ -50,8 +50,7 @@ public sealed class UserAccountTests
                     Email: "teacher1@school.test",
                     Role: WellKnownRoles.Teacher,
                     Password: "Teacher-Passw0rd!",
-                    CycleAccess: [CycleCodes.Collegial]),
-                adminActor);
+                    CycleAccess: [CycleCodes.Collegial]));
             Assert.True(teacherId > 0);
 
             // 2. Create a Viewer account
@@ -61,12 +60,11 @@ public sealed class UserAccountTests
                     Email: "viewer1@school.test",
                     Role: WellKnownRoles.Viewer,
                     Password: "Viewer-Passw0rd!",
-                    CycleAccess: [CycleCodes.Qualifiant]),
-                adminActor);
+                    CycleAccess: [CycleCodes.Qualifiant]));
             Assert.True(viewerId > 0);
 
             // 3. List users and verify directory state
-            IReadOnlyList<UserAdminDto> users = await userAdmin.ListAsync(adminActor);
+            IReadOnlyList<UserAdminDto> users = await userAdmin.ListAsync();
             Assert.Equal(3, users.Count); // admin + teacher1 + viewer1
 
             UserAdminDto teacherDto = Assert.Single(users, u => u.Id == teacherId);
@@ -104,7 +102,7 @@ public sealed class UserAccountTests
     [Fact]
     public async Task AdminCanDisableUserAccountPreventingLogin()
     {
-        (TestHost host, ActorContext adminActor) = await CreateAdminAndSignInAsync();
+        TestHost host = await CreateAdminAndSignInAsync();
         using (host)
         {
             UserAdminService userAdmin = host.Services.GetRequiredService<UserAdminService>();
@@ -114,35 +112,38 @@ public sealed class UserAccountTests
                     Email: "teacher2@school.test",
                     Role: WellKnownRoles.Teacher,
                     Password: "Teacher2-Passw0rd!",
-                    CycleAccess: [CycleCodes.Collegial]),
-                adminActor);
+                    CycleAccess: [CycleCodes.Collegial]));
 
             LoginService login = host.Services.GetRequiredService<LoginService>();
+            long adminId = host.Services.GetRequiredService<AppSession>().Current.UserId;
 
             // Confirm active login works
             Assert.True((await login.LoginAsync("teacher2", "Teacher2-Passw0rd!")).Succeeded);
 
-            // Disable the account
-            await userAdmin.SetDisabledAsync(teacherId, true, adminActor);
+            // Disable the account (the service reads the current session, so sign back in)
+            Assert.True((await login.LoginAsync("admin", AdminPassword)).Succeeded);
+            await userAdmin.SetDisabledAsync(teacherId, true);
 
             // Login must now fail (disabled users cannot authenticate)
             LoginResult disabledLogin = await login.LoginAsync("teacher2", "Teacher2-Passw0rd!");
             Assert.False(disabledLogin.Succeeded);
 
             // Re-enable the account
-            await userAdmin.SetDisabledAsync(teacherId, false, adminActor);
+            Assert.True((await login.LoginAsync("admin", AdminPassword)).Succeeded);
+            await userAdmin.SetDisabledAsync(teacherId, false);
             Assert.True((await login.LoginAsync("teacher2", "Teacher2-Passw0rd!")).Succeeded);
 
             // Admin cannot disable their own account
+            Assert.True((await login.LoginAsync("admin", AdminPassword)).Succeeded);
             await Assert.ThrowsAsync<StudentValidationException>(() =>
-                userAdmin.SetDisabledAsync(adminActor.UserId, true, adminActor));
+                userAdmin.SetDisabledAsync(adminId, true));
         }
     }
 
     [Fact]
     public async Task AdminCanChangeRoleAndResetPassword()
     {
-        (TestHost host, ActorContext adminActor) = await CreateAdminAndSignInAsync();
+        TestHost host = await CreateAdminAndSignInAsync();
         using (host)
         {
             UserAdminService userAdmin = host.Services.GetRequiredService<UserAdminService>();
@@ -152,16 +153,15 @@ public sealed class UserAccountTests
                     Email: "staff1@school.test",
                     Role: WellKnownRoles.AdminAssistant,
                     Password: "Staff-OldPass123!",
-                    CycleAccess: [CycleCodes.Primary]),
-                adminActor);
+                    CycleAccess: [CycleCodes.Primary]));
 
             LoginService login = host.Services.GetRequiredService<LoginService>();
 
             // Change role to Supervisor
-            await userAdmin.SetRoleAsync(userId, WellKnownRoles.Supervisor, adminActor);
+            await userAdmin.SetRoleAsync(userId, WellKnownRoles.Supervisor);
 
             // Reset password
-            await userAdmin.ResetPasswordAsync(userId, "Staff-NewPass456!", adminActor);
+            await userAdmin.ResetPasswordAsync(userId, "Staff-NewPass456!");
 
             // Old password must fail
             Assert.False((await login.LoginAsync("staff1", "Staff-OldPass123!")).Succeeded);
@@ -176,7 +176,7 @@ public sealed class UserAccountTests
     [Fact]
     public async Task AccountCreationValidationEnforcesSecurityRules()
     {
-        (TestHost host, ActorContext adminActor) = await CreateAdminAndSignInAsync();
+        TestHost host = await CreateAdminAndSignInAsync();
         using (host)
         {
             UserAdminService userAdmin = host.Services.GetRequiredService<UserAdminService>();
@@ -184,39 +184,34 @@ public sealed class UserAccountTests
             // 1. Missing name
             await Assert.ThrowsAsync<StudentValidationException>(() =>
                 userAdmin.CreateAsync(
-                    new CreateUserRequest("", "valid@email.test", WellKnownRoles.Teacher, "ValidPass123!", [CycleCodes.Collegial]),
-                    adminActor));
+                    new CreateUserRequest("", "valid@email.test", WellKnownRoles.Teacher, "ValidPass123!", [CycleCodes.Collegial])));
 
             // 2. Missing email
             await Assert.ThrowsAsync<StudentValidationException>(() =>
                 userAdmin.CreateAsync(
-                    new CreateUserRequest("ValidName", "", WellKnownRoles.Teacher, "ValidPass123!", [CycleCodes.Collegial]),
-                    adminActor));
+                    new CreateUserRequest("ValidName", "", WellKnownRoles.Teacher, "ValidPass123!", [CycleCodes.Collegial])));
 
             // 3. Short password (< 8 characters)
             await Assert.ThrowsAsync<StudentValidationException>(() =>
                 userAdmin.CreateAsync(
-                    new CreateUserRequest("ValidName", "valid@email.test", WellKnownRoles.Teacher, "short", [CycleCodes.Collegial]),
-                    adminActor));
+                    new CreateUserRequest("ValidName", "valid@email.test", WellKnownRoles.Teacher, "short", [CycleCodes.Collegial])));
 
             // 4. Invalid / non-storable role
             await Assert.ThrowsAsync<StudentValidationException>(() =>
                 userAdmin.CreateAsync(
-                    new CreateUserRequest("ValidName", "valid@email.test", "developer", "ValidPass123!", [CycleCodes.Collegial]),
-                    adminActor));
+                    new CreateUserRequest("ValidName", "valid@email.test", "developer", "ValidPass123!", [CycleCodes.Collegial])));
 
             // 5. Empty cycle access (user must have at least one cycle)
             await Assert.ThrowsAsync<StudentValidationException>(() =>
                 userAdmin.CreateAsync(
-                    new CreateUserRequest("ValidName", "valid@email.test", WellKnownRoles.Teacher, "ValidPass123!", []),
-                    adminActor));
+                    new CreateUserRequest("ValidName", "valid@email.test", WellKnownRoles.Teacher, "ValidPass123!", [])));
 
             // 6. Non-admin actor cannot create users
-            ActorContext teacherActor = new(999, CycleCodes.Collegial, new HashSet<string> { WellKnownRoles.Teacher });
+            SessionContext session = host.Services.GetRequiredService<SessionContext>();
+            session.SignIn(new SessionUser(999, "teacher", null, WellKnownRoles.Teacher));
             await Assert.ThrowsAsync<AuthorizationException>(() =>
                 userAdmin.CreateAsync(
-                    new CreateUserRequest("ValidName", "valid@email.test", WellKnownRoles.Teacher, "ValidPass123!", [CycleCodes.Collegial]),
-                    teacherActor));
+                    new CreateUserRequest("ValidName", "valid@email.test", WellKnownRoles.Teacher, "ValidPass123!", [CycleCodes.Collegial])));
         }
     }
 }

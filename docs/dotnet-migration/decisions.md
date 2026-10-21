@@ -117,3 +117,20 @@ Dated entries; G0 approval pending. Numbers D-001… are discovery-local.
   take a cycle constructor argument; the weekly sheet keeps one for the roster query. Tests cover viewer-forbidden
   on every write, `CYCLE_REQUIRED`, actor-cycle stamping, and real-SQLCipher rollback of bulk/replace writes.
 
+
+- D-HP9: The Task 12 conversion removes the remaining caller-supplied actors and role copies. Teacher, affiliation,
+  staff-record, small-domain, profile, grade, orientation, stage-transition, settings, user-admin, import and
+  reference-data write paths inject `IActorProvider` and call `AccessPolicy` before validation or repository access,
+  so a denied write can never surface as a port/`UnavailablePort` failure. Mapping: teacher add/update -> `Write`,
+  teacher delete -> `Admin` (Electron parity), affiliation/staff/small-domain/profile/grade/orientation/
+  stage-transition -> `Write`, `SettingsMinService.SetAsync` -> `Admin`, `SetSchoolYearAsync` -> `Write`,
+  `UserAdminService` (including reads) -> `UserAdmin`, `ImportPipeline.CommitAsync` -> `ImportWrite`, and
+  `EfReferenceDataService` writes -> `RuleEdit`. `ProfileTabService.SaveTab` takes the cycle from the actor and
+  requires it (`CYCLE_REQUIRED`); `CycleCode` was removed from `SaveTabRequest`/`SaveRiskSnapshotRequest`, and the
+  risk snapshot stays year/student-scoped because its port has no cycle parameter. `ImportContext` keeps only the
+  data a validator/committer needs (`SchoolYear`, `InstitutionCode`, `CycleCode`, `ActorUserId`, `LastImportUtc`,
+  `InstitutionName`) and loses `Roles`/`CanWrite`; the pipeline authorizes, and the Import Center `CanWrite` getter
+  fails closed before login. `IRuleEditAuthorizer` remains only as a UI-gating seam and delegates to `AccessPolicy`.
+  The architecture allowlist is down to `StudentsCommitter` and `StudentStatusCommitter`, justified as
+  pipeline-owned commit steps that run after the pipeline's `ImportWrite` check. New tests cover viewer-forbidden
+  on every converted write method plus the profile `CYCLE_REQUIRED` case.

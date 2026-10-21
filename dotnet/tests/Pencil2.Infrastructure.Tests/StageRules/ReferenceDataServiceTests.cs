@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Pencil2.Application.Auth;
 using Pencil2.Application.StageRules;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
@@ -28,8 +29,26 @@ public sealed class ReferenceDataServiceTests
     public async Task ForbiddenRoleWritesNothing()
     {
         await using ReferenceDataFixture fixture = await ReferenceDataFixture.CreateAsync();
-        fixture.Authorizer.CanEditRules = false;
+        fixture.Actor.Current = new ActorContext(
+            1, CycleCodes.Collegial, new HashSet<string> { Roles.Viewer });
         EfReferenceDataService service = fixture.CreateService();
+
+        RuleEditResult result = await service.UpsertCustomCoefficientAsync(
+            Year, Coefficient("MATH", 6), "سبب", null);
+
+        Assert.False(result.Ok);
+        Assert.Equal(StageRuleErrorCodes.Forbidden, result.ErrorCode);
+        await using Pencil2DbContext db = fixture.Factory.CreateDbContext();
+        Assert.Equal(0, await db.CoefficientRules.CountAsync(row => row.Source == RuleSource.Custom));
+        Assert.Equal(0, await db.RuleChangeLogs.CountAsync());
+    }
+
+    [Fact]
+    public async Task MissingSessionIsForbiddenInsteadOfThrowing()
+    {
+        await using ReferenceDataFixture fixture = await ReferenceDataFixture.CreateAsync();
+        var service = new EfReferenceDataService(
+            fixture.Factory, new ThrowingActorProvider(), fixture.CurrentUser);
 
         RuleEditResult result = await service.UpsertCustomCoefficientAsync(
             Year, Coefficient("MATH", 6), "سبب", null);
@@ -632,7 +651,7 @@ public sealed class ReferenceDataServiceTests
 
         public int RuleSetId { get; }
 
-        public StubAuthorizer Authorizer { get; } = new();
+        public StubActorProvider Actor { get; } = new();
 
         public StubCurrentUser CurrentUser { get; } = new();
 
@@ -671,7 +690,7 @@ public sealed class ReferenceDataServiceTests
             return new ReferenceDataFixture(factory, dbPath, ruleSetId);
         }
 
-        public EfReferenceDataService CreateService() => new(Factory, Authorizer, CurrentUser);
+        public EfReferenceDataService CreateService() => new(Factory, Actor, CurrentUser);
 
         public ValueTask DisposeAsync()
         {
@@ -680,9 +699,16 @@ public sealed class ReferenceDataServiceTests
         }
     }
 
-    private sealed class StubAuthorizer : IRuleEditAuthorizer
+    private sealed class StubActorProvider : IActorProvider
     {
-        public bool CanEditRules { get; set; } = true;
+        public ActorContext Current { get; set; } = new(
+            1, CycleCodes.Collegial, new HashSet<string> { Roles.Admin });
+    }
+
+    private sealed class ThrowingActorProvider : IActorProvider
+    {
+        public ActorContext Current =>
+            throw new UnauthorizedAccessException("Authentication required.");
     }
 
     private sealed class StubCurrentUser : ICurrentUser

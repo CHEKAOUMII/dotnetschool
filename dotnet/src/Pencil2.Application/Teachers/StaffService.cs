@@ -3,6 +3,7 @@
 // Spec: main/ipc/teacher-absences.js, staffAttendance.js, compensation.js,
 // daily-report.js, inspectors.js, system-tags.js, notifications.js.
 
+using Pencil2.Application.Auth;
 using Pencil2.Domain.Teachers;
 
 namespace Pencil2.Application.Teachers;
@@ -31,11 +32,19 @@ public interface IStaffRecordsRepository
 public sealed class StaffRecordsService
 {
     private readonly IStaffRecordsRepository _repo;
+    private readonly IActorProvider _actor;
 
-    public StaffRecordsService(IStaffRecordsRepository repo) => _repo = repo;
+    public StaffRecordsService(IStaffRecordsRepository repo, IActorProvider actor)
+    {
+        ArgumentNullException.ThrowIfNull(repo);
+        ArgumentNullException.ThrowIfNull(actor);
+        _repo = repo;
+        _actor = actor;
+    }
 
     public string? AddAbsence(TeacherAbsence absence, CancellationToken ct = default)
     {
+        AccessPolicy.Require(_actor.Current, Permission.Write);
         if (absence.TeacherId <= 0)
         {
             return "الأستاذ غير موجود";
@@ -55,10 +64,15 @@ public sealed class StaffRecordsService
         return null;
     }
 
-    public void DeleteAbsence(int id, CancellationToken ct = default) => _repo.DeleteAbsence(id, ct);
+    public void DeleteAbsence(int id, CancellationToken ct = default)
+    {
+        AccessPolicy.Require(_actor.Current, Permission.Write);
+        _repo.DeleteAbsence(id, ct);
+    }
 
     public string? UpsertAttendance(StaffAttendanceDay day, CancellationToken ct = default)
     {
+        AccessPolicy.Require(_actor.Current, Permission.Write);
         if (day.TeacherId <= 0)
         {
             return "الأستاذ غير موجود";
@@ -75,6 +89,7 @@ public sealed class StaffRecordsService
 
     public string? AddCompensation(CompensationEntry entry, CancellationToken ct = default)
     {
+        AccessPolicy.Require(_actor.Current, Permission.Write);
         if (entry.TeacherId <= 0)
         {
             return "الأستاذ غير موجود";
@@ -96,12 +111,14 @@ public sealed class StaffRecordsService
 
     public void SetCompensationStatus(int id, string status, CancellationToken ct = default)
     {
+        AccessPolicy.Require(_actor.Current, Permission.Write);
         ArgumentException.ThrowIfNullOrWhiteSpace(status);
         _repo.SetCompensationStatus(id, status, ct);
     }
 
     public void UpsertPerformance(TeacherPerformance performance, CancellationToken ct = default)
     {
+        AccessPolicy.Require(_actor.Current, Permission.Write);
         ArgumentException.ThrowIfNullOrWhiteSpace(performance.SchoolYear);
         _repo.UpsertPerformance(performance, ct);
     }
@@ -130,16 +147,22 @@ public interface ISmallDomainRepository
 public sealed class SmallDomainService
 {
     private readonly ISmallDomainRepository _repo;
+    private readonly IActorProvider _actor;
     private readonly TimeProvider _clock;
 
-    public SmallDomainService(ISmallDomainRepository repo, TimeProvider? clock = null)
+    public SmallDomainService(
+        ISmallDomainRepository repo, IActorProvider actor, TimeProvider? clock = null)
     {
+        ArgumentNullException.ThrowIfNull(repo);
+        ArgumentNullException.ThrowIfNull(actor);
         _repo = repo;
+        _actor = actor;
         _clock = clock ?? TimeProvider.System;
     }
 
     public string? UpsertInspector(Inspector inspector, CancellationToken ct = default)
     {
+        AccessPolicy.Require(_actor.Current, Permission.Write);
         if (string.IsNullOrWhiteSpace(inspector.FullName))
         {
             return "اسم المفتش مطلوب";
@@ -151,6 +174,7 @@ public sealed class SmallDomainService
 
     public string? UpsertTag(SystemTag tag, CancellationToken ct = default)
     {
+        AccessPolicy.Require(_actor.Current, Permission.Write);
         if (string.IsNullOrWhiteSpace(tag.Name))
         {
             return "اسم الوسم مطلوب";
@@ -163,6 +187,7 @@ public sealed class SmallDomainService
     public void Notify(string title, string? body, string? mention, int? actorUserId,
         CancellationToken ct = default)
     {
+        AccessPolicy.Require(_actor.Current, Permission.Write);
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         _repo.AddNotification(new Notification
         {
@@ -174,5 +199,9 @@ public sealed class SmallDomainService
         }, ct);
     }
 
-    public void MarkRead(int id, CancellationToken ct = default) => _repo.MarkRead(id, ct);
+    public void MarkRead(int id, CancellationToken ct = default)
+    {
+        AccessPolicy.Require(_actor.Current, Permission.Write);
+        _repo.MarkRead(id, ct);
+    }
 }

@@ -244,7 +244,21 @@ public sealed class ImportCenterViewModel : ObservableObject
 
     public bool HasDepartedStudents => DepartedStudents.Count > 0;
 
-    public bool CanWrite => Context.CanWrite;
+    public bool CanWrite
+    {
+        get
+        {
+            try
+            {
+                return AccessPolicy.IsAllowed(_actorProvider.Current, Permission.ImportWrite);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // No session yet: the page stays read-only instead of crashing on a getter.
+                return false;
+            }
+        }
+    }
 
     public bool CanCommit => !IsBusy &&
                              CanWrite &&
@@ -366,7 +380,6 @@ public sealed class ImportCenterViewModel : ObservableObject
                 InstitutionCode: identity.SchoolCode,
                 CycleCode: actor.CycleCode,
                 ActorUserId: checked((int)actor.UserId),
-                Roles: actor.Roles,
                 InstitutionName: identity.SchoolName);
             RaisePropertyChanged(nameof(CanWrite));
             RaisePropertyChanged(nameof(CanCommit));

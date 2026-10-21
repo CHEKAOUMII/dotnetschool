@@ -44,15 +44,13 @@ public sealed class AccountProvisioning
 
         // Also provision a teacher account.
         UserAdminService userAdmin = host.Services.GetRequiredService<UserAdminService>();
-        ActorContext adminActor = new(adminLogin.User!.Id, CycleCodes.Collegial, new HashSet<string> { WellKnownRoles.Admin });
         long teacherId = await userAdmin.CreateAsync(
             new CreateUserRequest(
                 Name: "teacher",
                 Email: "teacher@pencil2.local",
                 Role: WellKnownRoles.Teacher,
                 Password: "TeacherPassword123!",
-                CycleAccess: [CycleCodes.Collegial, CycleCodes.Qualifiant]),
-            adminActor);
+                CycleAccess: [CycleCodes.Collegial, CycleCodes.Qualifiant]));
         _output.WriteLine($"Teacher account created with ID: {teacherId}");
 
         LoginResult teacherLogin = await login.LoginAsync("teacher", "TeacherPassword123!");

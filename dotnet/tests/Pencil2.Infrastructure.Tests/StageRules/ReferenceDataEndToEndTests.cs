@@ -6,6 +6,7 @@
 using System.Security.Cryptography;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Pencil2.Application.Auth;
 using Pencil2.Application.StageRules;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
@@ -52,7 +53,7 @@ public sealed class ReferenceDataEndToEndTests
             Assert.Equal("rule", beforeCorrection.Source);
 
             // 3) A local correction (custom wins) with a reason and a memo reference.
-            var service = new EfReferenceDataService(factory, new AllowAuthorizer(), new TestCurrentUser());
+            var service = new EfReferenceDataService(factory, new AdminActor(), new TestCurrentUser());
             RuleEditResult corrected = await service.UpsertCustomCoefficientAsync(
                 Year,
                 new CoefficientEdit
@@ -163,9 +164,10 @@ public sealed class ReferenceDataEndToEndTests
             });
     }
 
-    private sealed class AllowAuthorizer : IRuleEditAuthorizer
+    private sealed class AdminActor : IActorProvider
     {
-        public bool CanEditRules => true;
+        public ActorContext Current { get; } = new(
+            1, CycleCodes.Collegial, new HashSet<string> { Roles.Admin });
     }
 
     private sealed class TestCurrentUser : ICurrentUser

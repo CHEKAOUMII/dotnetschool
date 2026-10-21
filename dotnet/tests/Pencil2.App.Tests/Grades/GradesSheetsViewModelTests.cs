@@ -52,7 +52,8 @@ public sealed class GradesSheetsViewModelTests
 
     private static GradesSheetsViewModel ViewModel(IGradeStore store, ICurrentUser? user = null)
     {
-        var viewModel = new GradesSheetsViewModel(store, user);
+        var viewModel = new GradesSheetsViewModel(
+            new GradeService(store, TestActorProvider.Admin()), user);
         viewModel.Filter.SchoolYear = "2025/2026";
         viewModel.Filter.CycleCode = CycleCodes.Collegial;
         return viewModel;

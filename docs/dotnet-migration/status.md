@@ -42,8 +42,8 @@ Remove an entry in `AppComposition.AddPencil2Application` as each adapter lands.
 
 ## Hardening pass (2026-10-21)
 
-Tasks 1–11 of `hardening-plan.md` are complete. Full suite green at 1,333 tests (Domain 14, Application 736,
-Infrastructure 344, App 239).
+Tasks 1–12 of `hardening-plan.md` are complete. Full suite green at 1,346 tests (Domain 14, Application 748,
+Infrastructure 345, App 239).
 
 - Task 1: baseline remeasured — 32 tables, 1,235 tests.
 - Task 2: startup/design-time fail closed unless `PRAGMA cipher_version` proves SQLCipher is active.
@@ -72,3 +72,9 @@ Infrastructure 344, App 239).
   unit; `RunInTransaction` is gone. Both services take the cycle from `IActorProvider`, refuse viewers on every
   write, and run bulk/replace writes in one unit so a mid-batch failure leaves no partial rows. The correspondence
   id fallback now resolves the actor cycle (not the school year), and the pages await the services (D-HP8).
+- Task 12: every remaining Application write service injects `IActorProvider` and authorizes before validation or
+  repository access (teacher delete stays admin-only; settings set stays admin-only; user admin needs `UserAdmin`;
+  import commit needs `ImportWrite`; reference-data writes need `RuleEdit`). `ImportContext` no longer carries roles,
+  the UI rule-edit authorizer only gates controls, and the architecture allowlist is down to the two import
+  committers that run after the pipeline's own check. Per-service viewer-forbidden tests plus the profile
+  `CYCLE_REQUIRED` case were added (D-HP9).

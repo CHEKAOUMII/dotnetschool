@@ -27,7 +27,8 @@ public sealed class StudentProfileViewModelTests
     [Fact]
     public void KeyFieldsRaisePropertyChangedWhenNavigationSetsThem()
     {
-        var vm = new StudentProfileViewModel(new ProfileTabService(new EmptyProfileRepository()));
+        var vm = new StudentProfileViewModel(
+            new ProfileTabService(new EmptyProfileRepository(), TestActorProvider.Admin()));
         var changed = new List<string?>();
         vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
 

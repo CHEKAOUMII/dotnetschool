@@ -6,8 +6,9 @@ using Xunit;
 namespace Pencil2.Application.Tests.Architecture;
 
 /// <summary>
-/// Task 9 guard: a public Application service with a write-verb method must resolve the
-/// actor from <see cref="IActorProvider"/> unless it is on the shrinking Task 12 allowlist.
+/// Task 12 guard: a public Application service with a write-verb method must resolve the
+/// actor from <see cref="IActorProvider"/>. The only remaining entries are pipeline steps
+/// that the already-authorized import pipeline invokes.
 /// </summary>
 public sealed class ApplicationAuthorizationArchitectureTests
 {
@@ -18,32 +19,28 @@ public sealed class ApplicationAuthorizationArchitectureTests
         "Retire", "Archive", "Toggle", "Mark", "Publish",
     ];
 
-    /// <summary>Every entry is removed by Task 12 when the remaining services are converted.</summary>
-    private static readonly IReadOnlyDictionary<string, string> PendingTask12 =
+    /// <summary>
+    /// Justified remaining entries: commit steps are only reachable through
+    /// <see cref="Pencil2.Application.ImportCenter.ImportPipeline"/>, which enforces
+    /// <see cref="Permission.ImportWrite"/> before invoking them.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, string> Justified =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["Pencil2.Application.ImportCenter.ImportPipeline"] = "Task 12: ImportContext.CanWrite is the current gate.",
             ["Pencil2.Application.ImportCenter.StudentsCommitter"] =
-                "Called only by ImportPipeline after the ImportContext gate.",
+                "Pipeline-owned commit step; ImportPipeline checks ImportWrite before calling it.",
             ["Pencil2.Application.ImportCenter.StudentStatusCommitter"] =
-                "Called only by ImportPipeline after the ImportContext gate.",
-            ["Pencil2.Application.Profile.ProfileTabService"] = "Task 12: profile writes.",
-            ["Pencil2.Application.SettingsMin.SettingsMinService"] = "Task 12: settings writes.",
-            ["Pencil2.Application.SettingsMin.UserAdminService"] = "Task 12: user administration writes.",
-            ["Pencil2.Application.Teachers.AffiliationService"] = "Task 12: affiliation writes.",
-            ["Pencil2.Application.Teachers.SmallDomainService"] = "Task 12: inspector/tag writes.",
-            ["Pencil2.Application.Teachers.StaffRecordsService"] = "Task 12: staff record writes.",
-            ["Pencil2.Application.Teachers.TeacherService"] = "Task 12: teacher writes.",
+                "Pipeline-owned commit step; ImportPipeline checks ImportWrite before calling it.",
         };
 
     [Fact]
-    public void EveryWriteServiceEitherInjectsTheActorProviderOrIsOnTheTask12Allowlist()
+    public void EveryWriteServiceEitherInjectsTheActorProviderOrIsJustified()
     {
         List<Type> writers = WriteServices();
         Assert.NotEmpty(writers);
 
         string[] unconverted = writers
-            .Where(type => !HasActorProvider(type) && !PendingTask12.ContainsKey(type.FullName ?? type.Name))
+            .Where(type => !HasActorProvider(type) && !Justified.ContainsKey(type.FullName ?? type.Name))
             .Select(type => type.FullName ?? type.Name)
             .OrderBy(name => name, StringComparer.Ordinal)
             .ToArray();
@@ -52,7 +49,7 @@ public sealed class ApplicationAuthorizationArchitectureTests
             "Convert these write services to IActorProvider or justify them in the allowlist: "
                 + string.Join(", ", unconverted));
 
-        string[] stale = PendingTask12.Keys
+        string[] stale = Justified.Keys
             .Except(writers.Select(type => type.FullName ?? type.Name), StringComparer.Ordinal)
             .OrderBy(name => name, StringComparer.Ordinal)
             .ToArray();
