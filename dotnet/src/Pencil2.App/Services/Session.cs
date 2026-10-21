@@ -272,7 +272,7 @@ public sealed class SessionCurrentUser : ICurrentUser
 
     public SessionCurrentUser(SessionContext session) => _session = session;
 
-    public int? UserId => _session.Current is { } u ? checked((int)u.Id) : null;
+    public long? UserId => _session.Current?.Id;
 
     public string? UserName => _session.Current?.Name ?? "system";
 }

@@ -41,8 +41,8 @@ Remove an entry in `AppComposition.AddPencil2Application` as each adapter lands.
 
 ## Hardening pass (2026-10-21)
 
-Tasks 1–5 of `hardening-plan.md` are complete. Full suite green at 1,251 tests (Domain 14, Application 685,
-Infrastructure 315, App 237).
+Tasks 1–6 of `hardening-plan.md` are complete. Full suite green at 1,255 tests (Domain 14, Application 685,
+Infrastructure 318, App 238).
 
 - Task 1: baseline remeasured — 32 tables, 1,235 tests.
 - Task 2: startup/design-time fail closed unless `PRAGMA cipher_version` proves SQLCipher is active.
@@ -52,3 +52,5 @@ Infrastructure 315, App 237).
   and recovery regeneration rotate the DB key (D-HP1).
 - Task 5: restore uses the backup's DPAPI key sidecar and rekeys the staged copy, refuses newer schemas, and refuses
   a tampered sidecar cleanly (D-HP2). Threat model: `threat-model.md`.
+- Task 6: the audit interceptor owns the audited write transaction and defers `Created` rows until after the insert,
+  so `EntityId`/`AfterJson` carry the real key; actor ids are `long?`; baseline regenerated (D-HP3).

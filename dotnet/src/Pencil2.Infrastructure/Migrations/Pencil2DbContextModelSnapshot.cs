@@ -1796,7 +1796,7 @@ namespace Pencil2.Infrastructure.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("action");
 
-                    b.Property<int?>("ActorUserId")
+                    b.Property<long?>("ActorUserId")
                         .HasColumnType("INTEGER")
                         .HasColumnName("actor_user_id");
 

@@ -605,7 +605,7 @@ public sealed class ReferenceDataServiceTests
 
     private sealed class StubCurrentUser : ICurrentUser
     {
-        public int? UserId => 1;
+        public long? UserId => 1;
 
         public string? UserName => "tester";
     }

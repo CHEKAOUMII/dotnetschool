@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.Application.Grades;
+using Pencil2.Domain.Common;
 using Xunit;
 
 namespace Pencil2.App.Tests;
@@ -35,6 +36,13 @@ public sealed class CompositionTests
     {
         Assert.True(PageViewModelFactory.RequiresCycleCode(typeof(Pencil2.App.Absences.AbsencesViewModel)));
         Assert.False(PageViewModelFactory.RequiresCycleCode(typeof(Pencil2.App.Students.StudentsListViewModel)));
+    }
+
+    [Fact]
+    public void AuditCurrentUserIsTheSessionBackedImplementation()
+    {
+        using TestHost host = new();
+        Assert.IsType<SessionCurrentUser>(host.Services.GetRequiredService<ICurrentUser>());
     }
 
     [Fact]

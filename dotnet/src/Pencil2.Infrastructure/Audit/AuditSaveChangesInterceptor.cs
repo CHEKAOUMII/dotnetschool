@@ -2,17 +2,25 @@
 // - EntityState.Deleted on ISoftDeletable is converted to a DeletedAt update (never a SQL DELETE).
 // - Only IAudited entities (core tables) get audit rows; AuditLogEntry itself is skipped.
 // - Optional per-operation reason via WithReason (AsyncLocal, e.g. restore/import flows).
+// - Task 6: the interceptor owns the write transaction and saves twice. The first
+//   save inserts/updates entities; audit rows are built afterwards so a Created
+//   row receives the real generated key instead of EF's temporary value. A
+//   failure in the second save rolls the first one back.
 
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Storage;
 using Pencil2.Domain.Common;
 
 namespace Pencil2.Infrastructure.Audit;
 
 public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
 {
+    /// <summary>Guard for the two nested SaveChanges calls made by this interceptor.</summary>
+    private static readonly AsyncLocal<bool> SavingWithAudit = new();
+
     private static readonly AsyncLocal<string?> AmbientReason = new();
 
     private readonly TimeProvider _clock;
@@ -31,31 +39,162 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
         return new RestoreOnDispose(previous);
     }
 
-    public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
+    public override InterceptionResult<int> SavingChanges(
+        DbContextEventData eventData,
+        InterceptionResult<int> result)
     {
-        Capture(eventData.Context);
-        return base.SavingChanges(eventData, result);
+        if (eventData.Context is null || SavingWithAudit.Value)
+        {
+            return base.SavingChanges(eventData, result);
+        }
+
+        List<AuditPlan> plans = Capture(eventData.Context);
+        if (plans.Count == 0)
+        {
+            return base.SavingChanges(eventData, result);
+        }
+
+        int written = SaveWithAudit(eventData.Context, plans);
+        return InterceptionResult<int>.SuppressWithResult(written);
     }
 
-    public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+    public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
         DbContextEventData eventData,
         InterceptionResult<int> result,
         CancellationToken cancellationToken = default)
     {
-        Capture(eventData.Context);
-        return base.SavingChangesAsync(eventData, result, cancellationToken);
+        if (eventData.Context is null || SavingWithAudit.Value)
+        {
+            return await base.SavingChangesAsync(eventData, result, cancellationToken).ConfigureAwait(false);
+        }
+
+        List<AuditPlan> plans = Capture(eventData.Context);
+        if (plans.Count == 0)
+        {
+            return await base.SavingChangesAsync(eventData, result, cancellationToken).ConfigureAwait(false);
+        }
+
+        int written = await SaveWithAuditAsync(eventData.Context, plans, cancellationToken)
+            .ConfigureAwait(false);
+        return InterceptionResult<int>.SuppressWithResult(written);
     }
 
-    private void Capture(DbContext? context)
+    private static int SaveWithAudit(DbContext context, List<AuditPlan> plans)
     {
-        if (context == null)
+        SavingWithAudit.Value = true;
+        try
+        {
+            IDbContextTransaction? owned = context.Database.CurrentTransaction is null
+                ? context.Database.BeginTransaction()
+                : null;
+            try
+            {
+                int entityCount = context.SaveChanges();
+                AddAuditRows(context, plans);
+                int auditCount = context.SaveChanges();
+                owned?.Commit();
+                return entityCount + auditCount;
+            }
+            catch
+            {
+                Rollback(owned);
+                throw;
+            }
+            finally
+            {
+                owned?.Dispose();
+            }
+        }
+        finally
+        {
+            SavingWithAudit.Value = false;
+        }
+    }
+
+    private static async Task<int> SaveWithAuditAsync(
+        DbContext context,
+        List<AuditPlan> plans,
+        CancellationToken cancellationToken)
+    {
+        SavingWithAudit.Value = true;
+        try
+        {
+            IDbContextTransaction? owned = context.Database.CurrentTransaction is null
+                ? await context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false)
+                : null;
+            try
+            {
+                int entityCount = await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                AddAuditRows(context, plans);
+                int auditCount = await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                if (owned is not null)
+                {
+                    await owned.CommitAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                return entityCount + auditCount;
+            }
+            catch
+            {
+                await RollbackAsync(owned).ConfigureAwait(false);
+                throw;
+            }
+            finally
+            {
+                if (owned is not null)
+                {
+                    await owned.DisposeAsync().ConfigureAwait(false);
+                }
+            }
+        }
+        finally
+        {
+            SavingWithAudit.Value = false;
+        }
+    }
+
+    private static void Rollback(IDbContextTransaction? transaction)
+    {
+        if (transaction is null)
         {
             return;
         }
 
+        try
+        {
+            transaction.Rollback();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Data.Common.DbException
+            or ObjectDisposedException)
+        {
+            // Best effort: preserve the original write failure.
+        }
+    }
+
+    private static async Task RollbackAsync(IDbContextTransaction? transaction)
+    {
+        if (transaction is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await transaction.RollbackAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Data.Common.DbException
+            or ObjectDisposedException)
+        {
+            // Best effort: preserve the original write failure.
+        }
+    }
+
+    private List<AuditPlan> Capture(DbContext context)
+    {
         var now = _clock.GetUtcNow().UtcDateTime;
-        int? actor = _currentUser.UserId;
+        long? actor = _currentUser.UserId;
         string? reason = AmbientReason.Value;
+        var plans = new List<AuditPlan>();
 
         foreach (var entry in context.ChangeTracker.Entries().ToList())
         {
@@ -84,19 +223,55 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
                 continue;
             }
 
-            context.Add(new AuditLogEntry
+            plans.Add(new AuditPlan(
+                entry,
+                action.Value,
+                entry.Entity.GetType().Name,
+                EntityIdOf(entry),
+                (entry.Entity as ICycleScoped)?.CycleCode,
+                Snapshot(entry, original: true, action.Value),
+                Snapshot(entry, original: false, action.Value),
+                actor,
+                reason,
+                now));
+        }
+
+        return plans;
+    }
+
+    private static void AddAuditRows(DbContext context, List<AuditPlan> plans)
+    {
+        if (plans.Count == 0)
+        {
+            return;
+        }
+
+        var rows = new List<AuditLogEntry>(plans.Count);
+        foreach (AuditPlan plan in plans)
+        {
+            // Added entities get their database key during the first save; read
+            // the post-save value (and snapshot) instead of EF's temporary key.
+            bool created = plan.Action == AuditAction.Created;
+            string entityId = created ? EntityIdOf(plan.Entry) : plan.EntityId;
+            string? afterJson = created
+                ? Snapshot(plan.Entry, original: false, plan.Action)
+                : plan.AfterJson;
+
+            rows.Add(new AuditLogEntry
             {
-                UtcAt = now,
-                ActorUserId = actor,
-                Action = action.Value,
-                EntityType = entry.Entity.GetType().Name,
-                EntityId = EntityIdOf(entry),
-                CycleCode = (entry.Entity as ICycleScoped)?.CycleCode,
-                BeforeJson = Snapshot(entry, original: true, action.Value),
-                AfterJson = Snapshot(entry, original: false, action.Value),
-                Reason = reason,
+                UtcAt = plan.UtcAt,
+                ActorUserId = plan.ActorUserId,
+                Action = plan.Action,
+                EntityType = plan.EntityType,
+                EntityId = entityId,
+                CycleCode = plan.CycleCode,
+                BeforeJson = plan.BeforeJson,
+                AfterJson = afterJson,
+                Reason = plan.Reason,
             });
         }
+
+        context.AddRange(rows);
     }
 
     private static void StampTimestamps(EntityEntry entry, DateTime now)
@@ -189,6 +364,18 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
 
         return JsonSerializer.Serialize(values);
     }
+
+    private sealed record AuditPlan(
+        EntityEntry Entry,
+        AuditAction Action,
+        string EntityType,
+        string EntityId,
+        string? CycleCode,
+        string? BeforeJson,
+        string? AfterJson,
+        long? ActorUserId,
+        string? Reason,
+        DateTime UtcAt);
 
     private sealed class RestoreOnDispose(string? previous) : IDisposable
     {

@@ -4,7 +4,7 @@ namespace Pencil2.Domain.Common;
 
 public interface ICurrentUser
 {
-    int? UserId { get; }
+    long? UserId { get; }
 
     string? UserName { get; }
 }
@@ -14,7 +14,7 @@ public sealed class SystemCurrentUser : ICurrentUser
 {
     public static readonly SystemCurrentUser Instance = new();
 
-    public int? UserId => null;
+    public long? UserId => null;
 
     public string? UserName => "system";
 }

@@ -34,12 +34,13 @@ dev database; encryption is a runtime connection concern, not a schema concern.
 
 ## Resetting a development database (D1 — 2026-10-19 baseline replacement)
 
-**Decision D1: recreate every existing dev DB.** The baseline migration was
-renamed from `20261008223126_0001_Baseline` to `20261018152309_0001_Baseline`
-while the project is still pre-release. A database created from the old baseline
-still lists the old migration id in `__EFMigrationsHistory`, so the next startup
-sees the new baseline as *pending* and tries to re-create tables that already
-exist. There is deliberately **no bridging migration** for dev machines.
+**Decision D1: recreate every existing dev DB.** The baseline has been
+regenerated several times while the project is still pre-release; the current id
+is `20261021023935_0001_Baseline` (hardening Task 6: audit actor is `long`). A
+database created from an older baseline still lists the old migration id in
+`__EFMigrationsHistory`, so the next startup sees the new baseline as *pending*
+and tries to re-create tables that already exist. There is deliberately **no
+bridging migration** for dev machines.
 
 Reset steps (Windows, per developer machine):
 

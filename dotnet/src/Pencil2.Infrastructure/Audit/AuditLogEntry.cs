@@ -10,7 +10,7 @@ public sealed class AuditLogEntry
 
     public DateTime UtcAt { get; set; }
 
-    public int? ActorUserId { get; set; }
+    public long? ActorUserId { get; set; }
 
     public AuditAction Action { get; set; }
 

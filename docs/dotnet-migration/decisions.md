@@ -53,4 +53,11 @@ Dated entries; G0 approval pending. Numbers D-001… are discovery-local.
   failure. Restore also refuses a backup whose newest migration id is newer than the newest migration compiled into
   the app (ordinal id comparison); a backup with no `__EFMigrationsHistory` is treated as unknown and allowed.
   Threat model: `threat-model.md`.
+- D-HP3: The audit interceptor owns the write transaction for audited changes and saves twice: entities first, then
+  audit rows built from post-save values. A `Created` row therefore carries the database-generated key (and the
+  `AfterJson` id) instead of EF's temporary value; a failure in the second save rolls the first one back, while an
+  existing external transaction is joined and never committed by the interceptor. Saves with no audited changes keep
+  the normal single-save path. `ICurrentUser.UserId` and `AuditLogEntry.ActorUserId` are `long?` (user ids are
+  `long`); `SessionCurrentUser` is verified as the production registration. `0001_Baseline` was regenerated with the
+  new audit actor type (id `20261021023935_0001_Baseline`).
 

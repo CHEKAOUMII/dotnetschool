@@ -46,7 +46,7 @@ public sealed class GradesSheetsViewModelTests
 
     private sealed class FixedUser(string name) : ICurrentUser
     {
-        public int? UserId => 1;
+        public long? UserId => 1;
         public string? UserName => name;
     }
 

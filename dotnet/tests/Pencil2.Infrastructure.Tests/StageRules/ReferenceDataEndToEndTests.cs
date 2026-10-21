@@ -170,7 +170,7 @@ public sealed class ReferenceDataEndToEndTests
 
     private sealed class TestCurrentUser : ICurrentUser
     {
-        public int? UserId => 1;
+        public long? UserId => 1;
 
         public string? UserName => "e2e";
     }

@@ -52,7 +52,8 @@ public sealed class AuditAndBackupTests
             IReadOnlyList<AuditLogEntry> rows = await audit.ListAsync(entityType: nameof(Student));
             AuditLogEntry deleted = Assert.Single(rows, r => r.Action == AuditAction.Deleted);
             Assert.Equal(id.ToString(System.Globalization.CultureInfo.InvariantCulture), deleted.EntityId);
-            Assert.NotNull(deleted.ActorUserId);
+            AppSession session = host.Services.GetRequiredService<AppSession>();
+            Assert.Equal(session.User!.Id, deleted.ActorUserId);
             Assert.Contains(rows, r => r.Action == AuditAction.Created);
 
             Assert.True(await audit.RestoreAsync(nameof(Student), deleted.EntityId, "test restore"));

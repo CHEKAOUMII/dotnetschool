@@ -11,7 +11,7 @@ using Pencil2.Infrastructure.Data;
 namespace Pencil2.Infrastructure.Migrations
 {
     [DbContext(typeof(Pencil2DbContext))]
-    [Migration("20261018152309_0001_Baseline")]
+    [Migration("20261021023935_0001_Baseline")]
     partial class _0001_Baseline
     {
         /// <inheritdoc />
@@ -1799,7 +1799,7 @@ namespace Pencil2.Infrastructure.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("action");
 
-                    b.Property<int?>("ActorUserId")
+                    b.Property<long?>("ActorUserId")
                         .HasColumnType("INTEGER")
                         .HasColumnName("actor_user_id");
 

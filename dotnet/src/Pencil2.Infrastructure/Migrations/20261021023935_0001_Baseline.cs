@@ -42,7 +42,7 @@ namespace Pencil2.Infrastructure.Migrations
                     id = table.Column<int>(type: "INTEGER", nullable: false)
                         .Annotation("Sqlite:Autoincrement", true),
                     utc_at = table.Column<string>(type: "TEXT", nullable: false),
-                    actor_user_id = table.Column<int>(type: "INTEGER", nullable: true),
+                    actor_user_id = table.Column<long>(type: "INTEGER", nullable: true),
                     action = table.Column<string>(type: "TEXT", maxLength: 16, nullable: false),
                     entity_type = table.Column<string>(type: "TEXT", maxLength: 128, nullable: false),
                     entity_id = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
