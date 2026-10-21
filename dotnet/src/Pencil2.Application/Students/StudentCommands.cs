@@ -3,6 +3,7 @@
 // The actor and cycle always come from the injected session provider.
 
 using Pencil2.Application.Auth;
+using Pencil2.Application.Data;
 using Pencil2.Domain.Students;
 
 namespace Pencil2.Application.Students;
@@ -11,13 +12,16 @@ public sealed class StudentCommandService
 {
     private readonly IStudentRepository _repo;
     private readonly IActorProvider _actor;
+    private readonly IUnitOfWork _unit;
 
-    public StudentCommandService(IStudentRepository repo, IActorProvider actor)
+    public StudentCommandService(IStudentRepository repo, IActorProvider actor, IUnitOfWork unit)
     {
         ArgumentNullException.ThrowIfNull(repo);
         ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(unit);
         _repo = repo;
         _actor = actor;
+        _unit = unit;
     }
 
     /// <summary>students:add — required: code, full_name, school_year.</summary>
@@ -180,7 +184,8 @@ public sealed class StudentCommandService
         AccessPolicy.Require(actor, Permission.Write);
         string cycle = AccessPolicy.RequireCycle(actor);
         string year = StudentValidation.RequireSchoolYear(schoolYear);
-        return await _repo.SoftDeleteByYearAsync(year, cycle, ct);
+        return await _unit.ExecuteAsync(
+            token => _repo.SoftDeleteByYearAsync(year, cycle, token), ct);
     }
 
     /// <summary>students:updateStatusBulk — max 500 items; invalid rows skipped.</summary>
@@ -201,6 +206,8 @@ public sealed class StudentCommandService
     /// <summary>
     /// studentMovements:add — ownership resolves from the student code; the resolved
     /// row id is authoritative. Unknown code throws; foreign-cycle owner throws.
+    /// The movement insert and its student side-effect share one unit, so a failure
+    /// leaves neither the movement nor the section/status change.
     /// </summary>
     public async Task AddMovementAsync(
         AddMovementRequest request, CancellationToken ct = default)
@@ -217,8 +224,7 @@ public sealed class StudentCommandService
         string year = StudentValidation.RequireSchoolYear(request.SchoolYear);
         var type = MovementTypeCodes.Parse(request.MovementType);
         var date = StudentValidation.RequireDate("movement_date", request.MovementDate);
-
-        await _repo.AddMovementAsync(new StudentMovement
+        var movement = new StudentMovement
         {
             MovementType = type,
             FromSection = request.FromSection?.Trim(),
@@ -227,7 +233,41 @@ public sealed class StudentCommandService
             Notes = request.Notes?.Trim(),
             SchoolYear = year,
             CycleCode = cycle,
-        }, code, ct);
+        };
+
+        await _unit.ExecuteAsync(async token =>
+        {
+            Student? student = await _repo.GetByCodeAsync(code, year, cycle, token)
+                .ConfigureAwait(false);
+            if (student is null)
+            {
+                bool foreignCycle = await _repo.ExistsInAnyCycleAsync(code, year, token)
+                    .ConfigureAwait(false);
+                throw foreignCycle
+                    ? new UnauthorizedAccessException("Movement write for a foreign-cycle student.")
+                    : new StudentValidationException($"Unknown student code: {code}");
+            }
+
+            movement.StudentId = student.Id;
+            movement.CycleCode = student.CycleCode;
+            await _repo.InsertMovementAsync(movement, token).ConfigureAwait(false);
+
+            if (type == MovementType.Internal && movement.ToSection is not null)
+            {
+                await _repo.UpdateSectionAsync(student.Id, student.CycleCode, movement.ToSection, token)
+                    .ConfigureAwait(false);
+            }
+            else if (type is MovementType.Departure or MovementType.Dropout)
+            {
+                await _repo.UpdateStatusAsync(student.Id, student.CycleCode, StudentStatus.Inactive, token)
+                    .ConfigureAwait(false);
+            }
+            else if (type == MovementType.Arrival)
+            {
+                await _repo.UpdateStatusAsync(student.Id, student.CycleCode, StudentStatus.Active, token)
+                    .ConfigureAwait(false);
+            }
+        }, ct);
     }
 
     /// <summary>studentFiles:setDocumentStatus / upsert — single doc cell.</summary>

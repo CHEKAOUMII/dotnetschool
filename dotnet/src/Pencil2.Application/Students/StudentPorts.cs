@@ -60,7 +60,9 @@ public interface IStudentRepository
     /// <summary>
     /// Year clear: soft-deletes the cycle's students for the year plus their dependent
     /// rows (grades, absences, correspondence, files, movements, profile data),
-    /// following deleted students by id — never by year alone.
+    /// following deleted students by id — never by year alone. The caller wraps this
+    /// in <see cref="Data.IUnitOfWork"/>; future ported modules must contribute their
+    /// own cascades through that same unit so the clear stays atomic.
     /// </summary>
     /// <returns>Number of students soft-deleted.</returns>
     Task<int> SoftDeleteByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default);
@@ -86,6 +88,13 @@ public interface IStudentRepository
     /// </summary>
     Task<IReadOnlySet<string>> ListCodesAnyCycleAsync(string schoolYear, CancellationToken ct = default);
 
+    /// <summary>
+    /// True when the code exists in the year under any cycle. Used to distinguish
+    /// "foreign cycle" from "unknown" during movement writes.
+    /// </summary>
+    Task<bool> ExistsInAnyCycleAsync(
+        string studentCode, string schoolYear, CancellationToken ct = default);
+
     // Movements.
 
     Task<IReadOnlyList<StudentMovementRow>> ListMovementsAsync(
@@ -95,12 +104,20 @@ public interface IStudentRepository
         string schoolYear, string cycleCode, CancellationToken ct = default);
 
     /// <summary>
-    /// Inserts the movement and applies Electron's side-effects atomically:
-    /// internal + to_section -> student.section; departure/dropout -> status
-    /// 'inactive' (PQ-1); arrival -> status 'active'. All side-effects cycle-guarded.
+    /// Inserts one movement row. The caller resolves and stamps StudentId/CycleCode
+    /// first and applies the movement's student side-effects in the same unit.
     /// </summary>
-    Task AddMovementAsync(
-        StudentMovement movement, string studentCode, CancellationToken ct = default);
+    Task InsertMovementAsync(StudentMovement movement, CancellationToken ct = default);
+
+    /// <summary>Sets a student's section and creates/restores the sections FK row.</summary>
+    /// <returns>Number of rows updated (0 or 1).</returns>
+    Task<int> UpdateSectionAsync(
+        long id, string cycleCode, string section, CancellationToken ct = default);
+
+    /// <summary>Sets a student's status (movement departure/arrival side-effect).</summary>
+    /// <returns>Number of rows updated (0 or 1).</returns>
+    Task<int> UpdateStatusAsync(
+        long id, string cycleCode, StudentStatus status, CancellationToken ct = default);
 
     // Files.
 

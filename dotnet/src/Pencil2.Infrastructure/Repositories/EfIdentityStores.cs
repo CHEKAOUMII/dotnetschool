@@ -233,6 +233,9 @@ public sealed class EfUserAdminStore : IUserAdminStore
     public Task<long> CreateAsync(CreateUserRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        // Hash before opening the unit: scrypt/PBKDF2 is intentionally slow, and the
+        // SQLite write lock must not be held during that CPU-bound window.
+        string passwordHash = _hasher.Hash(request.Password);
         return _unit.ExecuteAsync(async token =>
         {
             await using DbContextLease lease = _db.Lease();
@@ -242,7 +245,7 @@ public sealed class EfUserAdminStore : IUserAdminStore
                 Name = request.Name,
                 Email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email,
                 Role = request.Role,
-                PasswordHash = _hasher.Hash(request.Password),
+                PasswordHash = passwordHash,
             };
             db.Users.Add(user);
             await db.SaveChangesAsync(token).ConfigureAwait(false);

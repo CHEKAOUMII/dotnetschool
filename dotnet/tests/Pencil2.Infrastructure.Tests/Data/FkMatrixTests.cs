@@ -12,6 +12,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Pencil2.Application.Auth;
+using Pencil2.Application.Data;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Absences;
 using Pencil2.Domain.Grading;
@@ -962,52 +963,20 @@ public sealed class FkMatrixTests
     }
 
     [Fact]
-    public async Task AddMovementOwnerLookupIncludesCycleInWhere()
+    public async Task GetByCodeOwnerLookupIncludesCycleInWhere()
     {
         await using RepositoryFixture db = await SeedRepositoryAsync();
-        await db.Repository.AddMovementAsync(
-            new StudentMovement
-            {
-                MovementType = MovementType.Internal,
-                FromSection = "S1",
-                ToSection = "S2",
-                MovementDate = new DateOnly(2025, 10, 1),
-                SchoolYear = Year,
-                CycleCode = TestCycle,
-            },
-            "C1");
+        Student? student = await db.Repository.GetByCodeAsync("C1", Year, TestCycle);
+        Assert.NotNull(student);
         AssertOwnerLookupFiltersCycle(db.Capture);
     }
 
     [Fact]
-    public async Task AddMovementForeignCycleStillThrowsUnauthorized()
+    public async Task ExistsInAnyCycleFindsForeignCycleCodes()
     {
         await using RepositoryFixture db = await SeedRepositoryAsync();
-        StudentMovement movement = new()
-        {
-            MovementType = MovementType.Internal,
-            ToSection = "S9",
-            MovementDate = new DateOnly(2025, 10, 1),
-            SchoolYear = Year,
-            CycleCode = OtherCycle,
-        };
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(
-            () => db.Repository.AddMovementAsync(movement, "C1"));
-    }
-
-    [Fact]
-    public async Task AddMovementUnknownCodeStillThrowsValidation()
-    {
-        await using RepositoryFixture db = await SeedRepositoryAsync();
-        StudentMovement movement = new()
-        {
-            MovementType = MovementType.Internal,
-            MovementDate = new DateOnly(2025, 10, 1),
-            SchoolYear = Year,
-            CycleCode = TestCycle,
-        };
-        await Assert.ThrowsAsync<StudentValidationException>(
-            () => db.Repository.AddMovementAsync(movement, "UNKNOWN"));
+        Assert.True(await db.Repository.ExistsInAnyCycleAsync("C1", Year));
+        Assert.False(await db.Repository.ExistsInAnyCycleAsync("UNKNOWN", Year));
     }
 
     [Fact]
@@ -1104,6 +1073,15 @@ public sealed class FkMatrixTests
             Task.FromResult(_levels);
     }
 
+    private sealed class StubUnitOfWork : IUnitOfWork
+    {
+        public Task ExecuteAsync(Func<CancellationToken, Task> work, CancellationToken ct = default) =>
+            work(ct);
+
+        public Task<T> ExecuteAsync<T>(
+            Func<CancellationToken, Task<T>> work, CancellationToken ct = default) => work(ct);
+    }
+
     private sealed class CapturingStudentRepository : IStudentRepository
     {
         private readonly IReadOnlyList<Student> _rows;
@@ -1182,7 +1160,16 @@ public sealed class FkMatrixTests
         public Task<MovementStats> GetMovementStatsAsync(
             string schoolYear, string cycleCode, CancellationToken ct = default) =>
             throw new NotImplementedException();
-        public Task AddMovementAsync(StudentMovement movement, string studentCode, CancellationToken ct = default) =>
+        public Task<bool> ExistsInAnyCycleAsync(
+            string studentCode, string schoolYear, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task InsertMovementAsync(StudentMovement movement, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<int> UpdateSectionAsync(
+            long id, string cycleCode, string section, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<int> UpdateStatusAsync(
+            long id, string cycleCode, StudentStatus status, CancellationToken ct = default) =>
             throw new NotImplementedException();
         public Task<IReadOnlyList<StudentFileRow>> ListFilesByYearAsync(
             string schoolYear, string cycleCode, CancellationToken ct = default) =>
@@ -1258,7 +1245,7 @@ public sealed class FkMatrixTests
     public async Task UpdateAsyncIgnoresLevelField()
     {
         CapturingStudentRepository repo = new();
-        StudentCommandService commands = new(repo, ActorProvider);
+        StudentCommandService commands = new(repo, ActorProvider, new StubUnitOfWork());
         var (success, error, updated) = await commands.UpdateAsync(
             1,
             new Dictionary<string, object?> { ["level"] = "L9", ["full_name"] = "New Name" });
@@ -1274,7 +1261,7 @@ public sealed class FkMatrixTests
     public async Task UpdateAsyncWithOnlyLevelReturnsNoValidFields()
     {
         CapturingStudentRepository repo = new();
-        StudentCommandService commands = new(repo, ActorProvider);
+        StudentCommandService commands = new(repo, ActorProvider, new StubUnitOfWork());
         var (success, error, updated) = await commands.UpdateAsync(
             1, new Dictionary<string, object?> { ["level"] = "L9" });
         Assert.False(success);
@@ -1287,7 +1274,7 @@ public sealed class FkMatrixTests
     public async Task CreateAsyncIgnoresLevel()
     {
         CapturingStudentRepository repo = new();
-        StudentCommandService commands = new(repo, ActorProvider);
+        StudentCommandService commands = new(repo, ActorProvider, new StubUnitOfWork());
         await commands.CreateAsync(
             new CreateStudentRequest("M1", "Name", null, null, null, null, "S1", "L9", null, Year, null, null));
         Assert.NotNull(repo.Inserted);
@@ -1298,7 +1285,7 @@ public sealed class FkMatrixTests
     public async Task BulkUpsertAsyncIgnoresLevel()
     {
         CapturingStudentRepository repo = new();
-        StudentCommandService commands = new(repo, ActorProvider);
+        StudentCommandService commands = new(repo, ActorProvider, new StubUnitOfWork());
         await commands.BulkUpsertAsync(
         [
             new CreateStudentRequest("M1", "Name", null, null, null, null, "S1", "L9", null, Year, null, null),

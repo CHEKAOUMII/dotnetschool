@@ -1,6 +1,7 @@
 using Pencil2.App.Navigation;
 using Pencil2.App.Students;
 using Pencil2.Application.Auth;
+using Pencil2.Application.Data;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Students;
 using Xunit;
@@ -45,7 +46,7 @@ public sealed class StudentsListViewModelTests
         FakeActor provider = new(actor);
         return new StudentsListViewModel(
             new StudentQueryService(repo, provider),
-            new StudentCommandService(repo, provider),
+            new StudentCommandService(repo, provider, new StubUnitOfWork()),
             provider,
             prompts,
             listQueries: queries,
@@ -489,6 +490,15 @@ public sealed class StudentsListViewModelTests
         }
     }
 
+    private sealed class StubUnitOfWork : IUnitOfWork
+    {
+        public Task ExecuteAsync(Func<CancellationToken, Task> work, CancellationToken ct = default) =>
+            work(ct);
+
+        public Task<T> ExecuteAsync<T>(
+            Func<CancellationToken, Task<T>> work, CancellationToken ct = default) => work(ct);
+    }
+
     private sealed class FakeStudentRepository : IStudentRepository
     {
         public Task<int> SoftDeleteByIdAsync(long id, string cycleCode, CancellationToken ct = default) =>
@@ -526,7 +536,13 @@ public sealed class StudentsListViewModelTests
             throw new NotImplementedException();
         public Task<MovementStats> GetMovementStatsAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
             throw new NotImplementedException();
-        public Task AddMovementAsync(StudentMovement movement, string studentCode, CancellationToken ct = default) =>
+        public Task<bool> ExistsInAnyCycleAsync(string studentCode, string schoolYear, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task InsertMovementAsync(StudentMovement movement, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<int> UpdateSectionAsync(long id, string cycleCode, string section, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<int> UpdateStatusAsync(long id, string cycleCode, StudentStatus status, CancellationToken ct = default) =>
             throw new NotImplementedException();
         public Task<IReadOnlyList<StudentFileRow>> ListFilesByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
             throw new NotImplementedException();

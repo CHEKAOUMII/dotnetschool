@@ -1,6 +1,8 @@
 using System.IO;
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
+using Pencil2.Application.Auth;
+using Pencil2.Application.Data;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Domain.Identity;
 using Pencil2.Domain.Lookups;
@@ -135,6 +137,23 @@ public sealed class UnitOfWorkTests
     }
 
     [Fact]
+    public async Task UserAdminCreateHashesBeforeOpeningTheUnit()
+    {
+        await using TestDatabase db = await TestDatabase.CreateAsync();
+        var unit = new TrackingUnitOfWork();
+        var hasher = new TrackingPasswordHasher(unit);
+        var store = new EfUserAdminStore(db.Factory, hasher, db.Scope, unit);
+
+        long id = await store.CreateAsync(
+            new CreateUserRequest("Hash User", "hash@example.com", "teacher", "Secret123!", [CycleCode]));
+
+        Assert.True(id > 0);
+        Assert.Equal(1, hasher.HashCalls);
+        Assert.False(hasher.HashedInsideUnit);
+        Assert.Equal(1, unit.Executions);
+    }
+
+    [Fact]
     public async Task AuditRowsRollBackWithTheUnit()
     {
         await using TestDatabase db = await TestDatabase.CreateAsync();
@@ -164,6 +183,61 @@ public sealed class UnitOfWorkTests
         Level = "1",
         SchoolName = "Unit School",
     };
+
+    /// <summary>Records whether hashing ran while the fake unit was open.</summary>
+    private sealed class TrackingPasswordHasher(TrackingUnitOfWork unit) : IPasswordHasher
+    {
+        public int HashCalls { get; private set; }
+
+        public bool HashedInsideUnit { get; private set; }
+
+        public string Hash(string password)
+        {
+            HashCalls++;
+            HashedInsideUnit = unit.InUnit;
+            return "tracked-hash";
+        }
+
+        public bool Verify(string password, string? storedHash) => false;
+
+        public bool NeedsRehash(string? storedHash) => false;
+    }
+
+    private sealed class TrackingUnitOfWork : IUnitOfWork
+    {
+        public int Executions { get; private set; }
+
+        public bool InUnit { get; private set; }
+
+        public async Task ExecuteAsync(Func<CancellationToken, Task> work, CancellationToken ct = default)
+        {
+            Executions++;
+            InUnit = true;
+            try
+            {
+                await work(ct);
+            }
+            finally
+            {
+                InUnit = false;
+            }
+        }
+
+        public async Task<T> ExecuteAsync<T>(
+            Func<CancellationToken, Task<T>> work, CancellationToken ct = default)
+        {
+            Executions++;
+            InUnit = true;
+            try
+            {
+                return await work(ct);
+            }
+            finally
+            {
+                InUnit = false;
+            }
+        }
+    }
 
     private sealed class TestDatabase : IAsyncDisposable
     {

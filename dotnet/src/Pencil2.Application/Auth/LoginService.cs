@@ -46,6 +46,7 @@ public interface IUserCredentialStore
     Task<LockoutPolicy.AttemptRecord?> GetAttemptsAsync(long userId, CancellationToken ct = default);
     Task SaveAttemptsAsync(long userId, LockoutPolicy.AttemptRecord? record, CancellationToken ct = default);
     Task UpdatePasswordHashAsync(long userId, string newHash, CancellationToken ct = default);
+    Task TouchLastLoginAsync(long userId, CancellationToken ct = default);
 }
 
 public sealed record LoginResult(
@@ -113,6 +114,8 @@ public sealed class LoginService
         {
             await _store.UpdatePasswordHashAsync(user.Id, _hasher.Hash(password ?? string.Empty), ct).ConfigureAwait(false);
         }
+
+        await _store.TouchLastLoginAsync(user.Id, ct).ConfigureAwait(false);
 
         var sessionUser = new SessionUser(user.Id, user.Name, user.Email, Roles.ResolveRole(user.Role));
         _session.SignIn(sessionUser);

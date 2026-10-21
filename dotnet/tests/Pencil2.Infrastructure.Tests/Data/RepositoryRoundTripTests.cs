@@ -160,38 +160,44 @@ public sealed class RepositoryRoundTripTests
             EfStudentRepository students = new(factory);
             long id = await students.InsertAsync(NewStudent("ST-M1", section: "S1"));
 
-            await students.AddMovementAsync(new StudentMovement
+            await students.InsertMovementAsync(new StudentMovement
             {
+                StudentId = (int)id,
                 MovementType = MovementType.Internal,
                 FromSection = "S1",
                 ToSection = "S2",
                 MovementDate = new DateOnly(2025, 10, 1),
                 SchoolYear = "2025-2026",
                 CycleCode = "C",
-            }, "ST-M1");
+            });
+            await students.UpdateSectionAsync(id, "C", "S2");
             Student? moved = await students.GetByIdAsync(id, "C");
             Assert.NotNull(moved);
             Assert.True(moved.Section == "S2");
 
-            await students.AddMovementAsync(new StudentMovement
+            await students.InsertMovementAsync(new StudentMovement
             {
+                StudentId = (int)id,
                 MovementType = MovementType.Departure,
                 MovementDate = new DateOnly(2025, 10, 5),
                 Notes = "synthetic",
                 SchoolYear = "2025-2026",
                 CycleCode = "C",
-            }, "ST-M1");
+            });
+            await students.UpdateStatusAsync(id, "C", StudentStatus.Inactive);
             Student? departed = await students.GetByIdAsync(id, "C");
             Assert.NotNull(departed);
             Assert.Equal(StudentStatus.Inactive, departed.Status);
 
-            await students.AddMovementAsync(new StudentMovement
+            await students.InsertMovementAsync(new StudentMovement
             {
+                StudentId = (int)id,
                 MovementType = MovementType.Arrival,
                 MovementDate = new DateOnly(2025, 10, 6),
                 SchoolYear = "2025-2026",
                 CycleCode = "C",
-            }, "ST-M1");
+            });
+            await students.UpdateStatusAsync(id, "C", StudentStatus.Active);
             Student? arrived = await students.GetByIdAsync(id, "C");
             Assert.NotNull(arrived);
             Assert.Equal(StudentStatus.Active, arrived.Status);
@@ -227,15 +233,17 @@ public sealed class RepositoryRoundTripTests
             Assert.Equal(1, updated);
             Assert.Equal("S-EDIT", (await students.GetByIdAsync(id, "C"))!.Section);
 
-            await students.AddMovementAsync(new StudentMovement
+            await students.InsertMovementAsync(new StudentMovement
             {
+                StudentId = (int)id,
                 MovementType = MovementType.Internal,
                 FromSection = "S-EDIT",
                 ToSection = "S-MOVE",
                 MovementDate = new DateOnly(2025, 10, 2),
                 SchoolYear = "2025-2026",
                 CycleCode = "C",
-            }, "ST-SEC");
+            });
+            await students.UpdateSectionAsync(id, "C", "S-MOVE");
             Assert.Equal("S-MOVE", (await students.GetByIdAsync(id, "C"))!.Section);
 
             await using Pencil2DbContext db = factory.CreateDbContext();
@@ -243,33 +251,6 @@ public sealed class RepositoryRoundTripTests
                 s => s.SectionCode == "S-EDIT" && s.CycleCode == "C" && s.SchoolYear == "2025-2026"));
             Assert.True(await db.Sections.AnyAsync(
                 s => s.SectionCode == "S-MOVE" && s.CycleCode == "C" && s.SchoolYear == "2025-2026"));
-        }
-        finally
-        {
-            DeleteDatabase(dbPath);
-        }
-    }
-
-    [Fact]
-    public async Task StudentMovementForeignCycleThrows()
-    {
-        (Pencil2DbContextFactory factory, string dbPath) = await CreateDatabaseAsync();
-        try
-        {
-            EfStudentRepository students = new(factory);
-            await students.InsertAsync(NewStudent("ST-F", cycle: "Q"));
-            StudentMovement movement = new()
-            {
-                MovementType = MovementType.Internal,
-                ToSection = "S9",
-                MovementDate = new DateOnly(2025, 10, 1),
-                SchoolYear = "2025-2026",
-                CycleCode = "C",
-            };
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(
-                () => students.AddMovementAsync(movement, "ST-F"));
-            await Assert.ThrowsAsync<StudentValidationException>(
-                () => students.AddMovementAsync(movement, "ST-UNKNOWN"));
         }
         finally
         {
@@ -523,16 +504,17 @@ public sealed class RepositoryRoundTripTests
         try
         {
             EfStudentRepository students = new(factory);
-            await students.InsertAsync(NewStudent("ST-D1"));
+            long d1 = await students.InsertAsync(NewStudent("ST-D1"));
             await students.InsertAsync(NewStudent("ST-KEEP", cycle: "Q"));
             await students.InsertAsync(NewStudent("ST-NEXT", year: "2026-2027"));
-            await students.AddMovementAsync(new StudentMovement
+            await students.InsertMovementAsync(new StudentMovement
             {
+                StudentId = (int)d1,
                 MovementType = MovementType.Arrival,
                 MovementDate = new DateOnly(2025, 9, 15),
                 SchoolYear = "2025-2026",
                 CycleCode = "C",
-            }, "ST-D1");
+            });
             await students.SetDocumentStatusAsync("ST-D1", "2025-2026", "C", "cin", true);
             EfAbsenceRepository absences = new(factory);
             Absence row = new()

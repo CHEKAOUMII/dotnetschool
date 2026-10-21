@@ -1,4 +1,5 @@
 using Pencil2.Application.Auth;
+using Pencil2.Application.Data;
 using Pencil2.Application.Students;
 using Pencil2.Application.Tests.Auth;
 using Pencil2.Domain.Students;
@@ -12,7 +13,8 @@ public sealed class StudentCommandAuthorizationTests
     private static readonly StudentCommandService Viewer = new(
         new ThrowingStudentRepository(),
         new StubActorProvider(new ActorContext(
-            9, "C", new HashSet<string>(StringComparer.Ordinal) { Roles.Viewer })));
+            9, "C", new HashSet<string>(StringComparer.Ordinal) { Roles.Viewer })),
+        new StubUnitOfWork());
 
     private static CreateStudentRequest NewStudent() =>
         new("M1", "Name", null, null, null, null, "S1", null, null, "2025/2026", null, null);
@@ -40,7 +42,8 @@ public sealed class StudentCommandAuthorizationTests
         StudentCommandService viewer = new(
             new ThrowingStudentRepository(),
             new StubActorProvider(new ActorContext(
-                9, string.Empty, new HashSet<string>(StringComparer.Ordinal) { Roles.Viewer })));
+                9, string.Empty, new HashSet<string>(StringComparer.Ordinal) { Roles.Viewer })),
+            new StubUnitOfWork());
 
         AuthorizationException error = await Assert.ThrowsAsync<AuthorizationException>(
             () => viewer.DeleteAsync(1));
@@ -51,6 +54,15 @@ public sealed class StudentCommandAuthorizationTests
     {
         AuthorizationException error = await Assert.ThrowsAsync<AuthorizationException>(action);
         Assert.Equal(AuthorizationErrorCodes.Forbidden, error.Code);
+    }
+
+    private sealed class StubUnitOfWork : IUnitOfWork
+    {
+        public Task ExecuteAsync(Func<CancellationToken, Task> work, CancellationToken ct = default) =>
+            work(ct);
+
+        public Task<T> ExecuteAsync<T>(
+            Func<CancellationToken, Task<T>> work, CancellationToken ct = default) => work(ct);
     }
 
     /// <summary>Any repository call is a bug once authorization has failed.</summary>
@@ -111,8 +123,17 @@ public sealed class StudentCommandAuthorizationTests
         public Task<MovementStats> GetMovementStatsAsync(
             string schoolYear, string cycleCode, CancellationToken ct = default) =>
             throw Unexpected();
-        public Task AddMovementAsync(
-            StudentMovement movement, string studentCode, CancellationToken ct = default) =>
+        public Task<bool> ExistsInAnyCycleAsync(
+            string studentCode, string schoolYear, CancellationToken ct = default) =>
+            throw Unexpected();
+        public Task InsertMovementAsync(
+            StudentMovement movement, CancellationToken ct = default) =>
+            throw Unexpected();
+        public Task<int> UpdateSectionAsync(
+            long id, string cycleCode, string section, CancellationToken ct = default) =>
+            throw Unexpected();
+        public Task<int> UpdateStatusAsync(
+            long id, string cycleCode, StudentStatus status, CancellationToken ct = default) =>
             throw Unexpected();
         public Task<IReadOnlyList<StudentFileRow>> ListFilesByYearAsync(
             string schoolYear, string cycleCode, CancellationToken ct = default) =>

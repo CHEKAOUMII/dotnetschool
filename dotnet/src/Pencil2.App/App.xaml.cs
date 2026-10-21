@@ -12,7 +12,6 @@ using Pencil2.App.Theming;
 using Pencil2.Application.Auth;
 using Pencil2.Infrastructure.Backup;
 using Pencil2.Infrastructure.Encryption;
-using Pencil2.Infrastructure.Repositories;
 using Serilog;
 
 namespace Pencil2.App;
@@ -138,10 +137,6 @@ public partial class App : System.Windows.Application
         AppSession session = services.GetRequiredService<AppSession>();
         await session.InitializeAfterLoginAsync().ConfigureAwait(true);
         await startup.EnsureYearRulesAsync().ConfigureAwait(true);
-        if (session.User is { } user)
-        {
-            await services.GetRequiredService<EfUserCredentialStore>().TouchLastLoginAsync(user.Id).ConfigureAwait(true);
-        }
 
         return true;
     }

@@ -101,7 +101,7 @@ Dated entries; G0 approval pending. Numbers D-001… are discovery-local.
   Nested units join the outer unit without a savepoint or commit, so an inner failure propagates to the outer work.
   Audit rows share the unit transaction and roll back with it. `EfUserAdminStore.CreateAsync` and
   `SetCycleAccessAsync` now run through the unit instead of opening their own transaction, so a caller's unit includes
-  them (password hashing still happens inside the unit until Task 13). `EfAbsenceStudentResolver` keeps its synchronous
+  them (Task 13 later moved password hashing outside the unit). `EfAbsenceStudentResolver` keeps its synchronous
   API until Task 11 but leases; `EfAbsenceRepository` keeps its own context/`RunInTransaction` until Task 11. Work
   inside one unit must stay sequential (one `DbContext` is not thread-safe).
 - D-HP8: Absences and correspondence are fully async and actor-scoped. `IAbsenceRepository`,
@@ -134,3 +134,16 @@ Dated entries; G0 approval pending. Numbers D-001… are discovery-local.
   The architecture allowlist is down to `StudentsCommitter` and `StudentStatusCommitter`, justified as
   pipeline-owned commit steps that run after the pipeline's `ImportWrite` check. New tests cover viewer-forbidden
   on every converted write method plus the profile `CYCLE_REQUIRED` case.
+
+- D-HP10: Student movement orchestration moved from the repository into `StudentCommandService`. The student port now
+  exposes `ExistsInAnyCycleAsync`, `InsertMovementAsync`, `UpdateSectionAsync` and `UpdateStatusAsync` instead of a
+  combined write; the service resolves the owner with `GetByCodeAsync` (cycle-scoped) and distinguishes an unknown
+  code (`StudentValidationException`) from a foreign-cycle owner (`UnauthorizedAccessException`) inside the same unit,
+  then stamps `StudentId`/`CycleCode` and applies the internal-section or departure/arrival status side-effect.
+  A side-effect failure rolls back the movement and vice versa; tests prove both directions on a real SQLCipher file.
+  `DeleteByYearAsync` now runs its soft-delete inside `IUnitOfWork`, and the port documents that future module
+  cascades must contribute to the same unit; a forced follow-up cascade failure leaves the year intact. Password
+  hashing in `EfUserAdminStore.CreateAsync` now happens before the unit opens (scrypt/PBKDF2 never holds the SQLite
+  write lock), verified with a hasher that records whether it ran while a tracking unit was active. `LoginService`
+  stamps last-login through `IUserCredentialStore.TouchLastLoginAsync` after a successful verify/rehash, so the App
+  composition root no longer resolves the concrete `EfUserCredentialStore`; failed logins never touch the timestamp.

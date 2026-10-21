@@ -145,6 +145,15 @@ public sealed class EfStudentRepository : IStudentRepository
         return new HashSet<string>(codes, StringComparer.Ordinal);
     }
 
+    public async Task<bool> ExistsInAnyCycleAsync(
+        string studentCode, string schoolYear, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        return await context.Students
+            .AnyAsync(s => s.Code == studentCode && s.SchoolYear == schoolYear, ct).ConfigureAwait(false);
+    }
+
     public async Task<int> CountTotalAsync(string schoolYear, string cycleCode, CancellationToken ct = default)
     {
         await using DbContextLease lease = _db.Lease();
@@ -639,49 +648,48 @@ public sealed class EfStudentRepository : IStudentRepository
             types.Count(t => t == MovementType.Dropout));
     }
 
-    public async Task AddMovementAsync(
-        StudentMovement movement, string studentCode, CancellationToken ct = default)
+    public async Task InsertMovementAsync(
+        StudentMovement movement, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(movement);
-        string requestedCycle = movement.CycleCode;
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
-        // --- STEP3-CYCLE-WHERE-BEGIN (owned by Step 3; keep at merge) ---
-        Student? student = await context.Students.FirstOrDefaultAsync(
-            s => s.Code == studentCode && s.SchoolYear == movement.SchoolYear && s.CycleCode == requestedCycle,
-            ct).ConfigureAwait(false);
-        if (student == null)
-        {
-            bool existsInAnotherCycle = await context.Students.AnyAsync(
-                s => s.Code == studentCode && s.SchoolYear == movement.SchoolYear, ct).ConfigureAwait(false);
-            if (existsInAnotherCycle)
-            {
-                throw new UnauthorizedAccessException("Movement write for a foreign-cycle student.");
-            }
-
-            throw new StudentValidationException($"Unknown student code: {studentCode}");
-        }
-        // --- STEP3-CYCLE-WHERE-END ---
-
-        movement.StudentId = student.Id;
-        movement.CycleCode = student.CycleCode;
         context.StudentMovements.Add(movement);
-        if (movement.MovementType == MovementType.Internal && movement.ToSection != null)
+        await context.SaveChangesAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<int> UpdateSectionAsync(
+        long id, string cycleCode, string section, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        Student? student = await ByIdAsync(context, id, cycleCode, ct).ConfigureAwait(false);
+        if (student is null)
         {
-            student.Section = movement.ToSection;
-            // M28: the target section may not exist yet; create it before the FK check.
-            await EnsureSectionsAsync(context, [student], student.CycleCode, ct).ConfigureAwait(false);
-        }
-        else if (movement.MovementType is MovementType.Departure or MovementType.Dropout)
-        {
-            student.Status = StudentStatus.Inactive;
-        }
-        else if (movement.MovementType == MovementType.Arrival)
-        {
-            student.Status = StudentStatus.Active;
+            return 0;
         }
 
+        student.Section = section;
+        // M28: the target section may not exist yet; create it before the FK check.
+        await EnsureSectionsAsync(context, [student], student.CycleCode, ct).ConfigureAwait(false);
         await context.SaveChangesAsync(ct).ConfigureAwait(false);
+        return 1;
+    }
+
+    public async Task<int> UpdateStatusAsync(
+        long id, string cycleCode, StudentStatus status, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        Student? student = await ByIdAsync(context, id, cycleCode, ct).ConfigureAwait(false);
+        if (student is null)
+        {
+            return 0;
+        }
+
+        student.Status = status;
+        await context.SaveChangesAsync(ct).ConfigureAwait(false);
+        return 1;
     }
 
     public async Task<IReadOnlyList<StudentFileRow>> ListFilesByYearAsync(

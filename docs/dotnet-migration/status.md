@@ -42,8 +42,8 @@ Remove an entry in `AppComposition.AddPencil2Application` as each adapter lands.
 
 ## Hardening pass (2026-10-21)
 
-Tasks 1–12 of `hardening-plan.md` are complete. Full suite green at 1,346 tests (Domain 14, Application 748,
-Infrastructure 345, App 239).
+Tasks 1–13 of `hardening-plan.md` are complete. Full suite green at 1,358 tests (Domain 14, Application 757,
+Infrastructure 348, App 239).
 
 - Task 1: baseline remeasured — 32 tables, 1,235 tests.
 - Task 2: startup/design-time fail closed unless `PRAGMA cipher_version` proves SQLCipher is active.
@@ -78,3 +78,8 @@ Infrastructure 345, App 239).
   the UI rule-edit authorizer only gates controls, and the architecture allowlist is down to the two import
   committers that run after the pipeline's own check. Per-service viewer-forbidden tests plus the profile
   `CYCLE_REQUIRED` case were added (D-HP9).
+- Task 13: movement writes are orchestrated in `StudentCommandService` from repository primitives inside one unit
+  (owner resolution, movement insert and section/status side-effect commit or roll back together); the year clear
+  runs in a unit and its port requires future cascades to join it; user creation hashes before opening the unit;
+  `LoginService` stamps last-login through `IUserCredentialStore`, and the App no longer resolves the concrete
+  credential store. Application orchestration tests plus real-SQLCipher atomicity tests were added (D-HP10).
