@@ -94,4 +94,14 @@ Dated entries; G0 approval pending. Numbers D-001… are discovery-local.
   A reflection architecture test requires public Application write services to inject `IActorProvider` or appear on
   a Task 12 allowlist (the twelve not-yet-converted services, including settings/user administration and the import
   pipeline, which keeps `ImportContext.CanWrite` until Task 12).
+- D-HP7: `IUnitOfWork` (`Pencil2.Application.Data`) is the transaction boundary. `EfUnitOfWork` opens one context and
+  one transaction and publishes them through the singleton `AmbientDbScope` (`AsyncLocal`, per async flow).
+  Converted repositories/stores lease that context via `DbContextLease` instead of creating their own; outside a unit
+  the lease owns a short-lived context, so standalone behavior and transient repository lifetimes are unchanged.
+  Nested units join the outer unit without a savepoint or commit, so an inner failure propagates to the outer work.
+  Audit rows share the unit transaction and roll back with it. `EfUserAdminStore.CreateAsync` and
+  `SetCycleAccessAsync` now run through the unit instead of opening their own transaction, so a caller's unit includes
+  them (password hashing still happens inside the unit until Task 13). `EfAbsenceStudentResolver` keeps its synchronous
+  API until Task 11 but leases; `EfAbsenceRepository` keeps its own context/`RunInTransaction` until Task 11. Work
+  inside one unit must stay sequential (one `DbContext` is not thread-safe).
 

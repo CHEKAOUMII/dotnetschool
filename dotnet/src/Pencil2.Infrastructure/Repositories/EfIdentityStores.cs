@@ -1,10 +1,12 @@
 // M0 EF stores: settings, school identity, users (login + administration),
-// page-role overrides. Short-lived contexts per operation (factory pattern).
+// page-role overrides. Contexts are leased from the ambient unit-of-work scope;
+// outside a unit each operation keeps its short-lived context.
 
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
+using Pencil2.Application.Data;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Domain.Identity;
 using Pencil2.Infrastructure.Data;
@@ -13,20 +15,26 @@ namespace Pencil2.Infrastructure.Repositories;
 
 public sealed class EfSettingsStore : ISettingsStore
 {
-    private readonly IDbContextFactory<Pencil2DbContext> _factory;
+    private readonly AmbientDbScope _db;
 
-    public EfSettingsStore(IDbContextFactory<Pencil2DbContext> factory) => _factory = factory;
+    public EfSettingsStore(IDbContextFactory<Pencil2DbContext> factory, AmbientDbScope? ambient = null)
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+        _db = ambient ?? new AmbientDbScope(factory);
+    }
 
     public async Task<string?> GetAsync(string key, CancellationToken ct = default)
     {
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         return await db.Settings.AsNoTracking().Where(s => s.Key == key)
             .Select(s => s.Value).FirstOrDefaultAsync(ct).ConfigureAwait(false);
     }
 
     public async Task SetAsync(string key, string value, CancellationToken ct = default)
     {
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         SettingRow? row = await db.Settings.FirstOrDefaultAsync(s => s.Key == key, ct).ConfigureAwait(false);
         if (row is null)
         {
@@ -43,13 +51,18 @@ public sealed class EfSettingsStore : ISettingsStore
 
 public sealed class EfSchoolIdentityStore : ISchoolIdentityStore
 {
-    private readonly IDbContextFactory<Pencil2DbContext> _factory;
+    private readonly AmbientDbScope _db;
 
-    public EfSchoolIdentityStore(IDbContextFactory<Pencil2DbContext> factory) => _factory = factory;
+    public EfSchoolIdentityStore(IDbContextFactory<Pencil2DbContext> factory, AmbientDbScope? ambient = null)
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+        _db = ambient ?? new AmbientDbScope(factory);
+    }
 
     public async Task<SchoolIdentity> GetAsync(CancellationToken ct = default)
     {
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         Dictionary<string, string> map = await db.SchoolIdentity.AsNoTracking()
             .ToDictionaryAsync(r => r.Key, r => r.Value, ct).ConfigureAwait(false);
         return SchoolIdentity.FromMap(map);
@@ -58,7 +71,8 @@ public sealed class EfSchoolIdentityStore : ISchoolIdentityStore
     public async Task SaveAsync(SchoolIdentity identity, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(identity);
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         Dictionary<string, SchoolIdentityRow> existing = await db.SchoolIdentity
             .ToDictionaryAsync(r => r.Key, ct).ConfigureAwait(false);
         foreach ((string key, string value) in identity.ToMap())
@@ -80,18 +94,21 @@ public sealed class EfSchoolIdentityStore : ISchoolIdentityStore
 /// <summary>Login credentials + lockout state (<see cref="IUserCredentialStore"/>).</summary>
 public sealed class EfUserCredentialStore : IUserCredentialStore
 {
-    private readonly IDbContextFactory<Pencil2DbContext> _factory;
+    private readonly AmbientDbScope _db;
     private readonly TimeProvider _clock;
 
-    public EfUserCredentialStore(IDbContextFactory<Pencil2DbContext> factory, TimeProvider clock)
+    public EfUserCredentialStore(
+        IDbContextFactory<Pencil2DbContext> factory, TimeProvider clock, AmbientDbScope? ambient = null)
     {
-        _factory = factory;
+        ArgumentNullException.ThrowIfNull(factory);
+        _db = ambient ?? new AmbientDbScope(factory);
         _clock = clock;
     }
 
     public async Task<UserCredential?> FindByNameAsync(string userName, CancellationToken ct = default)
     {
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         string name = userName.Trim();
         UserAccount? user = await db.Users.AsNoTracking()
             .Where(u => !u.Disabled
@@ -104,7 +121,8 @@ public sealed class EfUserCredentialStore : IUserCredentialStore
 
     public async Task<LockoutPolicy.AttemptRecord?> GetAttemptsAsync(long userId, CancellationToken ct = default)
     {
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         LoginAttemptRow? row = await db.LoginAttempts.AsNoTracking()
             .FirstOrDefaultAsync(a => a.UserId == userId, ct).ConfigureAwait(false);
         return row is null ? null : new LockoutPolicy.AttemptRecord(row.Attempts, row.LockedUntilMs, row.UpdatedAtMs);
@@ -112,7 +130,8 @@ public sealed class EfUserCredentialStore : IUserCredentialStore
 
     public async Task SaveAttemptsAsync(long userId, LockoutPolicy.AttemptRecord? record, CancellationToken ct = default)
     {
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         LoginAttemptRow? row = await db.LoginAttempts.FirstOrDefaultAsync(a => a.UserId == userId, ct).ConfigureAwait(false);
         if (record is null)
         {
@@ -139,7 +158,8 @@ public sealed class EfUserCredentialStore : IUserCredentialStore
 
     public async Task UpdatePasswordHashAsync(long userId, string newHash, CancellationToken ct = default)
     {
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         UserAccount? user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct).ConfigureAwait(false);
         if (user is null)
         {
@@ -153,7 +173,8 @@ public sealed class EfUserCredentialStore : IUserCredentialStore
     /// <summary>Stamps last_login_at after a successful login.</summary>
     public async Task TouchLastLoginAsync(long userId, CancellationToken ct = default)
     {
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         UserAccount? user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct).ConfigureAwait(false);
         if (user is null)
         {
@@ -168,18 +189,26 @@ public sealed class EfUserCredentialStore : IUserCredentialStore
 /// <summary>User directory administration (<see cref="IUserAdminStore"/>).</summary>
 public sealed class EfUserAdminStore : IUserAdminStore
 {
-    private readonly IDbContextFactory<Pencil2DbContext> _factory;
+    private readonly AmbientDbScope _db;
     private readonly IPasswordHasher _hasher;
+    private readonly IUnitOfWork _unit;
 
-    public EfUserAdminStore(IDbContextFactory<Pencil2DbContext> factory, IPasswordHasher hasher)
+    public EfUserAdminStore(
+        IDbContextFactory<Pencil2DbContext> factory,
+        IPasswordHasher hasher,
+        AmbientDbScope? ambient = null,
+        IUnitOfWork? unit = null)
     {
-        _factory = factory;
+        ArgumentNullException.ThrowIfNull(factory);
+        _db = ambient ?? new AmbientDbScope(factory);
         _hasher = hasher;
+        _unit = unit ?? new EfUnitOfWork(_db);
     }
 
     public async Task<IReadOnlyList<UserAdminDto>> ListAsync(CancellationToken ct = default)
     {
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         List<UserAccount> users = await db.Users.AsNoTracking().OrderBy(u => u.Id).ToListAsync(ct).ConfigureAwait(false);
         ILookup<long, string> access = (await db.UserCycleAccess.AsNoTracking().ToListAsync(ct).ConfigureAwait(false))
             .ToLookup(a => a.UserId, a => a.CycleCode);
@@ -188,7 +217,8 @@ public sealed class EfUserAdminStore : IUserAdminStore
 
     public async Task<UserAdminDto?> GetByIdAsync(long id, CancellationToken ct = default)
     {
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         UserAccount? user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id, ct).ConfigureAwait(false);
         if (user is null)
         {
@@ -200,28 +230,30 @@ public sealed class EfUserAdminStore : IUserAdminStore
         return ToDto(user, cycles);
     }
 
-    public async Task<long> CreateAsync(CreateUserRequest request, CancellationToken ct = default)
+    public Task<long> CreateAsync(CreateUserRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
-        await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
-        UserAccount user = new()
+        return _unit.ExecuteAsync(async token =>
         {
-            Name = request.Name,
-            Email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email,
-            Role = request.Role,
-            PasswordHash = _hasher.Hash(request.Password),
-        };
-        db.Users.Add(user);
-        await db.SaveChangesAsync(ct).ConfigureAwait(false);
-        foreach (string cycle in request.CycleAccess.Distinct(StringComparer.Ordinal))
-        {
-            db.UserCycleAccess.Add(new UserCycleAccessRow { UserId = user.Id, CycleCode = cycle });
-        }
+            await using DbContextLease lease = _db.Lease();
+            Pencil2DbContext db = lease.Context;
+            UserAccount user = new()
+            {
+                Name = request.Name,
+                Email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email,
+                Role = request.Role,
+                PasswordHash = _hasher.Hash(request.Password),
+            };
+            db.Users.Add(user);
+            await db.SaveChangesAsync(token).ConfigureAwait(false);
+            foreach (string cycle in request.CycleAccess.Distinct(StringComparer.Ordinal))
+            {
+                db.UserCycleAccess.Add(new UserCycleAccessRow { UserId = user.Id, CycleCode = cycle });
+            }
 
-        await db.SaveChangesAsync(ct).ConfigureAwait(false);
-        await tx.CommitAsync(ct).ConfigureAwait(false);
-        return user.Id;
+            await db.SaveChangesAsync(token).ConfigureAwait(false);
+            return user.Id;
+        }, ct);
     }
 
     public Task SetRoleAsync(long id, string role, CancellationToken ct = default) =>
@@ -230,21 +262,22 @@ public sealed class EfUserAdminStore : IUserAdminStore
     public Task SetDisabledAsync(long id, bool disabled, CancellationToken ct = default) =>
         MutateAsync(id, u => u.Disabled = disabled, ct);
 
-    public async Task SetCycleAccessAsync(long id, IReadOnlyList<string> cycleCodes, CancellationToken ct = default)
-    {
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
-        await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
-        List<UserCycleAccessRow> current = await db.UserCycleAccess.Where(a => a.UserId == id).ToListAsync(ct).ConfigureAwait(false);
-        CycleAccess.AssertKeepsLastUsableCycle(current.Select(c => c.CycleCode), cycleCodes);
-        db.UserCycleAccess.RemoveRange(current);
-        foreach (string cycle in cycleCodes.Distinct(StringComparer.Ordinal))
+    public Task SetCycleAccessAsync(long id, IReadOnlyList<string> cycleCodes, CancellationToken ct = default) =>
+        _unit.ExecuteAsync(async token =>
         {
-            db.UserCycleAccess.Add(new UserCycleAccessRow { UserId = id, CycleCode = cycle });
-        }
+            await using DbContextLease lease = _db.Lease();
+            Pencil2DbContext db = lease.Context;
+            List<UserCycleAccessRow> current = await db.UserCycleAccess.Where(a => a.UserId == id)
+                .ToListAsync(token).ConfigureAwait(false);
+            CycleAccess.AssertKeepsLastUsableCycle(current.Select(c => c.CycleCode), cycleCodes);
+            db.UserCycleAccess.RemoveRange(current);
+            foreach (string cycle in cycleCodes.Distinct(StringComparer.Ordinal))
+            {
+                db.UserCycleAccess.Add(new UserCycleAccessRow { UserId = id, CycleCode = cycle });
+            }
 
-        await db.SaveChangesAsync(ct).ConfigureAwait(false);
-        await tx.CommitAsync(ct).ConfigureAwait(false);
-    }
+            await db.SaveChangesAsync(token).ConfigureAwait(false);
+        }, ct);
 
     public Task ResetPasswordAsync(long id, string newPassword, bool mustChange, CancellationToken ct = default) =>
         MutateAsync(id, u =>
@@ -255,7 +288,8 @@ public sealed class EfUserAdminStore : IUserAdminStore
 
     private async Task MutateAsync(long id, Action<UserAccount> change, CancellationToken ct)
     {
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         UserAccount user = await db.Users.FirstOrDefaultAsync(u => u.Id == id, ct).ConfigureAwait(false)
             ?? throw new InvalidOperationException("USER_NOT_FOUND");
         change(user);
@@ -270,13 +304,19 @@ public sealed class EfUserAdminStore : IUserAdminStore
 /// <summary>page_role_access overrides: null when a page has no rows.</summary>
 public sealed class EfPageRoleAccessRepository
 {
-    private readonly IDbContextFactory<Pencil2DbContext> _factory;
+    private readonly AmbientDbScope _db;
 
-    public EfPageRoleAccessRepository(IDbContextFactory<Pencil2DbContext> factory) => _factory = factory;
+    public EfPageRoleAccessRepository(
+        IDbContextFactory<Pencil2DbContext> factory, AmbientDbScope? ambient = null)
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+        _db = ambient ?? new AmbientDbScope(factory);
+    }
 
     public async Task<IReadOnlyList<string>?> GetPageRolesAsync(string pageId, CancellationToken ct = default)
     {
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         List<PageRoleAccessRow> rows = await db.PageRoleAccess.AsNoTracking()
             .Where(r => r.PageKey == pageId).ToListAsync(ct).ConfigureAwait(false);
         return rows.Count == 0 ? null : rows.Where(r => r.Allowed).Select(r => r.Role).ToList();
@@ -286,7 +326,8 @@ public sealed class EfPageRoleAccessRepository
     public async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetAllAsync(
         CancellationToken ct = default)
     {
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         List<PageRoleAccessRow> rows = await db.PageRoleAccess.AsNoTracking().ToListAsync(ct).ConfigureAwait(false);
         return rows
             .GroupBy(r => r.PageKey, StringComparer.OrdinalIgnoreCase)
@@ -300,13 +341,19 @@ public sealed class EfPageRoleAccessRepository
 /// <summary>Resolves absence/correspondence student ownership against the students table.</summary>
 public sealed class EfAbsenceStudentResolver : IAbsenceStudentResolver
 {
-    private readonly IDbContextFactory<Pencil2DbContext> _factory;
+    private readonly AmbientDbScope _db;
 
-    public EfAbsenceStudentResolver(IDbContextFactory<Pencil2DbContext> factory) => _factory = factory;
+    public EfAbsenceStudentResolver(
+        IDbContextFactory<Pencil2DbContext> factory, AmbientDbScope? ambient = null)
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+        _db = ambient ?? new AmbientDbScope(factory);
+    }
 
     public AbsenceStudentOwner? Resolve(string studentCode, string schoolYear, string cycleCode)
     {
-        using Pencil2DbContext db = _factory.CreateDbContext();
+        using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         var row = db.Students.AsNoTracking()
             .Where(s => s.Code == studentCode && s.SchoolYear == schoolYear)
             .Select(s => new { s.Id, s.Code, s.CycleCode })
@@ -316,7 +363,8 @@ public sealed class EfAbsenceStudentResolver : IAbsenceStudentResolver
 
     public AbsenceStudentOwner? FindById(long id, string cycleCode)
     {
-        using Pencil2DbContext db = _factory.CreateDbContext();
+        using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         var row = db.Students.AsNoTracking().Where(s => s.Id == id)
             .Select(s => new { s.Id, s.Code, s.CycleCode }).FirstOrDefault();
         return row is null ? null : ToOwner(row.Id, row.Code, row.CycleCode, cycleCode);

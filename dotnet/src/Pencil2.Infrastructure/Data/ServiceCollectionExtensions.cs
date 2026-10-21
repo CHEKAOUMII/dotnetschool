@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
+using Pencil2.Application.Data;
 using Pencil2.Application.ImportCenter;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
@@ -42,8 +43,12 @@ public static class Pencil2ServiceCollectionExtensions
                 encryptionEnabled,
                 sp.GetService<TimeProvider>(),
                 sp.GetService<ICurrentUser>()));
-        // Repositories are transient: they only hold the (singleton) context factory
-        // and open a short-lived DbContext per operation; the WPF host has no request scope.
+        services.AddSingleton(sp =>
+            new AmbientDbScope(sp.GetRequiredService<IDbContextFactory<Pencil2DbContext>>()));
+        services.AddTransient<IUnitOfWork, EfUnitOfWork>();
+        // Repositories are transient: they hold the singleton ambient scope and lease
+        // a short-lived DbContext per operation, or the unit's context inside a unit;
+        // the WPF host has no request scope.
         services.AddTransient<IStudentRepository, EfStudentRepository>();
         services.AddTransient<IUnresolvedReferenceSink, EfUnresolvedReferenceStore>();
         services.AddTransient<IAliasWriter, EfAliasWriter>();

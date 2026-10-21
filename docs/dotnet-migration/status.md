@@ -42,8 +42,8 @@ Remove an entry in `AppComposition.AddPencil2Application` as each adapter lands.
 
 ## Hardening pass (2026-10-21)
 
-Tasks 1–9 of `hardening-plan.md` are complete. Full suite green at 1,316 tests (Domain 14, Application 730,
-Infrastructure 333, App 239).
+Tasks 1–10 of `hardening-plan.md` are complete. Full suite green at 1,323 tests (Domain 14, Application 730,
+Infrastructure 340, App 239).
 
 - Task 1: baseline remeasured — 32 tables, 1,235 tests.
 - Task 2: startup/design-time fail closed unless `PRAGMA cipher_version` proves SQLCipher is active.
@@ -64,3 +64,7 @@ Infrastructure 333, App 239).
   `IActorProvider` and no longer accept an `ActorContext`, so the VMs stopped passing one. A policy matrix, per-write
   viewer-forbidden tests, a UI toast test and a reflection architecture test guard the conversion; the remaining
   twelve write services are on the Task 12 allowlist (D-HP6).
+- Task 10: `IUnitOfWork`/`EfUnitOfWork`/`AmbientDbScope` provide one context and transaction per async flow;
+  students, identity, settings and the absence resolver lease that context (or their own short-lived one when no
+  unit is active). Nested units join the outer one, audit rows roll back with it, and the user-admin multi-row
+  writes now join a caller's unit instead of opening their own transaction (D-HP7).

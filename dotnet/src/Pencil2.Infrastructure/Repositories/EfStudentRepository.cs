@@ -10,27 +10,31 @@ namespace Pencil2.Infrastructure.Repositories;
 
 /// <summary>
 /// EF implementation of <see cref="IStudentRepository"/> (students, movements,
-/// files). Short-lived contexts per operation; the global filter excludes
-/// soft-deleted rows and the audit interceptor writes audit rows + timestamps.
+/// files). Each operation leases a context from the ambient scope: a short-lived
+/// context of its own, or the unit-of-work context when one is active. The global
+/// filter excludes soft-deleted rows and the audit interceptor writes audit rows +
+/// timestamps.
 /// </summary>
 public sealed class EfStudentRepository : IStudentRepository
 {
-    private readonly IDbContextFactory<Pencil2DbContext> _factory;
+    private readonly AmbientDbScope _db;
     private readonly IUnresolvedReferenceSink? _unresolved;
 
     public EfStudentRepository(
         IDbContextFactory<Pencil2DbContext> factory,
-        IUnresolvedReferenceSink? unresolved = null)
+        IUnresolvedReferenceSink? unresolved = null,
+        AmbientDbScope? ambient = null)
     {
         ArgumentNullException.ThrowIfNull(factory);
-        _factory = factory;
+        _db = ambient ?? new AmbientDbScope(factory);
         _unresolved = unresolved;
     }
 
     public async Task<(IReadOnlyList<Student> Rows, int Total)> ListPagedAsync(
         string schoolYear, string cycleCode, int pageSize, int offset, CancellationToken ct = default)
     {
-        using Pencil2DbContext context = _factory.CreateDbContext();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
         IQueryable<Student> query = context.Students
             .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode);
         int total = await query.CountAsync(ct).ConfigureAwait(false);
@@ -43,7 +47,8 @@ public sealed class EfStudentRepository : IStudentRepository
     public async Task<IReadOnlyList<Student>> ListByYearAsync(
         string schoolYear, string cycleCode, CancellationToken ct = default)
     {
-        using Pencil2DbContext context = _factory.CreateDbContext();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
         return await context.Students
             .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode)
             .OrderBy(s => s.Section).ThenBy(s => s.FullName)
@@ -53,7 +58,8 @@ public sealed class EfStudentRepository : IStudentRepository
     public async Task<IReadOnlyList<Student>> GetActiveCodesAsync(
         string schoolYear, string cycleCode, CancellationToken ct = default)
     {
-        using Pencil2DbContext context = _factory.CreateDbContext();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
         return await context.Students
             .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode && s.Status == StudentStatus.Active)
             .OrderBy(s => s.Section).ThenBy(s => s.FullName)
@@ -63,14 +69,16 @@ public sealed class EfStudentRepository : IStudentRepository
     public async Task<Student?> GetByCodeAsync(
         string code, string schoolYear, string cycleCode, CancellationToken ct = default)
     {
-        using Pencil2DbContext context = _factory.CreateDbContext();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
         return await context.Students.FirstOrDefaultAsync(
             s => s.Code == code && s.SchoolYear == schoolYear && s.CycleCode == cycleCode, ct).ConfigureAwait(false);
     }
 
     public async Task<Student?> GetByIdAsync(long id, string cycleCode, CancellationToken ct = default)
     {
-        using Pencil2DbContext context = _factory.CreateDbContext();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
         return await ByIdAsync(context, id, cycleCode, ct).ConfigureAwait(false);
     }
 
@@ -78,7 +86,8 @@ public sealed class EfStudentRepository : IStudentRepository
         string schoolYear, string cycleCode, string name, string className, string code,
         CancellationToken ct = default)
     {
-        using Pencil2DbContext context = _factory.CreateDbContext();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
         IQueryable<Student> query = context.Students
             .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode);
         if (!string.IsNullOrWhiteSpace(name))
@@ -115,7 +124,8 @@ public sealed class EfStudentRepository : IStudentRepository
     public async Task<IReadOnlyList<CodeIndexEntry>> ListCodeIndexAsync(
         string schoolYear, string cycleCode, CancellationToken ct = default)
     {
-        using Pencil2DbContext context = _factory.CreateDbContext();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
         return await context.Students
             .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode)
             .OrderBy(s => s.Code)
@@ -125,7 +135,8 @@ public sealed class EfStudentRepository : IStudentRepository
 
     public async Task<IReadOnlySet<string>> ListCodesAnyCycleAsync(string schoolYear, CancellationToken ct = default)
     {
-        using Pencil2DbContext context = _factory.CreateDbContext();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
         List<string> codes = await context.Students.IgnoreQueryFilters()
             .Where(s => s.SchoolYear == schoolYear)
             .Select(s => s.Code)
@@ -136,7 +147,8 @@ public sealed class EfStudentRepository : IStudentRepository
 
     public async Task<int> CountTotalAsync(string schoolYear, string cycleCode, CancellationToken ct = default)
     {
-        using Pencil2DbContext context = _factory.CreateDbContext();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
         return await context.Students
             .CountAsync(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode, ct).ConfigureAwait(false);
     }
@@ -144,7 +156,8 @@ public sealed class EfStudentRepository : IStudentRepository
     public async Task<IReadOnlyList<(string? Gender, int Count)>> CountByGenderAsync(
         string schoolYear, string cycleCode, CancellationToken ct = default)
     {
-        using Pencil2DbContext context = _factory.CreateDbContext();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
         return await context.Students
             .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode)
             .GroupBy(s => s.Gender)
@@ -155,7 +168,8 @@ public sealed class EfStudentRepository : IStudentRepository
     public async Task<IReadOnlyList<(string? Section, int Count)>> CountBySectionAsync(
         string schoolYear, string cycleCode, CancellationToken ct = default)
     {
-        using Pencil2DbContext context = _factory.CreateDbContext();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
         return await context.Students
             .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode)
             .GroupBy(s => s.Section)
@@ -166,7 +180,8 @@ public sealed class EfStudentRepository : IStudentRepository
     public async Task<IReadOnlyList<(string Section, string? Level)>> ListSectionLevelsAsync(
         string schoolYear, string cycleCode, CancellationToken ct = default)
     {
-        using Pencil2DbContext context = _factory.CreateDbContext();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
         List<(string Section, string Level)> pairs = await context.Students
             .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode &&
                 s.Section != null && s.Section.Trim() != string.Empty)
@@ -187,7 +202,8 @@ public sealed class EfStudentRepository : IStudentRepository
 
     public async Task<IReadOnlyList<string>> ListSchoolYearsAsync(CancellationToken ct = default)
     {
-        using Pencil2DbContext context = _factory.CreateDbContext();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
         return await context.Students
             .Where(s => !string.IsNullOrEmpty(s.SchoolYear))
             .Select(s => s.SchoolYear)
@@ -199,7 +215,8 @@ public sealed class EfStudentRepository : IStudentRepository
     {
         ArgumentNullException.ThrowIfNull(student);
         StampNormalizedName(student);
-        using Pencil2DbContext context = _factory.CreateDbContext();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
         context.Students.Add(student);
         await EnsureSectionsAsync(context, [student], student.CycleCode, ct).ConfigureAwait(false);
         await context.SaveChangesAsync(ct).ConfigureAwait(false);
@@ -210,7 +227,8 @@ public sealed class EfStudentRepository : IStudentRepository
         IReadOnlyList<StudentBulkUpsert> items, string cycleCode, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(items);
-        using Pencil2DbContext context = _factory.CreateDbContext();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
         int applied = 0;
         List<SkippedRow> skipped = new();
         // M35: one batched SELECT per 500 codes instead of one per student.
@@ -389,7 +407,8 @@ public sealed class EfStudentRepository : IStudentRepository
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(fields);
-        using Pencil2DbContext context = _factory.CreateDbContext();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
         Student? student = await ByIdAsync(context, id, cycleCode, ct).ConfigureAwait(false);
         if (student == null)
         {
@@ -416,7 +435,8 @@ public sealed class EfStudentRepository : IStudentRepository
 
     public async Task<int> SoftDeleteByIdAsync(long id, string cycleCode, CancellationToken ct = default)
     {
-        using Pencil2DbContext context = _factory.CreateDbContext();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
         Student? student = await ByIdAsync(context, id, cycleCode, ct).ConfigureAwait(false);
         if (student == null)
         {
@@ -435,7 +455,8 @@ public sealed class EfStudentRepository : IStudentRepository
 
     public async Task<int> SoftDeleteByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default)
     {
-        using Pencil2DbContext context = _factory.CreateDbContext();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
         List<Student> students = await context.Students
             .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode)
             .ToListAsync(ct).ConfigureAwait(false);
@@ -471,7 +492,8 @@ public sealed class EfStudentRepository : IStudentRepository
         string schoolYear, string cycleCode, string status, string section, string searchTerm,
         CancellationToken ct = default)
     {
-        using Pencil2DbContext context = _factory.CreateDbContext();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
         IQueryable<Student> baseQuery = context.Students
             .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode);
 
@@ -539,7 +561,8 @@ public sealed class EfStudentRepository : IStudentRepository
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(items);
-        using Pencil2DbContext context = _factory.CreateDbContext();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
         // M35: one batched SELECT (per 500 ids) instead of one per item.
         HashSet<int> ids = items
             .Where(i => i.StudentId > 0 && i.StudentId <= int.MaxValue)
@@ -581,7 +604,8 @@ public sealed class EfStudentRepository : IStudentRepository
     public async Task<IReadOnlyList<StudentMovementRow>> ListMovementsAsync(
         string schoolYear, string cycleCode, CancellationToken ct = default)
     {
-        using Pencil2DbContext context = _factory.CreateDbContext();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
         List<StudentMovement> movements = await context.StudentMovements
             .Where(m => m.SchoolYear == schoolYear && m.CycleCode == cycleCode)
             .OrderByDescending(m => m.MovementDate).ThenByDescending(m => m.Id)
@@ -602,7 +626,8 @@ public sealed class EfStudentRepository : IStudentRepository
     public async Task<MovementStats> GetMovementStatsAsync(
         string schoolYear, string cycleCode, CancellationToken ct = default)
     {
-        using Pencil2DbContext context = _factory.CreateDbContext();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
         List<MovementType> types = await context.StudentMovements
             .Where(m => m.SchoolYear == schoolYear && m.CycleCode == cycleCode)
             .Select(m => m.MovementType)
@@ -619,7 +644,8 @@ public sealed class EfStudentRepository : IStudentRepository
     {
         ArgumentNullException.ThrowIfNull(movement);
         string requestedCycle = movement.CycleCode;
-        using Pencil2DbContext context = _factory.CreateDbContext();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
         // --- STEP3-CYCLE-WHERE-BEGIN (owned by Step 3; keep at merge) ---
         Student? student = await context.Students.FirstOrDefaultAsync(
             s => s.Code == studentCode && s.SchoolYear == movement.SchoolYear && s.CycleCode == requestedCycle,
@@ -665,7 +691,8 @@ public sealed class EfStudentRepository : IStudentRepository
         // in-memory join (two full scans + per-student scan). Same filters,
         // same ordering, same docs-map semantics; grouping stays in memory
         // over one round trip.
-        using Pencil2DbContext context = _factory.CreateDbContext();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
         var flat = await (
             from s in context.Students.Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode)
             join f in context.StudentFiles.Where(f => f.SchoolYear == schoolYear && f.CycleCode == cycleCode)
@@ -688,7 +715,8 @@ public sealed class EfStudentRepository : IStudentRepository
         string studentCode, string schoolYear, string cycleCode, string docKey, bool isPresent,
         CancellationToken ct = default)
     {
-        using Pencil2DbContext context = _factory.CreateDbContext();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
         // --- STEP3-CYCLE-WHERE-BEGIN (owned by Step 3; keep at merge) ---
         Student? student = await context.Students.FirstOrDefaultAsync(
             s => s.Code == studentCode && s.SchoolYear == schoolYear && s.CycleCode == cycleCode,
@@ -732,7 +760,8 @@ public sealed class EfStudentRepository : IStudentRepository
         IReadOnlyList<FileUpsertItem> items, string cycleCode, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(items);
-        using Pencil2DbContext context = _factory.CreateDbContext();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
         int applied = 0;
         List<SkippedRow> skipped = new();
         // M35: batch students by code and files by student id (two SELECTs)
