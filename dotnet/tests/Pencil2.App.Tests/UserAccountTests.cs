@@ -213,7 +213,7 @@ public sealed class UserAccountTests
 
             // 6. Non-admin actor cannot create users
             ActorContext teacherActor = new(999, CycleCodes.Collegial, new HashSet<string> { WellKnownRoles.Teacher });
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            await Assert.ThrowsAsync<AuthorizationException>(() =>
                 userAdmin.CreateAsync(
                     new CreateUserRequest("ValidName", "valid@email.test", WellKnownRoles.Teacher, "ValidPass123!", [CycleCodes.Collegial]),
                     teacherActor));

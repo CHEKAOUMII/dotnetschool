@@ -1,5 +1,7 @@
 using System.Globalization;
+using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
+using Pencil2.Application.Tests.Auth;
 using Pencil2.Domain.Students;
 using Xunit;
 
@@ -302,15 +304,18 @@ public sealed class StudentListFilteringTests
 public sealed class StudentListQueryServiceTests
 {
     private static readonly ActorContext Actor = new(7, "C", new HashSet<string> { "admin" });
+    private static readonly StubActorProvider Provider = new(Actor);
 
     [Fact]
     public async Task QueryAsyncRequiresCycle()
     {
         FakeStudentRepository repo = new([]);
-        StudentListQueryService service = new(repo);
+        StudentListQueryService service = new(
+            repo, new StubActorProvider(new ActorContext(7, " ", new HashSet<string>())));
 
-        await Assert.ThrowsAsync<StudentValidationException>(() =>
-            service.QueryAsync(new StudentListFilter(), "2025/2026", new ActorContext(7, " ", new HashSet<string>())));
+        AuthorizationException error = await Assert.ThrowsAsync<AuthorizationException>(() =>
+            service.QueryAsync(new StudentListFilter(), "2025/2026"));
+        Assert.Equal(AuthorizationErrorCodes.CycleRequired, error.Code);
     }
 
     [Fact]
@@ -322,12 +327,11 @@ public sealed class StudentListQueryServiceTests
             FakeStudent(2, "M2", "بدر", "m", "S1", "الأولى"),
             FakeStudent(3, "M3", "أحمد", "f", "S2", "الثانية"),
         ]);
-        StudentListQueryService service = new(repo);
+        StudentListQueryService service = new(repo, Provider);
 
         PagedResult<StudentDto> paged = await service.QueryAsync(
             new StudentListFilter(Text: "", Level: "الأولى", SortColumn: StudentListSortColumns.FullName),
-            "2025/2026",
-            Actor);
+            "2025/2026");
 
         Assert.Equal(2, paged.Total);
         Assert.Equal(["بدر", "كريم"], paged.Rows.Select(s => s.FullName).ToList());
@@ -339,10 +343,10 @@ public sealed class StudentListQueryServiceTests
         List<Student> students = Enumerable.Range(1, 30)
             .Select(i => FakeStudent(i, $"M{i}", $"طالب {i}", "m", "S1", "الأولى"))
             .ToList();
-        StudentListQueryService service = new(new FakeStudentRepository(students));
+        StudentListQueryService service = new(new FakeStudentRepository(students), Provider);
 
         IReadOnlyList<StudentDto> all = await service.ListAllAsync(
-            new StudentListFilter(ClassName: "S1"), "2025/2026", Actor);
+            new StudentListFilter(ClassName: "S1"), "2025/2026");
 
         Assert.Equal(30, all.Count);
     }
@@ -355,9 +359,9 @@ public sealed class StudentListQueryServiceTests
             FakeStudent(1, "M1", "أ", "m", "S1", "الأولى"),
             FakeStudent(2, "M2", "ب", "f", "S2", ""),
         ]);
-        StudentListQueryService service = new(repo);
+        StudentListQueryService service = new(repo, Provider);
 
-        StudentListFilterOptions options = await service.GetFilterOptionsAsync("2025/2026", Actor);
+        StudentListFilterOptions options = await service.GetFilterOptionsAsync("2025/2026");
 
         Assert.Equal(["الأولى"], options.Levels.ToList());
         Assert.Equal(["S1", "S2"], options.Classes.ToList());
@@ -368,10 +372,10 @@ public sealed class StudentListQueryServiceTests
     public async Task QueryAsyncQueryServiceBackingLoadsTheSameRoster()
     {
         FakeStudentRepository repo = new([FakeStudent(1, "M1", "أحمد", "m", "S1", "الأولى")]);
-        StudentListQueryService service = new(new StudentQueryService(repo));
+        StudentListQueryService service = new(new StudentQueryService(repo, Provider), Provider);
 
         PagedResult<StudentDto> paged = await service.QueryAsync(
-            new StudentListFilter(Text: "أحمد"), "2025/2026", Actor);
+            new StudentListFilter(Text: "أحمد"), "2025/2026");
 
         Assert.Equal(1, paged.Total);
     }

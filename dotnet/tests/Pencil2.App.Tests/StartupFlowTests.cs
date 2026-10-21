@@ -54,7 +54,7 @@ public sealed class StartupFlowTests
 
         // A page VM works end to end on the encrypted DB (empty list, no throw).
         StudentQueryService students = host.Services.GetRequiredService<StudentQueryService>();
-        PagedResult<StudentDto> page = await students.ListPagedAsync("2025/2026", 1, 20, session.Current);
+        PagedResult<StudentDto> page = await students.ListPagedAsync("2025/2026", 1, 20);
         Assert.Equal(0, page.Total);
     }
 

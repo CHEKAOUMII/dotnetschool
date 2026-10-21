@@ -4,6 +4,7 @@
 
 using System.Windows.Input;
 using Pencil2.App.Students;
+using Pencil2.Application.Auth;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
 

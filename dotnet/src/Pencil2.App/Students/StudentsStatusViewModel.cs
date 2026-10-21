@@ -14,17 +14,15 @@ public sealed class StudentsStatusViewModel : ViewModelBase
     private readonly StudentQueryService _queries;
     private readonly StudentCommandService _commands;
     private readonly IStudentStatusExcelExporter _exporter;
-    private readonly IActorProvider _actor;
     private readonly IUserPrompts _prompts;
 
     public StudentsStatusViewModel(
         StudentQueryService queries, StudentCommandService commands,
-        IStudentStatusExcelExporter exporter, IActorProvider actor, IUserPrompts prompts)
+        IStudentStatusExcelExporter exporter, IUserPrompts prompts)
     {
         _queries = queries;
         _commands = commands;
         _exporter = exporter;
-        _actor = actor;
         _prompts = prompts;
         LoadCommand = new AsyncRelayCommand(_ => LoadAsync(_));
         ExportCommand = new AsyncRelayCommand(_ => ExportAsync(_), () => Rows.Count > 0);
@@ -123,7 +121,7 @@ public sealed class StudentsStatusViewModel : ViewModelBase
         try
         {
             var result = await _queries.GetByStatusAsync(
-                SchoolYear, StatusFilter, SectionFilter, SearchTerm, _actor.Current, ct);
+                SchoolYear, StatusFilter, SectionFilter, SearchTerm, ct);
             Rows = result.Rows;
             Summary = result.Summary;
             SelectedIds = Array.Empty<long>();
@@ -150,7 +148,7 @@ public sealed class StudentsStatusViewModel : ViewModelBase
         try
         {
             int count = await _commands.UpdateStatusBulkAsync(
-                SelectedIds.Select(id => (id, TargetStatus)).ToList(), _actor.Current, ct);
+                SelectedIds.Select(id => (id, TargetStatus)).ToList(), ct);
             _prompts.Toast($"تم تحديث وضعية {count} تلميذ");
             await LoadAsync(ct);
         }

@@ -12,16 +12,13 @@ public sealed class StudentCardViewModel : ViewModelBase
 {
     private readonly IStudentCardQuery _cards;
     private readonly StudentQueryService _students;
-    private readonly IActorProvider _actor;
     private readonly IUserPrompts _prompts;
 
     public StudentCardViewModel(
-        IStudentCardQuery cards, StudentQueryService students,
-        IActorProvider actor, IUserPrompts prompts)
+        IStudentCardQuery cards, StudentQueryService students, IUserPrompts prompts)
     {
         _cards = cards;
         _students = students;
-        _actor = actor;
         _prompts = prompts;
         LoadCommand = new AsyncRelayCommand(_ => LoadAsync(_));
         CloseCommand = new AsyncRelayCommand(_ =>
@@ -90,7 +87,7 @@ public sealed class StudentCardViewModel : ViewModelBase
         IsBusy = true;
         try
         {
-            var student = await _students.GetByCodeAsync(StudentCode, SchoolYear, _actor.Current, ct);
+            var student = await _students.GetByCodeAsync(StudentCode, SchoolYear, ct);
             if (student is null)
             {
                 Card = null;
@@ -99,7 +96,7 @@ public sealed class StudentCardViewModel : ViewModelBase
                 return;
             }
 
-            Card = await _cards.BuildAsync(student, SchoolYear, _actor.Current, ct);
+            Card = await _cards.BuildAsync(student, SchoolYear, ct);
             NotFound = false;
         }
         catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }

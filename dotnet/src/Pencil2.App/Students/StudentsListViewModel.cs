@@ -10,6 +10,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using Pencil2.App.Navigation;
+using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
 
 namespace Pencil2.App.Students;
@@ -19,12 +20,6 @@ public interface IUserPrompts
 {
     Task<bool> ConfirmAsync(string title, string message, CancellationToken ct = default);
     void Toast(string message, bool isError = false);
-}
-
-/// <summary>Session-resolved actor for the current view. Shell implements this.</summary>
-public interface IActorProvider
-{
-    ActorContext Current { get; }
 }
 
 public abstract class ViewModelBase : INotifyPropertyChanged, IDirtyAware
@@ -155,8 +150,8 @@ public sealed class StudentsListViewModel : ViewModelBase, Pencil2.App.Navigatio
         _commands = commands;
         _actor = actor;
         _prompts = prompts;
-        _listQueries = listQueries ?? new StudentListQueryService(queries);
-        _cardQuery = cardQuery ?? new StudentCardQuery(absences, grades, ruleSets);
+        _listQueries = listQueries ?? new StudentListQueryService(queries, actor);
+        _cardQuery = cardQuery ?? new StudentCardQuery(actor, absences, grades, ruleSets);
         _filterStore = filterStore ?? new JsonStudentListFilterStore();
         _printer = printer ?? new FlowDocumentStudentListPrintService();
         _navigation = navigation;
@@ -440,13 +435,12 @@ public sealed class StudentsListViewModel : ViewModelBase, Pencil2.App.Navigatio
             // the stored students.level alone leaves the level filter empty
             // whenever that column is blank.
             string year = SchoolYear;
-            ActorContext actor = _actor.Current;
             (List<StudentDto> roster, StudentListFilterOptions options) = await Task.Run(async () =>
             {
-                List<StudentDto> rows = (await _listQueries.ListAllAsync(new StudentListFilter(), year, actor, ct)
+                List<StudentDto> rows = (await _listQueries.ListAllAsync(new StudentListFilter(), year, ct)
                     .ConfigureAwait(false)).ToList();
                 StudentListFilterOptions filterOptions = await _listQueries
-                    .GetFilterOptionsAsync(year, actor, ct).ConfigureAwait(false);
+                    .GetFilterOptionsAsync(year, ct).ConfigureAwait(false);
                 return (rows, filterOptions);
             }, ct).ConfigureAwait(true);
             _roster = roster;
@@ -540,7 +534,7 @@ public sealed class StudentsListViewModel : ViewModelBase, Pencil2.App.Navigatio
         Card = null;
         try
         {
-            Card = await _cardQuery.BuildAsync(student, SchoolYear, _actor.Current, ct).ConfigureAwait(true);
+            Card = await _cardQuery.BuildAsync(student, SchoolYear, ct).ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -652,7 +646,7 @@ public sealed class StudentsListViewModel : ViewModelBase, Pencil2.App.Navigatio
         IsBusy = true;
         try
         {
-            var (success, error, deleted) = await _commands.DeleteAsync(student.Id, _actor.Current, ct);
+            var (success, error, deleted) = await _commands.DeleteAsync(student.Id, ct);
             if (!success || deleted == 0)
             {
                 _prompts.Toast(error ?? "لم يتم الحذف", isError: true);

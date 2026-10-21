@@ -114,10 +114,10 @@ public sealed class UserAdminGuardTests
     public void ViewerChecksIgnoreCase()
     {
         ActorContext viewer = new(1, "C", new HashSet<string> { "Viewer" });
-        Assert.Throws<UnauthorizedAccessException>(viewer.RequireWriteRole);
+        Assert.Throws<AuthorizationException>(() => AccessPolicy.Require(viewer, Permission.Write));
 
         ActorContext admin = new(1, "C", new HashSet<string> { "ADMIN" });
-        admin.RequireAdmin();
+        AccessPolicy.Require(admin, Permission.Admin);
 
         ImportContext import = new(
             "2025-2026", "I", "secondary_collegial", 1,

@@ -2,6 +2,7 @@ using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Settings;
 using Pencil2.App.Students;
+using Pencil2.Application.Auth;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
 using Xunit;
@@ -80,7 +81,7 @@ public sealed class SchoolIdentityViewModelTests
     }
 
     [Fact]
-    public async Task NonAdminSaveThrowsUnauthorizedException()
+    public async Task NonAdminSaveThrowsAuthorizationException()
     {
         FakeSchoolIdentityStore store = new();
         FakeActorProvider actor = new(new ActorContext(2, "college", new HashSet<string> { "teacher" }));
@@ -88,7 +89,7 @@ public sealed class SchoolIdentityViewModelTests
         TrackingSchoolYearProvider yearProvider = new();
 
         SchoolIdentityViewModel vm = new(store, actor, prompts, yearProvider);
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => vm.SaveAsync());
+        await Assert.ThrowsAsync<AuthorizationException>(() => vm.SaveAsync());
     }
 
     [Fact]

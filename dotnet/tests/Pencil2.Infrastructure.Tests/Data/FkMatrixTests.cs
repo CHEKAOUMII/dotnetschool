@@ -11,6 +11,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Absences;
 using Pencil2.Domain.Grading;
@@ -32,6 +33,14 @@ public sealed class FkMatrixTests
     private const string Year = "2025/2026";
     private const string TestCycle = "C";
     private const string OtherCycle = "Q";
+
+    private static readonly StubActorProvider ActorProvider =
+        new(new ActorContext(7, TestCycle, new HashSet<string> { "admin" }));
+
+    private sealed class StubActorProvider(ActorContext actor) : IActorProvider
+    {
+        public ActorContext Current { get; } = actor;
+    }
 
     // --- Scratch model: production Step 3 configs plus test-only scaffolding
     // for the legacy [exists] matrix rows (teachers / rule-sets / profiles).
@@ -1216,14 +1225,13 @@ public sealed class FkMatrixTests
             ["S1"] = "DERIVED1",
             ["S2"] = "DERIVED2",
         };
-        StudentListQueryService service = new(repo, new StubSectionLevelProvider(derived));
-        ActorContext actor = new(7, TestCycle, new HashSet<string> { "admin" });
+        StudentListQueryService service = new(repo, ActorProvider, new StubSectionLevelProvider(derived));
 
         PagedResult<StudentDto> paged = await service.QueryAsync(
-            new StudentListFilter(Level: "DERIVED2"), Year, actor);
+            new StudentListFilter(Level: "DERIVED2"), Year);
         Assert.Equal([2], paged.Rows.Select(s => s.Id).ToList());
 
-        StudentListFilterOptions options = await service.GetFilterOptionsAsync(Year, actor);
+        StudentListFilterOptions options = await service.GetFilterOptionsAsync(Year);
         Assert.Equal(["DERIVED1", "DERIVED2"], options.Levels.OrderBy(l => l, StringComparer.Ordinal).ToList());
     }
 
@@ -1233,11 +1241,10 @@ public sealed class FkMatrixTests
         List<Student> rows = [NewMatrixStudent("V1", section: "S1")];
         rows[0].Id = 1;
         rows[0].Level = "STORED";
-        StudentListQueryService service = new(new CapturingStudentRepository(rows));
-        ActorContext actor = new(7, TestCycle, new HashSet<string> { "admin" });
+        StudentListQueryService service = new(new CapturingStudentRepository(rows), ActorProvider);
 
         PagedResult<StudentDto> paged = await service.QueryAsync(
-            new StudentListFilter(Level: "STORED"), Year, actor);
+            new StudentListFilter(Level: "STORED"), Year);
         Assert.Equal([1], paged.Rows.Select(s => s.Id).ToList());
     }
 
@@ -1251,12 +1258,10 @@ public sealed class FkMatrixTests
     public async Task UpdateAsyncIgnoresLevelField()
     {
         CapturingStudentRepository repo = new();
-        StudentCommandService commands = new(repo);
-        ActorContext actor = new(7, TestCycle, new HashSet<string> { "admin" });
+        StudentCommandService commands = new(repo, ActorProvider);
         var (success, error, updated) = await commands.UpdateAsync(
             1,
-            new Dictionary<string, object?> { ["level"] = "L9", ["full_name"] = "New Name" },
-            actor);
+            new Dictionary<string, object?> { ["level"] = "L9", ["full_name"] = "New Name" });
         Assert.True(success);
         Assert.Null(error);
         Assert.Equal(1, updated);
@@ -1269,10 +1274,9 @@ public sealed class FkMatrixTests
     public async Task UpdateAsyncWithOnlyLevelReturnsNoValidFields()
     {
         CapturingStudentRepository repo = new();
-        StudentCommandService commands = new(repo);
-        ActorContext actor = new(7, TestCycle, new HashSet<string> { "admin" });
+        StudentCommandService commands = new(repo, ActorProvider);
         var (success, error, updated) = await commands.UpdateAsync(
-            1, new Dictionary<string, object?> { ["level"] = "L9" }, actor);
+            1, new Dictionary<string, object?> { ["level"] = "L9" });
         Assert.False(success);
         Assert.Equal("No valid fields to update", error);
         Assert.Equal(0, updated);
@@ -1283,11 +1287,9 @@ public sealed class FkMatrixTests
     public async Task CreateAsyncIgnoresLevel()
     {
         CapturingStudentRepository repo = new();
-        StudentCommandService commands = new(repo);
-        ActorContext actor = new(7, TestCycle, new HashSet<string> { "admin" });
+        StudentCommandService commands = new(repo, ActorProvider);
         await commands.CreateAsync(
-            new CreateStudentRequest("M1", "Name", null, null, null, null, "S1", "L9", null, Year, null, null),
-            actor);
+            new CreateStudentRequest("M1", "Name", null, null, null, null, "S1", "L9", null, Year, null, null));
         Assert.NotNull(repo.Inserted);
         Assert.Equal(string.Empty, repo.Inserted.Level);
     }
@@ -1296,13 +1298,11 @@ public sealed class FkMatrixTests
     public async Task BulkUpsertAsyncIgnoresLevel()
     {
         CapturingStudentRepository repo = new();
-        StudentCommandService commands = new(repo);
-        ActorContext actor = new(7, TestCycle, new HashSet<string> { "admin" });
+        StudentCommandService commands = new(repo, ActorProvider);
         await commands.BulkUpsertAsync(
         [
             new CreateStudentRequest("M1", "Name", null, null, null, null, "S1", "L9", null, Year, null, null),
-        ],
-            actor);
+        ]);
         Assert.NotNull(repo.Upserted);
         Assert.All(repo.Upserted, s => Assert.Equal(string.Empty, s.Student.Level));
     }

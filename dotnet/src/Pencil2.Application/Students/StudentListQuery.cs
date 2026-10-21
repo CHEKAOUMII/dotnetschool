@@ -6,6 +6,7 @@
 // PAGE_SIZE 25, totalPages 1 when empty (PQ-4).
 
 using System.Globalization;
+using Pencil2.Application.Auth;
 using Pencil2.Domain.Students;
 
 namespace Pencil2.Application.Students;
@@ -386,14 +387,14 @@ public interface ISectionLevelProvider
 public interface IStudentListQueryService
 {
     Task<PagedResult<StudentDto>> QueryAsync(
-        StudentListFilter filter, string schoolYear, ActorContext actor, CancellationToken ct = default);
+        StudentListFilter filter, string schoolYear, CancellationToken ct = default);
 
     /// <summary>All filtered + sorted rows (print preview prints every filtered row).</summary>
     Task<IReadOnlyList<StudentDto>> ListAllAsync(
-        StudentListFilter filter, string schoolYear, ActorContext actor, CancellationToken ct = default);
+        StudentListFilter filter, string schoolYear, CancellationToken ct = default);
 
     Task<StudentListFilterOptions> GetFilterOptionsAsync(
-        string schoolYear, ActorContext actor, CancellationToken ct = default);
+        string schoolYear, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -408,46 +409,55 @@ public sealed class StudentListQueryService : IStudentListQueryService
 
     private readonly IStudentRepository? _repo;
     private readonly StudentQueryService? _queries;
+    private readonly IActorProvider _actor;
 
     // --- STEP3-DERIVE-LEVEL-BEGIN (owned by Step 3; keep at merge) ---
     private readonly ISectionLevelProvider? _sections;
 
-    public StudentListQueryService(IStudentRepository repo, ISectionLevelProvider? sections = null)
+    public StudentListQueryService(
+        IStudentRepository repo, IActorProvider actor, ISectionLevelProvider? sections = null)
     {
+        ArgumentNullException.ThrowIfNull(repo);
+        ArgumentNullException.ThrowIfNull(actor);
         _repo = repo;
+        _actor = actor;
         _sections = sections;
     }
 
     /// <summary>Loads the roster through <see cref="StudentQueryService"/> (same scope).</summary>
-    public StudentListQueryService(StudentQueryService queries, ISectionLevelProvider? sections = null)
+    public StudentListQueryService(
+        StudentQueryService queries, IActorProvider actor, ISectionLevelProvider? sections = null)
     {
+        ArgumentNullException.ThrowIfNull(queries);
+        ArgumentNullException.ThrowIfNull(actor);
         _queries = queries;
+        _actor = actor;
         _sections = sections;
     }
     // --- STEP3-DERIVE-LEVEL-END ---
 
     public async Task<PagedResult<StudentDto>> QueryAsync(
-        StudentListFilter filter, string schoolYear, ActorContext actor, CancellationToken ct = default)
+        StudentListFilter filter, string schoolYear, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filter);
-        List<StudentDto> sorted = await QuerySortedAsync(filter, schoolYear, actor, ct).ConfigureAwait(false);
+        List<StudentDto> sorted = await QuerySortedAsync(filter, schoolYear, ct).ConfigureAwait(false);
         return StudentListFiltering.Page(sorted, filter.Page, filter.PageSize);
     }
 
     public async Task<IReadOnlyList<StudentDto>> ListAllAsync(
-        StudentListFilter filter, string schoolYear, ActorContext actor, CancellationToken ct = default)
+        StudentListFilter filter, string schoolYear, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filter);
-        return await QuerySortedAsync(filter, schoolYear, actor, ct).ConfigureAwait(false);
+        return await QuerySortedAsync(filter, schoolYear, ct).ConfigureAwait(false);
     }
 
     public async Task<StudentListFilterOptions> GetFilterOptionsAsync(
-        string schoolYear, ActorContext actor, CancellationToken ct = default)
+        string schoolYear, CancellationToken ct = default)
     {
-        List<StudentDto> roster = await LoadRosterAsync(schoolYear, actor, ct).ConfigureAwait(false);
+        List<StudentDto> roster = await LoadRosterAsync(schoolYear, ct).ConfigureAwait(false);
         Dictionary<string, string> map = StudentListFiltering.SectionLevelMap(roster);
         // --- STEP3-DERIVE-LEVEL: sections-derived map when a provider is wired ---
-        IReadOnlyDictionary<string, string>? derived = await LoadDerivedLevelsAsync(schoolYear, actor, ct).ConfigureAwait(false);
+        IReadOnlyDictionary<string, string>? derived = await LoadDerivedLevelsAsync(schoolYear, ct).ConfigureAwait(false);
         return new StudentListFilterOptions(
             StudentListFiltering.DistinctLevels(roster, map, derived),
             StudentListFiltering.DistinctClasses(roster, string.Empty, map, derived),
@@ -456,12 +466,12 @@ public sealed class StudentListQueryService : IStudentListQueryService
     }
 
     private async Task<List<StudentDto>> QuerySortedAsync(
-        StudentListFilter filter, string schoolYear, ActorContext actor, CancellationToken ct)
+        StudentListFilter filter, string schoolYear, CancellationToken ct)
     {
-        List<StudentDto> roster = await LoadRosterAsync(schoolYear, actor, ct).ConfigureAwait(false);
+        List<StudentDto> roster = await LoadRosterAsync(schoolYear, ct).ConfigureAwait(false);
         Dictionary<string, string> map = StudentListFiltering.SectionLevelMap(roster);
         // --- STEP3-DERIVE-LEVEL: sections-derived map when a provider is wired ---
-        IReadOnlyDictionary<string, string>? derived = await LoadDerivedLevelsAsync(schoolYear, actor, ct).ConfigureAwait(false);
+        IReadOnlyDictionary<string, string>? derived = await LoadDerivedLevelsAsync(schoolYear, ct).ConfigureAwait(false);
         IReadOnlyList<StudentDto> filtered = StudentListFiltering.Apply(
             roster, filter.Text, filter.Level, filter.ClassName, filter.Gender, map, derived);
         return StudentListFiltering.Sort(filtered, filter.SortColumn, filter.SortDescending);
@@ -469,7 +479,7 @@ public sealed class StudentListQueryService : IStudentListQueryService
 
     // --- STEP3-DERIVE-LEVEL-BEGIN (owned by Step 3; keep at merge) ---
     private async Task<IReadOnlyDictionary<string, string>?> LoadDerivedLevelsAsync(
-        string schoolYear, ActorContext actor, CancellationToken ct)
+        string schoolYear, CancellationToken ct)
     {
         if (_sections is null)
         {
@@ -477,23 +487,23 @@ public sealed class StudentListQueryService : IStudentListQueryService
         }
 
         string year = StudentValidation.NormalizeYear(schoolYear);
-        string cycle = actor.RequireCycle();
+        string cycle = AccessPolicy.RequireCycle(_actor.Current);
         return await _sections.GetLevelsAsync(year, cycle, ct).ConfigureAwait(false);
     }
     // --- STEP3-DERIVE-LEVEL-END ---
 
     private async Task<List<StudentDto>> LoadRosterAsync(
-        string schoolYear, ActorContext actor, CancellationToken ct)
+        string schoolYear, CancellationToken ct)
     {
         if (_repo is not null)
         {
-            string cycle = actor.RequireCycle();
+            string cycle = AccessPolicy.RequireCycle(_actor.Current);
             IReadOnlyList<Student> rows = await _repo
                 .ListByYearAsync(StudentValidation.NormalizeYear(schoolYear), cycle, ct)
                 .ConfigureAwait(false);
             return rows.Select(StudentMapper.ToDto).ToList();
         }
 
-        return (await _queries!.ListByYearAsync(schoolYear, actor, ct).ConfigureAwait(false)).ToList();
+        return (await _queries!.ListByYearAsync(schoolYear, ct).ConfigureAwait(false)).ToList();
     }
 }

@@ -10,6 +10,7 @@ using Microsoft.Win32;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Students;
+using Pencil2.Application.Auth;
 using Pencil2.App.Timetable;
 using AsyncRelayCommand = Pencil2.App.Timetable.AsyncRelayCommand;
 using RelayCommand = Pencil2.App.Timetable.RelayCommand;

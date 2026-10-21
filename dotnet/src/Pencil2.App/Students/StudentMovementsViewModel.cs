@@ -11,16 +11,13 @@ public sealed class StudentMovementsViewModel : ViewModelBase
 {
     private readonly StudentQueryService _queries;
     private readonly StudentCommandService _commands;
-    private readonly IActorProvider _actor;
     private readonly IUserPrompts _prompts;
 
     public StudentMovementsViewModel(
-        StudentQueryService queries, StudentCommandService commands,
-        IActorProvider actor, IUserPrompts prompts)
+        StudentQueryService queries, StudentCommandService commands, IUserPrompts prompts)
     {
         _queries = queries;
         _commands = commands;
-        _actor = actor;
         _prompts = prompts;
         LoadCommand = new AsyncRelayCommand(_ => LoadAsync(_));
         AddCommand = new AsyncRelayCommand(_ => AddAsync(_));
@@ -65,8 +62,8 @@ public sealed class StudentMovementsViewModel : ViewModelBase
         IsBusy = true;
         try
         {
-            Rows = await _queries.ListMovementsAsync(SchoolYear, _actor.Current, ct);
-            Stats = await _queries.GetMovementStatsAsync(SchoolYear, _actor.Current, ct);
+            Rows = await _queries.ListMovementsAsync(SchoolYear, ct);
+            Stats = await _queries.GetMovementStatsAsync(SchoolYear, ct);
         }
         catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
         finally { IsBusy = false; }
@@ -78,8 +75,7 @@ public sealed class StudentMovementsViewModel : ViewModelBase
         try
         {
             await _commands.AddMovementAsync(new AddMovementRequest(
-                StudentCode, MovementType, FromSection, ToSection, MovementDate, Notes, SchoolYear),
-                _actor.Current, ct);
+                StudentCode, MovementType, FromSection, ToSection, MovementDate, Notes, SchoolYear), ct);
             _prompts.Toast("تم تسجيل الحركة");
             StudentCode = string.Empty;
             Notes = null;

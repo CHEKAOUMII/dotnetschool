@@ -72,6 +72,7 @@ public static class AppComposition
         services.AddTransient<ISectionLevelProvider, SectionLevelProvider>();
         services.AddTransient<IStudentListQueryService>(sp => new StudentListQueryService(
             sp.GetRequiredService<StudentQueryService>(),
+            sp.GetRequiredService<IActorProvider>(),
             sp.GetRequiredService<ISectionLevelProvider>()));
         // Unresolved-reference worklist (re-resolve callback unwired: no runtime
         // re-import API exists; Accept/Reject/Refresh are fully functional).

@@ -1,5 +1,6 @@
 using Pencil2.App.Navigation;
 using Pencil2.App.Students;
+using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Students;
 using Xunit;
@@ -32,7 +33,8 @@ public sealed class StudentsListViewModelTests
         bool listThrows = false,
         ISchoolYearProvider? yearProvider = null,
         string schoolYear = "2025/2026",
-        IReadOnlyDictionary<string, string>? derivedLevels = null)
+        IReadOnlyDictionary<string, string>? derivedLevels = null,
+        ActorContext? actor = null)
     {
         queries = new FakeListQueries(roster, listThrows, derivedLevels);
         store = new FakeFilterStore(saved ?? new StudentListFilterState());
@@ -40,10 +42,11 @@ public sealed class StudentsListViewModelTests
         navigation = new FakeNavigation();
         prompts = new FakePrompts();
         FakeStudentRepository repo = new();
+        FakeActor provider = new(actor);
         return new StudentsListViewModel(
-            new StudentQueryService(repo),
-            new StudentCommandService(repo),
-            new FakeActor(),
+            new StudentQueryService(repo, provider),
+            new StudentCommandService(repo, provider),
+            provider,
             prompts,
             listQueries: queries,
             cardQuery: new FakeCardQuery(),
@@ -326,6 +329,21 @@ public sealed class StudentsListViewModelTests
     }
 
     [Fact]
+    public async Task ViewerDeleteSurfacesTheAuthorizationMessageAsAToast()
+    {
+        StudentDto student = Dto(1, "M1", "أحمد");
+        ActorContext viewer = new(9, "C", new HashSet<string> { "viewer" });
+        StudentsListViewModel vm = Create(
+            [student], out _, out _, out _, out _, out FakePrompts? prompts, actor: viewer);
+        await vm.LoadAsync();
+        vm.Selected = vm.Rows.Single();
+
+        await vm.DeleteSelectedAsync();
+
+        Assert.Contains("This operation requires a non-viewer role.", prompts!.Toasts);
+    }
+
+    [Fact]
     public async Task DeleteSelectedAsyncKeepsWorking()
     {
         StudentDto student = Dto(1, "M1", "أحمد");
@@ -340,7 +358,10 @@ public sealed class StudentsListViewModelTests
 
     private sealed class FakeActor : IActorProvider
     {
-        public ActorContext Current { get; } = new(7, "C", new HashSet<string> { "admin" });
+        public FakeActor(ActorContext? actor = null) =>
+            Current = actor ?? new(7, "C", new HashSet<string> { "admin" });
+
+        public ActorContext Current { get; }
     }
 
     private sealed class FakePrompts : IUserPrompts
@@ -368,12 +389,12 @@ public sealed class StudentsListViewModelTests
             _derivedLevels = derivedLevels;
         }
 
-        public Task<PagedResult<StudentDto>> QueryAsync(StudentListFilter filter, string schoolYear, ActorContext actor, CancellationToken ct = default) =>
+        public Task<PagedResult<StudentDto>> QueryAsync(StudentListFilter filter, string schoolYear, CancellationToken ct = default) =>
             throw new NotImplementedException();
 
         public string? LastSchoolYear { get; private set; }
 
-        public Task<IReadOnlyList<StudentDto>> ListAllAsync(StudentListFilter filter, string schoolYear, ActorContext actor, CancellationToken ct = default)
+        public Task<IReadOnlyList<StudentDto>> ListAllAsync(StudentListFilter filter, string schoolYear, CancellationToken ct = default)
         {
             if (_throw)
             {
@@ -384,7 +405,7 @@ public sealed class StudentsListViewModelTests
             return Task.FromResult<IReadOnlyList<StudentDto>>(_roster);
         }
 
-        public Task<StudentListFilterOptions> GetFilterOptionsAsync(string schoolYear, ActorContext actor, CancellationToken ct = default)
+        public Task<StudentListFilterOptions> GetFilterOptionsAsync(string schoolYear, CancellationToken ct = default)
         {
             Dictionary<string, string> map = StudentListFiltering.SectionLevelMap(_roster);
             return Task.FromResult(new StudentListFilterOptions(
@@ -397,7 +418,7 @@ public sealed class StudentsListViewModelTests
 
     private sealed class FakeCardQuery : IStudentCardQuery
     {
-        public Task<StudentCardDto> BuildAsync(StudentDto student, string schoolYear, ActorContext actor, CancellationToken ct = default) =>
+        public Task<StudentCardDto> BuildAsync(StudentDto student, string schoolYear, CancellationToken ct = default) =>
             Task.FromResult(new StudentCardDto(
                 student, 3.5, 1, true,
                 new StudentCardGradeKpis(14.25, false, 2, 4, 16, 10),

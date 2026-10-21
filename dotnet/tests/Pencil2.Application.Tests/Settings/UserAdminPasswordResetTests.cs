@@ -1,3 +1,4 @@
+using Pencil2.Application.Auth;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
 using Xunit;

@@ -15,17 +15,14 @@ public sealed class StudentEditorViewModel : ViewModelBase
 {
     private readonly StudentQueryService _queries;
     private readonly StudentCommandService _commands;
-    private readonly IActorProvider _actor;
     private readonly IUserPrompts _prompts;
     private long? _editingId;
 
     public StudentEditorViewModel(
-        StudentQueryService queries, StudentCommandService commands,
-        IActorProvider actor, IUserPrompts prompts)
+        StudentQueryService queries, StudentCommandService commands, IUserPrompts prompts)
     {
         _queries = queries;
         _commands = commands;
-        _actor = actor;
         _prompts = prompts;
         SaveCommand = new AsyncRelayCommand(_ => SaveAsync(_));
         NewCommand = new AsyncRelayCommand(_ => { BeginNew(SchoolYear); return Task.CompletedTask; });
@@ -162,7 +159,7 @@ public sealed class StudentEditorViewModel : ViewModelBase
         IsBusy = true;
         try
         {
-            var rows = await _queries.ListCodeIndexAsync(SchoolYear, _actor.Current, ct);
+            var rows = await _queries.ListCodeIndexAsync(SchoolYear, ct);
             var entry = rows.FirstOrDefault(r => r.Id == id);
             if (entry is null)
             {
@@ -170,7 +167,7 @@ public sealed class StudentEditorViewModel : ViewModelBase
                 return;
             }
 
-            var student = await _queries.GetByCodeAsync(entry.Code, SchoolYear, _actor.Current, ct);
+            var student = await _queries.GetByCodeAsync(entry.Code, SchoolYear, ct);
             if (student is null)
             {
                 _prompts.Toast("التلميذ غير موجود", isError: true);
@@ -215,7 +212,7 @@ public sealed class StudentEditorViewModel : ViewModelBase
                     BlankToNull(BirthPlace), BlankToNull(Gender), BlankToNull(Section),
                     BlankToNull(Level), BlankToNull(SchoolName), SchoolYear.Trim(),
                     BlankToNull(Status), BlankToNull(RegistrationType)),
-                    _actor.Current, ct);
+                    ct);
                 _prompts.Toast("تم تسجيل التلميذ");
             }
             else
@@ -230,7 +227,7 @@ public sealed class StudentEditorViewModel : ViewModelBase
                     ["status"] = BlankToNull(Status),
                     ["registration_type"] = BlankToNull(RegistrationType),
                 };
-                var (success, error, _) = await _commands.UpdateAsync(_editingId.Value, fields, _actor.Current, ct);
+                var (success, error, _) = await _commands.UpdateAsync(_editingId.Value, fields, ct);
                 if (!success) { _prompts.Toast(error ?? "تعذر الحفظ", isError: true); return; }
                 _prompts.Toast("تم حفظ التعديلات");
             }

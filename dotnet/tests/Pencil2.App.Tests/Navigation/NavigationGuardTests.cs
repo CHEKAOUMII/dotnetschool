@@ -3,6 +3,7 @@ using Pencil2.App.Services;
 using Pencil2.App.Settings;
 using Pencil2.App.StageRules;
 using Pencil2.App.Students;
+using Pencil2.Application.Auth;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
 using Xunit;

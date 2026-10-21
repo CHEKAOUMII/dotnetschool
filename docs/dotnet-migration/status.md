@@ -42,8 +42,8 @@ Remove an entry in `AppComposition.AddPencil2Application` as each adapter lands.
 
 ## Hardening pass (2026-10-21)
 
-Tasks 1–8 of `hardening-plan.md` are complete. Full suite green at 1,272 tests (Domain 14, Application 687,
-Infrastructure 333, App 238).
+Tasks 1–9 of `hardening-plan.md` are complete. Full suite green at 1,316 tests (Domain 14, Application 730,
+Infrastructure 333, App 239).
 
 - Task 1: baseline remeasured — 32 tables, 1,235 tests.
 - Task 2: startup/design-time fail closed unless `PRAGMA cipher_version` proves SQLCipher is active.
@@ -60,3 +60,7 @@ Infrastructure 333, App 238).
 - Task 8: rule resets and seed retirements soft-delete through tracked removals; the three rule natural-key unique
   indexes are partial, so a reset value can be re-added; a source-scan test bans non-allowlisted EF bulk writes in
   Infrastructure; baseline regenerated (D-HP5).
+- Task 9: `AccessPolicy` is the only role-rule implementation; student read/write services resolve the actor from
+  `IActorProvider` and no longer accept an `ActorContext`, so the VMs stopped passing one. A policy matrix, per-write
+  viewer-forbidden tests, a UI toast test and a reflection architecture test guard the conversion; the remaining
+  twelve write services are on the Task 12 allowlist (D-HP6).

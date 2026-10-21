@@ -1,57 +1,15 @@
-// M1 Students — application ports (repository + actor context + export seam).
+// M1 Students — application ports (repository + export seam).
 // Channel mapping (main/ipc/students.js, main/ipc/schoolOps.js):
 //   students:getAll/getCodesByYear/getByCode/search/list -> queries
 //   students:add/addBulk/update/delete/deleteByYear/updateStatusBulk/getByStatus -> commands/queries
 //   studentFiles:getByYear/upsert/upsertBulk/setDocumentStatus -> files commands/queries
 //   studentMovements:getAll/add/getStats -> movement commands/queries
-// Role policy: reads need an authenticated session; writes need any stored role
-// except 'viewer' (Electron: WRITE_ROLES = ALLOWED_ROLES minus viewer).
+// Role policy lives in Pencil2.Application.Auth.AccessPolicy; repositories trust the
+// cycle already authorized and resolved by the calling service.
 
 using Pencil2.Domain.Students;
 
 namespace Pencil2.Application.Students;
-
-/// <summary>
-/// Caller-resolved security context. The cycle is resolved from the session in the
-/// host (Electron: resolveCycleForRequest in main) and passed in explicitly —
-/// handlers never accept a cycle from renderer input and never guess one.
-/// </summary>
-/// <param name="UserId">Authenticated user id.</param>
-/// <param name="CycleCode">Session education cycle (must be a supported cycle).</param>
-/// <param name="Roles">Stored role slugs of the session user.</param>
-public sealed record ActorContext(long UserId, string CycleCode, IReadOnlySet<string> Roles)
-{
-    public const string ViewerRole = "viewer";
-
-    public string RequireCycle()
-    {
-        if (string.IsNullOrWhiteSpace(CycleCode))
-        {
-            throw new StudentValidationException("السلك التعليمي غير محدد لهذه العملية");
-        }
-
-        return CycleCode.Trim();
-    }
-
-    public void RequireWriteRole()
-    {
-        bool onlyViewer = Roles.Count == 1
-            && Roles.Any(r => string.Equals(r, ViewerRole, StringComparison.OrdinalIgnoreCase));
-        if (Roles.Count == 0 || onlyViewer)
-        {
-            throw new UnauthorizedAccessException("This operation requires a non-viewer role.");
-        }
-    }
-
-    public void RequireAdmin()
-    {
-        if (!Roles.Any(r => string.Equals(
-                r, Pencil2.Application.Auth.Roles.Admin, StringComparison.OrdinalIgnoreCase)))
-        {
-            throw new UnauthorizedAccessException("This operation requires the admin role.");
-        }
-    }
-}
 
 /// <summary>
 /// Student aggregate persistence. All operations are implicitly scoped to

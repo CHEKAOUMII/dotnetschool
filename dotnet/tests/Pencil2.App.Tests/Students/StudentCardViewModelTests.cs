@@ -89,12 +89,16 @@ public sealed class StudentCardViewModelTests
         await db.SaveChangesAsync();
     }
 
+    private static StudentCardQuery Cards(string cycle, IGradeStore? grades = null) =>
+        new(
+            new StubActor(new ActorContext(1, cycle, new HashSet<string> { "admin" })),
+            grades: grades);
+
     private static StudentCardViewModel CreateVm(
         TestHost host, string cycle, IStudentCardQuery cards, StubPrompts prompts) =>
         new(
             cards,
             host.Services.GetRequiredService<StudentQueryService>(),
-            new StubActor(new ActorContext(1, cycle, new HashSet<string> { "admin" })),
             prompts);
 
     [Fact]
@@ -104,7 +108,7 @@ public sealed class StudentCardViewModelTests
         using (host)
         {
             var prompts = new StubPrompts();
-            var vm = CreateVm(host, cycle, new StudentCardQuery(), prompts);
+            var vm = CreateVm(host, cycle, Cards(cycle), prompts);
             vm.StudentCode = "X404";
             vm.SchoolYear = year;
 
@@ -136,7 +140,7 @@ public sealed class StudentCardViewModelTests
             });
 
             var prompts = new StubPrompts();
-            var vm = CreateVm(host, cycle, new StudentCardQuery(), prompts);
+            var vm = CreateVm(host, cycle, Cards(cycle), prompts);
             vm.StudentCode = "G9";
             vm.SchoolYear = year;
 
@@ -176,7 +180,7 @@ public sealed class StudentCardViewModelTests
                 new() { StudentCode = "G5", SchoolYear = year, CycleCode = cycle, Subject = "اللغة العربية", Grade = 12.0, Semester = "2" },
             };
             var prompts = new StubPrompts();
-            var vm = CreateVm(host, cycle, new StudentCardQuery(grades: new StubGradeStore(grades)), prompts);
+            var vm = CreateVm(host, cycle, Cards(cycle, new StubGradeStore(grades)), prompts);
             vm.StudentCode = "G5";
             vm.SchoolYear = year;
 
@@ -207,7 +211,7 @@ public sealed class StudentCardViewModelTests
                 CycleCode = cycle,
             });
 
-            var vm = CreateVm(host, cycle, new StudentCardQuery(), new StubPrompts());
+            var vm = CreateVm(host, cycle, Cards(cycle), new StubPrompts());
             vm.StudentCode = "G3";
             vm.SchoolYear = year;
             await vm.LoadAsync();

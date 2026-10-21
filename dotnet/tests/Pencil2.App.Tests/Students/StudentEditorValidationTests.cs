@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Pencil2.App.Services;
 using Pencil2.App.Students;
 using Pencil2.Application.Auth;
+using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Students;
@@ -14,11 +15,6 @@ namespace Pencil2.App.Tests.Students;
 public sealed class StudentEditorValidationTests
 {
     private const string Password = "Ed1t-passw0rd!";
-
-    private sealed class StubActor(ActorContext actor) : IActorProvider
-    {
-        public ActorContext Current => actor;
-    }
 
     private sealed class StubPrompts : IUserPrompts
     {
@@ -34,7 +30,6 @@ public sealed class StudentEditorValidationTests
         new(
             host.Services.GetRequiredService<StudentQueryService>(),
             host.Services.GetRequiredService<StudentCommandService>(),
-            new StubActor(new ActorContext(1, cycle, new HashSet<string> { "admin" })),
             prompts);
 
     private static async Task<(TestHost Host, string Year, string Cycle)> SignedInHostAsync()

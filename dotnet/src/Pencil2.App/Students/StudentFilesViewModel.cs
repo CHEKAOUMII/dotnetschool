@@ -11,16 +11,13 @@ public sealed class StudentFilesViewModel : ViewModelBase
 {
     private readonly StudentQueryService _queries;
     private readonly StudentCommandService _commands;
-    private readonly IActorProvider _actor;
     private readonly IUserPrompts _prompts;
 
     public StudentFilesViewModel(
-        StudentQueryService queries, StudentCommandService commands,
-        IActorProvider actor, IUserPrompts prompts)
+        StudentQueryService queries, StudentCommandService commands, IUserPrompts prompts)
     {
         _queries = queries;
         _commands = commands;
-        _actor = actor;
         _prompts = prompts;
         LoadCommand = new AsyncRelayCommand(_ => LoadAsync(_));
     }
@@ -40,7 +37,7 @@ public sealed class StudentFilesViewModel : ViewModelBase
     public async Task LoadAsync(CancellationToken ct = default)
     {
         IsBusy = true;
-        try { Rows = await _queries.ListFilesByYearAsync(SchoolYear, _actor.Current, ct); }
+        try { Rows = await _queries.ListFilesByYearAsync(SchoolYear, ct); }
         catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
         finally { IsBusy = false; }
     }
@@ -52,7 +49,7 @@ public sealed class StudentFilesViewModel : ViewModelBase
         try
         {
             await _commands.SetDocumentStatusAsync(
-                studentCode, SchoolYear, docKey, isPresent, _actor.Current, ct);
+                studentCode, SchoolYear, docKey, isPresent, ct);
             await LoadAsync(ct);
         }
         catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
@@ -64,7 +61,7 @@ public sealed class StudentFilesViewModel : ViewModelBase
         IsBusy = true;
         try
         {
-            var result = await _commands.UpsertFilesBulkAsync(items, _actor.Current, ct);
+            var result = await _commands.UpsertFilesBulkAsync(items, ct);
             _prompts.Toast(result.SkippedOtherCycle > 0
                 ? $"تم حفظ {result.Applied} — تم تخطي {result.SkippedOtherCycle} من سلك آخر"
                 : $"تم حفظ {result.Applied}");

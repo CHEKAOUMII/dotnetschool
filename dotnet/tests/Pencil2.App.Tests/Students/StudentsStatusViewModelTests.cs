@@ -17,7 +17,7 @@ public sealed class StudentsStatusViewModelTests
         null);
 
     private static StudentsStatusViewModel ViewModel() =>
-        new(null!, null!, null!, null!, null!);
+        new(null!, null!, null!, null!);
 
     [Fact]
     public void SetSelectedRowsPopulatesIdsAndEnablesTheBulkCommand()

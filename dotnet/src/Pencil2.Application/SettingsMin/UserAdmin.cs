@@ -95,14 +95,14 @@ public sealed class UserAdminService
     public async Task<IReadOnlyList<UserAdminDto>> ListAsync(
         ActorContext actor, CancellationToken ct = default)
     {
-        actor.RequireAdmin();
+        AccessPolicy.Require(actor, Permission.UserAdmin);
         return await _store.ListAsync(ct);
     }
 
     public async Task<long> CreateAsync(
         CreateUserRequest request, ActorContext actor, CancellationToken ct = default)
     {
-        actor.RequireAdmin();
+        AccessPolicy.Require(actor, Permission.UserAdmin);
         if (string.IsNullOrWhiteSpace(request.Name) || string.IsNullOrWhiteSpace(request.Email))
         {
             throw new StudentValidationException("اسم المستخدم وبريده مطلوبان");
@@ -130,7 +130,7 @@ public sealed class UserAdminService
     public async Task SetRoleAsync(
         long id, string role, ActorContext actor, CancellationToken ct = default)
     {
-        actor.RequireAdmin();
+        AccessPolicy.Require(actor, Permission.UserAdmin);
         if (id <= 0)
         {
             throw new StudentValidationException("Invalid user id");
@@ -157,7 +157,7 @@ public sealed class UserAdminService
     public async Task SetDisabledAsync(
         long id, bool disabled, ActorContext actor, CancellationToken ct = default)
     {
-        actor.RequireAdmin();
+        AccessPolicy.Require(actor, Permission.UserAdmin);
         if (id <= 0)
         {
             throw new StudentValidationException("Invalid user id");
@@ -197,7 +197,7 @@ public sealed class UserAdminService
         long id, IReadOnlyList<string> cycleCodes, ActorContext actor,
         CancellationToken ct = default)
     {
-        actor.RequireAdmin();
+        AccessPolicy.Require(actor, Permission.UserAdmin);
         if (id <= 0)
         {
             throw new StudentValidationException("Invalid user id");
@@ -210,7 +210,7 @@ public sealed class UserAdminService
     public async Task<PasswordResetResult> ResetPasswordAsync(
         long id, string newPassword, ActorContext actor, CancellationToken ct = default)
     {
-        actor.RequireAdmin();
+        AccessPolicy.Require(actor, Permission.UserAdmin);
         if (id <= 0)
         {
             throw new StudentValidationException("Invalid user id");

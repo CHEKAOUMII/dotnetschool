@@ -6,6 +6,7 @@
 
 using System.Globalization;
 using Pencil2.Application.Absences;
+using Pencil2.Application.Auth;
 using Pencil2.Application.Grades;
 using Pencil2.Application.StageRules;
 using Pencil2.Domain.Absences;
@@ -45,7 +46,7 @@ public sealed record StudentCardDto(
 public interface IStudentCardQuery
 {
     Task<StudentCardDto> BuildAsync(
-        StudentDto student, string schoolYear, ActorContext actor, CancellationToken ct = default);
+        StudentDto student, string schoolYear, CancellationToken ct = default);
 }
 
 /// <summary>Builds the student card; missing stores degrade gracefully (never throw).</summary>
@@ -53,25 +54,29 @@ public sealed class StudentCardQuery : IStudentCardQuery
 {
     private static readonly CultureInfo ArabicCulture = CultureInfo.GetCultureInfo("ar");
 
+    private readonly IActorProvider _actor;
     private readonly IAbsenceRepository? _absences;
     private readonly IGradeStore? _grades;
     private readonly IStageRuleSetStore? _rules;
 
     public StudentCardQuery(
+        IActorProvider actor,
         IAbsenceRepository? absences = null,
         IGradeStore? grades = null,
         IStageRuleSetStore? rules = null)
     {
+        ArgumentNullException.ThrowIfNull(actor);
+        _actor = actor;
         _absences = absences;
         _grades = grades;
         _rules = rules;
     }
 
     public async Task<StudentCardDto> BuildAsync(
-        StudentDto student, string schoolYear, ActorContext actor, CancellationToken ct = default)
+        StudentDto student, string schoolYear, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(student);
-        string cycle = actor.RequireCycle();
+        string cycle = AccessPolicy.RequireCycle(_actor.Current);
         string year = StudentValidation.NormalizeYear(schoolYear);
 
         (double justified, double unjustified, bool absencesAvailable) =

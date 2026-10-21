@@ -80,4 +80,18 @@ Dated entries; G0 approval pending. Numbers D-001… are discovery-local.
   seed for the same year stays inactive; the next school year builds a fresh set from the current seed. A
   source-scan test rejects any non-allowlisted `ExecuteDelete`/`ExecuteUpdate` in Infrastructure. Baseline
   regenerated as `20261021034657_0001_Baseline`.
+- D-HP6: Authorization has one implementation, `AccessPolicy`, replacing the three role copies (`ActorContext`,
+  `ImportContext.CanWrite`, `SettingsMinStores`). `Permission.Write`/`ImportWrite` keep Electron `handleWrite`
+  parity: any non-empty role set writes except a viewer-only set; a mixed viewer+other set writes; an empty set is
+  denied. `Admin`/`UserAdmin` require admin (case-insensitive); `RuleEdit` allows admin, principal or developer,
+  including the `director`/`staff` aliases (case-insensitive). Failures throw `AuthorizationException` with stable
+  codes `AUTH_REQUIRED`/`FORBIDDEN`/`CYCLE_REQUIRED` instead of `UnauthorizedAccessException` or
+  `StudentValidationException`; the existing message texts are preserved, including the Arabic missing-cycle
+  message. `ActorContext`/`IActorProvider` moved to `Pencil2.Application.Auth`; `StudentCommandService`,
+  `StudentQueryService`, `StudentListQueryService` and `StudentCardQuery` resolve the actor from the injected
+  provider, so their public methods no longer accept an actor or cycle from callers, and the student VMs no longer
+  pass one. Every student write checks the role before repository access, and a denied write surfaces as a toast.
+  A reflection architecture test requires public Application write services to inject `IActorProvider` or appear on
+  a Task 12 allowlist (the twelve not-yet-converted services, including settings/user administration and the import
+  pipeline, which keeps `ImportContext.CanWrite` until Task 12).
 

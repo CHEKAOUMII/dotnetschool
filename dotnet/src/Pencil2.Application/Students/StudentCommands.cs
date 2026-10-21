@@ -1,7 +1,8 @@
 // M1 Students — write use-cases (CQRS-lite handlers).
 // Role + cycle checks are enforced here in Application, never in the UI.
-// Every method takes the session-resolved ActorContext explicitly.
+// The actor and cycle always come from the injected session provider.
 
+using Pencil2.Application.Auth;
 using Pencil2.Domain.Students;
 
 namespace Pencil2.Application.Students;
@@ -9,15 +10,23 @@ namespace Pencil2.Application.Students;
 public sealed class StudentCommandService
 {
     private readonly IStudentRepository _repo;
+    private readonly IActorProvider _actor;
 
-    public StudentCommandService(IStudentRepository repo) => _repo = repo;
+    public StudentCommandService(IStudentRepository repo, IActorProvider actor)
+    {
+        ArgumentNullException.ThrowIfNull(repo);
+        ArgumentNullException.ThrowIfNull(actor);
+        _repo = repo;
+        _actor = actor;
+    }
 
     /// <summary>students:add — required: code, full_name, school_year.</summary>
     public async Task<long> CreateAsync(
-        CreateStudentRequest request, ActorContext actor, CancellationToken ct = default)
+        CreateStudentRequest request, CancellationToken ct = default)
     {
-        actor.RequireWriteRole();
-        string cycle = actor.RequireCycle();
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Permission.Write);
+        string cycle = AccessPolicy.RequireCycle(actor);
         var fields = new Dictionary<string, object?>
         {
             ["code"] = request.Code, ["full_name"] = request.FullName, ["school_year"] = request.SchoolYear,
@@ -55,10 +64,11 @@ public sealed class StudentCommandService
     /// student-status) is the import-audit concern of the ImportCenter package.
     /// </summary>
     public async Task<BulkUpsertResult> BulkUpsertAsync(
-        IReadOnlyList<CreateStudentRequest> items, ActorContext actor, CancellationToken ct = default)
+        IReadOnlyList<CreateStudentRequest> items, CancellationToken ct = default)
     {
-        actor.RequireWriteRole();
-        string cycle = actor.RequireCycle();
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Permission.Write);
+        string cycle = AccessPolicy.RequireCycle(actor);
         if (items.Count > Student.MaxBulkBatch)
         {
             throw new StudentValidationException("Batch size exceeds maximum of 5000");
@@ -111,11 +121,11 @@ public sealed class StudentCommandService
     /// are written; cycle_code is always ignored (PQ-2); school_year re-validated.
     /// </summary>
     public async Task<(bool Success, string? Error, int Updated)> UpdateAsync(
-        long id, IReadOnlyDictionary<string, object?> fields, ActorContext actor,
-        CancellationToken ct = default)
+        long id, IReadOnlyDictionary<string, object?> fields, CancellationToken ct = default)
     {
-        actor.RequireWriteRole();
-        string cycle = actor.RequireCycle();
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Permission.Write);
+        string cycle = AccessPolicy.RequireCycle(actor);
         if (id <= 0)
         {
             return (false, "Invalid student id", 0);
@@ -148,10 +158,11 @@ public sealed class StudentCommandService
 
     /// <summary>students:delete — soft delete (DeletedAt + audit), cycle-scoped.</summary>
     public async Task<(bool Success, string? Error, int Deleted)> DeleteAsync(
-        long id, ActorContext actor, CancellationToken ct = default)
+        long id, CancellationToken ct = default)
     {
-        actor.RequireWriteRole();
-        string cycle = actor.RequireCycle();
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Permission.Write);
+        string cycle = AccessPolicy.RequireCycle(actor);
         if (id <= 0)
         {
             return (false, "Invalid student id", 0);
@@ -163,21 +174,22 @@ public sealed class StudentCommandService
 
     /// <summary>students:deleteByYear — cycle-scoped year clear (soft).</summary>
     public async Task<int> DeleteByYearAsync(
-        string schoolYear, ActorContext actor, CancellationToken ct = default)
+        string schoolYear, CancellationToken ct = default)
     {
-        actor.RequireWriteRole();
-        string cycle = actor.RequireCycle();
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Permission.Write);
+        string cycle = AccessPolicy.RequireCycle(actor);
         string year = StudentValidation.RequireSchoolYear(schoolYear);
         return await _repo.SoftDeleteByYearAsync(year, cycle, ct);
     }
 
     /// <summary>students:updateStatusBulk — max 500 items; invalid rows skipped.</summary>
     public async Task<int> UpdateStatusBulkAsync(
-        IReadOnlyList<(long StudentId, string Status)> items, ActorContext actor,
-        CancellationToken ct = default)
+        IReadOnlyList<(long StudentId, string Status)> items, CancellationToken ct = default)
     {
-        actor.RequireWriteRole();
-        string cycle = actor.RequireCycle();
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Permission.Write);
+        string cycle = AccessPolicy.RequireCycle(actor);
         if (items.Count > Student.MaxStatusBulkBatch)
         {
             throw new StudentValidationException("Batch size exceeds maximum of 500");
@@ -191,10 +203,11 @@ public sealed class StudentCommandService
     /// row id is authoritative. Unknown code throws; foreign-cycle owner throws.
     /// </summary>
     public async Task AddMovementAsync(
-        AddMovementRequest request, ActorContext actor, CancellationToken ct = default)
+        AddMovementRequest request, CancellationToken ct = default)
     {
-        actor.RequireWriteRole();
-        string cycle = actor.RequireCycle();
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Permission.Write);
+        string cycle = AccessPolicy.RequireCycle(actor);
         string code = request.StudentCode?.Trim() ?? string.Empty;
         if (code.Length == 0)
         {
@@ -220,10 +233,11 @@ public sealed class StudentCommandService
     /// <summary>studentFiles:setDocumentStatus / upsert — single doc cell.</summary>
     public async Task SetDocumentStatusAsync(
         string studentCode, string schoolYear, string docKey, bool isPresent,
-        ActorContext actor, CancellationToken ct = default)
+        CancellationToken ct = default)
     {
-        actor.RequireWriteRole();
-        string cycle = actor.RequireCycle();
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Permission.Write);
+        string cycle = AccessPolicy.RequireCycle(actor);
         string code = studentCode?.Trim() ?? string.Empty;
         if (code.Length == 0)
         {
@@ -241,10 +255,11 @@ public sealed class StudentCommandService
 
     /// <summary>studentFiles:upsertBulk — unknown codes throw; foreign-cycle skipped.</summary>
     public async Task<FilesBulkResult> UpsertFilesBulkAsync(
-        IReadOnlyList<FileUpsertItem> items, ActorContext actor, CancellationToken ct = default)
+        IReadOnlyList<FileUpsertItem> items, CancellationToken ct = default)
     {
-        actor.RequireWriteRole();
-        string cycle = actor.RequireCycle();
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Permission.Write);
+        string cycle = AccessPolicy.RequireCycle(actor);
         foreach (var item in items)
         {
             StudentValidation.RequireSchoolYear(item.SchoolYear);

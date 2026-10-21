@@ -3,6 +3,8 @@
 // students/grades-import-parser, normalize) + settings-imports page. Flows:
 // Massar students, PPR teachers, FET timetable, grades. Single transaction per
 // batch; rejects are reported, never auto-fixed; idempotent re-run by legacy key.
+using Pencil2.Application.Auth;
+
 namespace Pencil2.Application.ImportCenter;
 
 public enum ImportKind
@@ -18,7 +20,7 @@ public enum ImportKind
 
 /// <param name="Roles">
 /// Stored role slugs of the acting user. Commit fails closed when null/empty or viewer-only
-/// (same rule as <c>ActorContext.RequireWriteRole</c>).
+/// (the same rule as <see cref="AccessPolicy.HasWriteRole"/>).
 /// </param>
 /// <param name="LastImportUtc">Time of the last successful import of this kind (stale-file preflight); null if none.</param>
 public sealed record ImportContext(
@@ -30,10 +32,7 @@ public sealed record ImportContext(
     DateTime? LastImportUtc = null,
     string InstitutionName = "")
 {
-    public bool CanWrite =>
-        Roles is { Count: > 0 }
-        && !(Roles.Count == 1
-            && Roles.Any(r => string.Equals(r, "viewer", StringComparison.OrdinalIgnoreCase)));
+    public bool CanWrite => AccessPolicy.HasWriteRole(Roles);
 }
 
 /// <summary>Result of a preview: the review plus the exact rows that were validated (reused by commit).</summary>

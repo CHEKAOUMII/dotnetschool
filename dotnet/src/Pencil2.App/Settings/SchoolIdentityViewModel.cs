@@ -5,6 +5,7 @@
 using System.Windows.Input;
 using Pencil2.App.Navigation;
 using Pencil2.App.Students;
+using Pencil2.Application.Auth;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Students;
@@ -127,7 +128,7 @@ public sealed class SchoolIdentityViewModel : ViewModelBase, Pencil2.App.Navigat
 
     public async Task SaveAsync(CancellationToken ct = default)
     {
-        _actor.Current.RequireAdmin();
+        AccessPolicy.Require(_actor.Current, Permission.Admin);
         IsBusy = true;
         try
         {

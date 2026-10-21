@@ -1,7 +1,9 @@
 using Pencil2.Application.Absences;
+using Pencil2.Application.Auth;
 using Pencil2.Application.Grades;
 using Pencil2.Application.StageRules;
 using Pencil2.Application.Students;
+using Pencil2.Application.Tests.Auth;
 using Pencil2.Domain.Absences;
 using Pencil2.Domain.Grading;
 using Pencil2.Domain.Students;
@@ -17,23 +19,32 @@ public sealed class StudentCardQueryTests
         new(1, code, "أحمد", null, "2015-03-10", "", "m", section,
             "الأولى", "", "2025/2026", "active", "new", "C");
 
+    private static StudentCardQuery Query(
+        IAbsenceRepository? absences = null,
+        IGradeStore? grades = null,
+        IStageRuleSetStore? rules = null) =>
+        new(new StubActorProvider(Actor), absences, grades, rules);
+
     [Fact]
     public async Task BuildAsyncRejectsNullStudentAndMissingCycle()
     {
-        StudentCardQuery query = new();
+        StudentCardQuery query = Query();
 
         await Assert.ThrowsAsync<ArgumentNullException>(() =>
-            query.BuildAsync(null!, "2025/2026", Actor));
-        await Assert.ThrowsAsync<StudentValidationException>(() =>
-            query.BuildAsync(Dto(), "2025/2026", new ActorContext(7, "", new HashSet<string>())));
+            query.BuildAsync(null!, "2025/2026"));
+        StudentCardQuery noCycle = new(new StubActorProvider(
+            new ActorContext(7, "", new HashSet<string>())));
+        AuthorizationException error = await Assert.ThrowsAsync<AuthorizationException>(() =>
+            noCycle.BuildAsync(Dto(), "2025/2026"));
+        Assert.Equal(AuthorizationErrorCodes.CycleRequired, error.Code);
     }
 
     [Fact]
     public async Task BuildAsyncWithoutStoresReturnsIdentityOnly()
     {
-        StudentCardQuery query = new();
+        StudentCardQuery query = Query();
 
-        StudentCardDto card = await query.BuildAsync(Dto(), "2025/2026", Actor);
+        StudentCardDto card = await query.BuildAsync(Dto(), "2025/2026");
 
         Assert.Equal("أحمد", card.Student.FullName);
         Assert.False(card.AbsencesAvailable);
@@ -53,9 +64,9 @@ public sealed class StudentCardQueryTests
             Absence("M1", AbsenceType.Unjustified, 4),
             Absence("OTHER", AbsenceType.Unjustified, 99),
         ]);
-        StudentCardQuery query = new(absences, new FakeGradeStore([]));
+        StudentCardQuery query = Query(absences, new FakeGradeStore([]));
 
-        StudentCardDto card = await query.BuildAsync(Dto(), "2025/2026", Actor);
+        StudentCardDto card = await query.BuildAsync(Dto(), "2025/2026");
 
         Assert.True(card.AbsencesAvailable);
         Assert.Equal(3.5, card.JustifiedHours);
@@ -65,9 +76,9 @@ public sealed class StudentCardQueryTests
     [Fact]
     public async Task BuildAsyncAbsenceFailureDegradesGracefully()
     {
-        StudentCardQuery query = new(new ThrowingAbsenceRepository(), new FakeGradeStore([]));
+        StudentCardQuery query = Query(new ThrowingAbsenceRepository(), new FakeGradeStore([]));
 
-        StudentCardDto card = await query.BuildAsync(Dto(), "2025/2026", Actor);
+        StudentCardDto card = await query.BuildAsync(Dto(), "2025/2026");
 
         Assert.False(card.AbsencesAvailable);
         Assert.Equal(0, card.JustifiedHours);
@@ -77,9 +88,9 @@ public sealed class StudentCardQueryTests
     [Fact]
     public async Task BuildAsyncNoGradesExplainsEmptyState()
     {
-        StudentCardQuery query = new(null, new FakeGradeStore([]));
+        StudentCardQuery query = Query(grades: new FakeGradeStore([]));
 
-        StudentCardDto card = await query.BuildAsync(Dto(), "2025/2026", Actor);
+        StudentCardDto card = await query.BuildAsync(Dto(), "2025/2026");
 
         Assert.True(card.GradesAvailable);
         Assert.Equal("لا توجد نقط مسجلة لهذا التلميذ", card.GradesNote);
@@ -90,9 +101,9 @@ public sealed class StudentCardQueryTests
     [Fact]
     public async Task BuildAsyncGradeStoreFailureDegradesGracefully()
     {
-        StudentCardQuery query = new(null, new ThrowingGradeStore());
+        StudentCardQuery query = Query(grades: new ThrowingGradeStore());
 
-        StudentCardDto card = await query.BuildAsync(Dto(), "2025/2026", Actor);
+        StudentCardDto card = await query.BuildAsync(Dto(), "2025/2026");
 
         Assert.False(card.GradesAvailable);
         Assert.Equal("تعذر تحميل النقط", card.GradesNote);
@@ -107,9 +118,9 @@ public sealed class StudentCardQueryTests
             Grade("M1", "الرياضيات", 8, "1"),
             Grade("M1", "الرياضيات", 14, "1"),
         ]);
-        StudentCardQuery query = new(null, grades);
+        StudentCardQuery query = Query(grades: grades);
 
-        StudentCardDto card = await query.BuildAsync(Dto(), "2025/2026", Actor);
+        StudentCardDto card = await query.BuildAsync(Dto(), "2025/2026");
 
         Assert.Equal(1, card.Kpis.GradeCount);
         Assert.Equal(14, card.Kpis.Max);
@@ -125,9 +136,9 @@ public sealed class StudentCardQueryTests
             Grade("M1", "الرياضيات", 14, "2"),
             Grade("M1", "اللغة العربية", 12, "1"),
         ]);
-        StudentCardQuery query = new(null, grades);
+        StudentCardQuery query = Query(grades: grades);
 
-        StudentCardDto card = await query.BuildAsync(Dto(), "2025/2026", Actor);
+        StudentCardDto card = await query.BuildAsync(Dto(), "2025/2026");
 
         Assert.True(card.GradesAvailable);
         Assert.Null(card.GradesNote);
@@ -154,9 +165,9 @@ public sealed class StudentCardQueryTests
     public async Task BuildAsyncSingleUnlabeledSemesterRendersFlat()
     {
         FakeGradeStore grades = new([Grade("M1", "الرياضيات", 12, null)]);
-        StudentCardQuery query = new(null, grades);
+        StudentCardQuery query = Query(grades: grades);
 
-        StudentCardDto card = await query.BuildAsync(Dto(), "2025/2026", Actor);
+        StudentCardDto card = await query.BuildAsync(Dto(), "2025/2026");
 
         StudentCardSemesterGroup group = card.Subjects.Single().Semesters.Single();
         Assert.False(group.ShowHeader);
@@ -173,9 +184,9 @@ public sealed class StudentCardQueryTests
             Grade("M1", "الرياضيات", 12, "1"),
             Grade("M1", "الرياضيات الأنشطة المندمجة", 16, "1"),
         ]);
-        StudentCardQuery query = new(null, grades);
+        StudentCardQuery query = Query(grades: grades);
 
-        StudentCardDto card = await query.BuildAsync(Dto(), "2025/2026", Actor);
+        StudentCardDto card = await query.BuildAsync(Dto(), "2025/2026");
 
         // All rows share one base subject; chips keep exam order with activity labels.
         List<StudentCardGradeChip> chips = card.Subjects.SelectMany(s => s.Semesters).SelectMany(g => g.Chips).ToList();
@@ -192,9 +203,9 @@ public sealed class StudentCardQueryTests
             Grade("M1", "الرياضيات", 14, "2"),
             Grade("M1", "اللغة العربية", 16, "2"),
         ]);
-        StudentCardQuery query = new(null, grades, new FakeRuleSetStore(Payload()));
+        StudentCardQuery query = Query(grades: grades, rules: new FakeRuleSetStore(Payload()));
 
-        StudentCardDto card = await query.BuildAsync(Dto(), "2025/2026", Actor);
+        StudentCardDto card = await query.BuildAsync(Dto(), "2025/2026");
 
         // H3: (12*3 + 16*2) / 5 = 13.6 — the card used to report '—' (incomplete).
         Assert.False(card.Kpis.GeneralIncomplete);
@@ -206,9 +217,9 @@ public sealed class StudentCardQueryTests
     public async Task BuildAsyncRuleSetFailureDegradesToIncompleteAverage()
     {
         FakeGradeStore grades = new([Grade("M1", "الرياضيات", 12, "1")]);
-        StudentCardQuery query = new(null, grades, new ThrowingRuleSetStore());
+        StudentCardQuery query = Query(grades: grades, rules: new ThrowingRuleSetStore());
 
-        StudentCardDto card = await query.BuildAsync(Dto(), "2025/2026", Actor);
+        StudentCardDto card = await query.BuildAsync(Dto(), "2025/2026");
 
         Assert.True(card.Kpis.GeneralIncomplete);
         Assert.Null(card.Kpis.GeneralAverage);

@@ -3,6 +3,7 @@
 // allow-listed key set; setSchoolYear is open to all write roles (viewer excluded)
 // and allowed pre-login (school-year switch on the login screen).
 
+using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Students;
 
@@ -45,7 +46,7 @@ public sealed class SettingsMinService
     public async Task SetAsync(
         string key, string value, ActorContext actor, CancellationToken ct = default)
     {
-        actor.RequireAdmin();
+        AccessPolicy.Require(actor, Permission.Admin);
         if (!AllowedSettingsKeys.All.Contains(key))
         {
             throw new StudentValidationException("Invalid setting key");
@@ -61,9 +62,10 @@ public sealed class SettingsMinService
     public async Task SetSchoolYearAsync(
         string year, IReadOnlySet<string> roles, CancellationToken ct = default)
     {
-        if (roles.Count == 0 || (roles.Count == 1 && roles.Contains(ActorContext.ViewerRole)))
+        if (!AccessPolicy.HasWriteRole(roles))
         {
-            throw new UnauthorizedAccessException("This operation requires a non-viewer role.");
+            throw new AuthorizationException(
+                AuthorizationErrorCodes.Forbidden, "This operation requires a non-viewer role.");
         }
 
         string next = StudentValidation.RequireSchoolYear(year);
