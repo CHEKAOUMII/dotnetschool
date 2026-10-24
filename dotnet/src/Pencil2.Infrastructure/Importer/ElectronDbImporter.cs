@@ -70,7 +70,6 @@ public sealed class ElectronDbImporter : IElectronDbImporter
         {
             DataSource = options.SourceDbPath,
             Mode = SqliteOpenMode.ReadOnly,
-            Cache = SqliteCacheMode.Shared,
         }.ToString();
 
         var tableResults = new List<TableImportResult>();
@@ -142,6 +141,13 @@ public sealed class ElectronDbImporter : IElectronDbImporter
                 connection, table, options, target, rejects, importTime, ct, ResolveStage).ConfigureAwait(false));
         }
 
+        if (!options.DryRun && ResolveStage is not null)
+        {
+            // Task 20: the worklist snapshot must share the import transaction,
+            // so a failed flush rolls the imported rows back instead of losing it.
+            await ResolveStage.FlushUnresolvedAsync(target, ct).ConfigureAwait(false);
+        }
+
         if (!options.DryRun)
         {
             await target.CommitAsync(ct).ConfigureAwait(false);
@@ -176,6 +182,18 @@ public sealed class ElectronDbImporter : IElectronDbImporter
         IReadOnlyDictionary<string, ImportColumnKind> columnKinds =
             await target.GetColumnKindsAsync(table, columns, ct).ConfigureAwait(false);
         string? legacyKey = columns.Contains("id") ? "id" : (columns.Count > 0 ? columns[0] : null);
+        int legacyKeyIndex = -1;
+        if (legacyKey is not null)
+        {
+            for (int i = 0; i < columns.Count; i++)
+            {
+                if (string.Equals(columns[i], legacyKey, StringComparison.Ordinal))
+                {
+                    legacyKeyIndex = i;
+                    break;
+                }
+            }
+        }
         ulong checksum = FnvOffsetBasis;
         long sourceRows = 0, imported = 0, rejected = 0, targetRejected = 0;
 
@@ -207,7 +225,10 @@ public sealed class ElectronDbImporter : IElectronDbImporter
                     if (reason is not null)
                     {
                         rejected++;
-                        rejects.Add(new ImportReject(table, reason, legacyKey is null ? null : Convert.ToString(row.GetValueOrDefault(legacyKey), System.Globalization.CultureInfo.InvariantCulture), columns[i]));
+                        string? rejectedKey = legacyKeyIndex >= 0 && !reader.IsDBNull(legacyKeyIndex)
+                            ? Convert.ToString(reader.GetValue(legacyKeyIndex), CultureInfo.InvariantCulture)
+                            : null;
+                        rejects.Add(new ImportReject(table, reason, rejectedKey, columns[i]));
                         bad = true;
                         break;
                     }

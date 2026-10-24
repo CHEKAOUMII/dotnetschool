@@ -56,6 +56,10 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
     private long _importedRows;
     private long _rejectedRows;
     private List<string> _writeColumns = [];
+    private DbCommand? _upsertCommand;
+    private readonly List<PreparedProbe> _probeCommands = [];
+    private int _commandBuildCount;
+    private int _prepareCallCount;
     private Dictionary<string, string> _sourceByTarget = new(StringComparer.Ordinal);
     private List<string> _pkColumns = [];
     private string _targetTable = string.Empty;
@@ -88,6 +92,12 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
     /// <summary>Per table: source columns that have no target column (data not carried over).</summary>
     public IReadOnlyDictionary<string, List<string>> DroppedColumns => _droppedColumns;
 
+    /// <summary>Task 20 benchmark counter: commands built (upserts, natural-key probes, unresolved flush).</summary>
+    internal int CommandBuildCount => _commandBuildCount;
+
+    /// <summary>Task 20 benchmark counter: commands sent through Prepare().</summary>
+    internal int PrepareCallCount => _prepareCallCount;
+
     // LOOKUP-COERCION-2B-START (step 2b owns this property)
     /// <summary>
     /// Per table: rows quarantined because a NULL/empty value for a NOT NULL
@@ -100,6 +110,7 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
 
     public async Task BeginTableAsync(string table, IReadOnlyList<string> columns, CancellationToken ct = default)
     {
+        ClearPreparedCommands();
         await EnsureOpenAsync(ct).ConfigureAwait(false);
         _targetTable = ImportTables.TargetTableFor(table);
         TargetMetadata metadata = await ReadTargetMetadataAsync(_targetTable, ct).ConfigureAwait(false);
@@ -148,11 +159,36 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
             }
         }
 
+        if (_targetColumns.Contains("created_at") && !_writeColumns.Contains("created_at"))
+        {
+            _writeColumns.Add("created_at");
+        }
+
+        if (_targetColumns.Contains("updated_at") && !_writeColumns.Contains("updated_at"))
+        {
+            _writeColumns.Add("updated_at");
+        }
+
+        if (string.Equals(_targetTable, "students", StringComparison.Ordinal))
+        {
+            if (_targetColumns.Contains("normalized_full_name") && !_writeColumns.Contains("normalized_full_name"))
+            {
+                _writeColumns.Add("normalized_full_name");
+            }
+
+            if (_targetColumns.Contains("normalizer_version") && !_writeColumns.Contains("normalizer_version"))
+            {
+                _writeColumns.Add("normalizer_version");
+            }
+        }
+
         List<string> dropped = columns.Where(c => !_targetColumns.Contains(ImportTables.TargetColumnFor(table, c))).ToList();
         if (dropped.Count > 0)
         {
             _droppedColumns[table] = dropped;
         }
+
+        await PrepareTableCommandsAsync(ct).ConfigureAwait(false);
     }
 
     public async Task<ImportBatchResult> WriteBatchAsync(
@@ -164,35 +200,9 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
             return new ImportBatchResult(0, []);
         }
 
-        DbConnection connection = _db!.Database.GetDbConnection();
-        DbTransaction transaction = _tx!.GetDbTransaction();
-        List<string> cols = _writeColumns.ToList();
-        bool hasCreated = _targetColumns.Contains("created_at");
-        bool hasUpdated = _targetColumns.Contains("updated_at");
-        if (hasCreated && !cols.Contains("created_at"))
-        {
-            cols.Add("created_at");
-        }
-
-        if (hasUpdated && !cols.Contains("updated_at"))
-        {
-            cols.Add("updated_at");
-        }
-
-        if (string.Equals(_targetTable, "students", StringComparison.Ordinal))
-        {
-            if (_targetColumns.Contains("normalized_full_name") && !cols.Contains("normalized_full_name"))
-            {
-                cols.Add("normalized_full_name");
-            }
-
-            if (_targetColumns.Contains("normalizer_version") && !cols.Contains("normalizer_version"))
-            {
-                cols.Add("normalizer_version");
-            }
-        }
-
-        string sql = BuildUpsertSql(_targetTable, cols, _pkColumns);
+        DbCommand upsert = _upsertCommand
+            ?? throw new InvalidOperationException($"No writable columns for target table '{_targetTable}'.");
+        List<string> cols = _writeColumns;
         var rejects = new List<ImportReject>();
         var recoveredKeys = new List<string>();
         long written = 0;
@@ -235,7 +245,7 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
                 continue;
             }
 
-            ImportReject? naturalKeyConflict = await FindNaturalKeyConflictAsync(table, row, cols, ct)
+            ImportReject? naturalKeyConflict = await FindNaturalKeyConflictAsync(table, row, ct)
                 .ConfigureAwait(false);
             if (naturalKeyConflict is not null)
             {
@@ -243,20 +253,14 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
                 continue;
             }
 
-            await using DbCommand cmd = connection.CreateCommand();
-            cmd.Transaction = transaction;
-            cmd.CommandText = sql;
             for (int i = 0; i < cols.Count; i++)
             {
-                DbParameter p = cmd.CreateParameter();
-                p.ParameterName = "$p" + i.ToString(CultureInfo.InvariantCulture);
-                p.Value = ValueFor(table, cols[i], row) ?? DBNull.Value;
-                cmd.Parameters.Add(p);
+                upsert.Parameters[i].Value = ValueFor(table, cols[i], row) ?? DBNull.Value;
             }
 
             try
             {
-                await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                await upsert.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
                 written++;
                 if (RecoverQuarantined(table, row))
                 {
@@ -307,10 +311,168 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
     private static string Quote(string identifier) =>
         "\"" + identifier.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 
-    public Task CompleteTableAsync(string table, CancellationToken ct = default) => Task.CompletedTask;
+    /// <summary>
+    /// Task 20: one prepared upsert plus one prepared natural-key probe per table.
+    /// Per-row work only assigns parameter values; it never compiles SQL.
+    /// </summary>
+    private async Task PrepareTableCommandsAsync(CancellationToken ct)
+    {
+        if (_writeColumns.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            _upsertCommand = await CreatePreparedCommandAsync(
+                BuildUpsertSql(_targetTable, _writeColumns, _pkColumns), _writeColumns.Count, "$p", ct)
+                .ConfigureAwait(false);
+
+            if (_naturalKeys.Count == 0 || _pkColumns.Count == 0)
+            {
+                return;
+            }
+
+            foreach (NaturalKey key in _naturalKeys)
+            {
+                if (!key.Columns.All(_writeColumns.Contains))
+                {
+                    continue;
+                }
+
+                string where = string.Join(" AND ", key.Columns.Select(
+                    (c, i) => $"{Quote(c)} = $k{i.ToString(CultureInfo.InvariantCulture)}"));
+                string sql = $"SELECT {string.Join(", ", _pkColumns.Select(Quote))} FROM {Quote(_targetTable)} " +
+                             $"WHERE {where}{(key.Filter is null ? string.Empty : $" AND ({key.Filter})")} LIMIT 1;";
+                DbCommand probe = await CreatePreparedCommandAsync(sql, key.Columns.Count, "$k", ct)
+                    .ConfigureAwait(false);
+                _probeCommands.Add(new PreparedProbe(key, probe));
+            }
+        }
+        catch
+        {
+            ClearPreparedCommands();
+            throw;
+        }
+    }
+
+    private async Task<DbCommand> CreatePreparedCommandAsync(
+        string sql, int parameterCount, string prefix, CancellationToken ct)
+    {
+        DbCommand command = _db!.Database.GetDbConnection().CreateCommand();
+        try
+        {
+            command.Transaction = _tx!.GetDbTransaction();
+            command.CommandText = sql;
+            for (int i = 0; i < parameterCount; i++)
+            {
+                DbParameter parameter = command.CreateParameter();
+                parameter.ParameterName = prefix + i.ToString(CultureInfo.InvariantCulture);
+                command.Parameters.Add(parameter);
+            }
+
+            await command.PrepareAsync(ct).ConfigureAwait(false);
+            _commandBuildCount++;
+            _prepareCallCount++;
+            return command;
+        }
+        catch
+        {
+            await command.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private void ClearPreparedCommands()
+    {
+        _upsertCommand?.Dispose();
+        _upsertCommand = null;
+        foreach (PreparedProbe probe in _probeCommands)
+        {
+            probe.Command.Dispose();
+        }
+
+        _probeCommands.Clear();
+    }
+
+    /// <summary>
+    /// Task 20: unresolved-reference rows use the import connection/transaction,
+    /// so they commit or roll back with the imported rows. The upsert preserves
+    /// reviewed statuses exactly like <see cref="EfUnresolvedReferenceStore"/>:
+    /// inserts land pending, re-runs refresh evidence only while pending.
+    /// </summary>
+    public async Task WriteUnresolvedAsync(
+        IReadOnlyList<UnresolvedReferenceRow> rows, CancellationToken ct = default)
+    {
+        if (rows.Count == 0)
+        {
+            return;
+        }
+
+        await EnsureOpenAsync(ct).ConfigureAwait(false);
+        await using DbCommand command = _db!.Database.GetDbConnection().CreateCommand();
+        command.Transaction = _tx!.GetDbTransaction();
+        command.CommandText =
+            """
+            INSERT INTO unresolved_reference
+              (entity_type, entity_row_id, column_name, raw_text, suggested_canonical, score,
+               status, reviewed_by, reviewed_at, created_at, updated_at)
+            VALUES ($u0, $u1, $u2, $u3, $u4, $u5, 'pending', NULL, NULL, $u6, $u6)
+            ON CONFLICT (entity_type, entity_row_id, column_name)
+            WHERE deleted_at IS NULL DO UPDATE SET
+              raw_text = excluded.raw_text,
+              suggested_canonical = excluded.suggested_canonical,
+              score = excluded.score,
+              updated_at = excluded.updated_at
+            WHERE unresolved_reference.status = 'pending';
+            """;
+        SqliteType[] types =
+        [
+            SqliteType.Text,
+            SqliteType.Integer,
+            SqliteType.Text,
+            SqliteType.Text,
+            SqliteType.Text,
+            SqliteType.Real,
+            SqliteType.Text,
+        ];
+        var parameters = new SqliteParameter[types.Length];
+        for (int i = 0; i < parameters.Length; i++)
+        {
+            var parameter = new SqliteParameter
+            {
+                ParameterName = "$u" + i.ToString(CultureInfo.InvariantCulture),
+                SqliteType = types[i],
+            };
+            command.Parameters.Add(parameter);
+            parameters[i] = parameter;
+        }
+
+        await command.PrepareAsync(ct).ConfigureAwait(false);
+        _commandBuildCount++;
+        _prepareCallCount++;
+        foreach (UnresolvedReferenceRow row in rows)
+        {
+            parameters[0].Value = row.EntityType;
+            parameters[1].Value = row.EntityRowId;
+            parameters[2].Value = row.ColumnName;
+            parameters[3].Value = row.RawText;
+            parameters[4].Value = row.SuggestedCanonical ?? (object)DBNull.Value;
+            parameters[5].Value = row.Score ?? (object)DBNull.Value;
+            parameters[6].Value = _importTime;
+            await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+    }
+
+    public Task CompleteTableAsync(string table, CancellationToken ct = default)
+    {
+        ClearPreparedCommands();
+        return Task.CompletedTask;
+    }
 
     public async Task CommitAsync(CancellationToken ct = default)
     {
+        ClearPreparedCommands();
         if (_tx is not null)
         {
             // Task 7: one Imported row per committed Electron import, written
@@ -351,6 +513,7 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
 
     public async Task RollbackAsync(CancellationToken ct = default)
     {
+        ClearPreparedCommands();
         if (_tx is null)
         {
             return;
@@ -500,20 +663,16 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
     }
 
     private async Task<ImportReject?> FindNaturalKeyConflictAsync(
-        string table, IReadOnlyDictionary<string, object?> row, IReadOnlyList<string> columns, CancellationToken ct)
+        string table, IReadOnlyDictionary<string, object?> row, CancellationToken ct)
     {
-        if (_naturalKeys.Count == 0 || _pkColumns.Count == 0)
+        if (_probeCommands.Count == 0 || _pkColumns.Count == 0)
         {
             return null;
         }
 
-        foreach (NaturalKey key in _naturalKeys)
+        foreach (PreparedProbe probe in _probeCommands)
         {
-            if (!key.Columns.All(columns.Contains))
-            {
-                continue;
-            }
-
+            NaturalKey key = probe.Key;
             object?[] values = new object?[key.Columns.Count];
             bool hasNull = false;
             for (int i = 0; i < key.Columns.Count; i++)
@@ -527,21 +686,12 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
                 continue; // SQLite treats NULLs in a unique key as distinct.
             }
 
-            await using DbCommand cmd = _db!.Database.GetDbConnection().CreateCommand();
-            cmd.Transaction = _tx!.GetDbTransaction();
-            string where = string.Join(" AND ", key.Columns.Select(
-                (c, i) => $"{Quote(c)} = $k{i.ToString(CultureInfo.InvariantCulture)}"));
-            cmd.CommandText = $"SELECT {string.Join(", ", _pkColumns.Select(Quote))} FROM {Quote(_targetTable)} " +
-                              $"WHERE {where}{(key.Filter is null ? string.Empty : $" AND ({key.Filter})")} LIMIT 1;";
             for (int i = 0; i < values.Length; i++)
             {
-                DbParameter p = cmd.CreateParameter();
-                p.ParameterName = "$k" + i.ToString(CultureInfo.InvariantCulture);
-                p.Value = values[i]!;
-                cmd.Parameters.Add(p);
+                probe.Command.Parameters[i].Value = values[i]!;
             }
 
-            await using DbDataReader reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            await using DbDataReader reader = await probe.Command.ExecuteReaderAsync(ct).ConfigureAwait(false);
             if (!await reader.ReadAsync(ct).ConfigureAwait(false))
             {
                 continue;
@@ -880,6 +1030,8 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
     }
 
     private sealed record NaturalKey(IReadOnlyList<string> Columns, string? Filter);
+
+    private sealed record PreparedProbe(NaturalKey Key, DbCommand Command);
 
     private sealed record EnumDomain(IReadOnlySet<string> Allowed);
 

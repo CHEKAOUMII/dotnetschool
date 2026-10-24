@@ -869,6 +869,9 @@ public sealed class ResolveStageTests : IDisposable
             return Task.FromResult(new ImportBatchResult(rows.Count, []));
         }
 
+        public Task WriteUnresolvedAsync(
+            IReadOnlyList<UnresolvedReferenceRow> rows, CancellationToken ct = default) => Task.CompletedTask;
+
         public Task CompleteTableAsync(string table, CancellationToken ct = default) => Task.CompletedTask;
         public Task CommitAsync(CancellationToken ct = default) => Task.CompletedTask;
         public Task RollbackAsync(CancellationToken ct = default) => Task.CompletedTask;
