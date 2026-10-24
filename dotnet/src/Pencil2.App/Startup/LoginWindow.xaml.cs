@@ -5,7 +5,7 @@ using Pencil2.Application.Auth;
 namespace Pencil2.App.Startup;
 
 /// <summary>Thin login form: the flow lives in LoginViewModel, this window only
-/// moves the unbindable PasswordBox value into the login command.</summary>
+/// moves the unbindable PasswordBox values into the commands.</summary>
 public partial class LoginWindow : Window
 {
     private readonly LoginViewModel _viewModel;
@@ -16,6 +16,8 @@ public partial class LoginWindow : Window
         _viewModel = new LoginViewModel(login, remembered, errors);
         _viewModel.LoginSucceeded += () => DialogResult = true;
         _viewModel.LoginFailed += OnLoginFailed;
+        _viewModel.PasswordChangeRequired += OnPasswordChangeRequired;
+        _viewModel.PasswordChangeFailed += OnPasswordChangeFailed;
         UserBox.Text = _viewModel.Username;
         RememberCheck.IsChecked = _viewModel.RememberMe;
         Loaded += (_, _) =>
@@ -43,10 +45,40 @@ public partial class LoginWindow : Window
         }
     }
 
+    private async void ChangePassword_Click(object sender, RoutedEventArgs e)
+    {
+        ChangePasswordButton.IsEnabled = false;
+        try
+        {
+            await _viewModel.ChangePasswordCommand.ExecuteAsync(new PasswordChangeRequest(
+                CurrentPasswordBox.Password, NewPasswordBox.Password, ConfirmPasswordBox.Password));
+        }
+        finally
+        {
+            ChangePasswordButton.IsEnabled = true;
+        }
+    }
+
     private void OnLoginFailed()
     {
         ErrorText.Text = _viewModel.ErrorMessage;
         ErrorText.Visibility = Visibility.Visible;
         PasswordBox.Clear();
+    }
+
+    private void OnPasswordChangeRequired()
+    {
+        HeadingText.Text = "تغيير كلمة المرور";
+        LoginPanel.Visibility = Visibility.Collapsed;
+        ChangePanel.Visibility = Visibility.Visible;
+        ErrorText.Visibility = Visibility.Collapsed;
+        CurrentPasswordBox.Focus();
+    }
+
+    private void OnPasswordChangeFailed()
+    {
+        ErrorText.Text = _viewModel.ErrorMessage;
+        ErrorText.Visibility = Visibility.Visible;
+        CurrentPasswordBox.Clear();
     }
 }

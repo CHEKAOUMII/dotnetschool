@@ -198,3 +198,7 @@ Baseline measured before starting the error-handling pass (2026-10-23): `pwsh do
 
 
 
+
+## Review-fixes pass (D-RF*)
+
+- Tasks 11-12 (D-RF17/D-RF18): login enforces a temporary password through a change-password step before signing in, verifies unknown users against a dummy hash, counts concurrent failures atomically and treats a backwards clock as an expired window. Password reset hashes before the unit, stages the DB-key password slot inside it and promotes only after commit (a failed promotion is recovered by the next new-password unlock); last-admin checks and mutations share one unit, unknown users raise `USER_NOT_FOUND`, and user/settings validation uses `ApplicationValidationException`. Focused suites green: Application 28, Infrastructure 25, App 19; solution build 0 warnings/0 errors. A full Application run still reports the pre-existing `GoldenManifestTests` `risk.json` hash mismatch (untouched fixture).

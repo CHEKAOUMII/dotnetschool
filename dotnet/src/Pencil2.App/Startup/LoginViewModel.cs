@@ -13,6 +13,10 @@ namespace Pencil2.App.Startup;
 /// <summary>Login attempt input: password from the PasswordBox plus the remember flag.</summary>
 public sealed record LoginRequest(string Password, bool RememberMe);
 
+/// <summary>D-RF7 change-password step input (all three PasswordBoxes).</summary>
+public sealed record PasswordChangeRequest(
+    string CurrentPassword, string NewPassword, string ConfirmPassword);
+
 public sealed class LoginViewModel : PageViewModel
 {
     private readonly LoginService _login;
@@ -20,6 +24,7 @@ public sealed class LoginViewModel : PageViewModel
     private string _username = string.Empty;
     private bool _rememberMe = true;
     private string? _errorMessage;
+    private long _pendingUserId;
 
     public LoginViewModel(LoginService login, RememberedLogin? remembered, ICommandErrorSink errors)
         : base(errors)
@@ -29,6 +34,11 @@ public sealed class LoginViewModel : PageViewModel
         _remembered = remembered;
         LoginCommand = GuardedCommand<object?>((parameter, ct) =>
             LoginAsync(parameter as LoginRequest ?? new LoginRequest(string.Empty, false), ct));
+        ChangePasswordCommand = GuardedCommand<object?>((parameter, ct) =>
+            ChangePasswordAsync(
+                parameter as PasswordChangeRequest
+                    ?? new PasswordChangeRequest(string.Empty, string.Empty, string.Empty),
+                ct));
         string? saved = _remembered?.Load();
         if (saved is not null)
         {
@@ -39,11 +49,19 @@ public sealed class LoginViewModel : PageViewModel
 
     public IAsyncRelayCommand<object?> LoginCommand { get; }
 
+    public IAsyncRelayCommand<object?> ChangePasswordCommand { get; }
+
     /// <summary>Raised after a successful login so the window can close.</summary>
     public event Action? LoginSucceeded;
 
     /// <summary>Raised after a failed login so the window can show ErrorMessage.</summary>
     public event Action? LoginFailed;
+
+    /// <summary>D-RF7: the password is temporary; show the change step.</summary>
+    public event Action? PasswordChangeRequired;
+
+    /// <summary>Raised when the change step fails so the window can show ErrorMessage.</summary>
+    public event Action? PasswordChangeFailed;
 
     public string Username
     {
@@ -70,6 +88,14 @@ public sealed class LoginViewModel : PageViewModel
         try
         {
             var result = await _login.LoginAsync(Username.Trim(), request.Password, ct).ConfigureAwait(true);
+            if (result.PasswordChangeRequired)
+            {
+                _pendingUserId = result.UserId;
+                ErrorMessage = null;
+                PasswordChangeRequired?.Invoke();
+                return false;
+            }
+
             if (!result.Succeeded)
             {
                 ErrorMessage = result.Message;
@@ -86,6 +112,54 @@ public sealed class LoginViewModel : PageViewModel
         {
             ErrorMessage = DescribeError(ex).Message;
             LoginFailed?.Invoke();
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// D-RF7: completes the temporary-password handoff. Only a successful change
+    /// signs the user in and lets the window open the shell.
+    /// </summary>
+    public async Task<bool> ChangePasswordAsync(
+        PasswordChangeRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        using IDisposable busy = BeginBusy();
+        try
+        {
+            if (_pendingUserId <= 0)
+            {
+                ErrorMessage = "ابدأ بتسجيل الدخول من جديد";
+                PasswordChangeFailed?.Invoke();
+                return false;
+            }
+
+            if (!string.Equals(request.NewPassword, request.ConfirmPassword, StringComparison.Ordinal))
+            {
+                ErrorMessage = "كلمتا المرور الجديدتان غير متطابقتين";
+                PasswordChangeFailed?.Invoke();
+                return false;
+            }
+
+            LoginResult result = await _login.CompletePasswordChangeAsync(
+                _pendingUserId, request.CurrentPassword, request.NewPassword, ct).ConfigureAwait(true);
+            if (!result.Succeeded)
+            {
+                ErrorMessage = result.Message;
+                PasswordChangeFailed?.Invoke();
+                return false;
+            }
+
+            _remembered?.Save(RememberMe ? Username : null);
+            _pendingUserId = 0;
+            ErrorMessage = null;
+            LoginSucceeded?.Invoke();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = DescribeError(ex).Message;
+            PasswordChangeFailed?.Invoke();
             return false;
         }
     }

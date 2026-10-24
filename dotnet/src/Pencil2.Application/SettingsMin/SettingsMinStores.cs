@@ -4,8 +4,8 @@
 // (D-RF2c). The login-screen switch is an in-memory ISchoolYearProvider concern.
 
 using Pencil2.Application.Auth;
+using Pencil2.Application.Common;
 using Pencil2.Application.Students;
-using Pencil2.Domain.Students;
 
 namespace Pencil2.Application.SettingsMin;
 
@@ -55,7 +55,7 @@ public sealed class SettingsMinService
         AccessPolicy.Require(_actor.Current, Capability.SchoolSettingsWrite);
         if (!AllowedSettingsKeys.All.Contains(key))
         {
-            throw new StudentValidationException("Invalid setting key");
+            throw new ApplicationValidationException("Invalid setting key");
         }
 
         await _store.SetAsync(key, value, ct);

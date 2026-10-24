@@ -2,8 +2,10 @@
 // page-role overrides. Contexts are leased from the ambient unit-of-work scope;
 // outside a unit each operation keeps its short-lived context.
 
+using System.Data.Common;
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
@@ -117,7 +119,25 @@ public sealed class EfUserCredentialStore : IUserCredentialStore
                     || (u.Email != null && EF.Functions.Collate(u.Email, "NOCASE") == name)))
             .OrderBy(u => u.Id)
             .FirstOrDefaultAsync(ct).ConfigureAwait(false);
-        return user is null ? null : new UserCredential(user.Id, user.Name, user.Email, user.Role, user.PasswordHash);
+        return user is null
+            ? null
+            : new UserCredential(
+                user.Id, user.Name, user.Email, user.Role, user.PasswordHash,
+                user.MustChangePassword);
+    }
+
+    public async Task<UserCredential?> FindByIdAsync(long userId, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
+        UserAccount? user = await db.Users.AsNoTracking()
+            .Where(u => u.Id == userId && !u.Disabled)
+            .FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        return user is null
+            ? null
+            : new UserCredential(
+                user.Id, user.Name, user.Email, user.Role, user.PasswordHash,
+                user.MustChangePassword);
     }
 
     public async Task<LockoutPolicy.AttemptRecord?> GetAttemptsAsync(long userId, CancellationToken ct = default)
@@ -157,6 +177,88 @@ public sealed class EfUserCredentialStore : IUserCredentialStore
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// N11: single-statement increment. SQLite evaluates the conflict update and
+    /// RETURNING under one write lock, so concurrent failures both count.
+    /// </summary>
+    public async Task<LockoutPolicy.AttemptRecord> RegisterFailedAttemptAsync(
+        long userId, long nowMs, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
+        await db.Database.OpenConnectionAsync(ct).ConfigureAwait(false);
+
+        (long Attempts, long LockedUntilMs, long UpdatedAtMs) row =
+            await ExecuteAttemptUpsertAsync(db, userId, nowMs, ct).ConfigureAwait(false);
+
+        // The increment is atomic; the schedule stays in LockoutPolicy so the
+        // fixture parity tests keep covering it. A second statement is only
+        // needed on the attempt that starts a lock.
+        long lockUntil = row.Attempts >= LockoutPolicy.MaxAttemptsBeforeLock
+            ? nowMs + LockoutPolicy.NextLockoutDurationMs(row.Attempts)
+            : row.LockedUntilMs;
+        if (lockUntil != row.LockedUntilMs)
+        {
+            await using DbCommand update = db.Database.GetDbConnection().CreateCommand();
+            update.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
+            update.CommandText =
+                "UPDATE login_attempts SET locked_until_ms = $lockUntil WHERE user_id = $userId " +
+                "AND attempts = $attempts;";
+            AddParameter(update, "$lockUntil", lockUntil);
+            AddParameter(update, "$userId", userId);
+            AddParameter(update, "$attempts", row.Attempts);
+            await update.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            row = (row.Attempts, lockUntil, row.UpdatedAtMs);
+        }
+
+        return new LockoutPolicy.AttemptRecord(row.Attempts, row.LockedUntilMs, row.UpdatedAtMs);
+    }
+
+    private static async Task<(long Attempts, long LockedUntilMs, long UpdatedAtMs)>
+        ExecuteAttemptUpsertAsync(
+            Pencil2DbContext db, long userId, long nowMs, CancellationToken ct)
+    {
+        await using DbCommand command = db.Database.GetDbConnection().CreateCommand();
+        command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
+        command.CommandText = """
+            INSERT INTO login_attempts (user_id, attempts, locked_until_ms, updated_at_ms)
+            VALUES ($userId, 1, 0, $nowMs)
+            ON CONFLICT(user_id) DO UPDATE SET
+                attempts = CASE
+                    WHEN login_attempts.updated_at_ms > 0
+                     AND $nowMs - login_attempts.updated_at_ms > $ttl
+                    THEN 1
+                    ELSE login_attempts.attempts + 1
+                END,
+                locked_until_ms = CASE
+                    WHEN login_attempts.updated_at_ms > 0
+                     AND $nowMs - login_attempts.updated_at_ms > $ttl
+                    THEN 0
+                    ELSE login_attempts.locked_until_ms
+                END,
+                updated_at_ms = $nowMs
+            RETURNING attempts, locked_until_ms, updated_at_ms;
+            """;
+        AddParameter(command, "$userId", userId);
+        AddParameter(command, "$nowMs", nowMs);
+        AddParameter(command, "$ttl", LockoutPolicy.AttemptTtlMs);
+        await using DbDataReader reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        if (!await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            throw new InvalidOperationException("login_attempts upsert returned no row.");
+        }
+
+        return (reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2));
+    }
+
+    private static void AddParameter(DbCommand command, string name, long value)
+    {
+        DbParameter parameter = command.CreateParameter();
+        parameter.ParameterName = name;
+        parameter.Value = value;
+        command.Parameters.Add(parameter);
+    }
+
     public async Task UpdatePasswordHashAsync(long userId, string newHash, CancellationToken ct = default)
     {
         await using DbContextLease lease = _db.Lease();
@@ -168,6 +270,22 @@ public sealed class EfUserCredentialStore : IUserCredentialStore
         }
 
         user.PasswordHash = newHash;
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task UpdatePasswordAsync(
+        long userId, string newHash, bool mustChange, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
+        UserAccount? user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct).ConfigureAwait(false);
+        if (user is null)
+        {
+            return;
+        }
+
+        user.PasswordHash = newHash;
+        user.MustChangePassword = mustChange;
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
     }
 
@@ -283,22 +401,26 @@ public sealed class EfUserAdminStore : IUserAdminStore
             await db.SaveChangesAsync(token).ConfigureAwait(false);
         }, ct);
 
-    public Task ResetPasswordAsync(long id, string newPassword, bool mustChange, CancellationToken ct = default) =>
+    public Task ResetPasswordAsync(
+        long id, string passwordHash, bool mustChange, CancellationToken ct = default) =>
         MutateAsync(id, u =>
         {
-            u.PasswordHash = _hasher.Hash(newPassword);
+            u.PasswordHash = passwordHash;
             u.MustChangePassword = mustChange;
         }, ct);
 
-    private async Task MutateAsync(long id, Action<UserAccount> change, CancellationToken ct)
-    {
-        await using DbContextLease lease = _db.Lease();
-        Pencil2DbContext db = lease.Context;
-        UserAccount user = await db.Users.FirstOrDefaultAsync(u => u.Id == id, ct).ConfigureAwait(false)
-            ?? throw new InvalidOperationException("USER_NOT_FOUND");
-        change(user);
-        await db.SaveChangesAsync(ct).ConfigureAwait(false);
-    }
+    private Task MutateAsync(long id, Action<UserAccount> change, CancellationToken ct) =>
+        _unit.ExecuteAsync(async token =>
+        {
+            await using DbContextLease lease = _db.Lease();
+            Pencil2DbContext db = lease.Context;
+            UserAccount user = await db.Users.FirstOrDefaultAsync(u => u.Id == id, token)
+                .ConfigureAwait(false)
+                ?? throw new UserAdminException(
+                    UserAdminException.UserNotFoundCode, "المستخدم غير موجود");
+            change(user);
+            await db.SaveChangesAsync(token).ConfigureAwait(false);
+        }, ct);
 
     private static UserAdminDto ToDto(UserAccount u, IReadOnlyList<string> cycles) =>
         new(u.Id, u.Name, u.Email ?? string.Empty, u.Role, u.Disabled, u.MustChangePassword, cycles,

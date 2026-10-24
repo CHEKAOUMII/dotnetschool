@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Pencil2.App.Services;
 using Pencil2.App.Settings;
 using Pencil2.Application.Auth;
+using Pencil2.Application.Common;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Grading;
@@ -137,7 +138,7 @@ public sealed class UserAccountTests
 
             // Admin cannot disable their own account
             Assert.True((await login.LoginAsync("admin", AdminPassword)).Succeeded);
-            await Assert.ThrowsAsync<StudentValidationException>(() =>
+            await Assert.ThrowsAsync<ApplicationValidationException>(() =>
                 userAdmin.SetDisabledAsync(adminId, true));
         }
     }
@@ -168,10 +169,21 @@ public sealed class UserAccountTests
             // Old password must fail
             Assert.False((await login.LoginAsync("staff1", "Staff-OldPass123!")).Succeeded);
 
-            // New password must succeed with updated role
-            LoginResult newLogin = await login.LoginAsync("staff1", "Staff-NewPass456!");
-            Assert.True(newLogin.Succeeded);
-            Assert.Equal(WellKnownRoles.Supervisor, newLogin.User!.Role);
+            // The reset password is temporary: it only opens the change step.
+            LoginResult challenge = await login.LoginAsync("staff1", "Staff-NewPass456!");
+            Assert.False(challenge.Succeeded);
+            Assert.True(challenge.PasswordChangeRequired);
+            Assert.Equal(LoginService.PasswordChangeRequiredCode, challenge.ErrorCode);
+            Assert.Null(challenge.User);
+            Assert.Equal(userId, challenge.UserId);
+
+            // Completing the change signs in with the updated role.
+            LoginResult changed = await login.CompletePasswordChangeAsync(
+                challenge.UserId, "Staff-NewPass456!", "Staff-FinalPass789!");
+            Assert.True(changed.Succeeded);
+            Assert.Equal(WellKnownRoles.Supervisor, changed.User!.Role);
+            Assert.False((await login.LoginAsync("staff1", "Staff-NewPass456!")).Succeeded);
+            Assert.True((await login.LoginAsync("staff1", "Staff-FinalPass789!")).Succeeded);
         }
     }
 
@@ -203,7 +215,15 @@ public sealed class UserAccountTests
 
             LoginService login = host.Services.GetRequiredService<LoginService>();
             Assert.False((await login.LoginAsync("admin", "Adm1n-NewPass1!")).Succeeded);
-            Assert.True((await login.LoginAsync("admin", "Adm1n-NewPass2!")).Succeeded);
+
+            // The last reset left a temporary password; finish the change before
+            // the account opens normally again.
+            LoginResult challenge = await login.LoginAsync("admin", "Adm1n-NewPass2!");
+            Assert.True(challenge.PasswordChangeRequired);
+            LoginResult changed = await login.CompletePasswordChangeAsync(
+                challenge.UserId, "Adm1n-NewPass2!", "Adm1n-NewPass3!");
+            Assert.True(changed.Succeeded);
+            Assert.True((await login.LoginAsync("admin", "Adm1n-NewPass3!")).Succeeded);
         }
     }
 
@@ -216,27 +236,27 @@ public sealed class UserAccountTests
             UserAdminService userAdmin = host.Services.GetRequiredService<UserAdminService>();
 
             // 1. Missing name
-            await Assert.ThrowsAsync<StudentValidationException>(() =>
+            await Assert.ThrowsAsync<ApplicationValidationException>(() =>
                 userAdmin.CreateAsync(
                     new CreateUserRequest("", "valid@email.test", WellKnownRoles.Teacher, "ValidPass123!", [CycleCodes.Collegial])));
 
             // 2. Missing email
-            await Assert.ThrowsAsync<StudentValidationException>(() =>
+            await Assert.ThrowsAsync<ApplicationValidationException>(() =>
                 userAdmin.CreateAsync(
                     new CreateUserRequest("ValidName", "", WellKnownRoles.Teacher, "ValidPass123!", [CycleCodes.Collegial])));
 
             // 3. Short password (< 8 characters)
-            await Assert.ThrowsAsync<StudentValidationException>(() =>
+            await Assert.ThrowsAsync<ApplicationValidationException>(() =>
                 userAdmin.CreateAsync(
                     new CreateUserRequest("ValidName", "valid@email.test", WellKnownRoles.Teacher, "short", [CycleCodes.Collegial])));
 
             // 4. Invalid / non-storable role
-            await Assert.ThrowsAsync<StudentValidationException>(() =>
+            await Assert.ThrowsAsync<ApplicationValidationException>(() =>
                 userAdmin.CreateAsync(
                     new CreateUserRequest("ValidName", "valid@email.test", "developer", "ValidPass123!", [CycleCodes.Collegial])));
 
             // 5. Empty cycle access (user must have at least one cycle)
-            await Assert.ThrowsAsync<StudentValidationException>(() =>
+            await Assert.ThrowsAsync<ApplicationValidationException>(() =>
                 userAdmin.CreateAsync(
                     new CreateUserRequest("ValidName", "valid@email.test", WellKnownRoles.Teacher, "ValidPass123!", [])));
 

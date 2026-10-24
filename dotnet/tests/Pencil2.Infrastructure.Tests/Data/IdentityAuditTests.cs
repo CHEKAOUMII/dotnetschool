@@ -127,7 +127,8 @@ public sealed class IdentityAuditTests
                 watermark = await LastAuditIdAsync(db);
             }
 
-            await store.ResetPasswordAsync(userId, "NewSecret456!", mustChange: true);
+            await store.ResetPasswordAsync(
+                userId, new PasswordHasher().Hash("NewSecret456!"), mustChange: true);
 
             await using Pencil2DbContext verify = factory.CreateDbContext();
             AuditLogEntry row = await verify.AuditLog.AsNoTracking().SingleAsync(
