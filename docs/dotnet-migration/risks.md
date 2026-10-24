@@ -14,7 +14,7 @@ Extends plan §10 with measured findings. L = likelihood, I = impact (H/M/L).
 | D8 | Test count drift: 389 files vs plan's 312 | L | L | mining table in tests.md is authoritative |
 | D9 | PIN/link-request auth subset may be licensing-adjacent | M | L | G0: keep local PIN, drop link requests (default) |
 | D10 | supportSessions/systemTags/appAdmin/diagnostics scope unclear | M | M | G0 confirmations (see questions.md) |
-| D11 | Stable master key survives password/recovery rotation; an old `keys.json` plus its old secret can unwrap later DB keys | M | H | DPAPI-only backup sidecars remove the pre-rotation backup path; treat copied `keys.json` as a permanent credential; full new-master/ECDH recovery-slot design pending (D-HP1) |
+| D11 | Stable master key survives password/recovery rotation; an old `keys.json` plus its old secret can unwrap later DB keys | M | H | Backup sidecars exclude the password slot; since D-RF3 they carry the confirmed recovery slot, so an old recovery key plus a pre-rotation backup can still unwrap the master. Treat copied `keys.json` as a permanent credential; full new-master/ECDH recovery-slot design pending (D-HP1) |
 | D12 | Plain `dotnet test` includes the scale-1 lookup benchmark and WPF STA tests, so a slow run can look hung | M | L | benchmark scale fixed at 1; WPF UI tests share a non-parallel collection; use filtered runs while measuring |
 
 ## Port plan confirmation (§5 order stands)

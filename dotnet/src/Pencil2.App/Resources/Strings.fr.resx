@@ -189,6 +189,9 @@
   <data name="Error.ConcurrentChange" xml:space="preserve"><value>Cet enregistrement a été modifié ou supprimé entre-temps. Rechargez la page puis réessayez.</value></data>
   <data name="Error.FileInUse" xml:space="preserve"><value>Le fichier est ouvert dans un autre programme. Fermez-le puis réessayez.</value></data>
   <data name="Error.FileAccessDenied" xml:space="preserve"><value>Accès refusé à ce fichier ou dossier.</value></data>
+  <data name="Backup.RecoveryKeyTitle" xml:space="preserve"><value>Clé de récupération</value></data>
+  <data name="Backup.RecoveryKeyMessage" xml:space="preserve"><value>Impossible d’ouvrir cette sauvegarde avec la clé actuelle de la base de données. Saisissez la clé de récupération valable au moment de la création de cette sauvegarde.</value></data>
+  <data name="Backup.RecoveryKeyLabel" xml:space="preserve"><value>Clé de récupération</value></data>
   <data name="Dialog.ErrorTitle" xml:space="preserve"><value>Erreur</value></data>
   <data name="Dialog.WarningTitle" xml:space="preserve"><value>Avertissement</value></data>
 </root>

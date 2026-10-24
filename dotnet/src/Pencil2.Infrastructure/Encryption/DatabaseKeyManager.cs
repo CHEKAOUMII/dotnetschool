@@ -17,7 +17,8 @@
 // D-HP1: an old keys.json plus its old password/recovery key reveals the master
 // permanently; if the attacker also copies the current keys.json, that master
 // unseals the current DB key. See threat-model.md section 5. Backup sidecars
-// therefore carry only the DPAPI slot, and full new-master rotation is pending.
+// exclude the password slot but carry DPAPI plus the confirmed recovery slot
+// (D-RF3); full new-master rotation is still pending.
 //
 // Requires NuGet: System.Security.Cryptography.ProtectedData (Windows-only app).
 
@@ -181,9 +182,10 @@ public sealed class DatabaseKeyManager
     public static byte[] UnlockKeyFileWithDpapi(string keyFilePath, string? probeDbPath = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(keyFilePath);
-        // Backup sidecars intentionally omit the password/recovery slots: restore
-        // only uses DPAPI, and keeping an old password slot beside a pre-rotation
-        // backup would let the old password unwrap the stable master.
+        // Backup sidecars intentionally omit the password slot: keeping an old
+        // password beside a pre-rotation backup would let it unwrap the stable
+        // master. The recovery slot is used only through the explicit
+        // UnlockKeyFileWithRecoveryKey path after the operator supplies it.
         KeyFile file = LoadFileForDpapi(keyFilePath);
         byte[] master = TryUnwrap(
                 () => UnprotectDpapi(Convert.FromBase64String(file.DpapiWrappedKey)))
@@ -192,7 +194,7 @@ public sealed class DatabaseKeyManager
         try
         {
             byte[] current = UnsealDataKey(file, master);
-            if (probeDbPath is null || SqliteConnectionFactory.TryValidateKey(probeDbPath, current))
+            if (probeDbPath is null || SqliteConnectionFactory.TryValidateKeyReadOnly(probeDbPath, current))
             {
                 return current;
             }
@@ -202,7 +204,7 @@ public sealed class DatabaseKeyManager
             if (file.Pending?.DataKey is not null)
             {
                 byte[] pending = UnsealDataKey(file.Pending, master);
-                if (SqliteConnectionFactory.TryValidateKey(probeDbPath, pending))
+                if (SqliteConnectionFactory.TryValidateKeyReadOnly(probeDbPath, pending))
                 {
                     return pending;
                 }
@@ -219,11 +221,66 @@ public sealed class DatabaseKeyManager
     }
 
     /// <summary>
-    /// Writes a backup sidecar containing only the DPAPI-wrapped slots. A restore
-    /// only needs DPAPI; omitting the password and recovery slots prevents an old
-    /// secret from unwrapping the stable master through a pre-rotation sidecar.
+    /// Writes a DPAPI-only backup sidecar (password and recovery slots stripped).
+    /// Retained for callers that need a non-portable copy; portable backups use
+    /// <see cref="WriteBackupKeyFile"/> so another profile can supply the recovery key.
     /// </summary>
-    public static void WriteDpapiOnlyKeyFile(string sourcePath, string destinationPath)
+    public static void WriteDpapiOnlyKeyFile(string sourcePath, string destinationPath) =>
+        WriteReducedKeyFile(
+            sourcePath,
+            destinationPath,
+            root =>
+            {
+                root["Password"] = null;
+                root["Recovery"] = null;
+                if (root["Pending"] is JsonObject pending)
+                {
+                    if (pending["DataKey"] is null)
+                    {
+                        // A staged-only record (D-RF4) has nothing a restore can use.
+                        root["Pending"] = null;
+                    }
+                    else
+                    {
+                        pending["Password"] = null;
+                        pending["Recovery"] = null;
+                    }
+                }
+            });
+
+    /// <summary>
+    /// D-RF3: writes a portable backup sidecar carrying the DPAPI slot plus the
+    /// confirmed recovery-key slot, so the backup restores on another PC/profile
+    /// with the recovery key alone. The password slot is low-entropy and never
+    /// exported. A pending recovery slot (Task 13's unconfirmed candidate) is not
+    /// exported either: only a slot the user has already confirmed may travel.
+    /// </summary>
+    public static void WriteBackupKeyFile(string sourcePath, string destinationPath) =>
+        WriteReducedKeyFile(
+            sourcePath,
+            destinationPath,
+            root =>
+            {
+                root["Password"] = null;
+                if (root["Pending"] is JsonObject pending)
+                {
+                    if (pending["DataKey"] is null)
+                    {
+                        // A staged-only record (D-RF4) has nothing a restore can use.
+                        root["Pending"] = null;
+                    }
+                    else
+                    {
+                        pending["Password"] = null;
+                        pending["Recovery"] = null;
+                    }
+                }
+            });
+
+    private static void WriteReducedKeyFile(
+        string sourcePath,
+        string destinationPath,
+        Action<JsonObject> reduce)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath);
@@ -232,21 +289,7 @@ public sealed class DatabaseKeyManager
         _ = LoadFile(sourcePath);
         JsonObject root = JsonNode.Parse(File.ReadAllText(sourcePath)) as JsonObject
             ?? throw new KeyUnlockException("Key file is corrupt.");
-        root["Password"] = null;
-        root["Recovery"] = null;
-        if (root["Pending"] is JsonObject pending)
-        {
-            if (pending["DataKey"] is null)
-            {
-                // A staged-only record (D-RF4) has nothing a restore can use.
-                root["Pending"] = null;
-            }
-            else
-            {
-                pending["Password"] = null;
-                pending["Recovery"] = null;
-            }
-        }
+        reduce(root);
 
         string tempPath = destinationPath + ".tmp";
         try
@@ -274,6 +317,68 @@ public sealed class DatabaseKeyManager
         {
             TryDeleteFile(tempPath);
             throw;
+        }
+    }
+
+    /// <summary>
+    /// D-RF3: read-only unlock of a backup sidecar with the recovery key that was
+    /// valid when the backup was made. The sidecar has no password slot and no
+    /// pending recovery slot. When a probe database is supplied, the returned data
+    /// key is the one that opens it (including a pending key left by a rotation).
+    /// </summary>
+    public static byte[] UnlockKeyFileWithRecoveryKey(
+        string keyFilePath,
+        string formattedRecoveryKey,
+        string? probeDbPath = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(keyFilePath);
+        if (!RecoveryKey.TryParse(formattedRecoveryKey, out byte[]? recoveryRaw))
+        {
+            throw new KeyUnlockException("Malformed recovery key.");
+        }
+
+        try
+        {
+            KeyFile file = LoadFileForDpapi(keyFilePath);
+            if (file.Recovery is null)
+            {
+                throw new KeyUnlockException("The backup key file has no recovery slot.");
+            }
+
+            byte[] master = TryUnwrap(() => UnwrapRecovery(file.Recovery, recoveryRaw))
+                ?? throw new KeyUnlockException("Wrong recovery key or corrupt key file.");
+            try
+            {
+                byte[] current = UnsealDataKey(file, master);
+                if (probeDbPath is null ||
+                    SqliteConnectionFactory.TryValidateKeyReadOnly(probeDbPath, current))
+                {
+                    return current;
+                }
+
+                Zero(current);
+
+                if (file.Pending is not null)
+                {
+                    byte[] pending = UnsealDataKey(file.Pending, master);
+                    if (SqliteConnectionFactory.TryValidateKeyReadOnly(probeDbPath, pending))
+                    {
+                        return pending;
+                    }
+
+                    Zero(pending);
+                }
+
+                throw new KeyUnlockException("The recovery key does not open this backup.");
+            }
+            finally
+            {
+                Zero(master);
+            }
+        }
+        finally
+        {
+            Zero(recoveryRaw);
         }
     }
 

@@ -1,7 +1,10 @@
 // F11: encrypted online backup with rotation + validated restore.
-// Flow: WAL checkpoint -> VACUUM INTO temp file -> PRAGMA rekey (temp is plaintext until
-// rekeyed, lives only in the protected data folder) -> SHA-256 manifest -> rotate.
-// Restore validates everything first, safety-copies the live DB (*.pre-restore-*), then swaps.
+// Flow: WAL checkpoint -> VACUUM INTO <name>.db.partial -> normalize to a
+// rollback journal -> validate/hash the partial read-only -> write the manifest
+// atomically -> write the key sidecar -> rename .partial to .db LAST -> rotate.
+// Restore copies the backup once, validates/hashes that staged copy (never the
+// source), rekeys it to the live key, then swaps. The sidecar carries DPAPI plus
+// the confirmed recovery slot (D-RF3); the password slot never leaves the machine.
 
 using System.Reflection;
 using System.Security.Cryptography;
@@ -15,6 +18,9 @@ namespace Pencil2.Infrastructure.Backup;
 
 public sealed class EncryptedBackupService : IBackupService
 {
+    /// <summary>D-RF3: pre-restore safety copies keep the last three snapshots.</summary>
+    private const int PreRestoreKeepCount = 3;
+
     private readonly string _dbPath;
     private readonly string _backupDir;
     private readonly BackupOptions _options;
@@ -22,6 +28,7 @@ public sealed class EncryptedBackupService : IBackupService
     private readonly TimeProvider _clock;
     private readonly string? _keyFilePath;
     private readonly string? _latestSchemaVersion;
+    private readonly IRecoveryKeyPrompt? _recoveryPrompt;
 
     public EncryptedBackupService(
         string dbPath,
@@ -30,7 +37,8 @@ public sealed class EncryptedBackupService : IBackupService
         BackupOptions? options = null,
         TimeProvider? clock = null,
         string? keyFilePath = null,
-        string? latestSchemaVersion = null)
+        string? latestSchemaVersion = null,
+        IRecoveryKeyPrompt? recoveryPrompt = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dbPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
@@ -44,64 +52,115 @@ public sealed class EncryptedBackupService : IBackupService
         // beside every backup so a restore does not depend on the live key file.
         _keyFilePath = keyFilePath ?? Path.Combine(dataDirectory, new EncryptionOptions().KeyFileName);
         _latestSchemaVersion = latestSchemaVersion ?? FindLatestKnownMigration();
+        _recoveryPrompt = recoveryPrompt;
     }
+
+    /// <summary>Test hook: invoked after each durability step to inject a failure.</summary>
+    internal Action<string>? FaultInjection { get; set; }
 
     public async Task<BackupManifest> CreateBackupAsync(CancellationToken cancellationToken = default)
     {
         Directory.CreateDirectory(_backupDir);
         byte[]? key = _keyProvider();
+        string? finalPath = null;
+        string? partialPath = null;
         try
         {
-            string stamp = _clock.GetUtcNow().ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
-        string baseName = $"{_options.FilePrefix}-{stamp}";
-        string fileName = baseName + ".db";
-        string path = Path.Combine(_backupDir, fileName);
-        // M32: the stamp has one-second resolution, so a second backup in the
-        // same second would make VACUUM INTO fail on an existing file. The
-        // zero-padded suffix also keeps filename order = creation order for
-        // rotation (_ sorts after .).
-        for (int sequence = 2; File.Exists(path); sequence++)
-        {
-            fileName = $"{baseName}_{sequence:000000}.db";
-            path = Path.Combine(_backupDir, fileName);
+            (string fileName, string path) = NextBackupName();
+            finalPath = path;
+            partialPath = path + ".partial";
+            DeleteFileSet(partialPath); // stale copy from an interrupted run
+
+            using (var connection = SqliteConnectionFactory.Create(_dbPath))
+            {
+                await SqliteConnectionFactory.ApplyKeyAndPragmasAsync(connection, key, cancellationToken)
+                    .ConfigureAwait(false);
+                using var cmd = connection.CreateCommand();
+                cmd.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                cmd.CommandText = $"VACUUM INTO '{partialPath.Replace("'", "''", StringComparison.Ordinal)}';";
+                await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            // Pooled connections keep the new file open; release them before
+            // normalizing/hashing.
+            SqliteConnection.ClearAllPools();
+            cancellationToken.ThrowIfCancellationRequested();
+            FaultInjection?.Invoke("partial-written");
+
+            // SQLCipher's VACUUM INTO writes the copy with the source database's
+            // key, so it is normally already encrypted. Only rekey if a provider
+            // produced plaintext. Normalize to a rollback journal so the partial
+            // can be validated read-only without creating -wal/-shm sidecars.
+            if (key is not null && !SqliteConnectionFactory.TryValidateKeyReadOnly(partialPath, key))
+            {
+                if (SqliteConnectionFactory.TryValidateKeyReadOnly(partialPath, null))
+                {
+                    SqliteConnectionFactory.Rekey(partialPath, oldKey: null, newKey: key);
+                }
+                else
+                {
+                    // A WAL-mode copy can refuse a read-only probe until its WAL is
+                    // folded; normalize under the live key and let the probe retry.
+                    NormalizeBackupCopy(partialPath, key);
+                }
+            }
+
+            NormalizeBackupCopy(partialPath, key);
+            SqliteConnection.ClearAllPools();
+            DeleteSidecarFiles(partialPath);
+            if (!SqliteConnectionFactory.TryValidateKeyReadOnly(partialPath, key))
+            {
+                throw new InvalidOperationException(
+                    "Backup creation failed: the copy cannot be opened with the database key.");
+            }
+
+            string sha256 = ComputeSha256(partialPath);
+            var manifest = new BackupManifest(
+                FileName: fileName,
+                Sha256: sha256,
+                CreatedUtc: _clock.GetUtcNow().UtcDateTime,
+                Encrypted: key != null,
+                SchemaVersion: ReadSchemaVersion(partialPath, key),
+                AppVersion: GetType().Assembly.GetName().Version?.ToString());
+
+            // The manifest is fsynced to a temp file and moved into place before
+            // the .db appears, so a reader never sees a truncated manifest.
+            string manifestPath = ManifestPath(path);
+            await WriteManifestTempAsync(manifestPath, manifest, cancellationToken).ConfigureAwait(false);
+            FaultInjection?.Invoke("manifest-temp-written");
+            File.Move(manifestPath + ".tmp", manifestPath, overwrite: true);
+            FaultInjection?.Invoke("manifest-written");
+
+            CopyKeyFileBesideBackup(path);
+            FaultInjection?.Invoke("sidecar-written");
+
+            // Rename the database LAST: until this line there is no .db artifact.
+            File.Move(partialPath, path);
+            partialPath = null;
+            FaultInjection?.Invoke("renamed");
+
+            Rotate();
+            return manifest;
         }
-
-        using (var connection = SqliteConnectionFactory.Create(_dbPath))
+        catch
         {
-            await SqliteConnectionFactory.ApplyKeyAndPragmasAsync(connection, key, cancellationToken)
-                .ConfigureAwait(false);
-            using var cmd = connection.CreateCommand();
-            cmd.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
-            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            cmd.CommandText = $"VACUUM INTO '{path.Replace("'", "''", StringComparison.Ordinal)}';";
-            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
+            // A failed or cancelled backup must leave neither a .db nor a partial
+            // file (nor the manifest/sidecar that describe it).
+            if (partialPath is not null)
+            {
+                DeleteFileSet(partialPath);
+            }
 
-        // Pooled connections keep the new file open; release them before hashing/rekeying.
-        SqliteConnection.ClearAllPools();
+            if (finalPath is not null)
+            {
+                DeleteFileSet(finalPath);
+                TryDeleteFile(ManifestPath(finalPath));
+                TryDeleteFile(ManifestPath(finalPath) + ".tmp");
+                TryDeleteFile(BackupKeyPath(finalPath));
+            }
 
-        // SQLCipher's VACUUM INTO writes the copy with the source database's key, so the
-        // file is normally already encrypted. Only rekey if a provider produced plaintext.
-        if (key != null && !SqliteConnectionFactory.TryValidateKey(path, key))
-        {
-            SqliteConnectionFactory.Rekey(path, oldKey: null, newKey: key);
-        }
-
-        SqliteConnection.ClearAllPools();
-
-        var manifest = new BackupManifest(
-            FileName: fileName,
-            Sha256: ComputeSha256(path),
-            CreatedUtc: _clock.GetUtcNow().UtcDateTime,
-            Encrypted: key != null,
-            SchemaVersion: ReadSchemaVersion(path, key),
-            AppVersion: GetType().Assembly.GetName().Version?.ToString());
-        await File.WriteAllTextAsync(ManifestPath(path), JsonSerializer.Serialize(manifest), cancellationToken)
-            .ConfigureAwait(false);
-        CopyKeyFileBesideBackup(path);
-
-        Rotate();
-        return manifest;
+            throw;
         }
         finally
         {
@@ -119,152 +178,66 @@ public sealed class EncryptedBackupService : IBackupService
             return new BackupValidationResult(false, "Backup file not found.", null, null);
         }
 
-        // Earlier probes (integrity/schema reads) leave pooled handles on the file: drop them
-        // so hashing and a following restore swap are not blocked by our own connections.
+        // Earlier probes may leave pooled handles: drop them so hashing and cleanup
+        // are not blocked by our own connections.
         SqliteConnection.ClearAllPools();
-        BackupManifest? manifest = null;
-        string manifestPath = ManifestPath(backupPath);
-        if (File.Exists(manifestPath))
-        {
-            string json = await File.ReadAllTextAsync(manifestPath, cancellationToken).ConfigureAwait(false);
-            manifest = JsonSerializer.Deserialize<BackupManifest>(json);
-            string actual = ComputeSha256(backupPath);
-            if (manifest == null ||
-                !string.Equals(manifest.Sha256, actual, StringComparison.OrdinalIgnoreCase))
-            {
-                return new BackupValidationResult(false, "Manifest hash mismatch; file is corrupt or tampered.", manifest, null);
-            }
-        }
-
         byte[]? key = _keyProvider();
-        byte[]? sidecarKey = null;
+        BackupProbe? probe = null;
+        string probePath = Path.Combine(
+            Path.GetTempPath(), "pencil2-backup-probe-" + Guid.NewGuid().ToString("N") + ".db");
         try
         {
-            // M: validate a temporary copy, not the artifact itself. Opening the
-            // backup with WAL pragmas creates sidecars and fails on read-only media.
-            string probePath = Path.Combine(
-                Path.GetTempPath(), "pencil2-backup-probe-" + Guid.NewGuid().ToString("N") + ".db");
-            try
-            {
-            File.Copy(backupPath, probePath, overwrite: false);
-            foreach (string suffix in new[] { "-wal", "-shm" })
-            {
-                if (File.Exists(backupPath + suffix))
-                {
-                    File.Copy(backupPath + suffix, probePath + suffix, overwrite: false);
-                }
-            }
-
-            byte[]? openKey = key;
-            if (!SqliteConnectionFactory.TryValidateKey(probePath, openKey))
-            {
-                // Task 5: a backup older than the last key rotation carries its
-                // own keys.json. Its DPAPI slot still opens it on this machine.
-                sidecarKey = TryUnlockBackupSidecar(backupPath, probePath);
-                if (sidecarKey is null ||
-                    !SqliteConnectionFactory.TryValidateKey(probePath, sidecarKey))
-                {
-                    return new BackupValidationResult(
-                        false,
-                        "Backup cannot be opened with the current key or the key file stored beside it.",
-                        manifest,
-                        null);
-                }
-
-                openKey = sidecarKey;
-            }
-
-            string integrity = SqliteConnectionFactory.IntegrityCheck(probePath, openKey);
-            if (!string.Equals(integrity, "ok", StringComparison.OrdinalIgnoreCase))
-            {
-                return new BackupValidationResult(false, $"integrity_check failed: {integrity}", manifest, null);
-            }
-
-            string? schema = ReadSchemaVersion(probePath, openKey);
-            if (IsNewerSchema(schema))
-            {
-                return new BackupValidationResult(
-                    false,
-                    $"Backup schema '{schema}' is newer than this app's schema '{_latestSchemaVersion}'; " +
-                    "update the app before restoring.",
-                    manifest,
-                    schema);
-            }
-
-            return new BackupValidationResult(true, null, manifest, schema);
+            probe = await ProbeAsync(
+                backupPath, probePath, key, allowRecoveryPrompt: false, cancellationToken).ConfigureAwait(false);
+            return new BackupValidationResult(probe.IsValid, probe.Error, probe.Manifest, probe.SchemaVersion);
         }
         finally
         {
-            ClearPool(probePath);
-            foreach (string suffix in new[] { string.Empty, "-wal", "-shm", "-journal" })
+            DeleteFileSet(probePath);
+            if (probe?.OpenKey is not null && !ReferenceEquals(probe.OpenKey, key))
             {
-                TryDeleteFile(probePath + suffix);
+                ZeroKey(probe.OpenKey);
             }
-        }
-        }
-        finally
-        {
+
             ZeroKey(key);
-            ZeroKey(sidecarKey);
         }
     }
 
     public async Task RestoreBackupAsync(string backupPath, CancellationToken cancellationToken = default)
     {
-        BackupValidationResult validation = await ValidateBackupAsync(backupPath, cancellationToken).ConfigureAwait(false);
-        if (!validation.IsValid)
-        {
-            throw new InvalidOperationException($"Restore refused: {validation.Error}");
-        }
-
+        ArgumentException.ThrowIfNullOrWhiteSpace(backupPath);
         byte[]? key = _keyProvider();
-        byte[]? sidecarKey = null;
+        string tempPath = $"{_dbPath}.restore-{Guid.NewGuid():N}";
+        BackupProbe? probe = null;
         try
         {
+            // Copy and validate ONE staged file; the source is never read again.
+            probe = await ProbeAsync(
+                backupPath, tempPath, key, allowRecoveryPrompt: true, cancellationToken).ConfigureAwait(false);
+            if (!probe.IsValid)
+            {
+                throw new InvalidOperationException($"Restore refused: {probe.Error}");
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+
             // Pooled (and unreferenced-but-unfinalized) connections hold file locks
             // and the old key: release them before swapping files.
             GC.Collect();
-        GC.WaitForPendingFinalizers();
-        SqliteConnection.ClearAllPools();
-        string stamp = _clock.GetUtcNow().ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
-        string[] suffixes = [string.Empty, "-wal", "-shm", "-journal"];
-        foreach (string suffix in suffixes)
-        {
-            string live = _dbPath + suffix;
-            if (File.Exists(live))
-            {
-                File.Copy(live, $"{_dbPath}.pre-restore-{stamp}{suffix}", overwrite: true);
-            }
-        }
-
-        // M26: stage the restore beside the live DB, validate the staged file,
-        // then move it into place. A crash can no longer leave a half-copied
-        // live database.
-        string tempPath = $"{_dbPath}.restore-{Guid.NewGuid():N}";
-        try
-        {
-            File.Copy(backupPath, tempPath, overwrite: false);
+            GC.WaitForPendingFinalizers();
             SqliteConnection.ClearAllPools();
-
-            byte[]? openKey = key;
-            if (!SqliteConnectionFactory.TryValidateKey(tempPath, openKey))
+            string stamp = _clock.GetUtcNow().ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+            string[] suffixes = [string.Empty, "-wal", "-shm", "-journal"];
+            foreach (string suffix in suffixes)
             {
-                // Task 5: fall back to the key sidecar captured with the backup,
-                // then re-key the staged copy to the live key so the next startup
-                // opens it with the current keys.json.
-                sidecarKey = TryUnlockBackupSidecar(backupPath, tempPath);
-                if (sidecarKey is null ||
-                    !SqliteConnectionFactory.TryValidateKey(tempPath, sidecarKey))
+                string live = _dbPath + suffix;
+                if (File.Exists(live))
                 {
-                    throw new InvalidOperationException(
-                        "Restore refused: the backup cannot be opened with the current key " +
-                        "or the key file stored beside it.");
+                    File.Copy(live, $"{_dbPath}.pre-restore-{stamp}{suffix}", overwrite: true);
                 }
-
-                openKey = sidecarKey;
             }
 
-            if (!ReferenceEquals(openKey, key))
+            if (!ReferenceEquals(probe.OpenKey, key))
             {
                 if (key is null)
                 {
@@ -272,46 +245,177 @@ public sealed class EncryptedBackupService : IBackupService
                         "Restore refused: encryption is disabled but the backup is encrypted.");
                 }
 
-                SqliteConnectionFactory.Rekey(tempPath, openKey, key);
+                SqliteConnectionFactory.Rekey(tempPath, probe.OpenKey, key);
             }
 
-            if (!SqliteConnectionFactory.TryValidateKey(tempPath, key))
-            {
-                throw new InvalidOperationException(
-                    "Restore refused: the backup cannot be opened with the current key.");
-            }
+            // Fold any copied WAL into the staged copy and leave it in rollback
+            // journal mode, then delete every staged sidecar before the move.
+            NormalizeBackupCopy(tempPath, key);
+            SqliteConnection.ClearAllPools();
+            DeleteSidecarFiles(tempPath);
 
             File.Move(tempPath, _dbPath, overwrite: true);
+
+            foreach (string suffix in suffixes)
+            {
+                if (suffix.Length > 0)
+                {
+                    TryDeleteFile(_dbPath + suffix);
+                }
+            }
+
+            SqliteConnection.ClearAllPools();
+            if (!SqliteConnectionFactory.TryValidateKeyReadOnly(_dbPath, key))
+            {
+                RollbackPreRestore(stamp, suffixes);
+                throw new InvalidOperationException(
+                    "Restore failed post-swap validation (wrong key or corrupt copy); the previous database was restored.");
+            }
+
+            PrunePreRestoreCopies();
         }
         finally
         {
-            foreach (string suffix in new[] { string.Empty, "-wal", "-shm", "-journal" })
+            DeleteFileSet(tempPath);
+            if (probe?.OpenKey is not null && !ReferenceEquals(probe.OpenKey, key))
             {
-                TryDeleteFile(tempPath + suffix);
+                ZeroKey(probe.OpenKey);
             }
-        }
 
-        foreach (string suffix in new[] { "-wal", "-shm", "-journal" })
-        {
-            string stale = _dbPath + suffix;
-            if (File.Exists(stale))
-            {
-                File.Delete(stale);
-            }
-        }
-
-        SqliteConnection.ClearAllPools();
-        if (!SqliteConnectionFactory.TryValidateKey(_dbPath, key))
-        {
-            RollbackPreRestore(stamp, suffixes);
-            throw new InvalidOperationException(
-                "Restore failed post-swap validation (wrong key or corrupt copy); the previous database was restored.");
-        }
-        }
-        finally
-        {
             ZeroKey(key);
-            ZeroKey(sidecarKey);
+        }
+    }
+
+    /// <summary>
+    /// Copies the backup and its -wal/-shm once, hashes the staged copy against
+    /// the manifest, picks an opening key (live, sidecar DPAPI, or recovery
+    /// prompt), then checks integrity and schema on that same staged copy.
+    /// </summary>
+    private async Task<BackupProbe> ProbeAsync(
+        string backupPath,
+        string tempPath,
+        byte[]? key,
+        bool allowRecoveryPrompt,
+        CancellationToken cancellationToken)
+    {
+        BackupManifest? manifest = null;
+        string manifestPath = ManifestPath(backupPath);
+        if (File.Exists(manifestPath))
+        {
+            try
+            {
+                string json = await File.ReadAllTextAsync(manifestPath, cancellationToken).ConfigureAwait(false);
+                manifest = JsonSerializer.Deserialize<BackupManifest>(json);
+            }
+            catch (JsonException)
+            {
+                return BackupProbe.Invalid("Backup manifest is corrupt.", null);
+            }
+
+            if (manifest is null)
+            {
+                return BackupProbe.Invalid("Backup manifest is corrupt.", null);
+            }
+        }
+
+        File.Copy(backupPath, tempPath, overwrite: false);
+        foreach (string suffix in new[] { "-wal", "-shm" })
+        {
+            if (File.Exists(backupPath + suffix))
+            {
+                File.Copy(backupPath + suffix, tempPath + suffix, overwrite: false);
+            }
+        }
+
+        if (manifest is not null)
+        {
+            string actual = ComputeSha256(tempPath);
+            if (!string.Equals(manifest.Sha256, actual, StringComparison.OrdinalIgnoreCase))
+            {
+                return BackupProbe.Invalid("Manifest hash mismatch; file is corrupt or tampered.", manifest);
+            }
+        }
+
+        byte[]? openKey = key;
+        byte[]? sidecarKey = null;
+        bool transferred = false;
+        try
+        {
+            if (!SqliteConnectionFactory.TryValidateKeyReadOnly(tempPath, openKey))
+            {
+                // A backup older than the last key rotation carries its own
+                // keys.json. Its DPAPI slot opens it on this machine; another
+                // profile needs the recovery key captured in that sidecar.
+                sidecarKey = TryUnlockBackupSidecar(backupPath, tempPath);
+                if (sidecarKey is not null &&
+                    SqliteConnectionFactory.TryValidateKeyReadOnly(tempPath, sidecarKey))
+                {
+                    openKey = sidecarKey;
+                }
+                else
+                {
+                    ZeroKey(sidecarKey);
+                    sidecarKey = null;
+                    if (!allowRecoveryPrompt || _recoveryPrompt is null)
+                    {
+                        return BackupProbe.Invalid(
+                            "Backup cannot be opened with the current key or the key file stored beside it.",
+                            manifest);
+                    }
+
+                    string? recoveryKey = await _recoveryPrompt
+                        .PromptAsync(backupPath, cancellationToken).ConfigureAwait(false);
+                    if (recoveryKey is null)
+                    {
+                        return BackupProbe.Invalid(
+                            "Restore cancelled: the recovery key was not provided.", manifest);
+                    }
+
+                    try
+                    {
+                        sidecarKey = DatabaseKeyManager.UnlockKeyFileWithRecoveryKey(
+                            BackupKeyPath(backupPath), recoveryKey, tempPath);
+                    }
+                    catch (Exception ex) when (ex is KeyUnlockException or CryptographicException
+                        or FormatException or ArgumentException)
+                    {
+                        return BackupProbe.Invalid("The recovery key does not open this backup.", manifest);
+                    }
+
+                    if (!SqliteConnectionFactory.TryValidateKeyReadOnly(tempPath, sidecarKey))
+                    {
+                        return BackupProbe.Invalid("The recovery key does not open this backup.", manifest);
+                    }
+
+                    openKey = sidecarKey;
+                }
+            }
+
+            string integrity = SqliteConnectionFactory.IntegrityCheckReadOnly(tempPath, openKey);
+            if (!string.Equals(integrity, "ok", StringComparison.OrdinalIgnoreCase))
+            {
+                return BackupProbe.Invalid($"integrity_check failed: {integrity}", manifest);
+            }
+
+            string? schema = ReadSchemaVersion(tempPath, openKey);
+            if (IsNewerSchema(schema))
+            {
+                return BackupProbe.Invalid(
+                    $"Backup schema '{schema}' is newer than this app's schema '{_latestSchemaVersion}'; " +
+                    "update the app before restoring.",
+                    manifest,
+                    schema);
+            }
+
+            transferred = true;
+            return new BackupProbe(true, null, manifest, schema, openKey);
+        }
+        finally
+        {
+            if (sidecarKey is not null && !transferred)
+            {
+                ZeroKey(sidecarKey);
+            }
         }
     }
 
@@ -321,12 +425,6 @@ public sealed class EncryptedBackupService : IBackupService
         {
             CryptographicOperations.ZeroMemory(key);
         }
-    }
-
-    private static void ClearPool(string dbPath)
-    {
-        using var connection = SqliteConnectionFactory.Create(dbPath);
-        SqliteConnection.ClearPool(connection);
     }
 
     private static void TryDeleteFile(string path)
@@ -344,6 +442,36 @@ public sealed class EncryptedBackupService : IBackupService
         }
     }
 
+    private static void DeleteFileSet(string path)
+    {
+        TryDeleteFile(path);
+        DeleteSidecarFiles(path);
+    }
+
+    private static void DeleteSidecarFiles(string path)
+    {
+        foreach (string suffix in new[] { "-wal", "-shm", "-journal" })
+        {
+            TryDeleteFile(path + suffix);
+        }
+    }
+
+    /// <summary>
+    /// Opens the file read-write only to fold a WAL and persist the rollback
+    /// journal mode. This runs on a staged/partial copy, never on the source
+    /// backup, so validation itself stays read-only.
+    /// </summary>
+    private static void NormalizeBackupCopy(string dbPath, byte[]? key)
+    {
+        using var connection = SqliteConnectionFactory.Create(dbPath);
+        SqliteConnectionFactory.ApplyKeyOnly(connection, key);
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+        cmd.ExecuteNonQuery();
+        cmd.CommandText = "PRAGMA journal_mode=DELETE;";
+        cmd.ExecuteNonQuery();
+    }
+
     private void RollbackPreRestore(string stamp, string[] suffixes)
     {
         try
@@ -355,6 +483,12 @@ public sealed class EncryptedBackupService : IBackupService
                 if (File.Exists(safetyCopy))
                 {
                     File.Copy(safetyCopy, _dbPath + suffix, overwrite: true);
+                }
+                else if (suffix.Length > 0)
+                {
+                    // The old database had no sidecar for this suffix; do not
+                    // leave one from the rejected swap behind.
+                    TryDeleteFile(_dbPath + suffix);
                 }
             }
         }
@@ -378,7 +512,7 @@ public sealed class EncryptedBackupService : IBackupService
             try
             {
                 var manifest = JsonSerializer.Deserialize<BackupManifest>(File.ReadAllText(manifestPath));
-                if (manifest != null)
+                if (manifest != null && File.Exists(Path.Combine(_backupDir, manifest.FileName)))
                 {
                     result.Add(manifest);
                 }
@@ -398,9 +532,9 @@ public sealed class EncryptedBackupService : IBackupService
     private static string BackupKeyPath(string backupPath) => backupPath + ".keys.json";
 
     /// <summary>
-    /// Task 5: unlocks the keys.json captured beside a backup through its DPAPI
-    /// slot. The probe path selects the pending key after a crash mid-rotation
-    /// and is never mutated. Returns null for a missing/tampered sidecar.
+    /// Unlocks the keys.json captured beside a backup through its DPAPI slot. The
+    /// probe path selects the pending key after a crash mid-rotation and is never
+    /// mutated. Returns null for a missing/tampered sidecar.
     /// </summary>
     private static byte[]? TryUnlockBackupSidecar(string backupPath, string probePath)
     {
@@ -452,10 +586,10 @@ public sealed class EncryptedBackupService : IBackupService
             return; // plaintext/dev mode: there is no key file to preserve
         }
 
-        // Task 5 / R4: restore only uses the DPAPI slot. Never copy the password
-        // or recovery slots beside a backup: a pre-rotation sidecar would otherwise
-        // let an old secret unwrap the stable master.
-        DatabaseKeyManager.WriteDpapiOnlyKeyFile(_keyFilePath, BackupKeyPath(backupPath));
+        // D-RF3: DPAPI plus the confirmed recovery-key slot, never the password
+        // slot. The backup can therefore be recovered on another PC/profile with
+        // the recovery key that was valid when it was made.
+        DatabaseKeyManager.WriteBackupKeyFile(_keyFilePath, BackupKeyPath(backupPath));
     }
 
     private static string ComputeSha256(string path)
@@ -468,15 +602,96 @@ public sealed class EncryptedBackupService : IBackupService
     {
         try
         {
-            using var connection = SqliteConnectionFactory.Create(dbPath);
-            SqliteConnectionFactory.ApplyKeyAndPragmas(connection, key);
-            using var cmd = connection.CreateCommand();
+            using SqliteConnection connection = SqliteConnectionFactory.OpenReadOnly(dbPath);
+            SqliteConnectionFactory.ApplyKeyOnly(connection, key);
+            using SqliteCommand cmd = connection.CreateCommand();
             cmd.CommandText = "SELECT MigrationId FROM __EFMigrationsHistory ORDER BY MigrationId DESC LIMIT 1;";
             return Convert.ToString(cmd.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
         }
         catch (SqliteException)
         {
             return null;
+        }
+    }
+
+    private static async Task WriteManifestTempAsync(
+        string manifestPath,
+        BackupManifest manifest,
+        CancellationToken cancellationToken)
+    {
+        string tempPath = manifestPath + ".tmp";
+        byte[] json = JsonSerializer.SerializeToUtf8Bytes(manifest);
+        try
+        {
+            await using (var stream = new FileStream(
+                tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 4096, useAsync: true))
+            {
+                await stream.WriteAsync(json, cancellationToken).ConfigureAwait(false);
+                await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+                stream.Flush(flushToDisk: true);
+            }
+        }
+        catch
+        {
+            TryDeleteFile(tempPath);
+            throw;
+        }
+    }
+
+    private (string FileName, string Path) NextBackupName()
+    {
+        string stamp = _clock.GetUtcNow().ToString(
+            "yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+        string baseName = $"{_options.FilePrefix}-{stamp}";
+        // M32: the stamp has one-second resolution, so a second backup in the
+        // same second would make VACUUM INTO fail on an existing file. The
+        // zero-padded suffix also keeps filename order = creation order for
+        // rotation (_ sorts after .).
+        for (int sequence = 1; ; sequence++)
+        {
+            string fileName = sequence == 1 ? baseName + ".db" : $"{baseName}_{sequence:000000}.db";
+            string path = Path.Combine(_backupDir, fileName);
+            if (!File.Exists(path)
+                && !File.Exists(path + ".partial")
+                && !File.Exists(ManifestPath(path))
+                && !File.Exists(BackupKeyPath(path)))
+            {
+                return (fileName, path);
+            }
+        }
+    }
+
+    private void PrunePreRestoreCopies()
+    {
+        string? directory = Path.GetDirectoryName(_dbPath);
+        if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory))
+        {
+            return;
+        }
+
+        string prefix = Path.GetFileName(_dbPath) + ".pre-restore-";
+        try
+        {
+            var stale = Directory.EnumerateFiles(directory, prefix + "*")
+                .Select(Path.GetFileName)
+                .Where(name => name is not null && name.Length >= prefix.Length + 15)
+                .GroupBy(name => name!.Substring(prefix.Length, 15), StringComparer.Ordinal)
+                .OrderByDescending(group => group.Key, StringComparer.Ordinal)
+                .Skip(PreRestoreKeepCount);
+            foreach (var group in stale)
+            {
+                foreach (string? name in group)
+                {
+                    if (name is not null)
+                    {
+                        TryDeleteFile(Path.Combine(directory, name));
+                    }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Best effort: pruning must not fail an otherwise successful restore.
         }
     }
 
@@ -496,24 +711,23 @@ public sealed class EncryptedBackupService : IBackupService
             Path.GetFileName(b), Path.GetFileName(a), StringComparison.Ordinal));
         foreach (string stalePath in files.Skip(keep))
         {
-            TryDelete(stalePath);
-            TryDelete(ManifestPath(stalePath));
-            TryDelete(BackupKeyPath(stalePath));
+            DeleteFileSet(stalePath);
+            TryDeleteFile(ManifestPath(stalePath));
+            TryDeleteFile(BackupKeyPath(stalePath));
         }
+    }
 
-        static void TryDelete(string path)
-        {
-            try
-            {
-                if (File.Exists(path))
-                {
-                    File.Delete(path);
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // Best effort: a locked old backup must not fail the new one.
-            }
-        }
+    private sealed record BackupProbe(
+        bool IsValid,
+        string? Error,
+        BackupManifest? Manifest,
+        string? SchemaVersion,
+        byte[]? OpenKey)
+    {
+        public static BackupProbe Invalid(
+            string error,
+            BackupManifest? manifest,
+            string? schemaVersion = null) =>
+            new(false, error, manifest, schemaVersion, null);
     }
 }
