@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Pencil2.App.Services;
 using Pencil2.Application.Auth;
+using Pencil2.Application.Data;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
@@ -88,6 +89,41 @@ public sealed class AuditAndBackupTests
 
             await backup.RestoreBackupAsync(path);
             Assert.NotNull(await students.GetByCodeAsync("S-001", Year, CycleCodes.Collegial));
+        }
+    }
+
+    [Fact]
+    public async Task RestoreWaitsForReadersAndRefusesNewWorkAfterTheSwap()
+    {
+        (TestHost host, _) = await SignedInHostWithStudentAsync();
+        using (host)
+        {
+            IBackupService backup = host.Services.GetRequiredService<IBackupService>();
+            BackupManifest manifest = await backup.CreateBackupAsync();
+            string path = Directory.GetFiles(host.DataDir, manifest.FileName, SearchOption.AllDirectories).Single();
+            IUnitOfWork unit = host.Services.GetRequiredService<IUnitOfWork>();
+            var readerEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var releaseReader = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Task reader = unit.ExecuteAsync(async ct =>
+            {
+                readerEntered.SetResult();
+                await releaseReader.Task.WaitAsync(ct);
+            });
+
+            await readerEntered.Task;
+            Task restore = backup.RestoreBackupAsync(path);
+            Task blockedReader = unit.ExecuteAsync(_ => Task.CompletedTask);
+
+            Assert.False(restore.IsCompleted);
+            Assert.False(blockedReader.IsCompleted);
+
+            releaseReader.SetResult();
+            await reader;
+            await restore.WaitAsync(TimeSpan.FromSeconds(30));
+
+            // The swap is final: queued work is refused because the app must relaunch.
+            await Assert.ThrowsAsync<InvalidOperationException>(() => blockedReader);
+            Assert.Equal(1, host.Restart.Calls);
         }
     }
 

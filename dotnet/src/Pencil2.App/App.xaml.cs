@@ -57,6 +57,10 @@ public partial class App : System.Windows.Application
 
             _host = AppHostFactory.Create(e.Args);
             IServiceProvider services = _host.Services;
+            if (services.GetRequiredService<IAppRestart>() is ProcessAppRestart restart)
+            {
+                restart.BeforeLaunch = ReleaseSingleInstance;
+            }
 
             IMessageService messages = services.GetRequiredService<IMessageService>();
             ILocalizer localizer = services.GetRequiredService<ILocalizer>();
@@ -81,6 +85,7 @@ public partial class App : System.Windows.Application
                 vmType => PageViewModelFactory.Create(services, vmType));
 
             AppSession session = services.GetRequiredService<AppSession>();
+            DatabaseLifecycle lifecycle = services.GetRequiredService<DatabaseLifecycle>();
             ShellViewModel shellViewModel = new(
                 services.GetRequiredService<PageRegistry>(),
                 navigation,
@@ -91,11 +96,13 @@ public partial class App : System.Windows.Application
                 services.GetRequiredService<IModuleAvailability>(),
                 session,
                 session,
-                session.User?.Role ?? "viewer");
+                session.User?.Role ?? "viewer",
+                databaseLifecycle: lifecycle);
             _shutdown = new ShutdownCoordinator(
                 services.GetRequiredService<IBackupService>(),
                 visible => shellViewModel.IsShutdownBusy = visible,
-                ex => Log.Error(ex, "Backup on exit failed"));
+                ex => Log.Error(ex, "Backup on exit failed"),
+                lifecycle);
             ShellWindow window = new(_shutdown, navigation) { DataContext = shellViewModel };
             MainWindow = window;
             ShutdownMode = ShutdownMode.OnMainWindowClose;
@@ -176,13 +183,70 @@ public partial class App : System.Windows.Application
         return Task.FromResult(dialog.ShowDialog() == true ? dialog.Result : null);
     }
 
+    private void ReleaseSingleInstance()
+    {
+        _singleInstance?.Dispose();
+        _singleInstance = null;
+    }
+
+    protected override async void OnSessionEnding(SessionEndingCancelEventArgs e)
+    {
+        base.OnSessionEnding(e);
+        if (e.Cancel || _shutdown is null || _shutdown.IsCompleted)
+        {
+            return;
+        }
+
+        // Windows wants to end the session. Give the exit backup the same bounded
+        // path as OnExit, then shut down; never start a second backup.
+        e.Cancel = true;
+        await CompleteSessionEndingAsync(_shutdown).ConfigureAwait(true);
+    }
+
+    private async Task CompleteSessionEndingAsync(ShutdownCoordinator shutdown)
+    {
+        try
+        {
+            if (shutdown.BackupAttempted)
+            {
+                await shutdown.WaitForBackupAsync(ShutdownCoordinator.ExitBackupTimeout)
+                    .ConfigureAwait(true);
+            }
+            else
+            {
+                await shutdown.RequestCloseAsync(static () => { }, ShutdownCoordinator.ExitBackupTimeout)
+                    .ConfigureAwait(true);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Session-ending backup failed");
+        }
+        finally
+        {
+            Shutdown();
+        }
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
         if (_host is not null)
         {
-            // The shell Closing path already attempted the backup; OnExit only
-            // covers exits that never showed a window (startup/login cancelled).
-            if (_shutdown?.BackupAttempted != true)
+            // The shell Closing path records the backup task as soon as it starts.
+            // OnExit waits for that task (bounded) instead of starting a second
+            // backup; the fallback only covers exits that never showed a window.
+            DatabaseLifecycle? lifecycle = _host.Services.GetService<DatabaseLifecycle>();
+            if (_shutdown?.BackupAttempted == true)
+            {
+                if (!_shutdown.WaitForBackupAsync(ShutdownCoordinator.ExitBackupTimeout)
+                    .GetAwaiter().GetResult())
+                {
+                    Log.Warning(
+                        "The exit backup did not complete successfully within {Timeout}",
+                        ShutdownCoordinator.ExitBackupTimeout);
+                }
+            }
+            else if (lifecycle?.State != DatabaseLifecycleState.Closing)
             {
                 BackupOnExit(_host.Services);
             }
@@ -212,7 +276,9 @@ public partial class App : System.Windows.Application
             }
 
             IBackupService backup = services.GetRequiredService<IBackupService>();
-            Task.Run(() => backup.CreateBackupAsync()).GetAwaiter().GetResult();
+            Task.Run(() => backup.CreateBackupAsync())
+                .WaitAsync(ShutdownCoordinator.ExitBackupTimeout)
+                .GetAwaiter().GetResult();
         }
         catch (Exception ex)
         {

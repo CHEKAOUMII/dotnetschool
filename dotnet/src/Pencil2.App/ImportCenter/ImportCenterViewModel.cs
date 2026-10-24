@@ -274,7 +274,7 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
             {
                 return AccessPolicy.IsAllowed(_actorProvider.Current, Capability.ImportWrite);
             }
-            catch (UnauthorizedAccessException)
+            catch (AuthorizationException)
             {
                 // No session yet: the page stays read-only instead of crashing on a getter.
                 return false;

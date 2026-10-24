@@ -35,6 +35,7 @@ public sealed class StartupCoordinator
     private readonly ISchoolYearProvider _schoolYearProvider;
     private readonly ISchoolIdentityStore _identityStore;
     private readonly IBackupService _backup;
+    private readonly DatabaseLifecycle _lifecycle;
 
     public StartupCoordinator(
         Pencil2Options options,
@@ -44,7 +45,8 @@ public sealed class StartupCoordinator
         ISchoolYearProvider schoolYearProvider,
         ISchoolYearActivationHooks activationHooks,
         ISchoolIdentityStore identityStore,
-        IBackupService backup)
+        IBackupService backup,
+        DatabaseLifecycle lifecycle)
     {
         ArgumentNullException.ThrowIfNull(activationHooks);
         _options = options;
@@ -54,6 +56,7 @@ public sealed class StartupCoordinator
         _schoolYearProvider = schoolYearProvider;
         _identityStore = identityStore;
         _backup = backup;
+        _lifecycle = lifecycle;
 
         // Awaited inside the year switch (before ActiveYearChanged and before the
         // shell re-opens the page), so the new year's rules exist when it loads.
@@ -117,6 +120,9 @@ public sealed class StartupCoordinator
     /// </summary>
     public async Task MigrateAsync(CancellationToken ct = default)
     {
+        // D-RF8: the database is usable once migrations start; the pre-migration
+        // backup takes the exclusive side of the lifecycle gate.
+        _lifecycle.MarkOpen();
         await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await EnsurePreMigrationBackupAsync(db, ct).ConfigureAwait(false);
         await db.Database.MigrateAsync(ct).ConfigureAwait(false);

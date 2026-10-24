@@ -708,7 +708,7 @@ public sealed class ReferenceDataServiceTests
     private sealed class ThrowingActorProvider : IActorProvider
     {
         public ActorContext Current =>
-            throw new UnauthorizedAccessException("Authentication required.");
+            throw new AuthorizationException(AuthorizationErrorCodes.AuthRequired, string.Empty);
     }
 
     private sealed class StubCurrentUser : ICurrentUser

@@ -8,7 +8,9 @@ using Pencil2.App.Common;
 using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Startup;
+using Pencil2.Application.Data;
 using Pencil2.Infrastructure.Backup;
+using Pencil2.Infrastructure.Data;
 using Pencil2.Infrastructure.Encryption;
 using Serilog;
 using System.Windows;
@@ -87,6 +89,9 @@ public static class AppHostFactory
         services.AddSingleton<IShortcutService, ShortcutService>();
         services.AddSingleton<IFilterManager, FilterManager>();
         services.AddSingleton<ICommandErrorSink, CommandErrorSink>();
+        // Task 9 / D-RF8: the process-wide database gate and its relaunch hook.
+        services.AddSingleton<DatabaseLifecycle>();
+        services.AddSingleton<IAppRestart, ProcessAppRestart>();
         services.AddSingleton<Navigation.PageRegistry>();
         services.AddSingleton<Navigation.INavigationService, Navigation.NavigationService>();
         services.AddSingleton(_ => new Pencil2.UI.Theming.ThemeManager(Path.Combine(options.DataDir, "settings.json")));
@@ -104,7 +109,7 @@ public static class AppHostFactory
         // D3: the first-run admin's login password owns the DB-key password slot.
         services.AddSingleton<Pencil2.Application.SettingsMin.IDatabaseKeyPasswordSlot, DatabaseKeySlotPasswordSync>();
         services.AddSingleton<IRecoveryKeyPrompt, WpfRecoveryKeyPrompt>();
-        services.AddSingleton<IBackupService>(provider => new EncryptedBackupService(
+        services.AddSingleton(provider => new EncryptedBackupService(
             options.DbPath,
             options.DataDir,
             () => keySource.Key,
@@ -112,8 +117,17 @@ public static class AppHostFactory
             provider.GetRequiredService<TimeProvider>(),
             Path.Combine(options.DataDir, encryptionOptions.KeyFileName),
             recoveryPrompt: provider.GetRequiredService<IRecoveryKeyPrompt>()));
+        services.AddSingleton<IBackupService>(provider => new GatedBackupService(
+            provider.GetRequiredService<EncryptedBackupService>(),
+            provider.GetRequiredService<DatabaseLifecycle>(),
+            provider.GetRequiredService<IAppRestart>()));
         services.AddPencil2Session();
         services.AddPencil2Data(options.DbPath, () => keySource.Key, options.EncryptionEnabled);
+        // Registered after AddPencil2Data so the App-level decorator is the
+        // IUnitOfWork every consumer receives; Infrastructure stays unaware.
+        services.AddTransient<IUnitOfWork>(provider => new GatedUnitOfWork(
+            new EfUnitOfWork(provider.GetRequiredService<AmbientDbScope>()),
+            provider.GetRequiredService<DatabaseLifecycle>()));
         services.AddPencil2Application();
     }
 

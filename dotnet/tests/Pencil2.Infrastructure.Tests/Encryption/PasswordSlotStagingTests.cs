@@ -131,6 +131,33 @@ public sealed class PasswordSlotStagingTests
     }
 
     [Fact]
+    public void RecoveryStagingRefusesToOverwriteAPendingPasswordReset()
+    {
+        string dir = RecoveryKeyTests.NewDataDir();
+        string dbPath = Path.Combine(dir, "pencil2.db");
+        try
+        {
+            var keys = new DatabaseKeyManager(dir, dbPath: dbPath);
+            keys.Initialize("Old-passw0rd!");
+            byte[] oldKey = keys.UnlockWithDpapi();
+            CreateDatabase(dbPath, oldKey);
+            keys.StagePassword(oldKey, "New-passw0rd!");
+
+            // A recovery regeneration must not silently discard the staged reset.
+            Assert.Throws<InvalidOperationException>(() => keys.StageRecoveryKey(oldKey));
+
+            // The staged password still promotes on its first successful use.
+            var afterRestart = new DatabaseKeyManager(dir, dbPath: dbPath);
+            Assert.Equal(oldKey, afterRestart.UnlockWithPassword("New-passw0rd!"));
+        }
+        finally
+        {
+            TestDb.ClearPoolsIn(dir);
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task AFailedHashWriteLeavesTheKeyFileAndOldPasswordUntouched()
     {
         string dir = RecoveryKeyTests.NewDataDir();

@@ -346,6 +346,14 @@ Dated entries; G0 approval pending. Numbers D-001… are discovery-local.
   school-year switches, and `ShellWindow.OnClosing` calls it before the exit backup. A refusal resets the switcher
   selection and leaves the session, the persisted identity year, the activation handlers and the current page untouched.
   `StudentProfileViewModel` marks tab edits dirty and stamps tab/risk saves with the actor id instead of null.
+- D-RF16: A single App-owned `DatabaseLifecycle` singleton exposes a writer-preferring async reader/writer gate and the
+  `Locked -> Open -> BackingUp -> Restoring -> Closing` state machine. `IUnitOfWork` is decorated in App
+  (`GatedUnitOfWork`) and page activation runs through `RunSharedAsync`, so Infrastructure never sees App types and
+  nested shared work in one async flow is re-entrant; `IBackupService` is decorated (`GatedBackupService`) so create
+  (and the rotation inside it) and restore run exclusively. `ShutdownCoordinator` records the backup task when it
+  starts, `OnExit`/`SessionEnding` wait for it with a 30 s bound instead of starting a second backup, and restore ends
+  with a relaunch through the injectable `IAppRestart` after removing the forced `GC.Collect`/`WaitForPendingFinalizers`
+  from restore.
 - D-RF17: Login cannot skip a forced password change. `UserCredential` carries `MustChangePassword`; a correct password
   for such an account returns `PASSWORD_CHANGE_REQUIRED` with the user id, does not call `SessionContext.SignIn`, and does
   not stamp `last_login_at`. `LoginWindow` swaps to a change-password panel and raises `LoginSucceeded` only after
@@ -392,6 +400,7 @@ Dated entries; G0 approval pending. Numbers D-001… are discovery-local.
   implements with 500-key chunked `IN` queries), and `WithOwner` returns a copy instead of mutating the caller's rows, so
   a failed replace leaves both the stored year and the submitted objects untouched. `CorrespondenceService.SaveAsync`
   binds its letter the same way, and the id fallback now filters the student by the letter's school year.
+
 
 
 

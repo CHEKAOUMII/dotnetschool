@@ -68,7 +68,7 @@ public sealed class EfReferenceDataService : IReferenceDataService
             {
                 return AccessPolicy.IsAllowed(_actor.Current, Capability.RuleEdit);
             }
-            catch (UnauthorizedAccessException)
+            catch (AuthorizationException)
             {
                 // Preserve the pre-Task-12 contract: no session means no rule edits.
                 return false;

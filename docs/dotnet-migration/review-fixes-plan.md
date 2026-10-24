@@ -488,7 +488,7 @@ One commit per bullet:
 - Task 4 (`Auth/PageAccess.cs`): the legacy matrix is retained only for `PageVisibilityParityTests`; delete both once the
   parity fixture has served its purpose.
 - Task 4 (`Settings/SchoolIdentityViewModel.cs:117`, `Services/ReferenceDataComposition.cs:43`): both pre-login
-  `CanWrite` getters catch `UnauthorizedAccessException` because `IActorProvider.Current` throws before login. Add a
+  `CanWrite` getters catch `AuthorizationException` because `IActorProvider.Current` throws before login. Add a
   non-throwing `TryGetCurrent` (or a `NullActor`) to remove the exception-driven control flow.
 - Task 4 (`SmallDomainService`): all small-domain writes are gated by `StaffWrite` because the only shipped editor is the
   staff page. Split into finer capabilities if another page starts editing those tables.
@@ -500,11 +500,12 @@ One commit per bullet:
 - Task 8 (`StudentProfile/StudentProfileViewModel.cs:72`): `EditTab` is the only path that marks tab edits dirty, and
   `StudentProfile/Views/StudentProfileView.xaml` has no tab editors yet. Wire the eventual editors to `EditTab` rather
   than mutating `TabJson` directly, which cannot raise the dirty flag.
-- Task 13 (`DatabaseKeyManager.cs:299`): `StageRecoveryKey` replaces any existing staged-only `Pending` record. If a
-  Task 12 password stage is still un-promoted (crash between the unit commit and the promotion) and a recovery
-  regeneration starts before the next unlock, the staged password slot is lost. Review jointly at merge time.
+- Task 9 (`EfIdentityStores.cs:206`): the `new EfUnitOfWork(...)` fallback inside Infrastructure bypasses the App gate when
+  a caller does not inject `IUnitOfWork`. It is only a constructor default, but audit retention (Task 21) and lock/logout
+  (Task 10) must resolve the decorated unit and run under the gate explicitly.
+- Task 9 (`Services/AppHostFactory.cs:110`): `EncryptedBackupService` is also registered as a concrete singleton beside the
+  decorated `IBackupService`. New code must resolve `IBackupService`; make the concrete registration private to the
+  composition once Task 14 no longer needs to inspect it.
 - Task 13 (`DatabaseKeyManager.cs:425`): a fault after the "promoted" step throws to a caller that is still running
   after the DB has been rekeyed, leaving its in-memory `DatabaseKeySource` stale. A real process crash restarts and
   unlocks normally; this only affects fault-injection/edge handling.
-- Task 13 (`StartupCoordinator.cs:389`): the pre-rotation backup calls `IBackupService` directly. The Task 9
-  `DatabaseLifecycle` exclusive gate should wrap this call when it lands.

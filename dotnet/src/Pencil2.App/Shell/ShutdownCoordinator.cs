@@ -1,21 +1,29 @@
 // Task 18: exit backup runs while the shell stays visible instead of blocking
-// OnExit on a dead UI thread.
+// OnExit on a dead UI thread. Task 9 / D-RF8: the backup task is recorded as
+// soon as it starts, and OnExit / SessionEnding wait for that task instead of
+// starting a second backup.
+using Pencil2.App.Services;
 using Pencil2.Infrastructure.Backup;
 
 namespace Pencil2.App.Shell;
 
 /// <summary>
 /// Coordinates the exit backup. The first close request shows the shutdown
-/// overlay, awaits <see cref="IBackupService.CreateBackupAsync"/> off the UI
-/// thread, then invokes <c>close</c> (which re-enters and proceeds); a backup
-/// failure is reported but still closes. A second request while the backup
-/// runs is ignored. Returns true when the window may close immediately.
+/// overlay, starts <see cref="IBackupService.CreateBackupAsync"/> off the UI
+/// thread and records the task before awaiting it. The backup then invokes
+/// <c>close</c> (which re-enters and proceeds); a backup failure is reported but
+/// still closes. A second close request while the backup runs is ignored.
+/// Returns true when the window may close immediately.
 /// </summary>
 public sealed class ShutdownCoordinator(
     IBackupService backup,
     Action<bool> setOverlayVisible,
-    Action<Exception> logBackupFailure)
+    Action<Exception> logBackupFailure,
+    DatabaseLifecycle? lifecycle = null)
 {
+    /// <summary>Bound for waits from OnExit and Windows session ending.</summary>
+    public static readonly TimeSpan ExitBackupTimeout = TimeSpan.FromSeconds(30);
+
     private const int Idle = 0;
     private const int Running = 1;
     private const int Completed = 2;
@@ -25,20 +33,39 @@ public sealed class ShutdownCoordinator(
         setOverlayVisible ?? throw new ArgumentNullException(nameof(setOverlayVisible));
     private readonly Action<Exception> _logBackupFailure =
         logBackupFailure ?? throw new ArgumentNullException(nameof(logBackupFailure));
+    private readonly DatabaseLifecycle? _lifecycle = lifecycle;
     private int _state;
+    private Task? _backupTask;
 
-    /// <summary>True once the backup was attempted (success or failure).</summary>
+    /// <summary>True once the backup task started (success or failure).</summary>
     public bool BackupAttempted { get; private set; }
 
     /// <summary>True once the backup finished; the re-entrant close may proceed.</summary>
     public bool IsCompleted => Volatile.Read(ref _state) == Completed;
 
-    public async Task<bool> RequestCloseAsync(Action close)
+    public Task<bool> RequestCloseAsync(Action close) =>
+        RequestCloseAsync(close, Timeout.InfiniteTimeSpan);
+
+    /// <summary>
+    /// Starts (or re-enters) the close path. <paramref name="timeout"/> bounds the
+    /// wait for the backup; the close proceeds afterwards either way.
+    /// </summary>
+    public async Task<bool> RequestCloseAsync(Action close, TimeSpan timeout)
     {
         ArgumentNullException.ThrowIfNull(close);
         if (Volatile.Read(ref _state) == Completed)
         {
             return true;
+        }
+
+        // A restore already swapped the database and must relaunch the app; a
+        // fresh exit backup of the swapped file is pointless and would be
+        // rejected by the closing lifecycle gate.
+        if (_lifecycle?.State == DatabaseLifecycleState.Closing)
+        {
+            Volatile.Write(ref _state, Completed);
+            close();
+            return false;
         }
 
         if (Interlocked.CompareExchange(ref _state, Running, Idle) != Idle)
@@ -47,9 +74,17 @@ public sealed class ShutdownCoordinator(
         }
 
         _setOverlayVisible(true);
+        Task<BackupManifest> backupTask = Task.Run(() => _backup.CreateBackupAsync());
+        Volatile.Write(ref _backupTask, backupTask);
+        BackupAttempted = true;
         try
         {
-            await Task.Run(() => _backup.CreateBackupAsync()).ConfigureAwait(true);
+            await backupTask.WaitAsync(timeout).ConfigureAwait(true);
+        }
+        catch (TimeoutException) when (!backupTask.IsCompleted)
+        {
+            _logBackupFailure(new TimeoutException(
+                $"The exit backup did not finish within {timeout}."));
         }
         catch (Exception ex)
         {
@@ -60,9 +95,36 @@ public sealed class ShutdownCoordinator(
             _setOverlayVisible(false);
         }
 
-        BackupAttempted = true;
         Volatile.Write(ref _state, Completed);
         close();
         return false;
+    }
+
+    /// <summary>
+    /// Waits for the recorded exit backup without starting another one. Used by
+    /// <c>Application.OnExit</c> and Windows session ending; a timeout or backup
+    /// failure is reported by the close path, so this only reports completion.
+    /// </summary>
+    public async Task<bool> WaitForBackupAsync(TimeSpan timeout)
+    {
+        Task? backupTask = Volatile.Read(ref _backupTask);
+        if (backupTask is null)
+        {
+            return true;
+        }
+
+        try
+        {
+            await backupTask.WaitAsync(timeout).ConfigureAwait(false);
+            return true;
+        }
+        catch (TimeoutException) when (!backupTask.IsCompleted)
+        {
+            return false;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 }

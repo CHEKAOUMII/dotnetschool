@@ -221,10 +221,10 @@ public sealed class EncryptedBackupService : IBackupService
 
             cancellationToken.ThrowIfCancellationRequested();
 
-            // Pooled (and unreferenced-but-unfinalized) connections hold file locks
-            // and the old key: release them before swapping files.
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
+            // Task 9 / D-RF8: callers hold the database lifecycle's exclusive side,
+            // so no gated query can race the swap. Pooled connections from before
+            // the gate (and direct reads outside it) still hold handles and the old
+            // key: release them before swapping files.
             SqliteConnection.ClearAllPools();
             string stamp = _clock.GetUtcNow().ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
             string[] suffixes = [string.Empty, "-wal", "-shm", "-journal"];

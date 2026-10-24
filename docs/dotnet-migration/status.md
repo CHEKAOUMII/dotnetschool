@@ -14,6 +14,7 @@ Infrastructure 299, App 237).
 | Persistence (EF) | students, files, movements, absences, correspondence, users, cycle access, settings, school identity, page-role overrides, login attempts, audit log (`0001_Baseline`, 32 tables) | migration, `RepositoryRoundTripTests` |
 | Audit | soft delete -> audit row with actor; identity/access/settings changes audited with the password hash redacted; one `Imported` row per committed import run | `AuditAndBackupTests`, `IdentityAuditTests` |
 | Backup | atomic `.partial` -> `.db` `VACUUM INTO`, fsynced manifest, read-only hash/integrity validation, portable DPAPI+recovery sidecar, staged rekey restore with last three pre-restore copies | `AuditAndBackupTests`, `EncryptedBackupServiceAtomicityTests`, `EncryptedBackupServicePortabilityTests` |
+| Database lifecycle | one App-owned writer-preferring gate (D-RF8/D-RF16): shared for units and page activation, exclusive for backup/restore; exit waits for the recorded backup, restore relaunches | `DatabaseLifecycleTests`, `ShutdownCoordinatorTests`, `AuditAndBackupTests` |
 | Importer | read-only plaintext source -> encrypted target via `SqliteImportTarget`; timestamp normalization, rejects, NULL coercion, idempotent re-run, dry run | `ElectronImportEndToEndTests` |
 | DI | every registered page view-model resolves from the production container | `CompositionTests` |
 | Authorization | one Application-owned `RoleCapabilities` matrix drives page visibility and write capabilities; unknown/empty roles fail closed, mixed roles union, admin/developer bypass | `CapabilityMatrixTests`, `PageVisibilityParityTests`, `ApplicationAuthorizationArchitectureTests` |
@@ -202,6 +203,12 @@ Baseline measured before starting the error-handling pass (2026-10-23): `pwsh do
   cycle/year, the persisted identity year, the activation handlers and the current page untouched; a refused close
   keeps the window open and starts no backup. `StudentProfileViewModel` marks tab edits dirty and stamps tab/risk
   saves with the actor id (D-RF15).
+- Task 9 (D-RF8, D-RF16): one App-owned `DatabaseLifecycle` gate now serializes backup/restore against every unit and
+  page activation. `GatedUnitOfWork` and `GatedBackupService` decorate the Infrastructure ports, so `IUnitOfWork` and
+  `IBackupService` run on the correct side without Infrastructure referencing App. `ShutdownCoordinator` records the
+  exit backup before awaiting it, `OnExit`/`SessionEnding` wait on that task with a 30 s bound, and a successful
+  restore marks the lifecycle `Closing`, skips the pointless exit backup and relaunches through `IAppRestart`.
+  Focused lifecycle, shutdown, startup and backup tests are green.
 - Tasks 11-12 (D-RF17/D-RF18): login enforces a temporary password through a change-password step before signing in,
   verifies unknown users against a dummy hash, counts concurrent failures atomically and treats a backwards clock as
   an expired window. Password reset hashes before the unit, stages the DB-key password slot inside it and promotes

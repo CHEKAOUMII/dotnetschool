@@ -120,7 +120,7 @@ public sealed class SchoolIdentityViewModel : PageViewModel, IPageActivation
         {
             return AccessPolicy.IsAllowed(actor.Current, Capability.SchoolSettingsWrite);
         }
-        catch (UnauthorizedAccessException)
+        catch (AuthorizationException)
         {
             return false;
         }
