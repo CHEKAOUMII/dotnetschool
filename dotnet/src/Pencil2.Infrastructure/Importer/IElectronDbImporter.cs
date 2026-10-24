@@ -73,6 +73,13 @@ public interface IImportTarget
     Task BeginTableAsync(string table, IReadOnlyList<string> columns, CancellationToken ct = default);
     Task<ImportBatchResult> WriteBatchAsync(
         string table, IReadOnlyList<IReadOnlyDictionary<string, object?>> rows, CancellationToken ct = default);
+
+    /// <summary>
+    /// Task 20: unresolved-reference rows are written on the target's connection
+    /// and transaction, so they commit or roll back with the imported rows.
+    /// </summary>
+    Task WriteUnresolvedAsync(
+        IReadOnlyList<LookupResolve.UnresolvedReferenceRow> rows, CancellationToken ct = default);
     Task CompleteTableAsync(string table, CancellationToken ct = default);
     Task CommitAsync(CancellationToken ct = default);
 

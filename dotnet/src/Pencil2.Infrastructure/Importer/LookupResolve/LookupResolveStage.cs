@@ -17,6 +17,11 @@ public interface ILookupResolveStage
     Task OnTableCopiedAsync(
         DbConnection source, string table, IImportTarget target, bool dryRun, CancellationToken ct = default);
     LookupRowOutcome ResolveRow(string table, IDictionary<string, object?> row);
+    /// <summary>
+    /// Task 20: writes buffered unresolved rows through the target's transaction
+    /// before the import commits. CompleteAsync keeps the sink path for direct callers.
+    /// </summary>
+    Task FlushUnresolvedAsync(IImportTarget target, CancellationToken ct = default);
     Task CompleteAsync(string? reportDirectory, bool dryRun, CancellationToken ct = default);
     IReadOnlyList<MappingReportEntry> MappingEntries { get; }
     IReadOnlyList<string> ReviewedList { get; }
@@ -329,6 +334,24 @@ public sealed class LookupResolveStage : ILookupResolveStage
         row[key] = resolution.ResolvedCode;
         Record(table, bound, original, resolution, legacyKey, entityRowId, ref refusal, ref quarantinedRow);
         return resolution.ResolvedCode;
+    }
+
+    public async Task FlushUnresolvedAsync(IImportTarget target, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        if (_buffer.Count == 0)
+        {
+            return;
+        }
+
+        // The target writes on the import connection/transaction: either every
+        // buffered row lands with the import or the whole run rolls back.
+        foreach (UnresolvedReferenceRow[] chunk in _buffer.Values.Chunk(500))
+        {
+            await target.WriteUnresolvedAsync(chunk, ct).ConfigureAwait(false);
+        }
+
+        _buffer.Clear();
     }
 
     public async Task CompleteAsync(string? reportDirectory, bool dryRun, CancellationToken ct = default)

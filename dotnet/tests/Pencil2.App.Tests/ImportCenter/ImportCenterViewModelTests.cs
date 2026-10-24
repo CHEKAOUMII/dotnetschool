@@ -321,8 +321,15 @@ public sealed class ImportCenterViewModelTests
         await vm.RefreshStateAsync();
 
         vm.SelectedCard = vm.Cards.First(c => c.Kind == ImportKind.MassarStudents);
-        vm.SetPreviewForTesting(new ImportReviewReport(
-            ImportKind.MassarStudents, "test.xlsx", 1, 1, Array.Empty<RowReject>(), Array.Empty<string>(), CanCommit: true));
+        vm.SetPreviewForTesting(
+            new ImportReviewReport(
+                ImportKind.MassarStudents, "test.xlsx", 1, 1, Array.Empty<RowReject>(), Array.Empty<string>(), CanCommit: true),
+            [new ImportRow(1, new Dictionary<string, string?>
+            {
+                ["code"] = "G155049847",
+                ["full_name"] = "تلميذ اختبار",
+                ["level"] = "الأولى إعدادي",
+            })]);
 
         await vm.CommitAsync(default);
 
@@ -498,7 +505,7 @@ public sealed class ImportCenterViewModelTests
         const string FixedId = "IMPORT01";
         ImportPipeline pipeline = new(
             Array.Empty<IImportReader>(),
-            Array.Empty<IImportValidator>(),
+            [new PassingValidator()],
             [new ThrowingCommitter(new BusinessRuleException("internal import detail"))],
             TestActorProvider.Admin(),
             localizer.GetString,
@@ -530,7 +537,7 @@ public sealed class ImportCenterViewModelTests
             "db update failed", new SqliteException("UNIQUE constraint failed: t.col", 19, 2067));
         ImportPipeline pipeline = new(
             Array.Empty<IImportReader>(),
-            Array.Empty<IImportValidator>(),
+            [new PassingValidator()],
             [new ThrowingCommitter(databaseError)],
             TestActorProvider.Admin(),
             localizer.GetString);
@@ -567,6 +574,16 @@ public sealed class ImportCenterViewModelTests
 
     private static ImportReviewReport GoodReview() =>
         new(ImportKind.MassarStudents, "f.csv", 1, 1, Array.Empty<RowReject>(), Array.Empty<string>(), true);
+
+    private sealed class PassingValidator : IImportValidator
+    {
+        public ImportKind Kind => ImportKind.MassarStudents;
+
+        public Task<ImportReviewReport> ValidateAsync(
+            IReadOnlyList<ImportRow> rows, string fileName, ImportContext context, CancellationToken ct = default) =>
+            Task.FromResult(new ImportReviewReport(
+                Kind, fileName, rows.Count, rows.Count, Array.Empty<RowReject>(), Array.Empty<string>(), true));
+    }
 
     private sealed class ThrowingCommitter(Exception error) : IImportCommitter
     {

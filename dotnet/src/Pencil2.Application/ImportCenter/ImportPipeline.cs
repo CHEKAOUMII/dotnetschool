@@ -4,6 +4,7 @@
 // Massar students, PPR teachers, FET timetable, grades. Single transaction per
 // batch; rejects are reported, never auto-fixed; idempotent re-run by legacy key.
 using System.Globalization;
+using System.Security.Cryptography;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
 using Pencil2.Domain.Common;
@@ -35,7 +36,8 @@ public sealed record ImportContext(
 public sealed record ImportPreview(
     ImportReviewReport? Review,
     IReadOnlyList<ImportRow> Rows,
-    ImportFailure? Failure);
+    ImportFailure? Failure,
+    ImportStageToken? Token = null);
 
 public sealed record ImportRow(int RowNumber, IReadOnlyDictionary<string, string?> Values);
 
@@ -106,6 +108,7 @@ public sealed class ImportPipeline
     private readonly IImportAuditSink? _auditSink;
     private readonly IUnitOfWork? _unitOfWork;
     private readonly Func<Exception, string>? _logFailure;
+    private readonly ImportStageStore _stages;
 
     public ImportPipeline(
         IEnumerable<IImportReader> readers,
@@ -115,7 +118,8 @@ public sealed class ImportPipeline
         Func<string, string>? localize = null,
         IImportAuditSink? auditSink = null,
         IUnitOfWork? unitOfWork = null,
-        Func<Exception, string>? logFailure = null)
+        Func<Exception, string>? logFailure = null,
+        ImportStageStore? stages = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
         if (auditSink is not null && unitOfWork is null)
@@ -133,6 +137,7 @@ public sealed class ImportPipeline
         _auditSink = auditSink;
         _unitOfWork = unitOfWork;
         _logFailure = logFailure;
+        _stages = stages ?? new ImportStageStore();
     }
 
     public IReadOnlyList<IImportReader> Readers => _readers;
@@ -193,15 +198,12 @@ public sealed class ImportPipeline
         };
     }
 
-    public async Task<(ImportReviewReport? Review, ImportFailure? Failure)> PreviewAsync(
+    public Task<ImportPreview> PreviewAsync(
         ImportKind kind,
         string path,
         ImportContext context,
-        CancellationToken ct = default)
-    {
-        ImportPreview preview = await PreviewWithRowsAsync(kind, path, context, ct).ConfigureAwait(false);
-        return (preview.Review, preview.Failure);
-    }
+        CancellationToken ct = default) =>
+        PreviewWithRowsAsync(kind, path, context, ct);
 
     public async Task<ImportPreview> PreviewWithRowsAsync(
         ImportKind kind,
@@ -251,16 +253,19 @@ public sealed class ImportPipeline
         }
 
         DateTime? fileMtime = null;
+        string? sourceSha256 = null;
         try
         {
             if (System.IO.File.Exists(path))
             {
                 fileMtime = System.IO.File.GetLastWriteTimeUtc(path);
+                sourceSha256 = await ComputeSourceHashAsync(path, ct).ConfigureAwait(false);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            // Ignore file system time errors
+            // Ignore file system time/hash errors: the commit can still rely on the
+            // stage and re-validation, and reports any later source change.
         }
 
         // Run preflight checks
@@ -322,7 +327,7 @@ public sealed class ImportPipeline
             };
         }
 
-        return new ImportPreview(review, rows, null);
+        return new ImportPreview(review, rows, null, RegisterStage(kind, path, sourceSha256, rows, review, effectiveContext));
     }
 
     private static ImportPreview Failed(ImportFailure failure) =>
@@ -389,81 +394,205 @@ public sealed class ImportPipeline
         return [string.Format(CultureInfo.CurrentCulture, template, errorId)];
     }
 
-    private async Task<ImportCommitResult> CommitWithAuditAsync(
-        IImportCommitter committer,
-        IReadOnlyList<ImportRow> validRows,
-        ImportReviewReport review,
-        ImportContext context,
-        CancellationToken ct)
-    {
-        if (_auditSink is null)
-        {
-            return await committer.CommitAsync(validRows, review, context, ct).ConfigureAwait(false);
-        }
-
-        // P2: the audit row and the imported rows share one transaction. If the
-        // audit insert fails, the import rolls back instead of leaving a committed
-        // run with no trail. The constructor rejects an audit sink without a unit.
-        return await _unitOfWork!.ExecuteAsync(async token =>
-        {
-            ImportCommitResult result = await committer.CommitAsync(validRows, review, context, token)
-                .ConfigureAwait(false);
-            if (result.SaveState != ImportSaveState.NoneSaved)
-            {
-                await _auditSink.RecordCommittedAsync(result, context, token).ConfigureAwait(false);
-            }
-
-            return result;
-        }, ct).ConfigureAwait(false);
-    }
+    private static ImportFailure BlockedReviewFailure(ImportReviewReport review) =>
+        new(
+            (review.Rejects.Count > 0 ? review.Rejects[0].Code : null) ?? ImportErrorCodes.Unknown,
+            ImportSaveState.NoneSaved, review.FileName,
+            review.Rejects.Select(r => $"Row {r.RowNumber}: {r.Code}").ToList());
 
     public async Task<(ImportCommitResult? Result, ImportFailure? Failure)> CommitAsync(
-        ImportKind kind,
-        IReadOnlyList<ImportRow> validRows,
-        ImportReviewReport review,
-        ImportContext context,
+        ImportStageToken token,
         CancellationToken ct = default)
     {
-        ImportContext effectiveContext = BindContext(context);
-
+        ArgumentNullException.ThrowIfNull(token);
         if (!AccessPolicy.IsAllowed(_actor.Current, Capability.ImportWrite))
         {
             return (null, new ImportFailure(
-                ImportErrorCodes.Forbidden, ImportSaveState.NoneSaved, review.FileName, Array.Empty<string>()));
+                ImportErrorCodes.Forbidden, ImportSaveState.NoneSaved, null, Array.Empty<string>()));
         }
 
-        if (!review.CanCommit)
+        ImportStage? stage = _stages.Claim(token, out string? claimError);
+        if (stage is null)
         {
             return (null, new ImportFailure(
-                (review.Rejects.Count > 0 ? review.Rejects[0].Code : null) ?? ImportErrorCodes.Unknown,
-                ImportSaveState.NoneSaved, review.FileName,
-                review.Rejects.Select(r => $"Row {r.RowNumber}: {r.Code}").ToList()));
+                claimError ?? ImportErrorCodes.StageExpired, ImportSaveState.NoneSaved, null, Array.Empty<string>()));
         }
 
-        var committer = _committers.FirstOrDefault(c => c.Kind == kind);
-        if (committer is null)
-        {
-            return (null, new ImportFailure(
-                ImportErrorCodes.ImportUnavailable, ImportSaveState.NoneSaved,
-                review.FileName, Array.Empty<string>()));
-        }
-
+        bool used = false;
         try
         {
-            ImportCommitResult result = await CommitWithAuditAsync(
-                committer, validRows, review, effectiveContext, ct).ConfigureAwait(false);
+            if (!await SourceMatchesStageAsync(stage, ct).ConfigureAwait(false))
+            {
+                return (null, new ImportFailure(
+                    ImportErrorCodes.SourceChanged, ImportSaveState.NoneSaved,
+                    stage.FileName, Array.Empty<string>()));
+            }
+
+            if (!stage.Review.CanCommit)
+            {
+                return (null, BlockedReviewFailure(stage.Review));
+            }
+
+            var committer = _committers.FirstOrDefault(c => c.Kind == stage.Kind);
+            if (committer is null)
+            {
+                return (null, new ImportFailure(
+                    ImportErrorCodes.ImportUnavailable, ImportSaveState.NoneSaved,
+                    stage.FileName, Array.Empty<string>()));
+            }
+
+            ImportCommitResult? result;
+            ImportFailure? failure;
+            if (_auditSink is null)
+            {
+                (result, failure) = await CommitValidatedAsync(committer, stage, ct).ConfigureAwait(false);
+            }
+            else
+            {
+                result = null;
+                failure = null;
+                await _unitOfWork!.ExecuteAsync(async unitToken =>
+                {
+                    (ImportCommitResult? committed, ImportFailure? denied) =
+                        await CommitValidatedAsync(committer, stage, unitToken).ConfigureAwait(false);
+                    result = committed;
+                    failure = denied;
+                }, ct).ConfigureAwait(false);
+            }
+
+            if (failure is not null)
+            {
+                return (null, failure);
+            }
+
+            _stages.Complete(token);
+            used = true;
             return (result, null);
         }
         catch (OperationCanceledException)
         {
-            // H11: a cancelled commit is not a rollback; keep the caller's token observable.
             throw;
         }
         catch (Exception ex) when (IsExpectedFailure(ex))
         {
             return (null, new ImportFailure(
                 ImportErrorCodes.ImportRollback, ImportSaveState.NoneSaved,
-                review.FileName, FailureDetails(ex)));
+                stage.FileName, FailureDetails(ex)));
         }
+        finally
+        {
+            if (!used)
+            {
+                _stages.Release(token);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Task 19: the validator runs again inside the commit unit, and the committer
+    /// sees only rows the fresh review still accepts.
+    /// </summary>
+    private async Task<(ImportCommitResult? Result, ImportFailure? Failure)> CommitValidatedAsync(
+        IImportCommitter committer, ImportStage stage, CancellationToken ct)
+    {
+        var validator = _validators.FirstOrDefault(v => v.Kind == stage.Kind);
+        if (validator is null)
+        {
+            return (null, new ImportFailure(
+                ImportErrorCodes.ImportUnavailable, ImportSaveState.NoneSaved,
+                stage.FileName, Array.Empty<string>()));
+        }
+
+        ImportReviewReport review;
+        try
+        {
+            review = await validator.ValidateAsync(stage.Rows, stage.FileName, stage.Context, ct)
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex) when (IsExpectedFailure(ex))
+        {
+            return (null, new ImportFailure(
+                ImportErrorCodes.ImportRollback, ImportSaveState.NoneSaved,
+                stage.FileName, FailureDetails(ex)));
+        }
+
+        if (!review.CanCommit)
+        {
+            return (null, BlockedReviewFailure(review));
+        }
+
+        var invalidRows = new HashSet<int>(
+            review.Rejects.Where(r => r.RowNumber > 0).Select(r => r.RowNumber));
+        IReadOnlyList<ImportRow> validRows = stage.Rows
+            .Where(r => !invalidRows.Contains(r.RowNumber))
+            .ToList();
+
+        ImportCommitResult result = await committer.CommitAsync(validRows, review, stage.Context, ct)
+            .ConfigureAwait(false);
+        if (_auditSink is not null && result.SaveState != ImportSaveState.NoneSaved)
+        {
+            await _auditSink.RecordCommittedAsync(result, stage.Context, ct).ConfigureAwait(false);
+        }
+
+        return (result, null);
+    }
+
+    private static async Task<bool> SourceMatchesStageAsync(ImportStage stage, CancellationToken ct)
+    {
+        if (stage.SourceSha256 is null)
+        {
+            return true;
+        }
+
+        try
+        {
+            string? current = await ComputeSourceHashAsync(stage.SourcePath, ct).ConfigureAwait(false);
+            return string.Equals(current, stage.SourceSha256, StringComparison.Ordinal);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            // If the source cannot be re-read, the previewed bytes cannot be trusted.
+            return false;
+        }
+    }
+
+    private ImportStageToken RegisterStage(
+        ImportKind kind,
+        string path,
+        string? sourceSha256,
+        IReadOnlyList<ImportRow> rows,
+        ImportReviewReport review,
+        ImportContext effectiveContext) =>
+        _stages.Register(
+            kind, System.IO.Path.GetFileName(path), path, sourceSha256, rows, review, effectiveContext);
+
+    /// <summary>
+    /// Test seam: registers a stage without reading a file (the WPF view-model tests
+    /// preset a review). Production always goes through <see cref="PreviewWithRowsAsync"/>.
+    /// </summary>
+    public ImportStageToken RegisterStageForTesting(
+        ImportKind kind,
+        string fileName,
+        IReadOnlyList<ImportRow> rows,
+        ImportReviewReport review,
+        ImportContext context)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(review);
+        ImportContext effectiveContext = BindContext(context);
+        return _stages.Register(kind, fileName, string.Empty, null, rows, review, effectiveContext);
+    }
+
+    private static async Task<string?> ComputeSourceHashAsync(string path, CancellationToken ct)
+    {
+        await using var stream = new FileStream(
+            path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
+            bufferSize: 81_920, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        byte[] hash = await SHA256.HashDataAsync(stream, ct).ConfigureAwait(false);
+        return Convert.ToHexString(hash);
     }
 }

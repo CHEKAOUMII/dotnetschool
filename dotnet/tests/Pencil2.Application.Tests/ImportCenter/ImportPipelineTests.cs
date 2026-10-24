@@ -142,8 +142,9 @@ public sealed class ImportPipelineTests
             Array.Empty<IImportReader>(), Array.Empty<IImportValidator>(), new[] { committer },
             new StubActorProvider(actor));
 
-        var (result, failure) = await pipeline.CommitAsync(
-            ImportKind.MassarStudents, Array.Empty<ImportRow>(), GoodReview(), Context());
+        ImportStageToken token = pipeline.RegisterStageForTesting(
+            ImportKind.MassarStudents, "f.csv", Array.Empty<ImportRow>(), GoodReview(), Context());
+        var (result, failure) = await pipeline.CommitAsync(token);
 
         Assert.Null(result);
         Assert.Equal(ImportErrorCodes.Forbidden, failure!.Code);
@@ -155,10 +156,12 @@ public sealed class ImportPipelineTests
     public async Task CommitRunsForWriteRole()
     {
         var committer = new FakeCommitter();
-        var pipeline = Pipeline(Array.Empty<IImportReader>(), Array.Empty<IImportValidator>(), new[] { committer });
+        var pipeline = Pipeline(
+            Array.Empty<IImportReader>(), new[] { new FakeValidator() }, new[] { committer });
 
-        var (result, failure) = await pipeline.CommitAsync(
-            ImportKind.MassarStudents, Array.Empty<ImportRow>(), GoodReview(), Context());
+        ImportStageToken token = pipeline.RegisterStageForTesting(
+            ImportKind.MassarStudents, "f.csv", Array.Empty<ImportRow>(), GoodReview(), Context());
+        var (result, failure) = await pipeline.CommitAsync(token);
 
         Assert.Null(failure);
         Assert.Equal(ImportSaveState.FullySaved, result!.SaveState);
@@ -179,16 +182,16 @@ public sealed class ImportPipelineTests
     }
 
     [Fact]
-    public async Task CommitRejectsCallerActorIdThatDiffersFromTheActor()
+    public void StageRegistrationRejectsCallerActorIdThatDiffersFromTheActor()
     {
         var committer = new FakeCommitter();
         var pipeline = Pipeline(
             Array.Empty<IImportReader>(), Array.Empty<IImportValidator>(), new[] { committer });
         var context = new ImportContext("2025/2026", "INST1", "collegial", 99);
 
-        AuthorizationException error = await Assert.ThrowsAsync<AuthorizationException>(
-            () => pipeline.CommitAsync(
-                ImportKind.MassarStudents, Array.Empty<ImportRow>(), GoodReview(), context));
+        AuthorizationException error = Assert.Throws<AuthorizationException>(
+            () => pipeline.RegisterStageForTesting(
+                ImportKind.MassarStudents, "f.csv", Array.Empty<ImportRow>(), GoodReview(), context));
 
         Assert.Equal(AuthorizationErrorCodes.Forbidden, error.Code);
         Assert.Equal(0, committer.Calls);
@@ -216,10 +219,11 @@ public sealed class ImportPipelineTests
     {
         var committer = new FakeCommitter { Throw = new InvalidOperationException("db down") };
         var pipeline = Pipeline(
-            Array.Empty<IImportReader>(), Array.Empty<IImportValidator>(), new[] { committer });
+            Array.Empty<IImportReader>(), new[] { new FakeValidator() }, new[] { committer });
+        ImportStageToken token = pipeline.RegisterStageForTesting(
+            ImportKind.MassarStudents, "f.csv", Array.Empty<ImportRow>(), GoodReview(), Context());
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => pipeline.CommitAsync(
-            ImportKind.MassarStudents, Array.Empty<ImportRow>(), GoodReview(), Context()));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => pipeline.CommitAsync(token));
 
         Assert.Equal(1, committer.Calls);
     }
@@ -228,10 +232,12 @@ public sealed class ImportPipelineTests
     public async Task CancelledCommitIsNotReportedAsRollback()
     {
         var committer = new FakeCommitter { Throw = new OperationCanceledException("cancelled") };
-        var pipeline = Pipeline(Array.Empty<IImportReader>(), Array.Empty<IImportValidator>(), new[] { committer });
+        var pipeline = Pipeline(
+            Array.Empty<IImportReader>(), new[] { new FakeValidator() }, new[] { committer });
+        ImportStageToken token = pipeline.RegisterStageForTesting(
+            ImportKind.MassarStudents, "f.csv", Array.Empty<ImportRow>(), GoodReview(), Context());
 
-        await Assert.ThrowsAsync<OperationCanceledException>(() => pipeline.CommitAsync(
-            ImportKind.MassarStudents, Array.Empty<ImportRow>(), GoodReview(), Context()));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => pipeline.CommitAsync(token));
 
         Assert.Equal(1, committer.Calls);
     }
@@ -349,12 +355,13 @@ public sealed class ImportPipelineTests
         var sink = new FakeAuditSink();
         var pipeline = Pipeline(
             Array.Empty<IImportReader>(),
-            Array.Empty<IImportValidator>(),
+            new[] { new FakeValidator() },
             new[] { committer },
             auditSink: sink);
 
-        var (result, failure) = await pipeline.CommitAsync(
-            ImportKind.MassarStudents, Array.Empty<ImportRow>(), GoodReview(), Context());
+        ImportStageToken token = pipeline.RegisterStageForTesting(
+            ImportKind.MassarStudents, "f.csv", Array.Empty<ImportRow>(), GoodReview(), Context());
+        var (result, failure) = await pipeline.CommitAsync(token);
 
         Assert.Null(failure);
         Assert.NotNull(result);
@@ -393,12 +400,13 @@ public sealed class ImportPipelineTests
         var noOpCommitter = new NoOpCommitter();
         var noOpPipeline = Pipeline(
             Array.Empty<IImportReader>(),
-            Array.Empty<IImportValidator>(),
+            new[] { new FakeValidator() },
             new[] { noOpCommitter },
             auditSink: sink);
 
-        var (noOpResult, noOpFailure) = await noOpPipeline.CommitAsync(
-            ImportKind.MassarStudents, Array.Empty<ImportRow>(), GoodReview(), Context());
+        ImportStageToken noOpToken = noOpPipeline.RegisterStageForTesting(
+            ImportKind.MassarStudents, "f.csv", Array.Empty<ImportRow>(), GoodReview(), Context());
+        var (noOpResult, noOpFailure) = await noOpPipeline.CommitAsync(noOpToken);
 
         Assert.NotNull(noOpResult);
         Assert.Null(noOpFailure);

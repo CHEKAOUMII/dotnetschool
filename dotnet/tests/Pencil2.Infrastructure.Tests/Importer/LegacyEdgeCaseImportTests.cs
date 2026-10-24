@@ -208,6 +208,41 @@ public sealed class LegacyEdgeCaseImportTests : IDisposable
     }
 
     [Fact]
+    public async Task FailedWorklistFlushRollsBackTheWholeImport()
+    {
+        string source = CreateLegacySource();
+        Pencil2DbContextFactory factory = Factory("target.db");
+        await MigrateAsync(factory);
+
+        var sink = new EfUnresolvedReferenceStore(factory);
+        var stage = new LookupResolveStage(LookupResolvePolicy.Default, sink);
+        var importer = new ElectronDbImporter(TimeProvider.System) { ResolveStage = stage };
+        SqliteImportTarget inner = new(factory, TimeProvider.System);
+        var failing = new FailingWorklistTarget(inner);
+        try
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => importer.ImportAsync(
+                new ImportOptions { SourceDbPath = source, ExpectedSchemaVersion = 93 }, failing));
+        }
+        finally
+        {
+            await inner.DisposeAsync();
+        }
+
+        Assert.True(failing.RollbackCalled);
+
+        // Task 20: the worklist shares the import transaction, so a failed flush
+        // cannot leave either the imported rows or the unresolved rows behind.
+        await using Pencil2DbContext db = factory.CreateDbContext();
+        Assert.Equal(0, await db.Students.CountAsync());
+        Assert.Equal(0, await db.Sections.CountAsync());
+        Assert.Equal(0, await sink.CountAsync());
+        await db.Database.ExecuteSqlRawAsync("CREATE TABLE lock_probe(value INTEGER);");
+        Assert.True(await db.Database.SqlQueryRaw<int>(
+            "SELECT COUNT(*) AS Value FROM sqlite_master WHERE name = 'lock_probe'").SingleAsync() == 1);
+    }
+
+    [Fact]
     public async Task SubjectUsageFallsBackToTheStudentCycleWhenGradesLackIt()
     {
         string path = Path.Combine(_dir, "usage-fallback.db");
@@ -311,6 +346,46 @@ public sealed class LegacyEdgeCaseImportTests : IDisposable
             string.Equals(table, _failTable, StringComparison.Ordinal)
                 ? throw new InvalidOperationException($"boom in {table}")
                 : _inner.WriteBatchAsync(table, rows, ct);
+
+        public Task WriteUnresolvedAsync(
+            IReadOnlyList<UnresolvedReferenceRow> rows, CancellationToken ct = default) =>
+            _inner.WriteUnresolvedAsync(rows, ct);
+
+        public Task CompleteTableAsync(string table, CancellationToken ct = default) =>
+            _inner.CompleteTableAsync(table, ct);
+
+        public Task CommitAsync(CancellationToken ct = default) => _inner.CommitAsync(ct);
+
+        public Task RollbackAsync(CancellationToken ct = default)
+        {
+            RollbackCalled = true;
+            return _inner.RollbackAsync(ct);
+        }
+
+        public Task<IReadOnlyDictionary<string, ImportColumnKind>> GetColumnKindsAsync(
+            string sourceTable, IReadOnlyList<string> columns, CancellationToken ct = default) =>
+            _inner.GetColumnKindsAsync(sourceTable, columns, ct);
+    }
+
+    /// <summary>Task 20 probe: fail the unresolved-reference flush with the import transaction open.</summary>
+    private sealed class FailingWorklistTarget : IImportTarget
+    {
+        private readonly IImportTarget _inner;
+
+        public FailingWorklistTarget(IImportTarget inner) => _inner = inner;
+
+        public bool RollbackCalled { get; private set; }
+
+        public Task BeginTableAsync(string table, IReadOnlyList<string> columns, CancellationToken ct = default) =>
+            _inner.BeginTableAsync(table, columns, ct);
+
+        public Task<ImportBatchResult> WriteBatchAsync(
+            string table, IReadOnlyList<IReadOnlyDictionary<string, object?>> rows, CancellationToken ct = default) =>
+            _inner.WriteBatchAsync(table, rows, ct);
+
+        public Task WriteUnresolvedAsync(
+            IReadOnlyList<UnresolvedReferenceRow> rows, CancellationToken ct = default) =>
+            throw new InvalidOperationException("boom in worklist");
 
         public Task CompleteTableAsync(string table, CancellationToken ct = default) =>
             _inner.CompleteTableAsync(table, ct);

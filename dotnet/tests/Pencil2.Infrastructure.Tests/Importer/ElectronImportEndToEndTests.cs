@@ -69,7 +69,9 @@ public sealed class ElectronImportEndToEndTests : IDisposable
         TableImportResult absences = report.Tables.Single(t => t.Table == "absences");
         Assert.Equal(2, absences.SourceRows);
         Assert.Equal(1, absences.RejectedRows);
-        Assert.Contains(report.Rejects, r => r.Table == "absences");
+        Assert.Contains(report.Rejects, r => r.Table == "absences"
+            && r.LegacyKey == "2"
+            && r.Reason.StartsWith("Unparseable timestamp", StringComparison.Ordinal));
         // Sync/licensing tables are dropped, not reported as unknown.
         Assert.DoesNotContain(report.Rejects, r => r.Table == "sync_outbox");
         // Grades has a target table now: the subject-less synthetic row

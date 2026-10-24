@@ -137,6 +137,9 @@
   <data name="Import_Error_DATABASE_ERROR" xml:space="preserve"><value>Erreur d'enregistrement dans la base de données locale.</value></data>
   <data name="Import_Error_IMPORT_ROLLBACK" xml:space="preserve"><value>Opération annulée ; aucune donnée n'a été modifiée.</value></data>
   <data name="Import_Error_IMPORT_UNAVAILABLE" xml:space="preserve"><value>Interface d'importation non disponible pour ce type.</value></data>
+  <data name="Import_Error_ALREADY_COMMITTED" xml:space="preserve"><value>Ce fichier a déjà été validé. Relancez l'aperçu pour recommencer.</value></data>
+  <data name="Import_Error_SOURCE_CHANGED" xml:space="preserve"><value>Le fichier a été modifié après l'aperçu. Relancez l'aperçu avant de valider.</value></data>
+  <data name="Import_Error_STAGE_EXPIRED" xml:space="preserve"><value>L'aperçu a expiré. Relancez l'aperçu du fichier avant de valider.</value></data>
   <data name="Import_Error_FORBIDDEN" xml:space="preserve"><value>Vous n'avez pas le droit de modifier les données. Cette opération nécessite un rôle autre que « lecteur ».</value></data>
   <data name="Import_Error_UNKNOWN" xml:space="preserve"><value>Impossible d'effectuer l'importation.</value></data>
   <data name="Import_Error_STALE_FILE" xml:space="preserve"><value>Le fichier est obsolète par rapport au dernier import enregistré.</value></data>

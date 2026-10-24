@@ -1,0 +1,217 @@
+using Pencil2.Application.Auth;
+using Pencil2.Application.Data;
+using Pencil2.Application.ImportCenter;
+using Pencil2.Application.Tests.Auth;
+using Xunit;
+
+namespace Pencil2.Application.Tests.ImportCenter;
+
+/// <summary>
+/// Task 19 (N18): commit accepts only a preview-issued token, re-checks the source
+/// and re-validates the staged rows before touching data.
+/// </summary>
+public sealed class ImportStageTokenTests : IDisposable
+{
+    private static readonly ActorContext Writer =
+        new(1, "collegial", new HashSet<string> { "principal" });
+
+    private readonly string _path = Path.Combine(
+        Path.GetTempPath(), $"pencil2-stage-{Guid.NewGuid():N}.csv");
+
+    public ImportStageTokenTests() => File.WriteAllText(_path, "code\nS1\n");
+
+    public void Dispose()
+    {
+        try
+        {
+            File.Delete(_path);
+        }
+        catch (IOException)
+        {
+        }
+    }
+
+    private sealed class Reader : IImportReader
+    {
+        public bool CanRead(string fileName) => true;
+
+        public Task<IReadOnlyList<ImportRow>> ReadAsync(
+            string path, ImportKind kind, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<ImportRow>>(
+            [
+                new ImportRow(1, new Dictionary<string, string?> { ["code"] = "S1" }),
+                new ImportRow(2, new Dictionary<string, string?> { ["code"] = "S2" }),
+            ]);
+    }
+
+    private sealed class Validator : IImportValidator
+    {
+        public int Calls { get; private set; }
+
+        public Func<int, ImportReviewReport>? ReportFactory { get; set; }
+
+        public ImportKind Kind => ImportKind.MassarStudents;
+
+        public Task<ImportReviewReport> ValidateAsync(
+            IReadOnlyList<ImportRow> rows, string fileName, ImportContext context, CancellationToken ct = default)
+        {
+            Calls++;
+            return Task.FromResult(ReportFactory is null
+                ? Review(rows.Count, Array.Empty<RowReject>())
+                : ReportFactory(Calls));
+        }
+    }
+
+    private sealed class Committer : IImportCommitter
+    {
+        public int Calls { get; private set; }
+
+        public IReadOnlyList<ImportRow> LastRows { get; private set; } = Array.Empty<ImportRow>();
+
+        public ImportKind Kind => ImportKind.MassarStudents;
+
+        public Task<ImportCommitResult> CommitAsync(
+            IReadOnlyList<ImportRow> validRows, ImportReviewReport review, ImportContext context,
+            CancellationToken ct = default)
+        {
+            Calls++;
+            LastRows = validRows;
+            return Task.FromResult(new ImportCommitResult(
+                Kind, review.FileName, validRows.Count, 0, Array.Empty<RowReject>(), ImportSaveState.FullySaved));
+        }
+    }
+
+    private sealed class AuditSink : IImportAuditSink
+    {
+        public int Calls { get; private set; }
+
+        public Task RecordCommittedAsync(
+            ImportCommitResult result, ImportContext context, CancellationToken ct = default)
+        {
+            Calls++;
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class ImmediateUnit : IUnitOfWork
+    {
+        public Task ExecuteAsync(Func<CancellationToken, Task> work, CancellationToken ct = default) =>
+            work(ct);
+
+        public Task<T> ExecuteAsync<T>(Func<CancellationToken, Task<T>> work, CancellationToken ct = default) =>
+            work(ct);
+    }
+
+    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = now;
+
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    private static ImportReviewReport Review(int validRows, IReadOnlyList<RowReject> rejects) =>
+        new(ImportKind.MassarStudents, "students.csv", 2, validRows, rejects, Array.Empty<string>(), true);
+
+    private static ImportContext Context() =>
+        new("2025/2026", "INST1", "collegial", 1);
+
+    private static ImportPipeline Pipeline(
+        Validator validator, Committer committer, AuditSink? audit = null, ImportStageStore? stages = null) =>
+        new(
+            [new Reader()],
+            [validator],
+            [committer],
+            new StubActorProvider(Writer),
+            auditSink: audit,
+            unitOfWork: audit is null ? null : new ImmediateUnit(),
+            stages: stages);
+
+    [Fact]
+    public async Task DoubleCommitReturnsAlreadyCommittedAndWritesOneAuditRow()
+    {
+        var validator = new Validator();
+        var committer = new Committer();
+        var audit = new AuditSink();
+        ImportPipeline pipeline = Pipeline(validator, committer, audit);
+
+        ImportPreview preview = await pipeline.PreviewAsync(
+            ImportKind.MassarStudents, _path, Context());
+        Assert.NotNull(preview.Token);
+
+        var (first, firstFailure) = await pipeline.CommitAsync(preview.Token!);
+        var (second, secondFailure) = await pipeline.CommitAsync(preview.Token!);
+
+        Assert.Null(firstFailure);
+        Assert.NotNull(first);
+        Assert.Null(second);
+        Assert.NotNull(secondFailure);
+        Assert.Equal(ImportErrorCodes.AlreadyCommitted, secondFailure.Code);
+        Assert.Equal(1, committer.Calls);
+        Assert.Equal(1, audit.Calls);
+        Assert.Equal(2, validator.Calls);
+    }
+
+    [Fact]
+    public async Task FileChangedAfterPreviewIsRejectedWithSourceChanged()
+    {
+        var committer = new Committer();
+        var audit = new AuditSink();
+        ImportPipeline pipeline = Pipeline(new Validator(), committer, audit);
+
+        ImportPreview preview = await pipeline.PreviewAsync(
+            ImportKind.MassarStudents, _path, Context());
+        await File.AppendAllTextAsync(_path, "S3\n");
+
+        var (result, failure) = await pipeline.CommitAsync(preview.Token!);
+
+        Assert.Null(result);
+        Assert.NotNull(failure);
+        Assert.Equal(ImportErrorCodes.SourceChanged, failure.Code);
+        Assert.Equal(ImportSaveState.NoneSaved, failure.SaveState);
+        Assert.Equal(0, committer.Calls);
+        Assert.Equal(0, audit.Calls);
+    }
+
+    [Fact]
+    public async Task ExpiredTokenIsRejectedWithoutCommitting()
+    {
+        var clock = new FixedClock(new DateTimeOffset(2026, 10, 24, 9, 0, 0, TimeSpan.Zero));
+        var store = new ImportStageStore(clock);
+        var committer = new Committer();
+        ImportPipeline pipeline = Pipeline(new Validator(), committer, stages: store);
+
+        ImportPreview preview = await pipeline.PreviewAsync(
+            ImportKind.MassarStudents, _path, Context());
+        clock.Now = clock.Now.Add(ImportStageStore.DefaultLifetime).Add(TimeSpan.FromSeconds(1));
+
+        var (result, failure) = await pipeline.CommitAsync(preview.Token!);
+
+        Assert.Null(result);
+        Assert.NotNull(failure);
+        Assert.Equal(ImportErrorCodes.StageExpired, failure.Code);
+        Assert.Equal(0, committer.Calls);
+    }
+
+    [Fact]
+    public async Task CommitRevalidatesAndDropsRowsTheSecondReviewRejects()
+    {
+        var validator = new Validator
+        {
+            ReportFactory = call => call == 1
+                ? Review(2, Array.Empty<RowReject>())
+                : Review(1, [new RowReject(2, "STUDENT_CODE_MISSING", null)]),
+        };
+        var committer = new Committer();
+        ImportPipeline pipeline = Pipeline(validator, committer);
+
+        ImportPreview preview = await pipeline.PreviewAsync(
+            ImportKind.MassarStudents, _path, Context());
+        var (result, failure) = await pipeline.CommitAsync(preview.Token!);
+
+        Assert.Null(failure);
+        Assert.NotNull(result);
+        Assert.Equal(2, validator.Calls);
+        Assert.Equal(1, committer.Calls);
+        Assert.Equal(1, Assert.Single(committer.LastRows).RowNumber);
+    }
+}

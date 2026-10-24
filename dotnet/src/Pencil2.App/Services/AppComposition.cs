@@ -117,6 +117,7 @@ public static class AppComposition
         services.AddTransient<IImportValidator, StudentStatusValidator>();
         services.AddTransient<IImportCommitter, StudentsCommitter>();
         services.AddTransient<IImportCommitter, StudentStatusCommitter>();
+        services.AddSingleton<ImportStageStore>();
         services.AddTransient<ImportPipeline>(sp =>
         {
             ILocalizer localizer = sp.GetRequiredService<ILocalizer>();
@@ -141,7 +142,8 @@ public static class AppComposition
                     }
 
                     return id;
-                });
+                },
+                stages: sp.GetRequiredService<ImportStageStore>());
         });
         services.AddTransient<Pencil2.App.ImportCenter.ImportCenterViewModel>();
 
