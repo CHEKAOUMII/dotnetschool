@@ -65,10 +65,21 @@ public sealed class CorrespondenceService
         {
             AbsenceStudentOwner owner =
                 await ResolveOwnerAsync(letter, year, cycle, unitCt).ConfigureAwait(false);
-            letter.StudentId = owner.Id;
-            letter.StudentCode = owner.Code;
-            letter.CycleCode = owner.CycleCode;
-            return await _repo.InsertAsync(letter, unitCt).ConfigureAwait(false);
+            CorrespondenceLetter bound = new()
+            {
+                Id = letter.Id,
+                StudentId = owner.Id,
+                StudentCode = owner.Code,
+                LetterType = letter.LetterType,
+                LetterDate = letter.LetterDate,
+                TotalHours = letter.TotalHours,
+                SchoolYear = letter.SchoolYear,
+                CycleCode = owner.CycleCode,
+                Printed = letter.Printed,
+                DeletedAt = letter.DeletedAt,
+                CreatedAt = letter.CreatedAt,
+            };
+            return await _repo.InsertAsync(bound, unitCt).ConfigureAwait(false);
         }, ct).ConfigureAwait(false);
     }
 
@@ -102,7 +113,7 @@ public sealed class CorrespondenceService
 
         long id = letter.StudentId ?? 0;
         var byId = id > 0
-            ? await _students.FindByIdAsync(id, cycle, ct).ConfigureAwait(false)
+            ? await _students.FindByIdAsync(id, year, cycle, ct).ConfigureAwait(false)
             : null;
         if (byId is null)
         {

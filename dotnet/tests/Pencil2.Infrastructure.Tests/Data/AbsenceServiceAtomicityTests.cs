@@ -83,6 +83,61 @@ public sealed class AbsenceServiceAtomicityTests
     }
 
     [Fact]
+    public async Task ReplaceByYearLeavesInputRowsUntouchedWhenItRollsBack()
+    {
+        await using TestDatabase db = await TestDatabase.CreateAsync();
+        var students = new EfStudentRepository(db.Factory, ambient: db.Scope);
+        var repo = new EfAbsenceRepository(db.Factory, db.Scope);
+        await students.InsertAsync(NewStudent("ST-1"));
+        await students.InsertAsync(NewStudent("ST-2"));
+        Assert.Equal(1, await repo.UpsertAsync(NewAbsence("ST-1", hours: 1)));
+
+        var failing = new FailOnSecondUpsertRepository(repo);
+        AbsenceService service = CreateService(db, failing);
+
+        Absence first = NewAbsence("ST-1", hours: 9);
+        Absence second = NewAbsence("ST-2", hours: 9);
+        first.CycleCode = null;
+        second.CycleCode = null;
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => service.ReplaceByYearAsync(Year, [first, second], confirm: true));
+
+        Assert.Null(first.StudentId);
+        Assert.Null(second.StudentId);
+        Assert.Null(first.CycleCode);
+        Assert.Null(second.CycleCode);
+    }
+
+    [Fact]
+    public async Task ReplaceByYearFailsAtomicallyWhenAStudentWasSoftDeleted()
+    {
+        await using TestDatabase db = await TestDatabase.CreateAsync();
+        var students = new EfStudentRepository(db.Factory, ambient: db.Scope);
+        var repo = new EfAbsenceRepository(db.Factory, db.Scope);
+        await students.InsertAsync(NewStudent("ST-1"));
+        await students.InsertAsync(NewStudent("ST-2"));
+        Assert.Equal(1, await repo.UpsertAsync(NewAbsence("ST-1", hours: 1)));
+
+        long deletedId;
+        await using (Pencil2DbContext context = db.Factory.CreateDbContext())
+        {
+            deletedId = context.Students.Single(s => s.Code == "ST-2").Id;
+        }
+
+        Assert.Equal(1, await students.SoftDeleteByIdAsync(deletedId, CycleCode));
+
+        AbsenceService service = CreateService(db, repo);
+        await Assert.ThrowsAsync<AbsenceValidationException>(
+            () => service.ReplaceByYearAsync(
+                Year, [NewAbsence("ST-2", hours: 9)], confirm: true));
+
+        IReadOnlyList<AbsenceDto> rows = await repo.ListByYearAsync(Year, CycleCode);
+        AbsenceDto row = Assert.Single(rows);
+        Assert.Equal("ST-1", row.StudentCode);
+        Assert.Equal(1.0, row.Hours);
+    }
+
+    [Fact]
     public async Task ReplaceByYearCommitsDeleteAndUpsertsTogether()
     {
         await using TestDatabase db = await TestDatabase.CreateAsync();

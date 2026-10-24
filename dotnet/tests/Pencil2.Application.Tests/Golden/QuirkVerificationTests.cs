@@ -303,8 +303,15 @@ public sealed class QuirkVerificationTests
             string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) =>
             Task.FromResult<AbsenceStudentOwner?>(null);
 
+        public Task<IReadOnlyList<AbsenceStudentOwner?>> ResolveManyAsync(
+            IReadOnlyList<(string StudentCode, string SchoolYear)> keys,
+            string cycleCode,
+            CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<AbsenceStudentOwner?>>(
+                new AbsenceStudentOwner?[keys.Count]);
+
         public Task<AbsenceStudentOwner?> FindByIdAsync(
-            long id, string cycleCode, CancellationToken ct = default) =>
+            long id, string schoolYear, string cycleCode, CancellationToken ct = default) =>
             Task.FromResult<AbsenceStudentOwner?>(null);
     }
 

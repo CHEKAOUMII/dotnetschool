@@ -349,5 +349,10 @@ Dated entries; G0 approval pending. Numbers D-001… are discovery-local.
   overwrite `GradeFilter.CycleCode` (and `ListByStudentAsync` passes the actor cycle), writes stamp
   `GradeRecord.CycleCode` and the actor id from `IActorProvider`, and a record that names a different cycle is refused
   with `FORBIDDEN` rather than silently rewritten, so a view cannot borrow another cycle's data.
+- D-RF22: Absence replacement resolves and writes in one unit. `AbsenceService.ReplaceByYearAsync` runs the coverage
+  check and batch owner resolution inside `IUnitOfWork` (using `ResolveManyAsync`, which `EfAbsenceStudentResolver`
+  implements with 500-key chunked `IN` queries), and `WithOwner` returns a copy instead of mutating the caller's rows, so
+  a failed replace leaves both the stored year and the submitted objects untouched. `CorrespondenceService.SaveAsync`
+  binds its letter the same way, and the id fallback now filters the student by the letter's school year.
 
 

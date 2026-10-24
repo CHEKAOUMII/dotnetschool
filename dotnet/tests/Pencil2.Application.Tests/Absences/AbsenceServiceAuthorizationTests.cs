@@ -147,6 +147,7 @@ public sealed class AbsenceServiceAuthorizationTests
 
         Assert.True(id > 0);
         Assert.Equal(ActorCycle, Assert.Single(resolver.FindByIdCycles));
+        Assert.Equal(Year, Assert.Single(resolver.FindByIdYears));
         Assert.Equal(12L, resolver.FindByIdId);
         Assert.Empty(resolver.ResolveCycles);
         Assert.Equal(ActorCycle, Assert.Single(repo.Inserted).CycleCode);
@@ -190,6 +191,8 @@ public sealed class AbsenceServiceAuthorizationTests
 
         public List<string> FindByIdCycles { get; } = [];
 
+        public List<string> FindByIdYears { get; } = [];
+
         public long? FindByIdId { get; private set; }
 
         public Task<AbsenceStudentOwner?> ResolveAsync(
@@ -199,10 +202,21 @@ public sealed class AbsenceServiceAuthorizationTests
             return Task.FromResult(Owner);
         }
 
+        public Task<IReadOnlyList<AbsenceStudentOwner?>> ResolveManyAsync(
+            IReadOnlyList<(string StudentCode, string SchoolYear)> keys,
+            string cycleCode,
+            CancellationToken ct = default)
+        {
+            ResolveCycles.Add(cycleCode);
+            return Task.FromResult<IReadOnlyList<AbsenceStudentOwner?>>(
+                keys.Select(_ => Owner).ToList());
+        }
+
         public Task<AbsenceStudentOwner?> FindByIdAsync(
-            long id, string cycleCode, CancellationToken ct = default)
+            long id, string schoolYear, string cycleCode, CancellationToken ct = default)
         {
             FindByIdId = id;
+            FindByIdYears.Add(schoolYear);
             FindByIdCycles.Add(cycleCode);
             return Task.FromResult(Owner);
         }

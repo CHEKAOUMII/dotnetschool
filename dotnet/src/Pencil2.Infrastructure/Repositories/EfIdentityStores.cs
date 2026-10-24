@@ -414,11 +414,12 @@ public sealed class EfAbsenceStudentResolver : IAbsenceStudentResolver
     }
 
     public async Task<AbsenceStudentOwner?> FindByIdAsync(
-        long id, string cycleCode, CancellationToken ct = default)
+        long id, string schoolYear, string cycleCode, CancellationToken ct = default)
     {
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext db = lease.Context;
-        var row = await db.Students.AsNoTracking().Where(s => s.Id == id)
+        var row = await db.Students.AsNoTracking()
+            .Where(s => s.Id == id && s.SchoolYear == schoolYear)
             .Select(s => new { s.Id, s.Code, s.CycleCode })
             .FirstOrDefaultAsync(ct).ConfigureAwait(false);
         return row is null ? null : ToOwner(row.Id, row.Code, row.CycleCode, cycleCode);

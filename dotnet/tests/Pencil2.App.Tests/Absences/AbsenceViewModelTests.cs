@@ -61,8 +61,14 @@ public sealed class AbsenceViewModelTests
             string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) =>
             Task.FromResult(Owner);
 
+        public Task<IReadOnlyList<AbsenceStudentOwner?>> ResolveManyAsync(
+            IReadOnlyList<(string StudentCode, string SchoolYear)> keys,
+            string cycleCode,
+            CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<AbsenceStudentOwner?>>(keys.Select(_ => Owner).ToList());
+
         public Task<AbsenceStudentOwner?> FindByIdAsync(
-            long id, string cycleCode, CancellationToken ct = default) =>
+            long id, string schoolYear, string cycleCode, CancellationToken ct = default) =>
             Task.FromResult(Owner);
     }
 

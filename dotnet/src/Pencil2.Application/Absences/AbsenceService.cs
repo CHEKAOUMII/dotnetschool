@@ -16,25 +16,14 @@ public interface IAbsenceStudentResolver
         string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default);
 
     /// <summary>Batch form of <see cref="ResolveAsync"/>; results align with input order.</summary>
-    async Task<IReadOnlyList<AbsenceStudentOwner?>> ResolveManyAsync(
+    Task<IReadOnlyList<AbsenceStudentOwner?>> ResolveManyAsync(
         IReadOnlyList<(string StudentCode, string SchoolYear)> keys,
         string cycleCode,
-        CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(keys);
-        var owners = new AbsenceStudentOwner?[keys.Count];
-        for (int i = 0; i < keys.Count; i++)
-        {
-            owners[i] = await ResolveAsync(
-                keys[i].StudentCode, keys[i].SchoolYear, cycleCode, ct).ConfigureAwait(false);
-        }
+        CancellationToken ct = default);
 
-        return owners;
-    }
-
-    /// <returns>Owner when the id exists; null when unknown.</returns>
+    /// <returns>Owner when the id exists in the school year; null when unknown.</returns>
     Task<AbsenceStudentOwner?> FindByIdAsync(
-        long id, string cycleCode, CancellationToken ct = default);
+        long id, string schoolYear, string cycleCode, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -236,45 +225,56 @@ public sealed class AbsenceService
             ValidateRow(absence, year);
         }
 
-        if (!confirm)
-        {
-            var guard = await CheckCoverageAsync(year, cycle, items, ct).ConfigureAwait(false);
-            if (guard is not null)
-            {
-                return guard;
-            }
-        }
-
-        var prepared = new List<Absence>(items.Count);
-        foreach (var absence in items)
-        {
-            if (!string.Equals(absence.SchoolYear.Trim(), year.Trim(), StringComparison.Ordinal))
-            {
-                throw new AbsenceValidationException("سنة سجل الغياب لا تطابق سنة الاستبدال", "SCHOOL_YEAR_MISMATCH");
-            }
-
-            var owner = await _students.ResolveAsync(
-                absence.StudentCode, absence.SchoolYear, cycle, ct).ConfigureAwait(false)
-                ?? throw new AbsenceValidationException(
-                    $"لا يوجد تلميذ بالرمز {absence.StudentCode.Trim()} في السنة الدراسية المحددة");
-            if (owner.ForeignCycle)
-            {
-                throw new AbsenceValidationException(
-                    $"سجل الغياب للرمز {absence.StudentCode.Trim()} لا ينتمي إلى السلك النشط",
-                    "CYCLE_SCOPE_MISMATCH");
-            }
-
-            prepared.Add(WithOwner(absence, owner));
-        }
-
-        int deleted = 0;
-        int applied = 0;
-        var skipped = new List<SkippedRowDto>();
+        BulkAbsenceResultDto result = new(true, 0, 0, 0, []);
         await _unit.ExecuteAsync(async unitCt =>
         {
-            deleted = await _repo.DeleteByYearAsync(year, cycle, unitCt).ConfigureAwait(false);
+            // The coverage snapshot and owner resolution must see the same state as
+            // the delete/upsert, so they run inside the unit rather than before it.
+            if (!confirm)
+            {
+                BulkAbsenceResultDto? guard =
+                    await CheckCoverageAsync(year, cycle, items, unitCt).ConfigureAwait(false);
+                if (guard is not null)
+                {
+                    result = guard;
+                    return;
+                }
+            }
+
+            List<(string StudentCode, string SchoolYear)> keys = items
+                .Select(a => ((a.StudentCode ?? string.Empty).Trim(), a.SchoolYear))
+                .ToList();
+            IReadOnlyList<AbsenceStudentOwner?> owners = await _students
+                .ResolveManyAsync(keys, cycle, unitCt).ConfigureAwait(false);
+
+            var prepared = new List<Absence>(items.Count);
+            for (int i = 0; i < items.Count; i++)
+            {
+                Absence absence = items[i];
+                if (!string.Equals(absence.SchoolYear.Trim(), year.Trim(), StringComparison.Ordinal))
+                {
+                    throw new AbsenceValidationException(
+                        "سنة سجل الغياب لا تطابق سنة الاستبدال", "SCHOOL_YEAR_MISMATCH");
+                }
+
+                AbsenceStudentOwner owner = owners[i]
+                    ?? throw new AbsenceValidationException(
+                        $"لا يوجد تلميذ بالرمز {absence.StudentCode.Trim()} في السنة الدراسية المحددة");
+                if (owner.ForeignCycle)
+                {
+                    throw new AbsenceValidationException(
+                        $"سجل الغياب للرمز {absence.StudentCode.Trim()} لا ينتمي إلى السلك النشط",
+                        "CYCLE_SCOPE_MISMATCH");
+                }
+
+                prepared.Add(WithOwner(absence, owner));
+            }
+
+            int deleted = await _repo.DeleteByYearAsync(year, cycle, unitCt).ConfigureAwait(false);
             IReadOnlyList<bool> results = await _repo.UpsertBatchAsync(prepared, unitCt)
                 .ConfigureAwait(false);
+            int applied = 0;
+            var skipped = new List<SkippedRowDto>();
             for (int i = 0; i < prepared.Count; i++)
             {
                 if (!results[i])
@@ -286,8 +286,10 @@ public sealed class AbsenceService
                     applied++;
                 }
             }
+
+            result = new BulkAbsenceResultDto(true, applied, deleted, skipped.Count, skipped);
         }, ct).ConfigureAwait(false);
-        return new BulkAbsenceResultDto(true, applied, deleted, skipped.Count, skipped);
+        return result;
     }
 
     private async Task<BulkAbsenceResultDto?> CheckCoverageAsync(
@@ -343,13 +345,22 @@ public sealed class AbsenceService
         return WithOwner(absence, owner);
     }
 
-    private static Absence WithOwner(Absence absence, AbsenceStudentOwner owner)
+    private static Absence WithOwner(Absence absence, AbsenceStudentOwner owner) => new()
     {
-        absence.StudentId = owner.Id;
-        absence.StudentCode = owner.Code;
-        absence.CycleCode = owner.CycleCode;
-        return absence;
-    }
+        Id = absence.Id,
+        StudentId = owner.Id,
+        StudentCode = owner.Code,
+        AbsenceDate = absence.AbsenceDate,
+        Month = absence.Month,
+        AbsenceType = absence.AbsenceType,
+        Hours = absence.Hours,
+        Days = absence.Days,
+        Reason = absence.Reason,
+        SchoolYear = absence.SchoolYear,
+        CycleCode = owner.CycleCode,
+        DeletedAt = absence.DeletedAt,
+        CreatedAt = absence.CreatedAt,
+    };
 
     private string RequireWriteCycle()
     {
