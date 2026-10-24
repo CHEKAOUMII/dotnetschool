@@ -128,7 +128,7 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
         get
         {
             SessionUser user = _session.Current
-                ?? throw new UnauthorizedAccessException("Authentication required.");
+                ?? throw new AuthorizationException(AuthorizationErrorCodes.AuthRequired, string.Empty);
             return new ActorContext(user.Id, _active ?? string.Empty, new HashSet<string>(StringComparer.Ordinal) { user.Role });
         }
     }
@@ -149,7 +149,7 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
     {
         if (!_allowed.Contains(cycleCode))
         {
-            throw new UnauthorizedAccessException("CYCLE_NOT_ALLOWED");
+            throw new AuthorizationException(AuthorizationErrorCodes.CycleRequired, string.Empty);
         }
 
         _active = cycleCode;

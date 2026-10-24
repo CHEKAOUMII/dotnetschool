@@ -988,10 +988,10 @@ public sealed class FkMatrixTests
     }
 
     [Fact]
-    public async Task SetDocumentStatusForeignCycleStillThrowsUnauthorized()
+    public async Task SetDocumentStatusForeignCycleStillThrowsAuthorization()
     {
         await using RepositoryFixture db = await SeedRepositoryAsync();
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(
+        await Assert.ThrowsAsync<AuthorizationException>(
             () => db.Repository.SetDocumentStatusAsync("C1", Year, OtherCycle, "cin", true));
     }
 

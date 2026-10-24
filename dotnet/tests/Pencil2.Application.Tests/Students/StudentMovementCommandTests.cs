@@ -67,7 +67,7 @@ public sealed class StudentMovementCommandTests
         RecordingUnitOfWork unit = new();
         StudentCommandService commands = new(repo, new StubActorProvider(Admin), unit);
 
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => commands.AddMovementAsync(
+        await Assert.ThrowsAsync<AuthorizationException>(() => commands.AddMovementAsync(
             new AddMovementRequest("F1", "internal", "S1", "S2", "2025-10-01", null, "2025/2026")));
 
         Assert.Empty(repo.Movements);

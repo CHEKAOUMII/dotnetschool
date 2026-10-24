@@ -48,16 +48,10 @@ public sealed class GradesSheetsViewModelTests
             Task.CompletedTask;
     }
 
-    private sealed class FixedUser(string name) : ICurrentUser
-    {
-        public long? UserId => 1;
-        public string? UserName => name;
-    }
-
-    private static GradesSheetsViewModel ViewModel(IGradeStore store, ICurrentUser? user = null)
+    private static GradesSheetsViewModel ViewModel(IGradeStore store)
     {
         var viewModel = new GradesSheetsViewModel(
-            new GradeService(store, TestActorProvider.Admin()), new RecordingErrorSink(), user);
+            new GradeService(store, TestActorProvider.Admin()), new RecordingErrorSink());
         viewModel.Filter.SchoolYear = "2025/2026";
         viewModel.Filter.CycleCode = CycleCodes.Collegial;
         return viewModel;
@@ -85,7 +79,7 @@ public sealed class GradesSheetsViewModelTests
     public async Task SaveWritesOneBatchWithTheCurrentActor()
     {
         var store = new RecordingGradeStore();
-        GradesSheetsViewModel viewModel = ViewModel(store, new FixedUser("director"));
+        GradesSheetsViewModel viewModel = ViewModel(store);
         viewModel.Rows.Add(Row(1, "S0001"));
         viewModel.Rows.Add(Row(2, "S0002", 12));
 
@@ -93,7 +87,7 @@ public sealed class GradesSheetsViewModelTests
 
         var batch = Assert.Single(store.Batches);
         Assert.Equal(2, batch.Records.Count);
-        Assert.Equal("director", batch.Actor);
+        Assert.Equal("1", batch.Actor);
         Assert.Equal("2 نتيجة محفوظة", viewModel.StatusMessage);
         Assert.False(viewModel.IsBusy);
     }
@@ -117,7 +111,7 @@ public sealed class GradesSheetsViewModelTests
     public async Task StoreFailureIsReportedWithoutASuccessMessage()
     {
         var store = new RecordingGradeStore { Failure = new InvalidOperationException("db down") };
-        GradesSheetsViewModel viewModel = ViewModel(store, new FixedUser("director"));
+        GradesSheetsViewModel viewModel = ViewModel(store);
         viewModel.Rows.Add(Row(1, "S0001"));
 
         await viewModel.SaveAsync();

@@ -475,9 +475,9 @@ public sealed class WriteServiceAuthorizationTests
             Grade = 15,
         };
 
-        await ForbiddenAsync(() => service.SaveAsync(record, "viewer"));
-        await ForbiddenAsync(() => service.SaveManyAsync([record], "viewer"));
-        await ForbiddenAsync(() => service.DeleteAsync(1, "viewer", "reason"));
+        await ForbiddenAsync(() => service.SaveAsync(record));
+        await ForbiddenAsync(() => service.SaveManyAsync([record]));
+        await ForbiddenAsync(() => service.DeleteAsync(1, "reason"));
 
         Assert.Equal(0, store.Writes);
     }

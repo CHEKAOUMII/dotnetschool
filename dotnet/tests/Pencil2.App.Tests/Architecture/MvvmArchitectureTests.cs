@@ -30,6 +30,10 @@ public sealed class MvvmArchitectureTests
         @"\b(?:ex|exception)\.Message\b",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
+    private static readonly Regex BclUnauthorizedAccessException = new(
+        @"\bnew\s+UnauthorizedAccessException\b",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
     private static readonly Regex RawExceptionMessageInUserFacingRecord = new(
         @"(?:new\s+[A-Za-z0-9_.]*(?:Failure|Result)\b|\bDetails\s*[:=])[^;]*?\b(?:ex|exception)\.Message\b",
         RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.Singleline);
@@ -53,6 +57,10 @@ public sealed class MvvmArchitectureTests
 
     /// <summary>Raw exception text flowing into a user-facing failure/result record. Empty by design (D-RF11).</summary>
     private static readonly Dictionary<string, Allowance> RawUserFacingRecordMessageAllowlist =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>BCL UnauthorizedAccessException constructions. Empty: use AuthorizationException (D-RF21).</summary>
+    private static readonly Dictionary<string, Allowance> BclUnauthorizedAccessExceptionAllowlist =
         new(StringComparer.OrdinalIgnoreCase);
 
     private static readonly string[] UiAndApplicationProjects =
@@ -124,6 +132,18 @@ public sealed class MvvmArchitectureTests
     }
 
     [Fact]
+    public void NoBclUnauthorizedAccessExceptions()
+    {
+        List<string> offenders = Scan(
+            "BCL UnauthorizedAccessException",
+            BclUnauthorizedAccessException,
+            BclUnauthorizedAccessExceptionAllowlist,
+            _ => string.Empty,
+            projects: UiAndApplicationProjects);
+        Assert.True(offenders.Count == 0, Describe("BCL UnauthorizedAccessException constructions", offenders));
+    }
+
+    [Fact]
     public void NoRawExceptionMessagesInTheUi()
     {
         List<string> offenders = Scan(
@@ -171,6 +191,7 @@ public sealed class MvvmArchitectureTests
         AssertDecisions(FireAndForgetAllowlist);
         AssertDecisions(DirectCommandAllowlist);
         AssertDecisions(RawExceptionMessageAllowlist);
+        AssertDecisions(BclUnauthorizedAccessExceptionAllowlist);
         Assert.All(WpfEventHandlers, handler =>
             Assert.Contains(handler, ScanKeys(AsyncVoidMethod, match => match.Groups[1].Value, "::").Keys,
                 StringComparer.OrdinalIgnoreCase));

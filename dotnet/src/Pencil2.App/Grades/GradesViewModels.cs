@@ -32,18 +32,15 @@ public sealed class GradeRowViewModel : ObservableObject
 public sealed class GradesSheetsViewModel : PageViewModel, IDisposable
 {
     private readonly GradeService grades;
-    private readonly ICurrentUser? currentUser;
     private CancellationTokenSource? loadCts;
     private int total;
     private int page = 1;
     private string? statusMessage;
 
-    public GradesSheetsViewModel(
-        GradeService grades, ICommandErrorSink errors, ICurrentUser? currentUser = null)
+    public GradesSheetsViewModel(GradeService grades, ICommandErrorSink errors)
         : base(errors)
     {
         this.grades = grades;
-        this.currentUser = currentUser;
         Rows = new ObservableCollection<GradeRowViewModel>();
         LoadCommand = GuardedCommand(ct => LoadAsync(ct));
         SaveCommand = GuardedCommand(ct => SaveAsync(ct));
@@ -147,8 +144,8 @@ public sealed class GradesSheetsViewModel : PageViewModel, IDisposable
         using IDisposable busy = BeginBusy();
         try
         {
-            // One atomic batch, attributed to the signed-in user.
-            await grades.SaveManyAsync(records, currentUser?.UserName, ct).ConfigureAwait(true);
+            // One atomic batch, attributed to the signed-in user by GradeService.
+            await grades.SaveManyAsync(records, ct).ConfigureAwait(true);
             StatusMessage = $"{records.Count} نتيجة محفوظة";
         }
         catch (OperationCanceledException)

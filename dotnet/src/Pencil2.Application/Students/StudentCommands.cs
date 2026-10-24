@@ -255,7 +255,7 @@ public sealed class StudentCommandService : IStudentYearClear
                 bool foreignCycle = await _repo.ExistsInAnyCycleAsync(code, year, token)
                     .ConfigureAwait(false);
                 throw foreignCycle
-                    ? new UnauthorizedAccessException("Movement write for a foreign-cycle student.")
+                    ? new AuthorizationException(AuthorizationErrorCodes.Forbidden, string.Empty)
                     : new StudentValidationException($"Unknown student code: {code}");
             }
 

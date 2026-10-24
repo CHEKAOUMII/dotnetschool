@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
+using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Students;
@@ -756,7 +757,7 @@ public sealed class EfStudentRepository : IStudentRepository
                 s => s.Code == studentCode && s.SchoolYear == schoolYear, ct).ConfigureAwait(false);
             if (existsInAnotherCycle)
             {
-                throw new UnauthorizedAccessException("Document write for a foreign-cycle student.");
+                throw new AuthorizationException(AuthorizationErrorCodes.Forbidden, string.Empty);
             }
 
             throw new StudentValidationException($"Unknown student code: {studentCode}");

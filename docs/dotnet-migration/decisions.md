@@ -341,8 +341,13 @@ Dated entries; G0 approval pending. Numbers D-001… are discovery-local.
   lease, fills only an empty bound property, and saves, so the audit interceptor records the `Modified` row with the actor;
   the apply and `MarkReviewedAsync` run in one unit and roll back together. A sibling source-scan test flags raw
   `ExecuteSql*` against tables mapped to `IAudited` entities, with justified allowlist entries.
-
-
-
+- D-RF21: Authorization failures carry typed codes and grades bind the session. `StudentCommandService.AddMovementAsync`,
+  `EfStudentRepository.SetDocumentStatusAsync`, `AppSession.Current`/`SetActiveAsync` and `SessionRuleEditAuthorizer`
+  now throw/catch `AuthorizationException` (`FORBIDDEN`, `AUTH_REQUIRED`, `CYCLE_REQUIRED`) instead of BCL
+  `UnauthorizedAccessException`; the source scan `NoBclUnauthorizedAccessExceptions` bans `new UnauthorizedAccessException`
+  in App/Application/Infrastructure. `GradeService` no longer accepts a caller-supplied actor or cycle: list queries
+  overwrite `GradeFilter.CycleCode` (and `ListByStudentAsync` passes the actor cycle), writes stamp
+  `GradeRecord.CycleCode` and the actor id from `IActorProvider`, and a record that names a different cycle is refused
+  with `FORBIDDEN` rather than silently rewritten, so a view cannot borrow another cycle's data.
 
 

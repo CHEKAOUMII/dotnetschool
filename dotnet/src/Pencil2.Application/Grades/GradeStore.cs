@@ -1,7 +1,10 @@
 // Pencil2 — M3/M4 stage rules + grades (package rules-grades-core).
 // Grade-entry queries mirror main/repos/grades.js (listByYear, listPaginated,
-// getByStudentCode, zero-grade cases). Role + cycle checks are enforced by the
-// Application handlers (see ViewModels); this is the persistence port.
+// getByStudentCode, zero-grade cases). <see cref="GradeService"/> is the
+// Application boundary: it binds the actor/cycle from <see cref="IActorProvider"/>,
+// enforces the write capability, and stamps every record it persists. The store
+// below is the persistence port and must not be called directly by views.
+using System.Globalization;
 using Pencil2.Application.Auth;
 using Pencil2.Domain.Grading;
 
@@ -44,8 +47,10 @@ public interface IGradeStore
 }
 
 /// <summary>
-/// Actor-scoped application boundary over <see cref="IGradeStore"/>. Reads are open
-/// to any signed-in actor; every write enforces Electron <c>handleWrite</c> first.
+/// Actor-scoped application boundary over <see cref="IGradeStore"/>. The cycle is
+/// never caller-supplied: reads overwrite <see cref="GradeFilter.CycleCode"/> and
+/// writes stamp <see cref="GradeRecord.CycleCode"/> from the signed-in actor.
+/// A record that names another cycle is refused rather than silently rewritten.
 /// </summary>
 public sealed class GradeService
 {
@@ -60,35 +65,72 @@ public sealed class GradeService
         _actor = actor;
     }
 
-    public Task<GradePage> ListAsync(GradeFilter filter, CancellationToken ct = default) =>
-        _store.ListAsync(filter, ct);
+    public Task<GradePage> ListAsync(GradeFilter filter, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        filter.CycleCode = AccessPolicy.RequireCycle(_actor.Current);
+        return _store.ListAsync(filter, ct);
+    }
 
     public Task<IReadOnlyList<GradeRecord>> ListByStudentAsync(
-        string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) =>
-        _store.ListByStudentAsync(studentCode, schoolYear, cycleCode, ct);
+        string studentCode, string schoolYear, CancellationToken ct = default)
+    {
+        string cycle = AccessPolicy.RequireCycle(_actor.Current);
+        return _store.ListByStudentAsync(studentCode, schoolYear, cycle, ct);
+    }
 
     public Task<IReadOnlyList<GradeRecord>> ListZeroGradesAsync(
-        GradeFilter filter, CancellationToken ct = default) =>
-        _store.ListZeroGradesAsync(filter, ct);
-
-    public Task SaveAsync(GradeRecord record, string? actor, CancellationToken ct = default)
+        GradeFilter filter, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Capability.GradesWrite);
-        return _store.SaveAsync(record, actor, ct);
+        ArgumentNullException.ThrowIfNull(filter);
+        filter.CycleCode = AccessPolicy.RequireCycle(_actor.Current);
+        return _store.ListZeroGradesAsync(filter, ct);
+    }
+
+    public Task SaveAsync(GradeRecord record, CancellationToken ct = default)
+    {
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Capability.GradesWrite);
+        BindCycle(record, actor);
+        return _store.SaveAsync(record, ActorId(actor), ct);
     }
 
     public Task SaveManyAsync(
-        IReadOnlyList<GradeRecord> records, string? actor, CancellationToken ct = default)
+        IReadOnlyList<GradeRecord> records, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Capability.GradesWrite);
-        return _store.SaveManyAsync(records, actor, ct);
+        ArgumentNullException.ThrowIfNull(records);
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Capability.GradesWrite);
+        foreach (GradeRecord record in records)
+        {
+            BindCycle(record, actor);
+        }
+
+        return _store.SaveManyAsync(records, ActorId(actor), ct);
     }
 
-    public Task DeleteAsync(int id, string? actor, string? reason, CancellationToken ct = default)
+    public Task DeleteAsync(int id, string? reason, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Capability.GradesWrite);
-        return _store.DeleteAsync(id, actor, reason, ct);
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Capability.GradesWrite);
+        return _store.DeleteAsync(id, ActorId(actor), reason, ct);
     }
+
+    private static void BindCycle(GradeRecord record, ActorContext actor)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        string cycle = AccessPolicy.RequireCycle(actor);
+        if (!string.IsNullOrWhiteSpace(record.CycleCode)
+            && !string.Equals(record.CycleCode.Trim(), cycle, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new AuthorizationException(AuthorizationErrorCodes.Forbidden, string.Empty);
+        }
+
+        record.CycleCode = cycle;
+    }
+
+    private static string ActorId(ActorContext actor) =>
+        actor.UserId.ToString(CultureInfo.InvariantCulture);
 }
 
 public static class GradeEntryValidation

@@ -48,7 +48,7 @@ public sealed class SessionRuleEditAuthorizer : IRuleEditAuthorizer
             {
                 return AccessPolicy.IsAllowed(_actor.Current, Capability.RuleEdit);
             }
-            catch (UnauthorizedAccessException)
+            catch (AuthorizationException)
             {
                 // Pre-login the page stays read-only instead of crashing on a getter.
                 return false;
