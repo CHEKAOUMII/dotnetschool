@@ -4,6 +4,8 @@ using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Shell;
 using Pencil2.App.Tests.TestSupport;
+using Pencil2.Application.Auth;
+using Pencil2.Application.SettingsMin;
 using Pencil2.UI.Theming;
 using Xunit;
 
@@ -80,9 +82,17 @@ public sealed class ShellViewModelTests
         public string? CurrentPageId { get; private set; }
         public object? CurrentViewModel { get; private set; }
         public IReadOnlyCollection<string> RegisteredPageIds { get; } = [];
+        public bool CanLeaveResult { get; set; } = true;
+        public int CanLeaveCalls { get; private set; }
         public event EventHandler<string>? Navigated;
 
         public void RegisterFactory(string pageId, Func<object> viewModelFactory) { }
+
+        public Task<bool> CanLeaveAsync(CancellationToken ct = default)
+        {
+            CanLeaveCalls++;
+            return Task.FromResult(CanLeaveResult);
+        }
 
         public async Task<bool> NavigateAsync(string pageId, CancellationToken ct = default)
         {
@@ -214,6 +224,191 @@ public sealed class ShellViewModelTests
         await vm.SwitchCycleAsync("secondary_collegial");
         Assert.Equal(0, cycleProvider.SetActiveCalls);
         Assert.Single(navigation.NavigatedPages);
+    }
+
+    private sealed class ConfirmMessages : IMessageService
+    {
+        public bool ConfirmAnswer { get; set; } = true;
+        public int ConfirmCalls { get; private set; }
+
+        public Task<ConfirmResult> ConfirmAsync(ConfirmRequest request, CancellationToken ct = default)
+        {
+            ConfirmCalls++;
+            return Task.FromResult(new ConfirmResult(ConfirmAnswer, null, false));
+        }
+
+        public void Toast(string message, MessageSeverity severity = MessageSeverity.Info)
+        {
+        }
+
+        public ILoadingHandle Loading(string message) => throw new NotSupportedException();
+
+        public Task<int> ActionAsync(ActionRequest request, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public void ReportValidation(IEnumerable<FieldValidation> issues)
+        {
+        }
+
+        public event EventHandler<(string Message, MessageSeverity Severity)>? ToastRaised
+        {
+            add { }
+            remove { }
+        }
+
+        public event EventHandler<IReadOnlyList<FieldValidation>>? ValidationReported
+        {
+            add { }
+            remove { }
+        }
+    }
+
+    private sealed class DirtyPage : IDirtyAware
+    {
+        public bool IsDirty => true;
+        public string DirtyMessageKey => "Nav.UnsavedMessage";
+    }
+
+    private sealed class TrackingSchoolIdentityStore : ISchoolIdentityStore
+    {
+        public SchoolIdentity Current { get; set; } = SchoolIdentity.Defaults;
+        public int SaveCalls { get; private set; }
+
+        public Task<SchoolIdentity> GetAsync(CancellationToken ct = default) => Task.FromResult(Current);
+
+        public Task SaveAsync(SchoolIdentity identity, CancellationToken ct = default)
+        {
+            Current = identity;
+            SaveCalls++;
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class ActivationCounter
+    {
+        public int Value;
+    }
+
+    private sealed class DirtyShell(
+        ShellViewModel vm,
+        AppSession session,
+        TrackingSchoolIdentityStore store,
+        ActivationCounter activation)
+    {
+        public ShellViewModel ViewModel { get; } = vm;
+        public AppSession Session { get; } = session;
+        public TrackingSchoolIdentityStore Store { get; } = store;
+        public int ActivationCalls => Volatile.Read(ref activation.Value);
+    }
+
+    private static async Task<DirtyShell> NewDirtyShellAsync(ConfirmMessages messages, ResxLocalizer localizer)
+    {
+        NavigationService navigation = new(messages, localizer);
+        navigation.RegisterFactory("dirty", () => new DirtyPage());
+
+        SessionContext sessionContext = new();
+        sessionContext.SignIn(new SessionUser(1, "admin", "admin@school.test", "admin"));
+        TrackingSchoolIdentityStore store = new()
+        {
+            Current = SchoolIdentity.Defaults with { SchoolYear = "2025/2026" },
+        };
+        AppSession session = new(
+            sessionContext,
+            _ => Task.FromResult<IReadOnlyList<string>>([]),
+            store,
+            studentRepo: null);
+        await session.InitializeAfterLoginAsync();
+        ActivationCounter activation = new();
+        session.AddActivationHandler((_, _) =>
+        {
+            Interlocked.Increment(ref activation.Value);
+            return Task.CompletedTask;
+        });
+
+        ShellViewModel vm = NewShell(
+            new PageRegistry(), navigation, messages, localizer, session, session);
+        await vm.LoadCyclesAsync();
+        await vm.LoadSchoolYearsAsync();
+        await navigation.NavigateAsync("dirty");
+        return new DirtyShell(vm, session, store, activation);
+    }
+
+    [Fact]
+    public async Task CancelledCycleSwitchLeavesSessionAndPersistedYearUntouched()
+    {
+        ResxLocalizer localizer = new();
+        ConfirmMessages messages = new() { ConfirmAnswer = false };
+        DirtyShell shell = await NewDirtyShellAsync(messages, localizer);
+        using ShellViewModel vm = shell.ViewModel;
+
+        vm.SelectedCycle = vm.CycleOptions.Single(option => option.CycleCode == "secondary_qualifiant");
+        await vm.SwitchCycleAsync("secondary_qualifiant");
+
+        Assert.Equal("secondary_collegial", shell.Session.ActiveCycle);
+        Assert.Equal("2025/2026", shell.Session.ActiveSchoolYear);
+        Assert.Equal("2025/2026", shell.Store.Current.SchoolYear);
+        Assert.Equal(0, shell.Store.SaveCalls);
+        Assert.Equal(0, shell.ActivationCalls);
+        Assert.Equal("secondary_collegial", vm.SelectedCycle!.CycleCode);
+        Assert.Equal(1, messages.ConfirmCalls);
+    }
+
+    [Fact]
+    public async Task CancelledSchoolYearSwitchLeavesSessionAndPersistedYearUntouched()
+    {
+        ResxLocalizer localizer = new();
+        ConfirmMessages messages = new() { ConfirmAnswer = false };
+        DirtyShell shell = await NewDirtyShellAsync(messages, localizer);
+        using ShellViewModel vm = shell.ViewModel;
+
+        vm.SelectedSchoolYear = "2026/2027";
+        await vm.SwitchSchoolYearAsync("2026/2027");
+
+        Assert.Equal("secondary_collegial", shell.Session.ActiveCycle);
+        Assert.Equal("2025/2026", shell.Session.ActiveSchoolYear);
+        Assert.Equal("2025/2026", shell.Store.Current.SchoolYear);
+        Assert.Equal(0, shell.Store.SaveCalls);
+        Assert.Equal(0, shell.ActivationCalls);
+        Assert.Equal("2025/2026", vm.SelectedSchoolYear);
+        Assert.Equal(1, messages.ConfirmCalls);
+    }
+
+    [Fact]
+    public async Task ConfirmedSchoolYearSwitchKeepsOnePromptAndUpdatesSession()
+    {
+        ResxLocalizer localizer = new();
+        ConfirmMessages messages = new() { ConfirmAnswer = true };
+        DirtyShell shell = await NewDirtyShellAsync(messages, localizer);
+        using ShellViewModel vm = shell.ViewModel;
+
+        await vm.SwitchSchoolYearAsync("2026/2027");
+
+        Assert.Equal("2026/2027", shell.Session.ActiveSchoolYear);
+        Assert.Equal("2026/2027", shell.Store.Current.SchoolYear);
+        Assert.Equal(1, shell.Store.SaveCalls);
+        Assert.Equal(1, shell.ActivationCalls);
+        Assert.Equal("2026/2027", vm.SelectedSchoolYear);
+        Assert.Equal(1, messages.ConfirmCalls);
+        Assert.Equal("dirty", vm.CurrentPageId);
+    }
+
+    [Fact]
+    public async Task CancelledNavigationStaysOnTheCurrentPage()
+    {
+        ResxLocalizer localizer = new();
+        TrackingNavigationService navigation = new();
+        using ShellViewModel vm = NewShell(
+            new PageRegistry(), navigation, new WpfMessageService(localizer), localizer);
+
+        await vm.NavigateCommand.ExecuteAsync("students-list");
+        Assert.Single(navigation.NavigatedPages);
+
+        navigation.CanLeaveResult = false;
+        await vm.NavigateCommand.ExecuteAsync("students-register");
+
+        Assert.Single(navigation.NavigatedPages);
+        Assert.Equal(2, navigation.CanLeaveCalls);
+        Assert.Equal("students-list", vm.CurrentPageId);
     }
 
     [Fact]

@@ -574,6 +574,8 @@ public sealed class StudentsListViewModelTests
 
         public List<string> Pages { get; } = [];
 
+        public bool CanLeaveResult { get; set; } = true;
+
         public string? CurrentPageId => Pages.Count == 0 ? null : Pages[^1];
 
         public object? CurrentViewModel => null;
@@ -584,6 +586,8 @@ public sealed class StudentsListViewModelTests
 
         public void RegisterFactory(string pageId, Func<object> viewModelFactory) =>
             throw new NotImplementedException();
+
+        public Task<bool> CanLeaveAsync(CancellationToken ct = default) => Task.FromResult(CanLeaveResult);
 
         public Task<bool> NavigateAsync(string pageId, CancellationToken ct = default)
         {

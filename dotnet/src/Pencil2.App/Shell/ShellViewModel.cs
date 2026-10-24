@@ -314,6 +314,16 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
             return;
         }
 
+        if (!await _navigation.CanLeaveAsync(ct).ConfigureAwait(true))
+        {
+            // The ComboBox already moved its selection; put it back without
+            // touching the session, the persisted identity or the current page.
+            SelectedCycle = CycleOptions.FirstOrDefault(option =>
+                    string.Equals(option.CycleCode, current, StringComparison.OrdinalIgnoreCase))
+                ?? CycleOptions.FirstOrDefault(option => option.IsSelected);
+            return;
+        }
+
         await _cycles.SetActiveAsync(cycleCode, ct).ConfigureAwait(true);
         await LoadCyclesAsync(ct).ConfigureAwait(true);
         await RefreshCurrentPageAsync(ct).ConfigureAwait(true);
@@ -359,6 +369,14 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
             return;
         }
 
+        if (!await _navigation.CanLeaveAsync(ct).ConfigureAwait(true))
+        {
+            // Nothing changes when the user keeps the dirty page: not the
+            // session, not the persisted identity year, not the page.
+            SelectedSchoolYear = current;
+            return;
+        }
+
         // SetActiveAsync raises ActiveYearChanged; the shell reloads the list
         // itself right after, so the event-driven reload is suppressed here to
         // avoid two overlapping LoadSchoolYearsAsync runs (duplicate items and a
@@ -394,12 +412,12 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
     {
         // Hard barrier like the Electron reload: re-navigate to the current
         // page so a fresh view-model is built for the new year/cycle. The old
-        // content stays on screen until the new one replaces it (no blank page
-        // if the dirty-page confirmation is cancelled); the new view-model is
-        // loaded through IPageActivation in OnNavigated.
+        // content stays on screen until the new one replaces it. The caller
+        // already passed CanLeaveAsync, so go straight to navigation instead of
+        // asking the dirty page a second time.
         if (CurrentPageId is not null)
         {
-            await NavigateAsync(CurrentPageId, ct).ConfigureAwait(true);
+            await _navigation.NavigateAsync(CurrentPageId, ct).ConfigureAwait(true);
         }
     }
 
@@ -442,6 +460,11 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         if (!IsPageAvailable(id))
         {
             _messages.Toast(_localizer.GetString("Nav.PageUnavailable"), MessageSeverity.Warning);
+            return;
+        }
+
+        if (!await _navigation.CanLeaveAsync(ct).ConfigureAwait(true))
+        {
             return;
         }
 

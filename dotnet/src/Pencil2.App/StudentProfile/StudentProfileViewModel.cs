@@ -9,6 +9,7 @@ using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
+using Pencil2.Application.Auth;
 using Pencil2.Application.Profile;
 using Pencil2.Domain.Profile;
 
@@ -17,6 +18,7 @@ namespace Pencil2.App.StudentProfile;
 public sealed class StudentProfileViewModel : PageViewModel, IDirtyAware
 {
     private readonly ProfileTabService _tabs;
+    private readonly IActorProvider _actor;
     private readonly IAsyncRelayCommand _loadCommand;
     private readonly IAsyncRelayCommand<object?> _saveTabCommand;
     private readonly IAsyncRelayCommand _saveAllTabsCommand;
@@ -27,9 +29,11 @@ public sealed class StudentProfileViewModel : PageViewModel, IDirtyAware
     private string _schoolYear = string.Empty;
     private string _cycleCode = string.Empty;
 
-    public StudentProfileViewModel(ProfileTabService tabs, ICommandErrorSink errors)
+    public StudentProfileViewModel(ProfileTabService tabs, IActorProvider actor, ICommandErrorSink errors)
         : base(errors)
     {
+        ArgumentNullException.ThrowIfNull(actor);
+        _actor = actor;
         _tabs = tabs;
         _loadCommand = GuardedCommand(ct => LoadAsync(ct), () => !IsBusy);
         LoadCommand = _loadCommand;
@@ -63,6 +67,16 @@ public sealed class StudentProfileViewModel : PageViewModel, IDirtyAware
     }
 
     public Dictionary<string, string> TabJson { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Applies an edit to a profile tab; the shell prompts until the edit is saved.</summary>
+    public void EditTab(string tabKey, string dataJson)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(tabKey);
+        ArgumentNullException.ThrowIfNull(dataJson);
+        TabJson[tabKey] = dataJson;
+        MarkDirty();
+        HasUnsavedChanges = true;
+    }
 
     public RiskAssessment? Risk { get; private set; }
     public Dictionary<BmAxis, BmScore> BmScores { get; } = new();
@@ -134,7 +148,7 @@ public sealed class StudentProfileViewModel : PageViewModel, IDirtyAware
         using IDisposable busy = BeginBusy();
         TabJson.TryGetValue(tabKey, out string? json);
         var result = await Task.Run(() => _tabs.SaveTab(new SaveTabRequest(
-            StudentCode, SchoolYear, tabKey, json ?? "{}", UpdatedBy: null), ct), ct)
+            StudentCode, SchoolYear, tabKey, json ?? "{}", UpdatedBy: ActorUserId), ct), ct)
             .ConfigureAwait(true);
         StatusMessage = result.Ok ? "تم الحفظ" : result.Error;
         if (result.Ok)
@@ -160,7 +174,7 @@ public sealed class StudentProfileViewModel : PageViewModel, IDirtyAware
         {
             TabJson.TryGetValue(tabKey, out string? json);
             SaveTabResult result = await Task.Run(() => _tabs.SaveTab(new SaveTabRequest(
-                StudentCode, SchoolYear, tabKey, json ?? "{}", UpdatedBy: null), ct), ct)
+                StudentCode, SchoolYear, tabKey, json ?? "{}", UpdatedBy: ActorUserId), ct), ct)
                 .ConfigureAwait(true);
             if (result.Ok)
             {
@@ -230,9 +244,11 @@ public sealed class StudentProfileViewModel : PageViewModel, IDirtyAware
         var risk = Risk;
         await Task.Run(() => _tabs.SaveRiskSnapshot(new SaveRiskSnapshotRequest(
             StudentCode, SchoolYear, risk.Final.Score,
-            risk.Final.Label, UpdatedBy: null), ct), ct).ConfigureAwait(true);
+            risk.Final.Label, UpdatedBy: ActorUserId), ct), ct).ConfigureAwait(true);
         StatusMessage = "تم حفظ لقطة المؤشر";
     }
+
+    private string ActorUserId => _actor.Current.UserId.ToString(CultureInfo.InvariantCulture);
 
     private static Dictionary<string, object?> ParseTab(string? json)
     {

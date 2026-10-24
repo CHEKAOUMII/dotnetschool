@@ -494,3 +494,9 @@ One commit per bullet:
   staff page. Split into finer capabilities if another page starts editing those tables.
 - Task 5 (`ModuleAvailabilityDriftTests.cs:23`): the allowlist is keyed by port type only; if a second page later needs one
   of the allowlisted ports as a required port, the test will not object until the page declares it.
+- Task 8 (`Students/StudentsListViewModel.cs:534,564`): both page-initiated navigations call
+  `INavigationService.NavigateAsync` directly, so they bypass `CanLeaveAsync`. The list page is not `IDirtyAware` today,
+  but route future dirty pages through the shell guard instead of navigating from a page view-model.
+- Task 8 (`StudentProfile/StudentProfileViewModel.cs:72`): `EditTab` is the only path that marks tab edits dirty, and
+  `StudentProfile/Views/StudentProfileView.xaml` has no tab editors yet. Wire the eventual editors to `EditTab` rather
+  than mutating `TabJson` directly, which cannot raise the dirty flag.

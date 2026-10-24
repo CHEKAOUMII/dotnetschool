@@ -341,6 +341,11 @@ Dated entries; G0 approval pending. Numbers D-001… are discovery-local.
   lease, fills only an empty bound property, and saves, so the audit interceptor records the `Modified` row with the actor;
   the apply and `MarkReviewedAsync` run in one unit and roll back together. A sibling source-scan test flags raw
   `ExecuteSql*` against tables mapped to `IAudited` entities, with justified allowlist entries.
+- D-RF15: Unsaved changes are confirmed before leaving by every route. `INavigationService.CanLeaveAsync` owns the
+  `IDirtyAware` prompt (navigation itself no longer asks); the shell calls it before sidebar navigation, cycle and
+  school-year switches, and `ShellWindow.OnClosing` calls it before the exit backup. A refusal resets the switcher
+  selection and leaves the session, the persisted identity year, the activation handlers and the current page untouched.
+  `StudentProfileViewModel` marks tab edits dirty and stamps tab/risk saves with the actor id instead of null.
 - D-RF21: Authorization failures carry typed codes and grades bind the session. `StudentCommandService.AddMovementAsync`,
   `EfStudentRepository.SetDocumentStatusAsync`, `AppSession.Current`/`SetActiveAsync` and `SessionRuleEditAuthorizer`
   now throw/catch `AuthorizationException` (`FORBIDDEN`, `AUTH_REQUIRED`, `CYCLE_REQUIRED`) instead of BCL
@@ -354,5 +359,6 @@ Dated entries; G0 approval pending. Numbers D-001… are discovery-local.
   implements with 500-key chunked `IN` queries), and `WithOwner` returns a copy instead of mutating the caller's rows, so
   a failed replace leaves both the stored year and the submitted objects untouched. `CorrespondenceService.SaveAsync`
   binds its letter the same way, and the id fallback now filters the student by the letter's school year.
+
 
 
