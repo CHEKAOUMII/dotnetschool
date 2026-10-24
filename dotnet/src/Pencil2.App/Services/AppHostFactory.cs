@@ -7,6 +7,7 @@ using Microsoft.Extensions.Hosting;
 using Pencil2.App.Common;
 using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Startup;
 using Pencil2.Infrastructure.Backup;
 using Pencil2.Infrastructure.Encryption;
 using Serilog;
@@ -102,13 +103,15 @@ public static class AppHostFactory
         services.AddSingleton(new DatabaseKeyManager(options.DataDir, encryptionOptions, options.DbPath));
         // D3: the first-run admin's login password owns the DB-key password slot.
         services.AddSingleton<Pencil2.Application.SettingsMin.IDatabaseKeyPasswordSlot, DatabaseKeySlotPasswordSync>();
+        services.AddSingleton<IRecoveryKeyPrompt, WpfRecoveryKeyPrompt>();
         services.AddSingleton<IBackupService>(provider => new EncryptedBackupService(
             options.DbPath,
             options.DataDir,
             () => keySource.Key,
             new BackupOptions { KeepCount = options.BackupKeepCount },
             provider.GetRequiredService<TimeProvider>(),
-            Path.Combine(options.DataDir, encryptionOptions.KeyFileName)));
+            Path.Combine(options.DataDir, encryptionOptions.KeyFileName),
+            recoveryPrompt: provider.GetRequiredService<IRecoveryKeyPrompt>()));
         services.AddPencil2Session();
         services.AddPencil2Data(options.DbPath, () => keySource.Key, options.EncryptionEnabled);
         services.AddPencil2Application();

@@ -48,9 +48,12 @@ Untrusted / at risk:
 - The DB key is sealed under the master with AES-256-GCM. The master itself never touches disk unwrapped.
 - Rotation (password change or recovery regeneration) writes a `Pending` record, rekeys the database in place,
   then promotes the pending record. Unlock promotes a pending record if a crash interrupted those steps.
-- Every backup writes a **DPAPI-only** sidecar beside the `.db` (the password and recovery slots are stripped), so a
-  later rotation does not orphan the backup. Restore unlocks that sidecar through DPAPI and rekeys the staged copy
-  to the current live key.
+- Every backup writes a **portable** sidecar beside the `.db` containing the DPAPI slot **and the confirmed
+  recovery-key slot** (`DatabaseKeyManager.WriteBackupKeyFile`). The password slot is stripped, and an unconfirmed
+  Task 13 pending recovery slot is never exported. A later rotation therefore does not orphan the backup, and another
+  PC/profile can open it with the recovery key that was valid when the backup was made. Restore tries the live key,
+  then the sidecar through DPAPI, then prompts for that recovery key; a cancelled prompt fails without touching the
+  live database. The staged copy is rekeyed to the current live key before the swap.
 
 ## 4. Threats and mitigations
 
@@ -61,15 +64,15 @@ Untrusted / at risk:
 | T3 | Offline password guessing | PBKDF2-SHA256, 600,000 iterations, 16-byte salt per slot; stored iteration counts are capped at 2,000,000. | GPU/ASIC guessing remains possible for weak passwords; login lockout only protects the running app. |
 | T4 | Old `keys.json` or old password after a change | Password change and recovery regeneration rotate the DB key and update the live key source. | **D-HP1:** v2 uses one stable master. An old `keys.json` plus its old password/recovery key reveals that master permanently; if the attacker also obtains the current `keys.json`, they can unseal the current DB key. The old password alone cannot open the current database without the current key file. |
 | T5 | Rollback to an old `keys.json` + old DB pair | Both are required to match; a stale pair opens only stale data. | No anti-rollback counter: a user who restores both old files deliberately gets old data. This is indistinguishable from restoring a backup. |
-| T6 | Theft of a backup and its sidecar | The backup is encrypted with the key that was current when it was made. The sidecar contains only the DPAPI slot, which does not transfer to another machine/user. | A copied sidecar is useless off the original Windows account. On that account, DPAPI opens the backup without a password; treat the backup plus sidecar as sensitive. |
+| T6 | Theft of a backup and its sidecar | The backup is encrypted with the key that was current when it was made. The sidecar contains DPAPI plus the confirmed recovery slot, never the password slot. DPAPI does not transfer to another machine/user; the recovery key does, by design (D-RF3). | A backup plus sidecar plus its recovery key opens anywhere. Without the recovery key, a copied sidecar still fails DPAPI off the original Windows account. Treat the backup, sidecar and recovery key as one sensitive set. |
 | T7 | Tampered or corrupt backup | SHA-256 manifest covers the `.db`; `integrity_check` runs on a temporary copy; restore stages and revalidates before swapping. | The manifest is an unkeyed hash. An attacker who can rewrite the backup can also rewrite the manifest; SQLCipher page authentication still rejects arbitrary bit-flips. |
 | T8 | Backup from a newer app/schema | Restore compares the newest migration id in the backup with the newest one compiled into the running app and refuses a newer schema. | A backup with no `__EFMigrationsHistory` is treated as unknown and allowed (development/test databases). |
-| T9 | Tampered backup sidecar | Sidecar unlock validates the JSON shape and AES-GCM tags; failure is a clean refusal, never a partial restore. | A copied sidecar from another user/machine fails DPAPI and is refused. |
+| T9 | Tampered backup sidecar | Sidecar unlock validates the JSON shape and AES-GCM tags; failure is a clean refusal, never a partial restore. | A copied sidecar from another user/machine fails DPAPI, but its matching recovery key is the portable path (D-RF3); a wrong recovery key is refused cleanly. |
 | T10 | Keys in memory, swap or crash dumps | Key buffers are owned by callers and zeroed after use; keys reach SQLCipher through `sqlite3_key`/`sqlite3_rekey` spans, not command text; pooled handles are cleared on lock/logout. | .NET may copy buffers, and the OS may page memory or write a crash dump while the app is unlocked. Full memory protection needs OS-level controls. |
-| T11 | Recovery key exposure | 160-bit random secret; stored offline by the owner; regeneration rotates the DB key. | **D-HP1:** an old recovery key plus an old `keys.json` still unwraps the stable master. If the current `keys.json` is also obtained, the old recovery key opens the current DB key; regeneration alone does not revoke it. |
+| T11 | Recovery key exposure | 160-bit random secret; stored offline by the owner; regeneration rotates the DB key. Backup sidecars capture the recovery slot valid at backup time, so an old backup remains openable by that old recovery key even after regeneration. | **D-HP1:** an old recovery key plus an old `keys.json` still unwraps the stable master. If the current `keys.json` is also obtained, the old recovery key opens the current DB key; regeneration alone does not revoke it. Old backups are not revoked either. |
 | T12 | Plaintext fallback | Encryption is on by default. Startup asserts `PRAGMA cipher_version` is non-empty and fails closed before opening the DB. | `Encryption.Enabled=false` is a deliberate dev/test mode and provides no confidentiality. |
 | T13 | Audit log manipulation | Audit rows share the database transaction with the change (hardening Tasks 6–8), so a failed change does not leave a phantom row. | A user who can open the DB can edit or delete audit rows; the log is not cryptographically tamper-evident. |
-| T14 | Restore of a backup encrypted with a rotated-away key | Sidecar DPAPI unlock + staged rekey to the current key; the live `keys.json` is not modified. | Without the sidecar (pre-H8 backup) or on a different Windows user, restore is refused. |
+| T14 | Restore of a backup encrypted with a rotated-away key | Live key, then sidecar DPAPI, then an `IRecoveryKeyPrompt` for the recovery key that was valid at backup time; the staged copy is rekeyed to the current key and the live `keys.json` is not modified. | Without the sidecar (pre-H8 backup), without DPAPI, and without the matching recovery key, restore is refused. A new recovery key does not open an old backup; the old backup keeps the key that was current when it was made. |
 
 ## 5. D-HP1 residual risk (stable master key)
 
@@ -81,9 +84,11 @@ password or recovery key can unwrap the stable master permanently. If they also 
 can use that master to unseal the current DB key and open the live database. Rotation therefore does not revoke a
 secret that has already been used to copy `keys.json`.
 
-Interim mitigation (this hardening pass): backup sidecars carry only the DPAPI slot, so a pre-rotation backup sidecar
-cannot be used with the old password/recovery key. This removes the easiest rollback path but does **not** fix the
-stable-master weakness for copies of `keys.json`.
+Interim mitigation: backup sidecars still exclude the password slot, so a pre-rotation backup sidecar cannot be
+opened with the old admin password. D-RF3 requires portability, so sidecars now also carry the confirmed recovery slot;
+an old recovery key plus a pre-rotation backup sidecar can therefore unwrap the stable master, but it only opens
+backups made while that recovery key was current. This does **not** fix the stable-master weakness for copies of
+`keys.json`.
 
 Planned fix: generate a new master on every rotation and wrap the recovery slot asymmetrically, for example by
 deriving an ECDH P-256 key pair from the recovery secret and encrypting each new master to its public key. Until that

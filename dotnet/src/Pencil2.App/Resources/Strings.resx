@@ -189,6 +189,9 @@
   <data name="Error.ConcurrentChange" xml:space="preserve"><value>تم تعديل هذا السجل أو حذفه في هذه الأثناء. أعد تحميل الصفحة ثم حاول مجددا.</value></data>
   <data name="Error.FileInUse" xml:space="preserve"><value>الملف مفتوح في برنامج آخر. أغلقه ثم أعد المحاولة.</value></data>
   <data name="Error.FileAccessDenied" xml:space="preserve"><value>لا تملك صلاحية الوصول إلى هذا الملف أو المجلد.</value></data>
+  <data name="Backup.RecoveryKeyTitle" xml:space="preserve"><value>مفتاح الاستعادة</value></data>
+  <data name="Backup.RecoveryKeyMessage" xml:space="preserve"><value>تعذر فتح النسخة الاحتياطية بمفتاح قاعدة البيانات الحالي. أدخل مفتاح الاستعادة الذي كان صالحا عند إنشاء هذه النسخة.</value></data>
+  <data name="Backup.RecoveryKeyLabel" xml:space="preserve"><value>مفتاح الاستعادة</value></data>
   <data name="Dialog.ErrorTitle" xml:space="preserve"><value>خطأ</value></data>
   <data name="Dialog.WarningTitle" xml:space="preserve"><value>تنبيه</value></data>
 </root>

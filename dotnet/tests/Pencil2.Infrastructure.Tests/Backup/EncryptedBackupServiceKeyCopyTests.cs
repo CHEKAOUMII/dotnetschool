@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Pencil2.Infrastructure.Tests.Backup;
 
-/// <summary>H8/R4: every backup carries a DPAPI-only key sidecar, and rotation removes it.</summary>
+/// <summary>H8/R4 + D-RF3: every backup carries a portable key sidecar, and rotation removes it.</summary>
 public sealed class EncryptedBackupServiceKeyCopyTests
 {
     private sealed class FakeClock : TimeProvider
@@ -47,13 +47,13 @@ public sealed class EncryptedBackupServiceKeyCopyTests
             string backupDir = Path.Combine(dir, "backups");
             string firstKeys = Path.Combine(backupDir, first.FileName + ".keys.json");
             Assert.True(File.Exists(firstKeys));
-            AssertDpapiOnlySidecar(await File.ReadAllTextAsync(firstKeys));
+            AssertPortableSidecar(await File.ReadAllTextAsync(firstKeys));
 
             clock.Advance(TimeSpan.FromSeconds(1));
             BackupManifest second = await service.CreateBackupAsync();
             string secondKeys = Path.Combine(backupDir, second.FileName + ".keys.json");
             Assert.True(File.Exists(secondKeys));
-            AssertDpapiOnlySidecar(await File.ReadAllTextAsync(secondKeys));
+            AssertPortableSidecar(await File.ReadAllTextAsync(secondKeys));
 
             // The rotated backup loses its key copy along with the .db file.
             Assert.False(File.Exists(firstKeys));
@@ -73,12 +73,12 @@ public sealed class EncryptedBackupServiceKeyCopyTests
         }
     }
 
-    private static void AssertDpapiOnlySidecar(string json)
+    private static void AssertPortableSidecar(string json)
     {
         JsonObject root = JsonNode.Parse(json) as JsonObject
             ?? throw new Xunit.Sdk.XunitException("sidecar is not a JSON object");
         Assert.NotNull(root["DpapiWrappedKey"]);
+        Assert.NotNull(root["Recovery"]);
         Assert.Null(root["Password"]);
-        Assert.Null(root["Recovery"]);
     }
 }

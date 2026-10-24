@@ -163,6 +163,63 @@ public static class SqliteConnectionFactory
     }
 
     /// <summary>
+    /// Opens an existing database read-only and unpooled: backup validation must
+    /// not switch the file to WAL or leave <c>-wal</c>/<c>-shm</c> sidecars.
+    /// </summary>
+    public static SqliteConnection OpenReadOnly(string dbPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(dbPath);
+        var builder = new SqliteConnectionStringBuilder
+        {
+            DataSource = dbPath,
+            Mode = SqliteOpenMode.ReadOnly,
+            Pooling = false,
+        };
+        return new SqliteConnection(builder.ToString());
+    }
+
+    /// <summary>Applies the SQLCipher key through <c>sqlite3_key</c> without journal pragmas.</summary>
+    public static void ApplyKeyOnly(SqliteConnection connection, byte[]? key)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        if (connection.State != System.Data.ConnectionState.Open)
+        {
+            connection.Open();
+        }
+
+        ApplyKey(connection, key);
+    }
+
+    /// <summary>Read-only key probe that creates no sidecars (backup validation).</summary>
+    public static bool TryValidateKeyReadOnly(string dbPath, byte[]? key)
+    {
+        try
+        {
+            using SqliteConnection connection = OpenReadOnly(dbPath);
+            ApplyKeyOnly(connection, key);
+            using SqliteCommand command = connection.CreateCommand();
+            command.CommandText = "SELECT count(*) FROM sqlite_master;";
+            command.ExecuteScalar(); // throws "file is not a database" on wrong key
+            return true;
+        }
+        catch (SqliteException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Read-only integrity check (backup validation never writes).</summary>
+    public static string IntegrityCheckReadOnly(string dbPath, byte[]? key)
+    {
+        using SqliteConnection connection = OpenReadOnly(dbPath);
+        ApplyKeyOnly(connection, key);
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = "PRAGMA integrity_check;";
+        return Convert.ToString(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture)
+            ?? string.Empty;
+    }
+
+    /// <summary>
     /// Sets/changes the encryption key of a database file (plaintext -> key, or rekey).
     /// Fails closed: the old key is validated before the rekey runs, so a wrong
     /// key throws instead of corrupting the file; the new key is verified after.

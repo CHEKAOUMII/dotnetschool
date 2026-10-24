@@ -13,7 +13,7 @@ Infrastructure 299, App 237).
 | Login | scrypt (legacy) / PBKDF2 verify, lockout, rehash-on-login, last-login stamp | `EfUserCredentialStore`, `ElectronImportEndToEndTests` |
 | Persistence (EF) | students, files, movements, absences, correspondence, users, cycle access, settings, school identity, page-role overrides, login attempts, audit log (`0001_Baseline`, 32 tables) | migration, `RepositoryRoundTripTests` |
 | Audit | soft delete -> audit row with actor; identity/access/settings changes audited with the password hash redacted; one `Imported` row per committed import run | `AuditAndBackupTests`, `IdentityAuditTests` |
-| Backup | encrypted `VACUUM INTO`, manifest hash, tamper detection, restore | `AuditAndBackupTests` |
+| Backup | atomic `.partial` -> `.db` `VACUUM INTO`, fsynced manifest, read-only hash/integrity validation, portable DPAPI+recovery sidecar, staged rekey restore with last three pre-restore copies | `AuditAndBackupTests`, `EncryptedBackupServiceAtomicityTests`, `EncryptedBackupServicePortabilityTests` |
 | Importer | read-only plaintext source -> encrypted target via `SqliteImportTarget`; timestamp normalization, rejects, NULL coercion, idempotent re-run, dry run | `ElectronImportEndToEndTests` |
 | DI | every registered page view-model resolves from the production container | `CompositionTests` |
 | Authorization | one Application-owned `RoleCapabilities` matrix drives page visibility and write capabilities; unknown/empty roles fail closed, mixed roles union, admin/developer bypass | `CapabilityMatrixTests`, `PageVisibilityParityTests`, `ApplicationAuthorizationArchitectureTests` |

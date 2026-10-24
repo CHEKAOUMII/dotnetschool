@@ -341,6 +341,7 @@ Dated entries; G0 approval pending. Numbers D-001… are discovery-local.
   lease, fills only an empty bound property, and saves, so the audit interceptor records the `Modified` row with the actor;
   the apply and `MarkReviewedAsync` run in one unit and roll back together. A sibling source-scan test flags raw
   `ExecuteSql*` against tables mapped to `IAudited` entities, with justified allowlist entries.
+- D-RF20: Backups are portable and atomic. `VACUUM INTO` writes `<name>.db.partial`; the copy is normalized to a rollback journal, opened read-only for hash/integrity validation, and renamed to `.db` only after a fsynced manifest and portable sidecar exist, while any failure or cancellation removes the partial, final database and sidecars. The sidecar carries DPAPI plus the confirmed recovery slot through `DatabaseKeyManager.WriteBackupKeyFile`, never the password slot or an unconfirmed pending recovery slot. Restore stages and reads only one temp copy, prompts through `IRecoveryKeyPrompt` when the live key and DPAPI slot fail, rekeys the staged copy, swaps atomically, and keeps the last three pre-restore copies.
 
 
 
