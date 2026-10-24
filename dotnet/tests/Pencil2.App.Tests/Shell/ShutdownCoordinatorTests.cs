@@ -33,7 +33,7 @@ public sealed class ShutdownCoordinatorTests
         Assert.False(pending.IsCompleted);
         Assert.Equal([true], overlay);
         Assert.Equal(0, closes);
-        Assert.False(coordinator.BackupAttempted);
+        Assert.True(coordinator.BackupAttempted);
 
         gate.SetResult(Manifest);
         Assert.False(await pending);
@@ -93,6 +93,50 @@ public sealed class ShutdownCoordinatorTests
         Assert.False(await first);
 
         Assert.Equal(1, backup.CreateCalls);
+        Assert.Equal(1, closes);
+    }
+
+    [Fact]
+    public async Task ExitDuringRunningCloseBackupWaitsWithoutStartingASecond()
+    {
+        var gate = new TaskCompletionSource<BackupManifest>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var backup = new FakeBackupService(_ => gate.Task);
+        int closes = 0;
+        ShutdownCoordinator coordinator = new(backup, _ => { }, _ => Assert.Fail("no failure expected"));
+
+        Task<bool> close = coordinator.RequestCloseAsync(() => closes++);
+        await backup.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(coordinator.BackupAttempted);
+
+        Task<bool> exit = coordinator.WaitForBackupAsync(TimeSpan.FromSeconds(30));
+
+        Assert.False(exit.IsCompleted);
+        Assert.Equal(1, backup.CreateCalls);
+
+        gate.SetResult(Manifest);
+        Assert.True(await exit);
+        Assert.False(await close.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(1, backup.CreateCalls);
+        Assert.Equal(1, closes);
+    }
+
+    [Fact]
+    public async Task CloseAfterRestoreDoesNotStartAnotherBackup()
+    {
+        var lifecycle = new DatabaseLifecycle();
+        lifecycle.MarkOpen();
+        lifecycle.MarkRestoring();
+        lifecycle.MarkClosing();
+        var backup = new FakeBackupService(_ => Task.FromResult(Manifest));
+        int closes = 0;
+        ShutdownCoordinator coordinator = new(
+            backup, _ => { }, _ => Assert.Fail("no failure expected"), lifecycle);
+
+        Assert.False(await coordinator.RequestCloseAsync(() => closes++));
+
+        Assert.True(coordinator.IsCompleted);
+        Assert.False(coordinator.BackupAttempted);
+        Assert.Equal(0, backup.CreateCalls);
         Assert.Equal(1, closes);
     }
 
@@ -185,9 +229,13 @@ public sealed class ShutdownCoordinatorTests
     {
         public int CreateCalls;
 
+        public TaskCompletionSource Started { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public Task<BackupManifest> CreateBackupAsync(CancellationToken cancellationToken = default)
         {
             Interlocked.Increment(ref CreateCalls);
+            Started.TrySetResult();
             return create(cancellationToken);
         }
 

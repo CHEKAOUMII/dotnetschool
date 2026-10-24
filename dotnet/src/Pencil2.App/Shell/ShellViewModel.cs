@@ -99,6 +99,7 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
     private readonly ILocalizer _localizer;
     private readonly TimeProvider _timeProvider;
     private readonly IModuleAvailability _availability;
+    private readonly DatabaseLifecycle? _databaseLifecycle;
     private readonly Dictionary<ToastItem, ITimer> _toastTimers = [];
     private string _role;
     private object? _currentContent;
@@ -122,7 +123,8 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         ICycleProvider? cycles = null,
         ISchoolYearProvider? schoolYears = null,
         string role = "viewer",
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        DatabaseLifecycle? databaseLifecycle = null)
         : base(errors)
     {
         _registry = registry;
@@ -134,6 +136,7 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         _cycles = cycles;
         _schoolYears = schoolYears;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _databaseLifecycle = databaseLifecycle;
         _role = PageRegistry.ResolveRole(role);
 
         Groups = [];
@@ -144,7 +147,7 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         SwitchCycleCommand = GuardedCommand<string>((cycle, ct) => SwitchCycleAsync(cycle, ct));
         SwitchSchoolYearCommand = GuardedCommand<string>((year, ct) => SwitchSchoolYearAsync(year, ct));
         ActivatePageCommand = GuardedCommand<IPageActivation>(
-            (page, ct) => page.ActivateAsync(ct),
+            (page, ct) => ActivatePageAsync(page, ct),
             options: AsyncRelayCommandOptions.AllowConcurrentExecutions);
         RefreshSchoolYearsCommand = GuardedCommand(ct => LoadSchoolYearsAsync(ct));
         ToggleThemeCommand = GuardedSyncCommand(() =>
@@ -429,6 +432,12 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
 
         RefreshSchoolYearsCommand.Execute(null);
     }
+
+    /// <summary>D-RF8: page loading is normal database work and takes the shared side.</summary>
+    private Task ActivatePageAsync(IPageActivation page, CancellationToken ct) =>
+        _databaseLifecycle is null
+            ? page.ActivateAsync(ct)
+            : _databaseLifecycle.RunSharedAsync(token => page.ActivateAsync(token), ct);
 
     private async Task NavigateAsync(string? pageId, CancellationToken ct = default)
     {

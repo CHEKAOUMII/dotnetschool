@@ -21,6 +21,10 @@ internal sealed class TestHost : IDisposable
         }).Build();
         ServiceCollection services = new();
         AppHostFactory.ConfigureServices(services, config);
+        // Restore ends with a relaunch. Tests must never spawn a process, so the
+        // production restart hook is replaced with a recording no-op by default.
+        Restart = new RecordingAppRestart();
+        services.AddSingleton<IAppRestart>(Restart);
         Registrations = services;
         Services = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = false });
     }
@@ -28,6 +32,9 @@ internal sealed class TestHost : IDisposable
     private readonly bool _keepFiles;
 
     public string DataDir { get; }
+
+    /// <summary>Records restore-triggered relaunches instead of starting a process.</summary>
+    public RecordingAppRestart Restart { get; }
 
     /// <summary>The production registrations, for tests that must inspect bindings.</summary>
     public ServiceCollection Registrations { get; }

@@ -494,3 +494,9 @@ One commit per bullet:
   staff page. Split into finer capabilities if another page starts editing those tables.
 - Task 5 (`ModuleAvailabilityDriftTests.cs:23`): the allowlist is keyed by port type only; if a second page later needs one
   of the allowlisted ports as a required port, the test will not object until the page declares it.
+- Task 9 (`EfIdentityStores.cs:206`): the `new EfUnitOfWork(...)` fallback inside Infrastructure bypasses the App gate when
+  a caller does not inject `IUnitOfWork`. It is only a constructor default, but audit retention (Task 21) and lock/logout
+  (Task 10) must resolve the decorated unit and run under the gate explicitly.
+- Task 9 (`Services/AppHostFactory.cs:110`): `EncryptedBackupService` is also registered as a concrete singleton beside the
+  decorated `IBackupService`. New code must resolve `IBackupService`; make the concrete registration private to the
+  composition once Task 14 no longer needs to inspect it.

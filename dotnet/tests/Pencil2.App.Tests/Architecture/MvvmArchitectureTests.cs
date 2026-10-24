@@ -63,6 +63,8 @@ public sealed class MvvmArchitectureTests
     {
         ["src/Pencil2.App/App.xaml.cs::OnStartup"] =
             new(1, "D-HP11: WPF startup override; the body catches and reports failures."),
+        ["src/Pencil2.App/App.xaml.cs::OnSessionEnding"] =
+            new(1, "D-HP11: WPF session-ending override; bounded backup wait then Shutdown()."),
     };
 
     /// <summary>Event handlers that are allowed to stay `async void` at the end of the pass.</summary>

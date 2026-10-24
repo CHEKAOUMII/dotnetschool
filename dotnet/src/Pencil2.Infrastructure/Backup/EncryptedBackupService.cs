@@ -221,21 +221,21 @@ public sealed class EncryptedBackupService : IBackupService
         byte[]? sidecarKey = null;
         try
         {
-            // Pooled (and unreferenced-but-unfinalized) connections hold file locks
-            // and the old key: release them before swapping files.
-            GC.Collect();
-        GC.WaitForPendingFinalizers();
-        SqliteConnection.ClearAllPools();
-        string stamp = _clock.GetUtcNow().ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
-        string[] suffixes = [string.Empty, "-wal", "-shm", "-journal"];
-        foreach (string suffix in suffixes)
-        {
-            string live = _dbPath + suffix;
-            if (File.Exists(live))
+            // Task 9 / D-RF8: callers hold the database lifecycle's exclusive side,
+            // so no gated query can race the swap. Pooled connections from before
+            // the gate (and direct reads outside it) still hold handles and the old
+            // key: release them before swapping files.
+            SqliteConnection.ClearAllPools();
+            string stamp = _clock.GetUtcNow().ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+            string[] suffixes = [string.Empty, "-wal", "-shm", "-journal"];
+            foreach (string suffix in suffixes)
             {
-                File.Copy(live, $"{_dbPath}.pre-restore-{stamp}{suffix}", overwrite: true);
+                string live = _dbPath + suffix;
+                if (File.Exists(live))
+                {
+                    File.Copy(live, $"{_dbPath}.pre-restore-{stamp}{suffix}", overwrite: true);
+                }
             }
-        }
 
         // M26: stage the restore beside the live DB, validate the staged file,
         // then move it into place. A crash can no longer leave a half-copied
