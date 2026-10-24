@@ -25,7 +25,30 @@ public sealed class DatabaseKeySlotPasswordSync : IDatabaseKeyPasswordSlot
     public Task<long> GetOwnerUserIdAsync(CancellationToken ct = default) =>
         Task.FromResult(_keys.IsInitialized ? _keys.PasswordOwnerUserId : 0);
 
-    public async Task<bool> RewrapAsync(long userId, string newPassword, CancellationToken ct = default)
+    public async Task<bool> StagePasswordAsync(
+        long userId, string newPassword, CancellationToken ct = default)
+    {
+        if (!_keys.IsInitialized || _keys.PasswordOwnerUserId != userId)
+        {
+            return false;
+        }
+
+        byte[] dbKey = _keySource.Key
+            ?? throw new InvalidOperationException("قاعدة البيانات غير مفتوحة؛ تعذر تحديث كلمة فك التشفير");
+        try
+        {
+            // PBKDF2 is CPU-bound: keep it off the UI thread while the unit is open.
+            await Task.Run(() => _keys.StagePassword(dbKey, newPassword), ct).ConfigureAwait(false);
+            return true;
+        }
+        finally
+        {
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(dbKey);
+        }
+    }
+
+    public async Task<bool> PromoteStagedPasswordAsync(
+        long userId, CancellationToken ct = default)
     {
         if (!_keys.IsInitialized || _keys.PasswordOwnerUserId != userId)
         {
@@ -42,9 +65,9 @@ public sealed class DatabaseKeySlotPasswordSync : IDatabaseKeyPasswordSlot
                 await _backup.CreateBackupAsync(ct).ConfigureAwait(false);
             }
 
-            // PBKDF2 + SQLCipher rekey are CPU/file bound: keep them off the UI thread.
+            // SQLCipher rekey is CPU/file bound: keep it off the UI thread.
             byte[] rotated = await Task.Run(
-                () => _keys.ChangePassword(dbKey, newPassword),
+                () => _keys.PromoteStagedPassword(dbKey),
                 ct).ConfigureAwait(false);
             try
             {

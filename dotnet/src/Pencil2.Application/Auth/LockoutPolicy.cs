@@ -26,6 +26,13 @@ public static class LockoutPolicy
             return false;
         }
 
+        // D-RF10: a clock that moved backwards must not extend a lock. Treat the
+        // record as stale so the caller starts a fresh attempt window.
+        if (nowMs < record.UpdatedAtMs)
+        {
+            return true;
+        }
+
         return nowMs - record.UpdatedAtMs > AttemptTtlMs;
     }
 

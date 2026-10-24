@@ -202,7 +202,20 @@ Baseline measured before starting the error-handling pass (2026-10-23): `pwsh do
   cycle/year, the persisted identity year, the activation handlers and the current page untouched; a refused close
   keeps the window open and starts no backup. `StudentProfileViewModel` marks tab edits dirty and stamps tab/risk
   saves with the actor id (D-RF15).
+- Tasks 11-12 (D-RF17/D-RF18): login enforces a temporary password through a change-password step before signing in,
+  verifies unknown users against a dummy hash, counts concurrent failures atomically and treats a backwards clock as
+  an expired window. Password reset hashes before the unit, stages the DB-key password slot inside it and promotes
+  only after commit (a failed promotion is recovered by the next new-password unlock); last-admin checks and
+  mutations share one unit, unknown users raise `USER_NOT_FOUND`, and user/settings validation uses
+  `ApplicationValidationException`. Focused suites green: Application 28, Infrastructure 25, App 19; solution build
+  0 warnings/0 errors. A full Application run still reports the pre-existing `GoldenManifestTests` `risk.json` hash
+  mismatch (untouched fixture).
 - Task 13 (P1.3, D-RF4, D-RF19): recovery-key regeneration now stages a recovery-only pending slot; the DB key rotates,
   the slot is promoted and the in-memory key is cleared only after the operator confirms the key is saved, which first
   takes a pre-rotation backup. Unlock drops an unconfirmed recovery stage and never adopts it; staged password slots
   still promote as before. `PendingKey` now allows `Password`/`DataKey` to be absent (old full-shape files still load).
+- Task 14 (D-RF3, D-RF20): backups are written to `<name>.db.partial`, validated read-only and renamed to `.db` only
+  after a fsynced manifest and portable sidecar exist; failures remove every partial artifact. The sidecar carries
+  the DPAPI slot plus the confirmed recovery slot (never the password slot or an unconfirmed staged slot), so another
+  PC/profile can restore with the recovery key that was valid at backup time. Restore stages one temp copy, rekeys it
+  to the current live key, swaps atomically and keeps the last three pre-restore copies.

@@ -346,6 +346,23 @@ Dated entries; G0 approval pending. Numbers D-001… are discovery-local.
   school-year switches, and `ShellWindow.OnClosing` calls it before the exit backup. A refusal resets the switcher
   selection and leaves the session, the persisted identity year, the activation handlers and the current page untouched.
   `StudentProfileViewModel` marks tab edits dirty and stamps tab/risk saves with the actor id instead of null.
+- D-RF17: Login cannot skip a forced password change. `UserCredential` carries `MustChangePassword`; a correct password
+  for such an account returns `PASSWORD_CHANGE_REQUIRED` with the user id, does not call `SessionContext.SignIn`, and does
+  not stamp `last_login_at`. `LoginWindow` swaps to a change-password panel and raises `LoginSucceeded` only after
+  `CompletePasswordChangeAsync` verifies the temporary password, rejects a reused or weak password, stores the new hash
+  and stages/promotes the DB-key slot when the account owns it. Unknown users are verified once against a fixed PBKDF2
+  dummy hash so timing and messaging match a wrong password. `IUserCredentialStore.RegisterFailedAttemptAsync` performs
+  one `INSERT ... ON CONFLICT ... RETURNING` increment (lock scheduling only at the threshold), so concurrent failures
+  both count, and `LockoutPolicy.IsAttemptRecordExpired` treats a backwards clock as stale so an old lock cannot outlive
+  its window (N5/N11/D-RF7/D-RF10).
+- D-RF18: Password reset is atomic with the DB-key slot, and last-admin changes share one unit. `IUserAdminStore.ResetPasswordAsync`
+  receives a precomputed hash (scrypt/PBKDF2 runs before the unit). `IDatabaseKeyPasswordSlot` replaces `RewrapAsync` with
+  `StagePasswordAsync` (writes a `Staged` pending password slot without rekeying) and `PromoteStagedPasswordAsync` (rekeys
+  and promotes after the commit with `CancellationToken.None`); a promotion failure leaves the pending slot for the next
+  new-password unlock, while an old-password or DPAPI unlock never adopts a staged slot. `SetRoleAsync` and
+  `SetDisabledAsync` run the last-admin count and the mutation in one `IUnitOfWork` under a process gate. A missing target
+  throws `UserAdminException` with `USER_NOT_FOUND`, and user/settings validation throws `ApplicationValidationException`
+  instead of the student-register exception (N6/Application F11).
 - D-RF19: Recovery-key regeneration is two-phase. `StageRecoveryKey` writes a `Pending` record carrying only the new
   recovery slot (`Password`/`DataKey` are nullable in `PendingKey`; old files with the full shape still load), returns
   the formatted key and leaves the DB key and every current slot untouched. `ConfirmRecoveryKey` reuses that slot in the

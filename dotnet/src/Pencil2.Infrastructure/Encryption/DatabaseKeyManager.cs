@@ -405,20 +405,31 @@ public sealed class DatabaseKeyManager
     {
         ArgumentNullException.ThrowIfNull(dbKey);
         KeyFile file = LoadAndVerify(dbKey, out byte[] masterKey);
-        byte[] recoveryRaw = RecoveryKey.Generate();
         try
         {
-            var pending = new PendingKey(
-                DpapiWrappedKey: Convert.ToBase64String(ProtectDpapi(masterKey)),
-                Password: null,
-                Recovery: WrapWithRecovery(masterKey, recoveryRaw),
-                DataKey: null);
-            Save(file with { Pending = pending });
-            return RecoveryKey.Format(recoveryRaw);
+            if (file.Pending is not null)
+            {
+                throw new InvalidOperationException("A key change is already pending.");
+            }
+
+            byte[] recoveryRaw = RecoveryKey.Generate();
+            try
+            {
+                var pending = new PendingKey(
+                    DpapiWrappedKey: Convert.ToBase64String(ProtectDpapi(masterKey)),
+                    Password: null,
+                    Recovery: WrapWithRecovery(masterKey, recoveryRaw),
+                    DataKey: null);
+                Save(file with { Pending = pending });
+                return RecoveryKey.Format(recoveryRaw);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(recoveryRaw);
+            }
         }
         finally
         {
-            CryptographicOperations.ZeroMemory(recoveryRaw);
             CryptographicOperations.ZeroMemory(masterKey);
         }
     }
@@ -471,6 +482,122 @@ public sealed class DatabaseKeyManager
         {
             CryptographicOperations.ZeroMemory(masterKey);
         }
+    }
+
+    /// <summary>
+    /// D-RF18: writes the new password slot as pending while keeping the live DB
+    /// key. Fails closed when another rotation is already pending.
+    /// </summary>
+    public void StagePassword(byte[] currentKey, string newPassword)
+    {
+        ArgumentNullException.ThrowIfNull(currentKey);
+        ArgumentException.ThrowIfNullOrWhiteSpace(newPassword);
+        KeyFile file = LoadAndVerify(currentKey, out byte[] masterKey);
+        try
+        {
+            if (file.Pending is { Staged: false })
+            {
+                throw new InvalidOperationException("A key rotation is already pending.");
+            }
+
+            // A stale staged record from an earlier failed reset is safe to replace.
+            file = NormalizeV2(file, masterKey);
+            var pending = new PendingKey(
+                DpapiWrappedKey: Convert.ToBase64String(ProtectDpapi(masterKey)),
+                Password: WrapWithPassword(masterKey, newPassword),
+                Recovery: file.Recovery,
+                DataKey: file.DataKey!,
+                Staged: true);
+            Save(file with { Pending = pending });
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(masterKey);
+        }
+    }
+
+    /// <summary>
+    /// D-RF18: rotates the live DB key with the staged password slot, then
+    /// promotes it. Returns the new key for <see cref="DatabaseKeySource"/>.
+    /// </summary>
+    public byte[] PromoteStagedPassword(byte[] currentKey)
+    {
+        ArgumentNullException.ThrowIfNull(currentKey);
+        KeyFile file = LoadAndVerify(currentKey, out byte[] masterKey);
+        byte[]? newDbKey = null;
+        try
+        {
+            PendingKey staged = file.Pending is { Staged: true } pending
+                ? pending
+                : throw new InvalidOperationException("No staged password slot is pending.");
+
+            newDbKey = RandomNumberGenerator.GetBytes(DbKeyBytes);
+            var pendingToPromote = staged with
+            {
+                DpapiWrappedKey = Convert.ToBase64String(ProtectDpapi(masterKey)),
+                DataKey = Seal(newDbKey, masterKey),
+                Staged = false,
+            };
+
+            // A crash from here on is covered by the standard pending promotion:
+            // before the rekey the current data key still opens, after it the
+            // pending data key does.
+            Save(file with { Pending = pendingToPromote });
+            FaultInjection?.Invoke("pending-written");
+
+            if (_dbPath is not null && File.Exists(_dbPath))
+            {
+                byte[] currentDbKey = UnsealDataKey(file, masterKey);
+                try
+                {
+                    SqliteConnectionFactory.Rekey(_dbPath, currentDbKey, newDbKey);
+                }
+                finally
+                {
+                    CryptographicOperations.ZeroMemory(currentDbKey);
+                }
+            }
+
+            FaultInjection?.Invoke("rekeyed");
+
+            Save(file with
+            {
+                Version = 2,
+                DpapiWrappedKey = pendingToPromote.DpapiWrappedKey,
+                Password = pendingToPromote.Password ?? file.Password,
+                Recovery = pendingToPromote.Recovery ?? file.Recovery,
+                DataKey = pendingToPromote.DataKey,
+                Pending = null,
+            });
+            FaultInjection?.Invoke("promoted");
+
+            byte[] result = newDbKey;
+            newDbKey = null;
+            return result;
+        }
+        finally
+        {
+            Zero(newDbKey);
+            CryptographicOperations.ZeroMemory(masterKey);
+        }
+    }
+
+    private static KeyFile NormalizeV2(KeyFile file, byte[] masterKey)
+    {
+        if (file.Version == 1 || file.DataKey is null)
+        {
+            byte[] legacyKey = UnsealDataKey(file, masterKey);
+            try
+            {
+                return file with { Version = 2, DataKey = Seal(legacyKey, masterKey) };
+            }
+            finally
+            {
+                Zero(legacyKey);
+            }
+        }
+
+        return file;
     }
 
     private byte[] Rotate(
@@ -574,14 +701,18 @@ public sealed class DatabaseKeyManager
                 byte[] current = UnsealDataKey(file, currentMaster);
                 if (OpensCurrentDatabase(current))
                 {
-                    // The live database still uses the current key. A pending
-                    // record without a pending data key is staged-only: adopt a
-                    // staged password slot (password reset), but drop a staged
-                    // recovery slot — a key the user never confirmed must never
-                    // replace the current one (D-RF4). A full pending record means
-                    // a confirmed rotation crashed before the rekey; keep the data
-                    // key but adopt the new password and recovery slots.
-                    if (file.Pending is not null)
+                    // The live database still uses the current key. A confirmed
+                    // rotation that crashed before the rekey keeps the data key but
+                    // adopts its new password and recovery slots. A staged-only
+                    // record without a data key is dropped, unless it carries a
+                    // password slot (the legacy password-reset shape); a staged
+                    // recovery slot must never replace the current one (D-RF4).
+                    //
+                    // D-RF18: a staged password reset that never committed stays on
+                    // disk. It is only adopted when the caller actually unlocked
+                    // with the staged password (the pendingMaster branch below),
+                    // never when the old password still opened the key file.
+                    if (file.Pending is { Staged: false })
                     {
                         Save(file.Pending.DataKey is null && file.Pending.Password is null
                             ? file with { Pending = null }
@@ -1037,7 +1168,8 @@ public sealed class DatabaseKeyManager
         string DpapiWrappedKey,
         WrappedSlot? Password = null,
         WrappedSlot? Recovery = null,
-        SealedDataKey? DataKey = null);
+        SealedDataKey? DataKey = null,
+        bool Staged = false);
 
     private sealed record KeyFile(
         int Version,

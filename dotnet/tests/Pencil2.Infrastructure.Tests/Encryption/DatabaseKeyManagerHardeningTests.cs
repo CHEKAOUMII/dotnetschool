@@ -130,7 +130,7 @@ public sealed class DatabaseKeyManagerHardeningTests
     }
 
     [Fact]
-    public async Task DatabaseKeySlotSyncRewrapsOnlyTheOwner()
+    public async Task DatabaseKeySlotSyncStagesAndPromotesOnlyTheOwner()
     {
         string dir = RecoveryKeyTests.NewDataDir();
         try
@@ -143,8 +143,10 @@ public sealed class DatabaseKeyManagerHardeningTests
             keys.SetPasswordOwner(7);
 
             Assert.Equal(7, await sync.GetOwnerUserIdAsync());
-            Assert.False(await sync.RewrapAsync(8, "Other-passw0rd!"));
-            Assert.True(await sync.RewrapAsync(7, "New-passw0rd!"));
+            Assert.False(await sync.StagePasswordAsync(8, "Other-passw0rd!"));
+            Assert.False(await sync.PromoteStagedPasswordAsync(8));
+            Assert.True(await sync.StagePasswordAsync(7, "New-passw0rd!"));
+            Assert.True(await sync.PromoteStagedPasswordAsync(7));
 
             byte[] rotated = keys.UnlockWithPassword("New-passw0rd!");
             Assert.NotEqual(dbKey, rotated);
@@ -156,7 +158,8 @@ public sealed class DatabaseKeyManagerHardeningTests
 
             // P1: a second rotation in the same session must verify the key source
             // against the newly written keys.json, not the stale first key.
-            Assert.True(await sync.RewrapAsync(7, "Third-passw0rd!"));
+            Assert.True(await sync.StagePasswordAsync(7, "Third-passw0rd!"));
+            Assert.True(await sync.PromoteStagedPasswordAsync(7));
             byte[] rotatedAgain = keys.UnlockWithPassword("Third-passw0rd!");
             Assert.NotEqual(rotated, rotatedAgain);
             Assert.Equal(rotatedAgain, source.Key);
@@ -180,7 +183,7 @@ public sealed class DatabaseKeyManagerHardeningTests
             DatabaseKeySlotPasswordSync sync = new(keys, new DatabaseKeySource());
 
             await Assert.ThrowsAsync<InvalidOperationException>(() =>
-                sync.RewrapAsync(7, "New-passw0rd!"));
+                sync.StagePasswordAsync(7, "New-passw0rd!"));
         }
         finally
         {

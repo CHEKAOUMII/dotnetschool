@@ -9,6 +9,7 @@ using Pencil2.App.Settings;
 using Pencil2.App.Startup;
 using Pencil2.App.Tests.TestDoubles;
 using Pencil2.Application.Auth;
+using Pencil2.Application.SettingsMin;
 using Xunit;
 
 namespace Pencil2.App.Tests.Startup;
@@ -23,6 +24,40 @@ public sealed class LoginViewModelTests
         await host.Services.GetRequiredService<IFirstRunSetup>()
             .CreateInitialAdminAsync("admin", string.Empty, Password);
         return host;
+    }
+
+    [Fact]
+    public async Task TemporaryPasswordShowsTheChangeStepAndOnlyThenSucceeds()
+    {
+        using TestHost host = await CreateSignedInHostAsync();
+        LoginService login = host.Services.GetRequiredService<LoginService>();
+        LoginResult signedIn = await login.LoginAsync("admin", Password);
+        Assert.True(signedIn.Succeeded);
+        await host.Services.GetRequiredService<UserAdminService>()
+            .ResetPasswordAsync(signedIn.User!.Id, "Temp-passw0rd!");
+
+        LoginViewModel vm = new(login, remembered: null, new RecordingErrorSink())
+        {
+            Username = "admin",
+        };
+        int changeSteps = 0;
+        bool succeeded = false;
+        vm.PasswordChangeRequired += () => changeSteps++;
+        vm.LoginSucceeded += () => succeeded = true;
+
+        bool ok = await vm.LoginAsync(new LoginRequest("Temp-passw0rd!", RememberMe: false));
+
+        Assert.False(ok);
+        Assert.Equal(1, changeSteps);
+        Assert.False(succeeded);
+        Assert.Null(vm.ErrorMessage);
+
+        bool changed = await vm.ChangePasswordAsync(
+            new PasswordChangeRequest("Temp-passw0rd!", "New-passw0rd!", "New-passw0rd!"));
+
+        Assert.True(changed);
+        Assert.True(succeeded);
+        Assert.Null(vm.ErrorMessage);
     }
 
     [Fact]

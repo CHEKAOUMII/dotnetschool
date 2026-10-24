@@ -77,6 +77,7 @@ public sealed class MvvmArchitectureTests
     private static readonly HashSet<string> WpfEventHandlers = new(StringComparer.OrdinalIgnoreCase)
     {
         "src/Pencil2.App/Startup/LoginWindow.xaml.cs::Login_Click",
+        "src/Pencil2.App/Startup/LoginWindow.xaml.cs::ChangePassword_Click",
         "src/Pencil2.App/Students/Views/StudentCardDialog.xaml.cs::OnDataContextChanged",
         "src/Pencil2.App/Shell/ShellWindow.xaml.cs::OnClosing",
     };
