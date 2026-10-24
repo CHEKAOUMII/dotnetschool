@@ -8,6 +8,7 @@ using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
+using Pencil2.Infrastructure.Encryption;
 using Xunit;
 
 namespace Pencil2.App.Tests;
@@ -57,6 +58,45 @@ public sealed class StartupFlowTests
         StudentQueryService students = host.Services.GetRequiredService<StudentQueryService>();
         PagedResult<StudentDto> page = await students.ListPagedAsync("2025/2026", 1, 20);
         Assert.Equal(0, page.Total);
+    }
+
+    [Fact]
+    public async Task RecoveryKeyGenerationStagesUntilConfirmedThenRotatesWithABackup()
+    {
+        using TestHost host = new();
+        IFirstRunSetup setup = host.Services.GetRequiredService<IFirstRunSetup>();
+        DatabaseKeyManager keys = host.Services.GetRequiredService<DatabaseKeyManager>();
+        DatabaseKeySource source = host.Services.GetRequiredService<DatabaseKeySource>();
+        string backupDir = Path.Combine(host.DataDir, "backups");
+
+        await setup.CreateInitialAdminAsync("admin", string.Empty, AdminPassword);
+        byte[] before = source.Key!;
+
+        // First-run generate returns the key already committed by Initialize.
+        string initialRecoveryKey = await setup.GenerateRecoveryKeyAsync();
+        Assert.Equal(before, source.Key);
+        Assert.Equal(before, keys.UnlockWithRecoveryKey(initialRecoveryKey));
+        await setup.ConfirmRecoveryKeySavedAsync();
+        Assert.Equal(before, source.Key);
+        Assert.False(Directory.Exists(backupDir));
+
+        // A second generate now regenerates: it stages without rotating the key.
+        string recoveryKey = await setup.GenerateRecoveryKeyAsync();
+        Assert.NotEqual(initialRecoveryKey, recoveryKey);
+        Assert.Equal(before, source.Key);
+        Assert.Throws<KeyUnlockException>(() => keys.UnlockWithRecoveryKey(recoveryKey));
+        Assert.False(Directory.Exists(backupDir));
+
+        await setup.ConfirmRecoveryKeySavedAsync();
+
+        // Confirmation takes a pre-rotation backup, then rotates and provisions
+        // the new live key.
+        byte[] after = source.Key!;
+        Assert.NotEqual(before, after);
+        Assert.Equal(after, keys.UnlockWithRecoveryKey(recoveryKey));
+        Assert.Throws<KeyUnlockException>(() => keys.UnlockWithRecoveryKey(initialRecoveryKey));
+        Assert.True(Directory.Exists(backupDir));
+        Assert.NotEmpty(Directory.GetFiles(backupDir, "*.db"));
     }
 
     [Fact]

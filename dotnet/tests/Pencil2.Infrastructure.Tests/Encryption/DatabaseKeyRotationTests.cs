@@ -58,7 +58,7 @@ public sealed class DatabaseKeyRotationTests
     }
 
     [Fact]
-    public void RecoveryRegenerationRotatesTheKeyAndTheOldRecoveryKeyStopsWorking()
+    public void StagedRecoveryKeyIsNotAdoptedUntilItIsConfirmed()
     {
         string dir = NewDataDir();
         string dbPath = Path.Combine(dir, "pencil2.db");
@@ -69,16 +69,90 @@ public sealed class DatabaseKeyRotationTests
             byte[] oldKey = keys.UnlockWithDpapi();
             CreateDatabase(dbPath, oldKey);
 
-            string newRecovery = keys.RegenerateRecoveryKey(oldKey);
-            byte[] newKey = keys.UnlockWithRecoveryKey(newRecovery);
+            string newRecovery = keys.StageRecoveryKey(oldKey);
 
-            Assert.NotEqual(oldRecovery, newRecovery);
-            Assert.NotEqual(oldKey, newKey);
-            Assert.True(OpensWith(dbPath, newKey));
+            // Simulate a restart before the user confirms the new key.
+            var restarted = new DatabaseKeyManager(dir, dbPath: dbPath);
+            Assert.Throws<KeyUnlockException>(() => restarted.UnlockWithRecoveryKey(newRecovery));
+            Assert.Equal(oldKey, restarted.UnlockWithRecoveryKey(oldRecovery));
+            Assert.Equal(oldKey, restarted.UnlockWithPassword("First-passw0rd!"));
+
+            // The old unlock dropped the unconfirmed staged slot.
+            JsonNode after = JsonNode.Parse(File.ReadAllText(Path.Combine(dir, "keys.json")))!;
+            Assert.Null(after["Pending"]);
+            Assert.Throws<KeyUnlockException>(() => restarted.UnlockWithRecoveryKey(newRecovery));
+        }
+        finally
+        {
+            TestDb.ClearPoolsIn(dir);
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ConfirmedRecoveryKeyRotatesTheDatabaseKeyAndRetiresTheOldKey()
+    {
+        string dir = NewDataDir();
+        string dbPath = Path.Combine(dir, "pencil2.db");
+        try
+        {
+            var keys = new DatabaseKeyManager(dir, dbPath: dbPath);
+            string oldRecovery = keys.Initialize("First-passw0rd!");
+            byte[] oldKey = keys.UnlockWithDpapi();
+            CreateDatabase(dbPath, oldKey);
+
+            string newRecovery = keys.StageRecoveryKey(oldKey);
+            byte[] rotated = keys.ConfirmRecoveryKey(oldKey);
+
+            Assert.NotEqual(oldKey, rotated);
+            Assert.True(OpensWith(dbPath, rotated));
             Assert.False(OpensWith(dbPath, oldKey));
+            Assert.Equal(rotated, keys.UnlockWithRecoveryKey(newRecovery));
             Assert.Throws<KeyUnlockException>(() => keys.UnlockWithRecoveryKey(oldRecovery));
             // The password slot is preserved: password unlock still works.
-            Assert.Equal(newKey, keys.UnlockWithPassword("First-passw0rd!"));
+            Assert.Equal(rotated, keys.UnlockWithPassword("First-passw0rd!"));
+            JsonNode after = JsonNode.Parse(File.ReadAllText(Path.Combine(dir, "keys.json")))!;
+            Assert.Null(after["Pending"]);
+        }
+        finally
+        {
+            TestDb.ClearPoolsIn(dir);
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("pending-written")]
+    [InlineData("rekeyed")]
+    [InlineData("promoted")]
+    public void ConfirmCrashAtEachStepStillUnlocksWithTheConfirmedKey(string crashStep)
+    {
+        string dir = NewDataDir();
+        string dbPath = Path.Combine(dir, "pencil2.db");
+        try
+        {
+            var keys = new DatabaseKeyManager(dir, dbPath: dbPath);
+            string oldRecovery = keys.Initialize("First-passw0rd!");
+            byte[] oldKey = keys.UnlockWithDpapi();
+            CreateDatabase(dbPath, oldKey);
+            string newRecovery = keys.StageRecoveryKey(oldKey);
+
+            keys.FaultInjection = stage =>
+            {
+                if (stage == crashStep)
+                {
+                    throw new InvalidOperationException("simulated crash at " + crashStep);
+                }
+            };
+            Assert.Throws<InvalidOperationException>(() => keys.ConfirmRecoveryKey(oldKey));
+            keys.FaultInjection = null;
+
+            // Simulate the restart: the confirmed key is valid in every crash state.
+            var restarted = new DatabaseKeyManager(dir, dbPath: dbPath);
+            byte[] opened = restarted.UnlockWithDpapi();
+            Assert.True(OpensWith(dbPath, opened));
+            Assert.Equal(opened, restarted.UnlockWithRecoveryKey(newRecovery));
+            Assert.Throws<KeyUnlockException>(() => restarted.UnlockWithRecoveryKey(oldRecovery));
         }
         finally
         {
