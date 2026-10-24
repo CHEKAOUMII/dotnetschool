@@ -89,7 +89,36 @@ public sealed class NavigationGuardTests
     }
 
     [Fact]
-    public async Task DirtyPageAsksForConfirmationAndDecliningStaysPut()
+    public async Task DirtyPageCanLeaveAsksForConfirmationAndDecliningStaysPut()
+    {
+        FakeMessages messages = new();
+        ResxLocalizer localizer = new();
+        NavigationService navigation = new(messages, localizer);
+        DirtyPage dirty = new();
+        navigation.RegisterFactory("dirty", () => dirty);
+        navigation.RegisterFactory("clean", () => new object());
+
+        Assert.True(await navigation.CanLeaveAsync());
+        Assert.Equal(0, messages.ConfirmCalls);
+        Assert.True(await navigation.NavigateAsync("dirty"));
+        Assert.True(await navigation.CanLeaveAsync());
+        Assert.Equal(1, messages.ConfirmCalls);
+
+        messages.ConfirmAnswer = false;
+        Assert.False(await navigation.CanLeaveAsync());
+        Assert.Equal("dirty", navigation.CurrentPageId);
+        Assert.Same(dirty, navigation.CurrentViewModel);
+        Assert.Equal(2, messages.ConfirmCalls);
+        Assert.Equal(localizer.GetString("Nav.UnsavedTitle"), messages.LastRequest!.Title);
+        Assert.Equal(localizer.GetString("Nav.UnsavedMessage"), messages.LastRequest.Message);
+
+        messages.ConfirmAnswer = true;
+        Assert.True(await navigation.CanLeaveAsync());
+        Assert.Equal(3, messages.ConfirmCalls);
+    }
+
+    [Fact]
+    public async Task NavigationNoLongerAsksAboutDirtyPages()
     {
         FakeMessages messages = new();
         ResxLocalizer localizer = new();
@@ -101,16 +130,9 @@ public sealed class NavigationGuardTests
         Assert.True(await navigation.NavigateAsync("dirty"));
 
         messages.ConfirmAnswer = false;
-        Assert.False(await navigation.NavigateAsync("clean"));
-        Assert.Equal("dirty", navigation.CurrentPageId);
-        Assert.Same(dirty, navigation.CurrentViewModel);
-        Assert.Equal(1, messages.ConfirmCalls);
-        Assert.Equal(localizer.GetString("Nav.UnsavedTitle"), messages.LastRequest!.Title);
-        Assert.Equal(localizer.GetString("Nav.UnsavedMessage"), messages.LastRequest.Message);
-
-        messages.ConfirmAnswer = true;
         Assert.True(await navigation.NavigateAsync("clean"));
         Assert.Equal("clean", navigation.CurrentPageId);
+        Assert.Equal(0, messages.ConfirmCalls);
     }
 
     [Fact]
@@ -131,7 +153,7 @@ public sealed class NavigationGuardTests
         Assert.True(identity.IsDirty);
 
         messages.ConfirmAnswer = false;
-        Assert.False(await navigation.NavigateAsync("clean"));
+        Assert.False(await navigation.CanLeaveAsync());
         Assert.Equal("settings-school", navigation.CurrentPageId);
         Assert.Equal(1, messages.ConfirmCalls);
     }

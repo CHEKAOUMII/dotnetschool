@@ -75,14 +75,15 @@ public partial class App : System.Windows.Application
                 return;
             }
 
+            INavigationService navigation = services.GetRequiredService<INavigationService>();
             PageRegistrations.RegisterFactories(
-                services.GetRequiredService<INavigationService>(),
+                navigation,
                 vmType => PageViewModelFactory.Create(services, vmType));
 
             AppSession session = services.GetRequiredService<AppSession>();
             ShellViewModel shellViewModel = new(
                 services.GetRequiredService<PageRegistry>(),
-                services.GetRequiredService<INavigationService>(),
+                navigation,
                 messages,
                 services.GetRequiredService<ThemeManager>(),
                 localizer,
@@ -95,7 +96,7 @@ public partial class App : System.Windows.Application
                 services.GetRequiredService<IBackupService>(),
                 visible => shellViewModel.IsShutdownBusy = visible,
                 ex => Log.Error(ex, "Backup on exit failed"));
-            ShellWindow window = new(_shutdown) { DataContext = shellViewModel };
+            ShellWindow window = new(_shutdown, navigation) { DataContext = shellViewModel };
             MainWindow = window;
             ShutdownMode = ShutdownMode.OnMainWindowClose;
             window.Show();

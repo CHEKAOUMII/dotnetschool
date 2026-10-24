@@ -204,6 +204,13 @@ public interface INavigationService
 
     event EventHandler<string>? Navigated;
     void RegisterFactory(string pageId, Func<object> viewModelFactory);
+
+    /// <summary>
+    /// Asks the current page whether it can be left, running the unsaved-changes
+    /// confirmation for <see cref="IDirtyAware"/> pages. Returns false on refusal.
+    /// </summary>
+    Task<bool> CanLeaveAsync(CancellationToken ct = default);
+
     Task<bool> NavigateAsync(string pageId, CancellationToken ct = default);
 }
 
@@ -219,8 +226,9 @@ public enum StageSwitcherState
 }
 
 /// <summary>
-/// Default navigation: resolves the view-model from a registered factory,
-/// asks <see cref="IDirtyAware"/> pages for confirmation before leaving.
+/// Default navigation: resolves the view-model from a registered factory and
+/// exposes the dirty-page guard as <see cref="CanLeaveAsync"/> so the shell can
+/// ask before switching context, navigating or closing.
 /// </summary>
 public sealed class NavigationService : INavigationService
 {
@@ -245,24 +253,26 @@ public sealed class NavigationService : INavigationService
     public void RegisterFactory(string pageId, Func<object> viewModelFactory) =>
         _factories[PageRegistry.NormalizePageId(pageId)] = viewModelFactory;
 
-    public async Task<bool> NavigateAsync(string pageId, CancellationToken ct = default)
+    public async Task<bool> CanLeaveAsync(CancellationToken ct = default)
     {
-        string id = PageRegistry.NormalizePageId(pageId);
         if (CurrentViewModel is IDirtyAware dirty && dirty.IsDirty)
         {
             var answer = await _messages.ConfirmAsync(new Services.ConfirmRequest(
                 _localizer.GetString("Nav.UnsavedTitle"),
                 _localizer.GetString(dirty.DirtyMessageKey),
                 Services.ConfirmType.Warning), ct).ConfigureAwait(true);
-            if (!answer.Confirmed)
-            {
-                return false;
-            }
+            return answer.Confirmed;
         }
 
+        return true;
+    }
+
+    public Task<bool> NavigateAsync(string pageId, CancellationToken ct = default)
+    {
+        string id = PageRegistry.NormalizePageId(pageId);
         if (!_factories.TryGetValue(id, out var factory))
         {
-            return false;
+            return Task.FromResult(false);
         }
 
         object? previous = CurrentViewModel;
@@ -277,7 +287,7 @@ public sealed class NavigationService : INavigationService
             disposable.Dispose();
         }
 
-        return true;
+        return Task.FromResult(true);
     }
 }
 

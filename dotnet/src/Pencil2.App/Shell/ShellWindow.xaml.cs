@@ -15,10 +15,12 @@ namespace Pencil2.App.Shell;
 public partial class ShellWindow : Window
 {
     private readonly ShutdownCoordinator? _shutdown;
+    private readonly INavigationService? _navigation;
 
-    public ShellWindow(ShutdownCoordinator? shutdown = null)
+    public ShellWindow(ShutdownCoordinator? shutdown = null, INavigationService? navigation = null)
     {
         _shutdown = shutdown;
+        _navigation = navigation;
         InitializeComponent();
         RegisterPageTemplates();
 #if DEBUG
@@ -46,14 +48,21 @@ public partial class ShellWindow : Window
 
     private async void OnClosing(object? sender, CancelEventArgs e)
     {
-        // The first close is cancelled synchronously: the backup runs, then
-        // Close is invoked again and the re-entrant call proceeds.
+        // The first close is cancelled synchronously: the dirty-page guard and
+        // the backup run, then Close is invoked again and the re-entrant call
+        // proceeds via the completed fast path.
         if (_shutdown is null || _shutdown.IsCompleted)
         {
             return;
         }
 
         e.Cancel = true;
+        if (_navigation is not null &&
+            !await _navigation.CanLeaveAsync(CancellationToken.None).ConfigureAwait(true))
+        {
+            return;
+        }
+
         await _shutdown.RequestCloseAsync(Close).ConfigureAwait(true);
     }
 

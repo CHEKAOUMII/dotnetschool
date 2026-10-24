@@ -152,6 +152,48 @@ public sealed class ShutdownCoordinatorTests
         Assert.Equal([true, false], overlay);
     }
 
+    [Fact]
+    public async Task ShellWindowClosingWithDirtyPageAndCancelledConfirmationKeepsWindowOpenAndSkipsBackup()
+    {
+        bool visibleAfterRefusal = false;
+        bool backupStartedDuringRefusal = false;
+        bool closed = false;
+        ResxLocalizer localizer = new();
+        ConfirmMessages messages = new() { ConfirmAnswer = false };
+        NavigationService navigation = new(messages, localizer);
+        navigation.RegisterFactory("dirty", () => new DirtyPage());
+        Assert.True(await navigation.NavigateAsync("dirty"));
+
+        WpfTestApp.Run(() =>
+        {
+            ShellViewModel shell = NewShell(navigation, messages);
+            var backup = new FakeBackupService(_ => Task.FromResult(Manifest));
+            ShutdownCoordinator coordinator = new(backup, _ => { }, ex => throw ex);
+            ShellWindow window = new(coordinator, navigation) { DataContext = shell, Width = 800, Height = 600, ShowInTaskbar = false };
+            window.Closed += (_, _) => closed = true;
+            window.Show();
+            window.Close();
+            window.UpdateLayout();
+
+            visibleAfterRefusal = window.IsVisible;
+            backupStartedDuringRefusal = coordinator.BackupAttempted || backup.CreateCalls > 0;
+            Assert.True(window.IsVisible);
+            Assert.False(closed);
+            Assert.False(coordinator.BackupAttempted);
+            Assert.Equal(0, backup.CreateCalls);
+            Assert.Equal(1, messages.ConfirmCalls);
+
+            // Leave no live window behind for the shared WPF dispatcher.
+            messages.ConfirmAnswer = true;
+            window.Close();
+            PumpUntil(() => closed, TimeSpan.FromSeconds(10));
+            Assert.True(closed);
+        });
+
+        Assert.True(visibleAfterRefusal);
+        Assert.False(backupStartedDuringRefusal);
+    }
+
     private static void PumpUntil(Func<bool> done, TimeSpan timeout)
     {
         DateTime deadline = DateTime.UtcNow + timeout;
@@ -169,16 +211,66 @@ public sealed class ShutdownCoordinatorTests
         Dispatcher.PushFrame(frame);
     }
 
-    private static ShellViewModel NewShell()
+    private static ShellViewModel NewShell(
+        INavigationService? navigation = null,
+        IMessageService? messages = null)
     {
         ResxLocalizer localizer = new();
-        WpfMessageService messages = new(localizer);
-        NavigationService navigation = new(messages, localizer);
-        PageRegistrations.RegisterFactories(navigation, _ => new object());
+        messages ??= new WpfMessageService(localizer);
+        if (navigation is null)
+        {
+            NavigationService created = new(messages, localizer);
+            PageRegistrations.RegisterFactories(created, _ => new object());
+            navigation = created;
+        }
+
         return new ShellViewModel(
             new PageRegistry(), navigation, messages, new ThemeManager(), localizer,
             new Pencil2.App.Common.Mvvm.CommandErrorSink(messages, localizer),
             FakeModuleAvailability.UnavailablePagePorts(), null, schoolYears: null, role: "admin");
+    }
+
+    private sealed class ConfirmMessages : IMessageService
+    {
+        public bool ConfirmAnswer { get; set; } = true;
+        public int ConfirmCalls { get; private set; }
+
+        public Task<ConfirmResult> ConfirmAsync(ConfirmRequest request, CancellationToken ct = default)
+        {
+            ConfirmCalls++;
+            return Task.FromResult(new ConfirmResult(ConfirmAnswer, null, false));
+        }
+
+        public void Toast(string message, MessageSeverity severity = MessageSeverity.Info)
+        {
+        }
+
+        public ILoadingHandle Loading(string message) => throw new NotSupportedException();
+
+        public Task<int> ActionAsync(ActionRequest request, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public void ReportValidation(IEnumerable<FieldValidation> issues)
+        {
+        }
+
+        public event EventHandler<(string Message, MessageSeverity Severity)>? ToastRaised
+        {
+            add { }
+            remove { }
+        }
+
+        public event EventHandler<IReadOnlyList<FieldValidation>>? ValidationReported
+        {
+            add { }
+            remove { }
+        }
+    }
+
+    private sealed class DirtyPage : IDirtyAware
+    {
+        public bool IsDirty => true;
+        public string DirtyMessageKey => "Nav.UnsavedMessage";
     }
 
     private sealed class FakeBackupService(Func<CancellationToken, Task<BackupManifest>> create) : IBackupService

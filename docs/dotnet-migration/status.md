@@ -195,6 +195,14 @@ Baseline measured before starting the error-handling pass (2026-10-23): `pwsh do
   - Task 6 pre-shell demo: entering a short (< 8 chars) password in first-run setup presents a modal Warning dialog with «كلمة المرور مطلوبة (8 أحرف على الأقل)».
   Final test count after the error-handling pass: 1,641 passed (Domain 32, Application 763, Infrastructure 364, App 482) across all 4 test suites, with 0 warnings and 0 errors (`pwsh dotnet/build.ps1` green).
 
+## Review-fixes pass (D-RF*)
+
+- Task 8: Unsaved changes are confirmed through `INavigationService.CanLeaveAsync` before navigation, cycle/year
+  switches and window close. A refused switch resets `SelectedCycle`/`SelectedSchoolYear` and leaves the session
+  cycle/year, the persisted identity year, the activation handlers and the current page untouched; a refused close
+  keeps the window open and starts no backup. `StudentProfileViewModel` marks tab edits dirty and stamps tab/risk
+  saves with the actor id (D-RF15).
+
 
 
 
