@@ -341,6 +341,7 @@ Dated entries; G0 approval pending. Numbers D-001… are discovery-local.
   lease, fills only an empty bound property, and saves, so the audit interceptor records the `Modified` row with the actor;
   the apply and `MarkReviewedAsync` run in one unit and roll back together. A sibling source-scan test flags raw
   `ExecuteSql*` against tables mapped to `IAudited` entities, with justified allowlist entries.
+<<<<<<< HEAD
 - D-RF15: Unsaved changes are confirmed before leaving by every route. `INavigationService.CanLeaveAsync` owns the
   `IDirtyAware` prompt (navigation itself no longer asks); the shell calls it before sidebar navigation, cycle and
   school-year switches, and `ShellWindow.OnClosing` calls it before the exit backup. A refusal resets the switcher
@@ -359,6 +360,16 @@ Dated entries; G0 approval pending. Numbers D-001… are discovery-local.
   implements with 500-key chunked `IN` queries), and `WithOwner` returns a copy instead of mutating the caller's rows, so
   a failed replace leaves both the stored year and the submitted objects untouched. `CorrespondenceService.SaveAsync`
   binds its letter the same way, and the id fallback now filters the student by the letter's school year.
+- D-RF19: Recovery-key regeneration is two-phase. `StageRecoveryKey` writes a `Pending` record carrying only the new
+  recovery slot (`Password`/`DataKey` are nullable in `PendingKey`; old files with the full shape still load), returns
+  the formatted key and leaves the DB key and every current slot untouched. `ConfirmRecoveryKey` reuses that slot in the
+  normal crash-safe rotation, rekeys the live DB and promotes. At unlock, a pending record with no `DataKey` is
+  staged-only: a staged password slot keeps promoting (existing password-reset behavior), while a staged recovery slot
+  is dropped and never used as an unlock secret; a pending record with a `DataKey` is a confirmed rotation and may adopt
+  its recovery slot. `ConfirmRecoveryKeySavedAsync` takes a pre-rotation backup through `IBackupService` (the seam the
+  Task 9 gate can wrap) and clears the in-memory key only after the rotation succeeds. First-run keys created by
+  `Initialize` are already committed and only need acknowledgement; a later generate stages.
+
 
 
 

@@ -8,6 +8,9 @@
 // sealed field, while password/recovery/DPAPI slots keep wrapping the same master.
 // Rotation writes Pending slots beside the current ones before the SQLCipher rekey,
 // so a crash at any point still leaves an unlockable key file.
+// D-RF4: a recovery-key regeneration first writes a recovery-only Pending record;
+// the DB-key rotation and promotion happen only when the user confirms the key is
+// saved. Unlock drops an unconfirmed recovery stage and never adopts it.
 //
 // Rotation cannot rewrap a slot whose secret is not presented (the recovery secret
 // is never kept in memory), so the master is stable across password changes.
@@ -139,7 +142,9 @@ public sealed class DatabaseKeyManager
         ArgumentException.ThrowIfNullOrWhiteSpace(password);
         return UnlockVia(
             file => UnwrapPassword(file.Password, password),
-            pending => UnwrapPassword(pending.Password, password),
+            pending => pending.Password is null
+                ? throw new KeyUnlockException("No pending password slot.")
+                : UnwrapPassword(pending.Password, password),
             "Wrong password or corrupt key file.");
     }
 
@@ -154,7 +159,11 @@ public sealed class DatabaseKeyManager
         {
             return UnlockVia(
                 file => UnwrapRecovery(file.Recovery, recoveryRaw),
-                pending => UnwrapRecovery(pending.Recovery, recoveryRaw),
+                // D-RF4: a recovery slot is a valid unlock secret only after the
+                // rotation was confirmed (the pending record carries a data key).
+                pending => pending.Recovery is not null && pending.DataKey is not null
+                    ? UnwrapRecovery(pending.Recovery, recoveryRaw)
+                    : throw new KeyUnlockException("Recovery slot is not confirmed."),
                 "Wrong recovery key or corrupt key file.");
         }
         finally
@@ -190,7 +199,7 @@ public sealed class DatabaseKeyManager
 
             Zero(current);
 
-            if (file.Pending is not null)
+            if (file.Pending?.DataKey is not null)
             {
                 byte[] pending = UnsealDataKey(file.Pending, master);
                 if (SqliteConnectionFactory.TryValidateKey(probeDbPath, pending))
@@ -227,8 +236,16 @@ public sealed class DatabaseKeyManager
         root["Recovery"] = null;
         if (root["Pending"] is JsonObject pending)
         {
-            pending["Password"] = null;
-            pending["Recovery"] = null;
+            if (pending["DataKey"] is null)
+            {
+                // A staged-only record (D-RF4) has nothing a restore can use.
+                root["Pending"] = null;
+            }
+            else
+            {
+                pending["Password"] = null;
+                pending["Recovery"] = null;
+            }
         }
 
         string tempPath = destinationPath + ".tmp";
@@ -275,52 +292,55 @@ public sealed class DatabaseKeyManager
     }
 
     /// <summary>
-    /// Rotates the DB key and replaces the recovery slot; the old recovery key can
-    /// no longer open the live database. Returns the new formatted recovery key.
-    /// The rotated DB key is zeroed here because this overload has no way to
-    /// update the live key source.
+    /// D-RF4: writes a recovery-only pending record and returns the new formatted
+    /// recovery key. The live DB key, the rekey and the current slots are
+    /// untouched. <see cref="ConfirmRecoveryKey"/> commits the staged slot.
     /// </summary>
-    public string RegenerateRecoveryKey(byte[] dbKey, string? currentPassword = null)
-    {
-        string recoveryKey = RegenerateRecoveryKey(dbKey, out byte[] rotatedDbKey, currentPassword);
-        CryptographicOperations.ZeroMemory(rotatedDbKey);
-        return recoveryKey;
-    }
-
-    /// <summary>
-    /// Rotates the DB key and replaces the recovery slot, returning both the new
-    /// formatted recovery key and the rotated DB key. The caller owns the returned
-    /// DB key buffer and must zero it after provisioning the live key source.
-    /// </summary>
-    public string RegenerateRecoveryKey(
-        byte[] dbKey,
-        out byte[] rotatedDbKey,
-        string? currentPassword = null)
+    public string StageRecoveryKey(byte[] dbKey)
     {
         ArgumentNullException.ThrowIfNull(dbKey);
         KeyFile file = LoadAndVerify(dbKey, out byte[] masterKey);
         byte[] recoveryRaw = RecoveryKey.Generate();
         try
         {
-            byte[] newKey = Rotate(
-                file,
-                masterKey,
-                currentPassword is null ? file.Password : WrapWithPassword(masterKey, currentPassword),
-                recoveryRaw);
-            try
-            {
-                rotatedDbKey = newKey;
-                return RecoveryKey.Format(recoveryRaw);
-            }
-            catch
-            {
-                CryptographicOperations.ZeroMemory(newKey);
-                throw;
-            }
+            var pending = new PendingKey(
+                DpapiWrappedKey: Convert.ToBase64String(ProtectDpapi(masterKey)),
+                Password: null,
+                Recovery: WrapWithRecovery(masterKey, recoveryRaw),
+                DataKey: null);
+            Save(file with { Pending = pending });
+            return RecoveryKey.Format(recoveryRaw);
         }
         finally
         {
             CryptographicOperations.ZeroMemory(recoveryRaw);
+            CryptographicOperations.ZeroMemory(masterKey);
+        }
+    }
+
+    /// <summary>
+    /// D-RF4: rotates the DB key with the recovery slot staged by
+    /// <see cref="StageRecoveryKey"/>, rekeys the live database and promotes the
+    /// pending record. The caller owns the returned key buffer and must zero it
+    /// after provisioning the live key source (<see cref="DatabaseKeySource.Provision"/>).
+    /// </summary>
+    public byte[] ConfirmRecoveryKey(byte[] dbKey)
+    {
+        ArgumentNullException.ThrowIfNull(dbKey);
+        KeyFile file = LoadAndVerify(dbKey, out byte[] masterKey);
+        try
+        {
+            PendingKey staged = file.Pending
+                ?? throw new InvalidOperationException("No staged recovery key to confirm.");
+            if (staged.Recovery is null || staged.DataKey is not null)
+            {
+                throw new InvalidOperationException("The pending key is not a staged recovery key.");
+            }
+
+            return Rotate(file, masterKey, file.Password, staged.Recovery);
+        }
+        finally
+        {
             CryptographicOperations.ZeroMemory(masterKey);
         }
     }
@@ -340,7 +360,7 @@ public sealed class DatabaseKeyManager
             WrappedSlot passwordSlot = password is null
                 ? file.Password
                 : WrapWithPassword(masterKey, password);
-            return Rotate(file, masterKey, passwordSlot, newRecoveryRaw: null);
+            return Rotate(file, masterKey, passwordSlot, file.Recovery);
         }
         finally
         {
@@ -352,7 +372,7 @@ public sealed class DatabaseKeyManager
         KeyFile current,
         byte[] masterKey,
         WrappedSlot passwordSlot,
-        byte[]? newRecoveryRaw)
+        WrappedSlot recoverySlot)
     {
         byte[] newDbKey = RandomNumberGenerator.GetBytes(DbKeyBytes);
         try
@@ -365,13 +385,12 @@ public sealed class DatabaseKeyManager
                 current = current with { Version = 2, DataKey = Seal(legacyKey, masterKey) };
             }
 
+            SealedDataKey dataKey = Seal(newDbKey, masterKey);
             var pending = new PendingKey(
                 DpapiWrappedKey: Convert.ToBase64String(ProtectDpapi(masterKey)),
                 Password: passwordSlot,
-                Recovery: newRecoveryRaw is null
-                    ? current.Recovery
-                    : WrapWithRecovery(masterKey, newRecoveryRaw),
-                DataKey: Seal(newDbKey, masterKey));
+                Recovery: recoverySlot,
+                DataKey: dataKey);
 
             // Step 2: pending is on disk before the database is touched. A crash
             // here still opens with the current key (the rekey never started).
@@ -398,9 +417,9 @@ public sealed class DatabaseKeyManager
             Save(current with
             {
                 DpapiWrappedKey = pending.DpapiWrappedKey,
-                Password = pending.Password,
-                Recovery = pending.Recovery,
-                DataKey = pending.DataKey,
+                Password = passwordSlot,
+                Recovery = recoverySlot,
+                DataKey = dataKey,
                 Pending = null,
             });
             FaultInjection?.Invoke("promoted");
@@ -451,13 +470,17 @@ public sealed class DatabaseKeyManager
                 if (OpensCurrentDatabase(current))
                 {
                     // The live database still uses the current key. A pending
-                    // record means the rotation crashed before the rekey; keep the
-                    // data key but adopt the new password slot. The recovery slot
-                    // is never promoted here: a new recovery key that was never
-                    // shown to the user must not replace the old one.
+                    // record without a pending data key is staged-only: adopt a
+                    // staged password slot (password reset), but drop a staged
+                    // recovery slot — a key the user never confirmed must never
+                    // replace the current one (D-RF4). A full pending record means
+                    // a confirmed rotation crashed before the rekey; keep the data
+                    // key but adopt the new password and recovery slots.
                     if (file.Pending is not null)
                     {
-                        Save(PromotePasswordOnly(file, current, currentMaster));
+                        Save(file.Pending.DataKey is null && file.Pending.Password is null
+                            ? file with { Pending = null }
+                            : PromotePasswordOnly(file, current, currentMaster));
                     }
 
                     return current;
@@ -467,7 +490,7 @@ public sealed class DatabaseKeyManager
 
                 // Crash after the rekey: the pending data key is the live one,
                 // even when the user unlocked with the old password/DPAPI slot.
-                if (file.Pending is not null)
+                if (file.Pending?.DataKey is not null)
                 {
                     byte[] pendingKey = UnsealDataKey(file.Pending, currentMaster);
                     if (OpensCurrentDatabase(pendingKey))
@@ -488,20 +511,25 @@ public sealed class DatabaseKeyManager
                 byte[] current = UnsealDataKey(file, pendingMaster);
                 if (OpensCurrentDatabase(current))
                 {
-                    Save(PromotePasswordOnly(file, current, pendingMaster));
+                    Save(file.Pending.DataKey is null && file.Pending.Password is null
+                        ? file with { Pending = null }
+                        : PromotePasswordOnly(file, current, pendingMaster));
                     return current;
                 }
 
                 Zero(current);
 
-                byte[] pendingKey = UnsealDataKey(file.Pending, pendingMaster);
-                if (OpensCurrentDatabase(pendingKey))
+                if (file.Pending.DataKey is not null)
                 {
-                    Save(Promote(file));
-                    return pendingKey;
-                }
+                    byte[] pendingKey = UnsealDataKey(file.Pending, pendingMaster);
+                    if (OpensCurrentDatabase(pendingKey))
+                    {
+                        Save(Promote(file));
+                        return pendingKey;
+                    }
 
-                Zero(pendingKey);
+                    Zero(pendingKey);
+                }
             }
 
             throw new KeyUnlockException(failureMessage);
@@ -520,12 +548,17 @@ public sealed class DatabaseKeyManager
     {
         PendingKey pending = file.Pending
             ?? throw new InvalidOperationException("No pending key to promote.");
+        if (pending.DataKey is null)
+        {
+            throw new KeyUnlockException("Key file is corrupt.");
+        }
+
         return file with
         {
             Version = 2,
             DpapiWrappedKey = pending.DpapiWrappedKey,
-            Password = pending.Password,
-            Recovery = pending.Recovery,
+            Password = pending.Password ?? file.Password,
+            Recovery = pending.Recovery ?? file.Recovery,
             DataKey = pending.DataKey,
             Pending = null,
         };
@@ -535,10 +568,17 @@ public sealed class DatabaseKeyManager
     {
         PendingKey pending = file.Pending
             ?? throw new InvalidOperationException("No pending key to promote.");
+        // A recovery slot is adopted only from a confirmed rotation (the pending
+        // record also carries a data key). A recovery-only stage is dropped by
+        // the caller and never reaches this method with that shape.
+        WrappedSlot recovery = pending.DataKey is not null && pending.Recovery is not null
+            ? pending.Recovery
+            : file.Recovery;
         return file with
         {
             Version = 2,
-            Password = pending.Password,
+            Password = pending.Password ?? file.Password,
+            Recovery = recovery,
             DataKey = Seal(currentDbKey, masterKey),
             Pending = null,
         };
@@ -688,7 +728,9 @@ public sealed class DatabaseKeyManager
             : Unseal(file.DataKey, masterKey);
 
     private static byte[] UnsealDataKey(PendingKey pending, byte[] masterKey) =>
-        Unseal(pending.DataKey, masterKey);
+        pending.DataKey is null
+            ? throw new KeyUnlockException("Key file is corrupt.")
+            : Unseal(pending.DataKey, masterKey);
 
     private static byte[] DeriveKek(string password, byte[] salt, int iterations) =>
         Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashAlgorithmName.SHA256, MasterKeyBytes);
@@ -789,15 +831,26 @@ public sealed class DatabaseKeyManager
         && !string.IsNullOrWhiteSpace(key.Nonce)
         && !string.IsNullOrWhiteSpace(key.Ciphertext);
 
-    private static bool IsUsablePending(PendingKey pending) =>
-        !string.IsNullOrWhiteSpace(pending.DpapiWrappedKey)
-        && IsUsableSlot(pending.Password)
-        && IsUsableSlot(pending.Recovery)
-        && IsUsableSealedKey(pending.DataKey);
+    private static bool IsUsablePending(PendingKey pending)
+    {
+        if (string.IsNullOrWhiteSpace(pending.DpapiWrappedKey)
+            || (pending.Password is not null && !IsUsableSlot(pending.Password))
+            || (pending.Recovery is not null && !IsUsableSlot(pending.Recovery))
+            || (pending.DataKey is not null && !IsUsableSealedKey(pending.DataKey)))
+        {
+            return false;
+        }
+
+        // D-RF4: a pending record may carry only a staged password slot, only a
+        // staged recovery slot, or the full rotation set with the new data key.
+        return pending.Password is not null || pending.Recovery is not null || pending.DataKey is not null;
+    }
 
     private static bool IsUsableDpapiPending(PendingKey pending) =>
         !string.IsNullOrWhiteSpace(pending.DpapiWrappedKey)
-        && IsUsableSealedKey(pending.DataKey);
+        && (pending.Password is null || IsUsableSlot(pending.Password))
+        && (pending.Recovery is null || IsUsableSlot(pending.Recovery))
+        && (pending.DataKey is null || IsUsableSealedKey(pending.DataKey));
 
     private void Save(KeyFile file)
     {
@@ -877,9 +930,9 @@ public sealed class DatabaseKeyManager
 
     private sealed record PendingKey(
         string DpapiWrappedKey,
-        WrappedSlot Password,
-        WrappedSlot Recovery,
-        SealedDataKey DataKey);
+        WrappedSlot? Password = null,
+        WrappedSlot? Recovery = null,
+        SealedDataKey? DataKey = null);
 
     private sealed record KeyFile(
         int Version,

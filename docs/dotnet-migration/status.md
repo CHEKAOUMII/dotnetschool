@@ -202,7 +202,7 @@ Baseline measured before starting the error-handling pass (2026-10-23): `pwsh do
   cycle/year, the persisted identity year, the activation handlers and the current page untouched; a refused close
   keeps the window open and starts no backup. `StudentProfileViewModel` marks tab edits dirty and stamps tab/risk
   saves with the actor id (D-RF15).
-
-
-
-
+- Task 13 (P1.3, D-RF4, D-RF19): recovery-key regeneration now stages a recovery-only pending slot; the DB key rotates,
+  the slot is promoted and the in-memory key is cleared only after the operator confirms the key is saved, which first
+  takes a pre-rotation backup. Unlock drops an unconfirmed recovery stage and never adopts it; staged password slots
+  still promote as before. `PendingKey` now allows `Password`/`DataKey` to be absent (old full-shape files still load).

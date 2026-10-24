@@ -261,18 +261,22 @@ public sealed class FirstRunSetupService : IFirstRunSetup
     private readonly DatabaseKeyManager _keys;
     private readonly DatabaseKeySource _keySource;
     private readonly IUserAdminStore _users;
+    private readonly IBackupService _backup;
     private string? _recoveryKey;
+    private bool _recoveryKeyStaged;
 
     public FirstRunSetupService(
         StartupCoordinator startup,
         DatabaseKeyManager keys,
         DatabaseKeySource keySource,
-        IUserAdminStore users)
+        IUserAdminStore users,
+        IBackupService backup)
     {
         _startup = startup;
         _keys = keys;
         _keySource = keySource;
         _users = users;
+        _backup = backup;
     }
 
     public async Task<bool> IsSetupRequiredAsync(CancellationToken ct = default)
@@ -302,6 +306,9 @@ public sealed class FirstRunSetupService : IFirstRunSetup
             if (_startup.KeyFileMissing)
             {
                 _recoveryKey = _keys.Initialize(password);
+                // The first-run key is already committed by Initialize; it is
+                // shown as-is and needs no staged confirmation.
+                _recoveryKeyStaged = false;
             }
 
             if (!_keySource.IsProvisioned)
@@ -345,16 +352,10 @@ public sealed class FirstRunSetupService : IFirstRunSetup
             byte[] dbKey = _keySource.Key ?? throw new InvalidOperationException("قاعدة البيانات غير مفتوحة");
             try
             {
-                _recoveryKey = _keys.RegenerateRecoveryKey(dbKey, out byte[] rotatedDbKey);
-                try
-                {
-                    // P1: recovery-key regeneration also rotates the live DB key.
-                    _keySource.Provision(rotatedDbKey);
-                }
-                finally
-                {
-                    CryptographicOperations.ZeroMemory(rotatedDbKey);
-                }
+                // D-RF4: stage only. The DB key rotates and the slot is promoted
+                // after the user confirms the key is saved.
+                _recoveryKey = _keys.StageRecoveryKey(dbKey);
+                _recoveryKeyStaged = true;
             }
             finally
             {
@@ -365,9 +366,45 @@ public sealed class FirstRunSetupService : IFirstRunSetup
         return Task.FromResult(_recoveryKey);
     }
 
-    public Task ConfirmRecoveryKeySavedAsync(CancellationToken ct = default)
+    public async Task ConfirmRecoveryKeySavedAsync(CancellationToken ct = default)
     {
-        _recoveryKey = null;
-        return Task.CompletedTask;
+        if (_recoveryKey is null)
+        {
+            return;
+        }
+
+        if (!_recoveryKeyStaged)
+        {
+            // The first-run key was committed by Initialize; acknowledging it
+            // only drops the in-memory copy.
+            _recoveryKey = null;
+            return;
+        }
+
+        byte[] dbKey = _keySource.Key ?? throw new InvalidOperationException("قاعدة البيانات غير مفتوحة");
+        try
+        {
+            // Pre-rotation restore point. The IBackupService call is the seam for
+            // the Task 9 DatabaseLifecycle gate; do not call Confirm if it fails.
+            await _backup.CreateBackupAsync(ct).ConfigureAwait(false);
+
+            byte[] rotatedDbKey = _keys.ConfirmRecoveryKey(dbKey);
+            try
+            {
+                _keySource.Provision(rotatedDbKey);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(rotatedDbKey);
+            }
+
+            // Only after the rotation is committed does the in-memory key go away.
+            _recoveryKey = null;
+            _recoveryKeyStaged = false;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(dbKey);
+        }
     }
 }

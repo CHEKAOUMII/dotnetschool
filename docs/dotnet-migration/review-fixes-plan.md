@@ -500,3 +500,11 @@ One commit per bullet:
 - Task 8 (`StudentProfile/StudentProfileViewModel.cs:72`): `EditTab` is the only path that marks tab edits dirty, and
   `StudentProfile/Views/StudentProfileView.xaml` has no tab editors yet. Wire the eventual editors to `EditTab` rather
   than mutating `TabJson` directly, which cannot raise the dirty flag.
+- Task 13 (`DatabaseKeyManager.cs:299`): `StageRecoveryKey` replaces any existing staged-only `Pending` record. If a
+  Task 12 password stage is still un-promoted (crash between the unit commit and the promotion) and a recovery
+  regeneration starts before the next unlock, the staged password slot is lost. Review jointly at merge time.
+- Task 13 (`DatabaseKeyManager.cs:425`): a fault after the "promoted" step throws to a caller that is still running
+  after the DB has been rekeyed, leaving its in-memory `DatabaseKeySource` stale. A real process crash restarts and
+  unlocks normally; this only affects fault-injection/edge handling.
+- Task 13 (`StartupCoordinator.cs:389`): the pre-rotation backup calls `IBackupService` directly. The Task 9
+  `DatabaseLifecycle` exclusive gate should wrap this call when it lands.
