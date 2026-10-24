@@ -18,8 +18,31 @@ public sealed class BulkWriteAllowlistTests
     {
     };
 
+    /// <summary>
+    /// Raw SQL also bypasses tracked soft-delete/audit. Every call needs a D-RF
+    /// decision; the table identifier may be interpolated, so the scan treats all
+    /// raw SQL as suspect rather than trying to resolve the target textually.
+    /// </summary>
+    private static readonly Dictionary<string, BulkWriteAllowance> RawSqlAllowlist = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["src/Pencil2.Infrastructure/Importer/LookupResolve/UnresolvedReferenceStore.cs"] =
+            new(
+                3,
+                "D-RF14: unresolved_reference is not an IAudited entity; its status-preserving upsert, "
+                    + "withdraw and review transitions stay set-based inside the leased unit."),
+        ["src/Pencil2.Infrastructure/Importer/LookupResolve/EfUnresolvedEntityWriter.cs"] =
+            new(
+                1,
+                "D-RF14: the raw fallback only runs for bound tables with no EF mapping (and therefore no "
+                    + "IAudited entity); EF-mapped tables go through the tracked, audited path."),
+    };
+
     private static readonly Regex BulkWrite = new(
         @"\.\s*Execute(?:Delete|Update)(?:Async)?\s*(?:<[^>]+>)?\s*\(",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly Regex RawSql = new(
+        @"\.\s*ExecuteSql(?:Raw|Interpolated)?(?:Async)?\s*(?:<[^>]+>)?\s*\(",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     [Fact]
@@ -42,7 +65,7 @@ public sealed class BulkWriteAllowlistTests
             int allowed = Allowlist.TryGetValue(relative, out BulkWriteAllowance? allowance)
                 ? allowance.MaxCalls
                 : 0;
-            List<string> calls = BulkWriteCalls(file);
+            List<string> calls = Matches(file, BulkWrite);
             if (calls.Count > allowed)
             {
                 offenders.Add($"{relative}: {calls.Count} call(s) (allowed {allowed})");
@@ -57,18 +80,66 @@ public sealed class BulkWriteAllowlistTests
     }
 
     [Fact]
+    public void InfrastructureHasNoUnapprovedRawSqlCalls()
+    {
+        string solutionRoot = FindSolutionRoot();
+        string sourceRoot = Path.Combine(solutionRoot, "src", "Pencil2.Infrastructure");
+        var offenders = new List<string>();
+
+        foreach (string file in Directory.EnumerateFiles(sourceRoot, "*.cs", SearchOption.AllDirectories))
+        {
+            string relativeToSource = Path.GetRelativePath(sourceRoot, file);
+            if (relativeToSource.StartsWith("bin" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                || relativeToSource.StartsWith("obj" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            string relative = Path.GetRelativePath(solutionRoot, file).Replace('\\', '/');
+            int allowed = RawSqlAllowlist.TryGetValue(relative, out BulkWriteAllowance? allowance)
+                ? allowance.MaxCalls
+                : 0;
+            List<string> calls = Matches(file, RawSql);
+            if (calls.Count > allowed)
+            {
+                offenders.Add($"{relative}: {calls.Count} call(s) (allowed {allowed})");
+                offenders.AddRange(calls.Select(call => "  " + call));
+            }
+        }
+
+        Assert.True(
+            offenders.Count == 0,
+            "Raw SQL bypasses the audit interceptor on tables mapped to IAudited entities. Convert them "
+                + "to tracked changes or allowlist them with a D-RF decision:" + Environment.NewLine
+                + string.Join(Environment.NewLine, offenders));
+    }
+
+    [Fact]
     public void EveryAllowlistEntryNamesADecisionAndAnExistingFile()
     {
         string solutionRoot = FindSolutionRoot();
-        Assert.All(Allowlist, entry =>
-        {
+        Assert.All(Allowlist, entry => AssertAllowlisted(solutionRoot, entry));
+        Assert.All(RawSqlAllowlist, entry => AssertAllowlisted(solutionRoot, entry));
+    }
+
+    [Fact]
+    public void EveryRawSqlAllowlistEntryNamesADrfDecision()
+    {
+        Assert.All(RawSqlAllowlist, entry =>
             Assert.True(
-                entry.Value.Decision.StartsWith("D-HP", StringComparison.Ordinal),
-                $"{entry.Key} must name a D-HP decision.");
-            Assert.True(
-                File.Exists(Path.Combine(solutionRoot, entry.Key.Replace('/', Path.DirectorySeparatorChar))),
-                $"{entry.Key} does not exist.");
-        });
+                entry.Value.Decision.StartsWith("D-RF", StringComparison.Ordinal),
+                $"{entry.Key} must name a D-RF decision."));
+    }
+
+    private static void AssertAllowlisted(string solutionRoot, KeyValuePair<string, BulkWriteAllowance> entry)
+    {
+        Assert.True(
+            entry.Value.Decision.StartsWith("D-HP", StringComparison.Ordinal)
+                || entry.Value.Decision.StartsWith("D-RF", StringComparison.Ordinal),
+            $"{entry.Key} must name a D-HP or D-RF decision.");
+        Assert.True(
+            File.Exists(Path.Combine(solutionRoot, entry.Key.Replace('/', Path.DirectorySeparatorChar))),
+            $"{entry.Key} does not exist.");
     }
 
     [Theory]
@@ -79,13 +150,22 @@ public sealed class BulkWriteAllowlistTests
     public void BulkWriteMatcherSeesOnlyCode(string line, bool expected) =>
         Assert.Equal(expected, IsBulkWrite(line));
 
-    private static List<string> BulkWriteCalls(string file)
+    [Theory]
+    [InlineData("db.Database.ExecuteSqlRawAsync(\"UPDATE students SET level = {0}\", [x], ct);", true)]
+    [InlineData("db.Database.ExecuteSqlInterpolatedAsync($\"UPDATE students SET level = {x}\", ct);", true)]
+    [InlineData("db.Database.ExecuteSql(\"UPDATE students SET level = 'x'\");", true)]
+    [InlineData("db.Students.Remove(row);", false)]
+    [InlineData("// db.Database.ExecuteSqlRawAsync(\"UPDATE students SET level = 'x'\");", false)]
+    public void RawSqlMatcherSeesOnlyCode(string line, bool expected) =>
+        Assert.Equal(expected, !IsComment(line) && RawSql.IsMatch(line));
+
+    private static List<string> Matches(string file, Regex pattern)
     {
         var calls = new List<string>();
         string[] lines = File.ReadAllLines(file);
         for (int index = 0; index < lines.Length; index++)
         {
-            if (IsBulkWrite(lines[index]))
+            if (!IsComment(lines[index]) && pattern.IsMatch(lines[index]))
             {
                 calls.Add($"{index + 1}: {lines[index].Trim()}");
             }
@@ -94,17 +174,15 @@ public sealed class BulkWriteAllowlistTests
         return calls;
     }
 
-    private static bool IsBulkWrite(string line)
+    private static bool IsBulkWrite(string line) =>
+        !IsComment(line) && BulkWrite.IsMatch(line);
+
+    private static bool IsComment(string line)
     {
         string trimmed = line.TrimStart();
-        if (trimmed.StartsWith("//", StringComparison.Ordinal)
+        return trimmed.StartsWith("//", StringComparison.Ordinal)
             || trimmed.StartsWith('*')
-            || trimmed.StartsWith("/*", StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        return BulkWrite.IsMatch(line);
+            || trimmed.StartsWith("/*", StringComparison.Ordinal);
     }
 
     private static string FindSolutionRoot([CallerFilePath] string callerFile = "")

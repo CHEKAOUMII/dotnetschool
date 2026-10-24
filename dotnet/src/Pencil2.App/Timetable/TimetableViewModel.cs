@@ -36,6 +36,8 @@ public sealed class TimetableViewModel : PageViewModel
 
     public ObservableCollection<MergedBlock> Blocks { get; } = new();
 
+    public bool IsEmpty => Blocks.Count == 0;
+
     public TimetableViewKind ViewKind
     {
         get => _viewKind;
@@ -77,6 +79,7 @@ public sealed class TimetableViewModel : PageViewModel
             Blocks.Add(block);
         }
 
+        OnPropertyChanged(nameof(IsEmpty));
         StatusKey = Blocks.Count == 0 ? "Timetable_EmptyState" : "Timetable_Loaded";
     }
 

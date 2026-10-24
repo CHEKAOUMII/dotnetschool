@@ -25,8 +25,8 @@ public sealed class TeacherEditorViewModel : PageViewModel
     private readonly ITeacherRepository _repository;
     private readonly IMessageService? _messages;
     private readonly IAsyncRelayCommand _saveCommand;
-    private readonly RelayCommand _cancelCommand;
-    private readonly RelayCommand _newCommand;
+    private readonly IRelayCommand _cancelCommand;
+    private readonly IRelayCommand _newCommand;
     private int? _editingId;
     private string _snapshotName = string.Empty;
     private TeacherFormFields _snapshot = new(string.Empty, null, null, null, null, null);
@@ -55,9 +55,9 @@ public sealed class TeacherEditorViewModel : PageViewModel
         _messages = messages;
         _saveCommand = GuardedCommand(ct => SaveAsync(ct), () => !IsBusy);
         SaveCommand = _saveCommand;
-        _cancelCommand = new RelayCommand(Cancel, () => !IsBusy && IsDirty);
+        _cancelCommand = GuardedSyncCommand(Cancel, () => !IsBusy && IsDirty);
         CancelCommand = _cancelCommand;
-        _newCommand = new RelayCommand(() => BeginNew(SchoolYear), () => !IsBusy);
+        _newCommand = GuardedSyncCommand(() => BeginNew(SchoolYear), () => !IsBusy);
         NewCommand = _newCommand;
     }
 

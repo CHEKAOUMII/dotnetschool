@@ -73,20 +73,20 @@ public sealed class GradeService
 
     public Task SaveAsync(GradeRecord record, string? actor, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Permission.Write);
+        AccessPolicy.Require(_actor.Current, Capability.GradesWrite);
         return _store.SaveAsync(record, actor, ct);
     }
 
     public Task SaveManyAsync(
         IReadOnlyList<GradeRecord> records, string? actor, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Permission.Write);
+        AccessPolicy.Require(_actor.Current, Capability.GradesWrite);
         return _store.SaveManyAsync(records, actor, ct);
     }
 
     public Task DeleteAsync(int id, string? actor, string? reason, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Permission.Write);
+        AccessPolicy.Require(_actor.Current, Capability.GradesWrite);
         return _store.DeleteAsync(id, actor, reason, ct);
     }
 }

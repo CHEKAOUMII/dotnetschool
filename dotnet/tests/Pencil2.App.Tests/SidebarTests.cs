@@ -2,7 +2,8 @@ using System.Windows;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Shell;
-using Pencil2.App.Theming;
+using Pencil2.App.Tests.TestSupport;
+using Pencil2.UI.Theming;
 using Xunit;
 
 namespace Pencil2.App.Tests;
@@ -19,7 +20,8 @@ public sealed class SidebarTests
         PageRegistrations.RegisterFactories(navigation, _ => new object());
         return new ShellViewModel(
             registry, navigation, messages, new ThemeManager(), localizer,
-            new Pencil2.App.Common.Mvvm.CommandErrorSink(messages), null, schoolYears: null, role: role);
+            new Pencil2.App.Common.Mvvm.CommandErrorSink(messages, localizer),
+            FakeModuleAvailability.UnavailablePagePorts(), null, schoolYears: null, role: role);
     }
 
     [Fact]
@@ -73,10 +75,56 @@ public sealed class SidebarTests
         string[] hidden = [.. registry.GetAllowedPages("admin")
             .Where(id => !reachable.Contains(id, StringComparer.OrdinalIgnoreCase))];
 
-        Assert.Equal(23, hidden.Length);
+        Assert.Equal(32, hidden.Length);
         Assert.Contains("students-orientation", hidden);
         Assert.Contains("app-admin", hidden);
         Assert.Contains("settings-sync", hidden);
+        Assert.Contains("student-profile-prototype", hidden);
+        Assert.Contains("timetable", hidden);
+    }
+
+    [Theory]
+    [InlineData("admin")]
+    [InlineData("principal")]
+    public void UnavailablePagesAreHiddenFromTheSidebar(string role)
+    {
+        ShellViewModel shell = NewShell(role, out _);
+        string[] pages = [.. shell.Groups.SelectMany(g => g.Items).Select(i => i.PageId)];
+
+        Assert.DoesNotContain("student-profile-prototype", pages);
+        Assert.DoesNotContain("grades-sheets", pages);
+        Assert.DoesNotContain("grades-results", pages);
+        Assert.DoesNotContain("exams-schedule", pages);
+        Assert.DoesNotContain("exams-rooms", pages);
+        Assert.DoesNotContain("teachers-list", pages);
+        Assert.DoesNotContain("staff-attendance", pages);
+        Assert.DoesNotContain("timetable", pages);
+        Assert.DoesNotContain("reports-forms", pages);
+
+        Assert.Contains("students-list", pages);
+        Assert.Contains("students-status", pages);
+    }
+
+    [Fact]
+    public async Task NavigatingToAnUnavailablePageShowsAToast()
+    {
+        ResxLocalizer localizer = new();
+        WpfMessageService messages = new(localizer);
+        NavigationService navigation = new(messages, localizer);
+        PageRegistrations.RegisterFactories(navigation, _ => new object());
+        ShellViewModel shell = new(
+            new PageRegistry(), navigation, messages, new ThemeManager(), localizer,
+            new Pencil2.App.Common.Mvvm.CommandErrorSink(messages, localizer),
+            FakeModuleAvailability.UnavailablePagePorts(), null, schoolYears: null, role: "admin");
+
+        List<string> toasts = [];
+        messages.ToastRaised += (_, toast) => toasts.Add(toast.Message);
+
+        await shell.NavigateCommand.ExecuteAsync("student-profile-prototype");
+
+        Assert.Contains(localizer.GetString("Nav.PageUnavailable"), toasts);
+        Assert.Null(shell.CurrentPageId);
+        Assert.Null(navigation.CurrentPageId);
     }
 
     [Fact]
@@ -88,7 +136,8 @@ public sealed class SidebarTests
         PageRegistrations.RegisterFactories(navigation, _ => new object());
         ShellViewModel shell = new(
             new PageRegistry(), navigation, messages, new ThemeManager(), localizer,
-            new Pencil2.App.Common.Mvvm.CommandErrorSink(messages), null, schoolYears: null, role: "admin");
+            new Pencil2.App.Common.Mvvm.CommandErrorSink(messages, localizer),
+            FakeModuleAvailability.UnavailablePagePorts(), null, schoolYears: null, role: "admin");
 
         List<string> toasts = [];
         messages.ToastRaised += (_, toast) => toasts.Add(toast.Message);
@@ -124,38 +173,21 @@ public sealed class SidebarTests
     [Fact]
     public void ShellWindowLoadsWithSidebarOnPhysicalRight()
     {
-        Exception? failure = null;
         double sidebarX = 0, windowWidth = 0;
-        Thread thread = new(() =>
+        WpfTestApp.Run(() =>
         {
-            try
-            {
-                System.Windows.Application app = System.Windows.Application.Current ?? new System.Windows.Application();
-                app.Resources.MergedDictionaries.Add(new ResourceDictionary
-                {
-                    Source = new Uri("pack://application:,,,/Pencil2.App;component/Theming/Themes.xaml"),
-                });
-                ShellViewModel shell = NewShell("admin", out _);
-                ShellWindow window = new() { DataContext = shell, Width = 1000, Height = 700, ShowInTaskbar = false };
-                window.Show();
-                window.UpdateLayout();
-                FrameworkElement sidebar = (FrameworkElement)((System.Windows.Controls.Grid)window.Content)
-                    .Children.OfType<System.Windows.Controls.Border>()
-                    .First(b => System.Windows.Controls.Grid.GetColumn(b) == 1 && System.Windows.Controls.Grid.GetRow(b) == 1);
-                sidebarX = sidebar.TranslatePoint(new Point(0, 0), window).X;
-                windowWidth = window.ActualWidth;
-                window.Close();
-            }
-            catch (Exception ex)
-            {
-                failure = ex;
-            }
+            ShellViewModel shell = NewShell("admin", out _);
+            ShellWindow window = new() { DataContext = shell, Width = 1000, Height = 700, ShowInTaskbar = false };
+            window.Show();
+            window.UpdateLayout();
+            FrameworkElement sidebar = (FrameworkElement)((System.Windows.Controls.Grid)window.Content)
+                .Children.OfType<System.Windows.Controls.Border>()
+                .First(b => System.Windows.Controls.Grid.GetColumn(b) == 1 && System.Windows.Controls.Grid.GetRow(b) == 1);
+            sidebarX = sidebar.TranslatePoint(new Point(0, 0), window).X;
+            windowWidth = window.ActualWidth;
+            window.Close();
         });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
 
-        Assert.Null(failure);
         Assert.True(sidebarX > windowWidth / 2, $"sidebar x={sidebarX}, window width={windowWidth}");
     }
 }

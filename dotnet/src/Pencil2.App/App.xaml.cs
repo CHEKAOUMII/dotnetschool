@@ -3,13 +3,14 @@
 using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Settings;
 using Pencil2.App.Shell;
 using Pencil2.App.Startup;
-using Pencil2.App.Theming;
+using Pencil2.UI.Theming;
 using Pencil2.Application.Auth;
 using Pencil2.Infrastructure.Backup;
 using Pencil2.Infrastructure.Encryption;
@@ -28,6 +29,15 @@ public partial class App : System.Windows.Application
 
     protected override async void OnStartup(StartupEventArgs e)
     {
+        try
+        {
+            Log.Logger = AppLogging.CreateBootstrapLogger(e.Args);
+        }
+        catch
+        {
+            // Keep default logger on failure; startup must not fail because of logging.
+        }
+
         base.OnStartup(e);
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         try
@@ -50,7 +60,14 @@ public partial class App : System.Windows.Application
 
             IMessageService messages = services.GetRequiredService<IMessageService>();
             ILocalizer localizer = services.GetRequiredService<ILocalizer>();
-            AppHostFactory.AttachGlobalHandlers(this, messages, localizer);
+            AppHostFactory.AttachGlobalHandlers(this, services.GetRequiredService<ICommandErrorSink>(), localizer);
+            if (messages is WpfMessageService wpf)
+            {
+                wpf.EnableDialogFallback();
+            }
+
+            // M1: apply the persisted theme before any window (unlock/setup/login/shell) renders.
+            services.GetRequiredService<ThemeManager>().Apply(Resources);
 
             if (!await StartSessionAsync(services).ConfigureAwait(true))
             {
@@ -70,6 +87,7 @@ public partial class App : System.Windows.Application
                 services.GetRequiredService<ThemeManager>(),
                 localizer,
                 services.GetRequiredService<Pencil2.App.Common.Mvvm.ICommandErrorSink>(),
+                services.GetRequiredService<IModuleAvailability>(),
                 session,
                 session,
                 session.User?.Role ?? "viewer");
@@ -90,9 +108,11 @@ public partial class App : System.Windows.Application
         }
         catch (Exception ex)
         {
-            Log.Fatal(ex, "Startup failed");
+            ILocalizer localizer = _host?.Services.GetService<ILocalizer>() ?? new ResxLocalizer();
+            UserError error = ErrorPresenter.Present(ex, localizer, Log.Logger, CommandErrorSink.NewErrorId);
+            Log.Fatal("Startup failed {ErrorId}", error.ErrorId);
             MessageBox.Show(
-                "تعذر تشغيل البرنامج:\n" + ex.Message,
+                AppHostFactory.StartupFailureMessage(localizer, error),
                 "Pencil2",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error,

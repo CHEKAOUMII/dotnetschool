@@ -3,7 +3,10 @@ using Xunit;
 
 namespace Pencil2.Application.Tests.Auth;
 
-/// <summary>Task 9: one policy table for every role rule (Electron handleRead/handleWrite parity).</summary>
+/// <summary>
+/// D-RF2: capability checks are least-privilege. Unknown and empty role sets
+/// fail closed; mixed sets receive the union; aliases resolve to principal.
+/// </summary>
 public sealed class AccessPolicyTests
 {
     private static ActorContext Actor(params string[] roles) =>
@@ -24,45 +27,61 @@ public sealed class AccessPolicyTests
     [InlineData("developer", true)]
     [InlineData("viewer", false)]
     [InlineData("VIEWER", false)]
-    [InlineData("owner", true)]
-    public void WriteMatchesTheLegacyNonViewerRule(string role, bool expected)
+    [InlineData("owner", false)]
+    public void StudentFilesWriteMatchesTheNonViewerStaffRule(string role, bool expected)
     {
-        Assert.Equal(expected, AccessPolicy.IsAllowed(Actor(role), Permission.Write));
-        Assert.Equal(expected, AccessPolicy.IsAllowed(Actor(role), Permission.ImportWrite));
+        Assert.Equal(expected, AccessPolicy.IsAllowed(Actor(role), Capability.StudentFilesWrite));
+    }
+
+    [Theory]
+    [InlineData("admin", true)]
+    [InlineData("principal", true)]
+    [InlineData("director", true)]
+    [InlineData("staff", true)]
+    [InlineData("supervisor", true)]
+    [InlineData("external-guardian", true)]
+    [InlineData("admin-assistant", true)]
+    [InlineData("internal-guardian", false)]
+    [InlineData("educational-specialist", false)]
+    [InlineData("teacher", false)]
+    [InlineData("viewer", false)]
+    [InlineData("developer", true)]
+    [InlineData("owner", false)]
+    public void StudentsWriteIsLimitedToTheRegisterRoles(string role, bool expected)
+    {
+        Assert.Equal(expected, AccessPolicy.IsAllowed(Actor(role), Capability.StudentsWrite));
     }
 
     [Fact]
     public void AnEmptyRoleSetCannotWrite()
     {
         ActorContext actor = Actor();
-        Assert.False(AccessPolicy.IsAllowed(actor, Permission.Write));
-        Assert.False(AccessPolicy.IsAllowed(actor, Permission.ImportWrite));
-        Assert.False(AccessPolicy.HasWriteRole(null));
-        Assert.False(AccessPolicy.HasWriteRole(new HashSet<string>()));
+        Assert.False(AccessPolicy.IsAllowed(actor, Capability.StudentFilesWrite));
+        Assert.False(AccessPolicy.IsAllowed(actor, Capability.StudentsWrite));
+        Assert.False(AccessPolicy.IsAllowed(actor, Capability.ImportWrite));
     }
 
     [Fact]
-    public void AViewerMixedWithAnotherRoleCanWrite()
+    public void AViewerMixedWithAnotherRoleCanUseThatRole()
     {
         ActorContext actor = Actor("viewer", "teacher");
-        Assert.True(AccessPolicy.IsAllowed(actor, Permission.Write));
-        Assert.True(AccessPolicy.HasWriteRole(actor.Roles));
+        Assert.True(AccessPolicy.IsAllowed(actor, Capability.StudentFilesWrite));
+        Assert.True(AccessPolicy.IsAllowed(actor, Capability.GradesWrite));
+        Assert.False(AccessPolicy.IsAllowed(actor, Capability.StudentsWrite));
     }
 
     [Theory]
     [InlineData("admin", true)]
     [InlineData("ADMIN", true)]
+    [InlineData("developer", true)]
     [InlineData("principal", false)]
     [InlineData("director", false)]
     [InlineData("staff", false)]
     [InlineData("teacher", false)]
     [InlineData("viewer", false)]
-    [InlineData("developer", false)]
-    public void AdminOperationsRequireTheAdminRole(string role, bool expected)
+    public void UserAdministrationRequiresAnAdminCapability(string role, bool expected)
     {
-        ActorContext actor = Actor(role);
-        Assert.Equal(expected, AccessPolicy.IsAllowed(actor, Permission.Admin));
-        Assert.Equal(expected, AccessPolicy.IsAllowed(actor, Permission.UserAdmin));
+        Assert.Equal(expected, AccessPolicy.IsAllowed(Actor(role), Capability.UserAdmin));
     }
 
     [Theory]
@@ -78,47 +97,48 @@ public sealed class AccessPolicyTests
     [InlineData("", false)]
     public void RuleEditingAllowsAdminPrincipalAndDeveloper(string role, bool expected)
     {
-        ActorContext actor = Actor(role);
-        Assert.Equal(expected, AccessPolicy.IsAllowed(actor, Permission.RuleEdit));
+        Assert.Equal(expected, AccessPolicy.IsAllowed(Actor(role), Capability.RuleEdit));
     }
 
     [Fact]
-    public void ReadIsOpenToEveryAuthenticatedRoleSet()
+    public void CapabilityChecksIgnoreRoleCasing()
     {
-        Assert.True(AccessPolicy.IsAllowed(Actor(), Permission.Read));
-        Assert.True(AccessPolicy.IsAllowed(Actor("viewer"), Permission.Read));
-        Assert.True(AccessPolicy.IsAllowed(Actor("teacher", "viewer"), Permission.Read));
+        Assert.True(AccessPolicy.IsAllowed(Actor("AdMiN"), Capability.UserAdmin));
+        Assert.True(AccessPolicy.IsAllowed(Actor("TeAcHeR"), Capability.GradesWrite));
+        Assert.False(AccessPolicy.IsAllowed(Actor("VieWeR"), Capability.GradesWrite));
     }
 
     [Fact]
-    public void AdminAndWriteChecksIgnoreRoleCasing()
-    {
-        Assert.True(AccessPolicy.IsAllowed(Actor("AdMiN"), Permission.Admin));
-        Assert.False(AccessPolicy.IsAllowed(Actor("VieWeR"), Permission.Write));
-    }
-
-    [Fact]
-    public void RequireReportsStableCodesAndMessages()
+    public void RequireReportsStableCodesWithoutBuildingProse()
     {
         AuthorizationException write = Assert.Throws<AuthorizationException>(
-            () => AccessPolicy.Require(Actor("viewer"), Permission.Write));
+            () => AccessPolicy.Require(Actor("viewer"), Capability.GradesWrite));
         Assert.Equal(AuthorizationErrorCodes.Forbidden, write.Code);
-        Assert.Equal("This operation requires a non-viewer role.", write.Message);
+        Assert.Equal(string.Empty, write.Message);
 
         AuthorizationException admin = Assert.Throws<AuthorizationException>(
-            () => AccessPolicy.Require(Actor("principal"), Permission.UserAdmin));
+            () => AccessPolicy.Require(Actor("principal"), Capability.UserAdmin));
         Assert.Equal(AuthorizationErrorCodes.Forbidden, admin.Code);
-        Assert.Equal("This operation requires the admin role.", admin.Message);
+        Assert.Equal(string.Empty, admin.Message);
 
         AuthorizationException cycle = Assert.Throws<AuthorizationException>(
             () => AccessPolicy.RequireCycle(new ActorContext(7, " ", new HashSet<string>())));
         Assert.Equal(AuthorizationErrorCodes.CycleRequired, cycle.Code);
-        Assert.Equal("السلك التعليمي غير محدد لهذه العملية", cycle.Message);
+        Assert.Equal(string.Empty, cycle.Message);
     }
 
     [Fact]
     public void RequireCycleReturnsTheTrimmedSessionCycle()
     {
         Assert.Equal("C", AccessPolicy.RequireCycle(new ActorContext(7, " C ", new HashSet<string>())));
+    }
+
+    [Fact]
+    public void AuthorizationExceptionInheritsUserFacingException()
+    {
+        var ex = new AuthorizationException(AuthorizationErrorCodes.Forbidden, "forbidden");
+        Assert.True(ex is Pencil2.Domain.Common.UserFacingException);
+        Assert.Equal(AuthorizationErrorCodes.Forbidden, ex.Code);
+        Assert.Equal("forbidden", ex.Message);
     }
 }

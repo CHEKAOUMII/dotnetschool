@@ -21,7 +21,15 @@ public sealed record TeacherAffiliationRow(
     AffiliationSource Source,
     bool IsActive,
     string? Note,
-    bool CanRemove);
+    bool CanRemove)
+{
+    public string SourceLabel => Source switch
+    {
+        AffiliationSource.Ministry => "الوزارة",
+        AffiliationSource.Manual => "يدوي",
+        _ => Source.ToString(),
+    };
+}
 
 public sealed class TeacherDetailViewModel : PageViewModel
 {
@@ -64,7 +72,7 @@ public sealed class TeacherDetailViewModel : PageViewModel
         _affiliations = affiliations;
         _affiliationService = affiliationService;
         _messages = messages;
-        CloseCommand = new RelayCommand(Close);
+        CloseCommand = GuardedSyncCommand(Close);
         _deleteCommand = GuardedCommand(ct => DeleteTeacherAsync(ct), () => !IsBusy && HasTeacher);
         DeleteCommand = _deleteCommand;
         _addAffiliationCommand = GuardedCommand(

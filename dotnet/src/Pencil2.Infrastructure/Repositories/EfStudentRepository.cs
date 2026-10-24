@@ -102,7 +102,7 @@ public sealed class EfStudentRepository : IStudentRepository
             }
 
             string pattern = EscapeLike(normalized) + "%";
-            query = query.Where(s => EF.Functions.Like(s.NormalizedFullName, pattern));
+            query = query.Where(s => EF.Functions.Like(s.NormalizedFullName, pattern, "\\"));
         }
 
         if (!string.IsNullOrWhiteSpace(className))
@@ -114,7 +114,7 @@ public sealed class EfStudentRepository : IStudentRepository
         if (!string.IsNullOrWhiteSpace(code))
         {
             string pattern = "%" + EscapeLike(code.Trim()) + "%";
-            query = query.Where(s => EF.Functions.Like(s.Code, pattern));
+            query = query.Where(s => EF.Functions.Like(s.Code, pattern, "\\"));
         }
 
         return await query.OrderBy(s => s.Section).ThenBy(s => s.FullName)
@@ -133,16 +133,24 @@ public sealed class EfStudentRepository : IStudentRepository
             .ToListAsync(ct).ConfigureAwait(false);
     }
 
-    public async Task<IReadOnlySet<string>> ListCodesAnyCycleAsync(string schoolYear, CancellationToken ct = default)
+    public async Task<IReadOnlyDictionary<string, string>> ListCodeCyclesAsync(
+        string schoolYear, CancellationToken ct = default)
     {
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
-        List<string> codes = await context.Students.IgnoreQueryFilters()
+        // Live rows only: cleared students must not block a re-import as
+        // "already in another cycle". The global filter supplies deleted_at IS NULL.
+        List<(string Code, string CycleCode)> rows = await context.Students
             .Where(s => s.SchoolYear == schoolYear)
-            .Select(s => s.Code)
-            .Distinct()
+            .Select(s => new ValueTuple<string, string>(s.Code, s.CycleCode))
             .ToListAsync(ct).ConfigureAwait(false);
-        return new HashSet<string>(codes, StringComparer.Ordinal);
+        var cyclesByCode = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach ((string code, string cycle) in rows)
+        {
+            cyclesByCode[code] = cycle;
+        }
+
+        return cyclesByCode;
     }
 
     public async Task<bool> ExistsInAnyCycleAsync(
@@ -240,12 +248,20 @@ public sealed class EfStudentRepository : IStudentRepository
         Pencil2DbContext context = lease.Context;
         int applied = 0;
         List<SkippedRow> skipped = new();
-        // M35: one batched SELECT per 500 codes instead of one per student.
+        // M35: one batched SELECT per 500 (code, year) keys instead of one per
+        // student. The year filter also keeps a cleared/older-year live row from
+        // being mistaken for the row being imported in the current year.
         Dictionary<(string Code, string Year), Student> existingByKey = new();
-        foreach (string[] chunk in items.Select(r => r.Student.Code).Distinct(StringComparer.Ordinal).Chunk(500))
+        foreach ((string Code, string SchoolYear)[] chunk in items
+            .Select(r => (r.Student.Code, r.Student.SchoolYear))
+            .Distinct()
+            .Chunk(500))
         {
+            string[] codes = chunk.Select(p => p.Code).Distinct(StringComparer.Ordinal).ToArray();
+            string[] years = chunk.Select(p => p.SchoolYear).Distinct(StringComparer.Ordinal).ToArray();
             List<Student> rows = await context.Students
-                .Where(s => chunk.Contains(s.Code)).ToListAsync(ct).ConfigureAwait(false);
+                .Where(s => codes.Contains(s.Code) && years.Contains(s.SchoolYear))
+                .ToListAsync(ct).ConfigureAwait(false);
             foreach (Student row in rows)
             {
                 existingByKey[(row.Code, row.SchoolYear)] = row;
@@ -266,7 +282,7 @@ public sealed class EfStudentRepository : IStudentRepository
             }
             else if (!string.Equals(existing.CycleCode, cycleCode, StringComparison.Ordinal))
             {
-                skipped.Add(new SkippedRow(item.Code, item.SchoolYear));
+                skipped.Add(new SkippedRow(item.Code, item.SchoolYear, row.RowNumber));
             }
             else
             {
@@ -452,13 +468,7 @@ public sealed class EfStudentRepository : IStudentRepository
             return 0;
         }
 
-        context.Students.Remove(student);
-        await context.SaveChangesAsync(ct).ConfigureAwait(false);
-        if (_unresolved is not null)
-        {
-            await _unresolved.WithdrawForOwnerAsync("students", student.Id, ct).ConfigureAwait(false);
-        }
-
+        await SoftDeleteCascadeAsync(context, [student], ct).ConfigureAwait(false);
         return 1;
     }
 
@@ -469,16 +479,35 @@ public sealed class EfStudentRepository : IStudentRepository
         List<Student> students = await context.Students
             .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode)
             .ToListAsync(ct).ConfigureAwait(false);
+        await SoftDeleteCascadeAsync(context, students, ct).ConfigureAwait(false);
+        return students.Count;
+    }
+
+    /// <summary>
+    /// One soft-delete cascade for a single student and a year clear: dependent
+    /// files, movements, absences and letters go with the student, then the pending
+    /// worklist rows are withdrawn in one set-based update.
+    /// </summary>
+    private async Task SoftDeleteCascadeAsync(
+        Pencil2DbContext context, List<Student> students, CancellationToken ct)
+    {
+        if (students.Count == 0)
+        {
+            return;
+        }
+
         List<int> ids = students.Select(s => s.Id).ToList();
-        List<string> codes = students.Select(s => s.Code).ToList();
+        HashSet<string> codes = students.Select(s => s.Code).ToHashSet(StringComparer.Ordinal);
+        HashSet<string> years = students.Select(s => s.SchoolYear).ToHashSet(StringComparer.Ordinal);
         List<StudentFile> files = await context.StudentFiles
             .Where(f => ids.Contains(f.StudentId)).ToListAsync(ct).ConfigureAwait(false);
         List<StudentMovement> movements = await context.StudentMovements
             .Where(m => ids.Contains(m.StudentId)).ToListAsync(ct).ConfigureAwait(false);
         List<Domain.Absences.Absence> absences = await context.Absences
-            .Where(a => a.SchoolYear == schoolYear && codes.Contains(a.StudentCode)).ToListAsync(ct).ConfigureAwait(false);
+            .Where(a => years.Contains(a.SchoolYear) && codes.Contains(a.StudentCode))
+            .ToListAsync(ct).ConfigureAwait(false);
         List<Domain.Absences.CorrespondenceLetter> letters = await context.CorrespondenceLetters
-            .Where(l => l.SchoolYear == schoolYear && l.StudentCode != null && codes.Contains(l.StudentCode))
+            .Where(l => years.Contains(l.SchoolYear) && l.StudentCode != null && codes.Contains(l.StudentCode))
             .ToListAsync(ct).ConfigureAwait(false);
         context.StudentFiles.RemoveRange(files);
         context.StudentMovements.RemoveRange(movements);
@@ -488,13 +517,9 @@ public sealed class EfStudentRepository : IStudentRepository
         await context.SaveChangesAsync(ct).ConfigureAwait(false);
         if (_unresolved is not null)
         {
-            foreach (Student student in students)
-            {
-                await _unresolved.WithdrawForOwnerAsync("students", student.Id, ct).ConfigureAwait(false);
-            }
+            await _unresolved.WithdrawForOwnersAsync(
+                "students", students.Select(s => (long)s.Id).ToList(), ct).ConfigureAwait(false);
         }
-
-        return students.Count;
     }
 
     public async Task<StudentsByStatusResult> GetByStatusAsync(
@@ -540,11 +565,7 @@ public sealed class EfStudentRepository : IStudentRepository
 
         if (!string.IsNullOrWhiteSpace(searchTerm))
         {
-            string escaped = searchTerm.Trim()
-                .Replace("\\", "\\\\", StringComparison.Ordinal)
-                .Replace("%", "\\%", StringComparison.Ordinal)
-                .Replace("_", "\\_", StringComparison.Ordinal);
-            string pattern = "%" + escaped + "%";
+            string pattern = "%" + EscapeLike(searchTerm.Trim()) + "%";
             filtered = filtered.Where(s =>
                 EF.Functions.Like(s.FullName, pattern, "\\") ||
                 EF.Functions.Like(s.Code, pattern, "\\"));
@@ -948,10 +969,15 @@ public sealed class EfStudentRepository : IStudentRepository
         }
     }
 
+    /// <summary>
+    /// Escapes LIKE metacharacters for SQLite with the single backslash escape
+    /// character: <c>\</c> first, then <c>%</c> and <c>_</c>. Callers must pass
+    /// <c>"\\"</c> to <see cref="EF.Functions.Like"/> for the clause to apply.
+    /// </summary>
     private static string EscapeLike(string value) =>
-        value.Replace("[", "[[]", StringComparison.Ordinal)
-            .Replace("%", "[%]", StringComparison.Ordinal)
-            .Replace("_", "[_]", StringComparison.Ordinal);
+        value.Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("%", "\\%", StringComparison.Ordinal)
+            .Replace("_", "\\_", StringComparison.Ordinal);
 
     private static void StampNormalizedName(Student student)
     {

@@ -78,6 +78,60 @@ public sealed class ReadersTests
     }
 
     [Fact]
+    public async Task XlsxReaderNormalizesAMalformedWorkbookToInvalidDataException()
+    {
+        string tempFile = Path.Combine(Path.GetTempPath(), $"test-bad-xlsx-{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            await File.WriteAllTextAsync(tempFile, "not a zip archive");
+
+            await Assert.ThrowsAsync<InvalidDataException>(
+                () => new XlsxReader().ReadAsync(tempFile));
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(tempFile))
+                {
+                    File.Delete(tempFile);
+                }
+            }
+            catch (IOException)
+            {
+                // best effort: the failed workbook load may still hold the file briefly
+            }
+        }
+    }
+
+    [Fact]
+    public async Task XlsReaderNormalizesAMalformedWorkbookToInvalidDataException()
+    {
+        string tempFile = Path.Combine(Path.GetTempPath(), $"test-bad-xls-{Guid.NewGuid():N}.xls");
+        try
+        {
+            await File.WriteAllTextAsync(tempFile, "not a compound document");
+
+            await Assert.ThrowsAsync<InvalidDataException>(
+                () => new XlsReader().ReadAsync(tempFile));
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(tempFile))
+                {
+                    File.Delete(tempFile);
+                }
+            }
+            catch (IOException)
+            {
+                // best effort: the failed workbook load may still hold the file briefly
+            }
+        }
+    }
+
+    [Fact]
     public async Task XlsxReaderReadsWorkbookPreservingLeadingZeros()
     {
         string tempFile = Path.Combine(Path.GetTempPath(), $"test-xlsx-{Guid.NewGuid():N}.xlsx");

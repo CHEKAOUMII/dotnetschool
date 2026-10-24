@@ -5,8 +5,9 @@ using System.Windows.Threading;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Shell;
-using Pencil2.App.Theming;
 using Pencil2.Infrastructure.Backup;
+using Pencil2.App.Tests.TestSupport;
+using Pencil2.UI.Theming;
 using Xunit;
 
 namespace Pencil2.App.Tests.Shell;
@@ -112,54 +113,41 @@ public sealed class ShutdownCoordinatorTests
     [Fact]
     public void ShellWindowClosingShowsOverlayAndClosesAfterBackup()
     {
-        Exception? failure = null;
         var overlay = new List<bool>();
         bool closed = false;
         bool overlayVisibleDuringBackup = false;
-        Thread thread = new(() =>
+        WpfTestApp.Run(() =>
         {
-            try
+            // Runs on the shared WPF test dispatcher: windows need the Pencil2.UI resources (Ui.Window).
+            ShellViewModel shell = NewShell();
+            var backup = new FakeBackupService(async ct =>
             {
-                // No Application instance: a shut-down one from another test would make
-                // `new Application()` throw, and the window runs on this dispatcher.
-                ShellViewModel shell = NewShell();
-                var backup = new FakeBackupService(async ct =>
+                await Task.Delay(200, ct);
+                return Manifest;
+            });
+            ShutdownCoordinator coordinator = new(
+                backup,
+                visible =>
                 {
-                    await Task.Delay(200, ct);
-                    return Manifest;
-                });
-                ShutdownCoordinator coordinator = new(
-                    backup,
-                    visible =>
-                    {
-                        overlay.Add(visible);
-                        shell.IsShutdownBusy = visible;
-                    },
-                    ex => throw ex);
-                ShellWindow window = new(coordinator) { DataContext = shell, Width = 800, Height = 600, ShowInTaskbar = false };
-                window.Closed += (_, _) => closed = true;
-                window.Show();
-                window.Close();
+                    overlay.Add(visible);
+                    shell.IsShutdownBusy = visible;
+                },
+                ex => throw ex);
+            ShellWindow window = new(coordinator) { DataContext = shell, Width = 800, Height = 600, ShowInTaskbar = false };
+            window.Closed += (_, _) => closed = true;
+            window.Show();
+            window.Close();
 
-                // The handler cancels the first close and shows the overlay synchronously.
-                window.UpdateLayout();
-                FrameworkElement shutdownOverlay = (FrameworkElement)window.FindName("ShutdownOverlay");
-                overlayVisibleDuringBackup = shutdownOverlay.Visibility == Visibility.Visible;
-                Assert.True(shell.IsShutdownBusy);
+            // The handler cancels the first close and shows the overlay synchronously.
+            window.UpdateLayout();
+            FrameworkElement shutdownOverlay = (FrameworkElement)window.FindName("ShutdownOverlay");
+            overlayVisibleDuringBackup = shutdownOverlay.Visibility == Visibility.Visible;
+            Assert.True(shell.IsShutdownBusy);
 
-                PumpUntil(() => closed, TimeSpan.FromSeconds(15));
-                Assert.True(closed);
-            }
-            catch (Exception ex)
-            {
-                failure = ex;
-            }
+            PumpUntil(() => closed, TimeSpan.FromSeconds(15));
+            Assert.True(closed);
         });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
 
-        Assert.Null(failure);
         Assert.True(overlayVisibleDuringBackup);
         Assert.Equal([true, false], overlay);
     }
@@ -189,7 +177,8 @@ public sealed class ShutdownCoordinatorTests
         PageRegistrations.RegisterFactories(navigation, _ => new object());
         return new ShellViewModel(
             new PageRegistry(), navigation, messages, new ThemeManager(), localizer,
-            new Pencil2.App.Common.Mvvm.CommandErrorSink(messages), null, schoolYears: null, role: "admin");
+            new Pencil2.App.Common.Mvvm.CommandErrorSink(messages, localizer),
+            FakeModuleAvailability.UnavailablePagePorts(), null, schoolYears: null, role: "admin");
     }
 
     private sealed class FakeBackupService(Func<CancellationToken, Task<BackupManifest>> create) : IBackupService

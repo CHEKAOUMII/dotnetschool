@@ -1,0 +1,321 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:ctl="clr-namespace:Pencil2.UI.Controls">
+  <!-- TextBox, PasswordBox, ComboBox. Focus shows a Primary border plus an outer 2px FocusRing halo
+       (negative margin, so no layout shift). Validation messages are shown by FormField, so the
+       default error adorner is replaced with an empty template. -->
+  <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="Focus.xaml" />
+  </ResourceDictionary.MergedDictionaries>
+
+  <ControlTemplate x:Key="Ui.EmptyErrorTemplate">
+    <Grid />
+  </ControlTemplate>
+
+  <Style TargetType="TextBox">
+    <Setter Property="Background" Value="{DynamicResource Pencil.Surface}" />
+    <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.BorderStrong}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="MinHeight" Value="{DynamicResource Pencil.ControlHeight}" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="CaretBrush" Value="{DynamicResource Pencil.TextMain}" />
+    <Setter Property="SelectionBrush" Value="{DynamicResource Pencil.Primary}" />
+    <Setter Property="SelectionTextBrush" Value="{DynamicResource Pencil.OnPrimary}" />
+    <Setter Property="SelectionOpacity" Value="0.55" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="Validation.ErrorTemplate" Value="{StaticResource Ui.EmptyErrorTemplate}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="TextBox">
+          <Grid SnapsToDevicePixels="True">
+            <Border x:Name="Halo" Margin="-2" BorderThickness="2" BorderBrush="Transparent"
+                    CornerRadius="8" IsHitTestVisible="False" />
+            <Border x:Name="Root"
+                    Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="{DynamicResource Pencil.RadiusSm}">
+              <Grid>
+                <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
+                              Padding="{TemplateBinding Padding}"
+                              HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"
+                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                <TextBlock x:Name="PlaceholderText"
+                           Text="{Binding Path=(ctl:Placeholder.Text), RelativeSource={RelativeSource TemplatedParent}}"
+                           Foreground="{DynamicResource Pencil.TextLight}"
+                           Margin="{TemplateBinding Padding}"
+                           VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                           IsHitTestVisible="False" Visibility="Collapsed" TextTrimming="CharacterEllipsis" />
+              </Grid>
+            </Border>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="Text" Value="">
+              <Setter TargetName="PlaceholderText" Property="Visibility" Value="Visible" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+              <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+              <Setter TargetName="Halo" Property="BorderBrush" Value="{DynamicResource Pencil.FocusRing}" />
+            </Trigger>
+            <Trigger Property="Validation.HasError" Value="True">
+              <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Pencil.Danger}" />
+            </Trigger>
+            <Trigger Property="ctl:FormField.HasError" Value="True">
+              <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Pencil.Danger}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.45" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+    <Style.Triggers>
+      <Trigger Property="AcceptsReturn" Value="True">
+        <Setter Property="Padding" Value="8" />
+        <Setter Property="VerticalContentAlignment" Value="Top" />
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+
+  <Style TargetType="PasswordBox">
+    <Setter Property="Background" Value="{DynamicResource Pencil.Surface}" />
+    <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.BorderStrong}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="MinHeight" Value="{DynamicResource Pencil.ControlHeight}" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="CaretBrush" Value="{DynamicResource Pencil.TextMain}" />
+    <Setter Property="SelectionBrush" Value="{DynamicResource Pencil.Primary}" />
+    <Setter Property="SelectionTextBrush" Value="{DynamicResource Pencil.OnPrimary}" />
+    <Setter Property="SelectionOpacity" Value="0.55" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="ctl:Placeholder.TrackPassword" Value="True" />
+    <Setter Property="Validation.ErrorTemplate" Value="{StaticResource Ui.EmptyErrorTemplate}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="PasswordBox">
+          <Grid SnapsToDevicePixels="True">
+            <Border x:Name="Halo" Margin="-2" BorderThickness="2" BorderBrush="Transparent"
+                    CornerRadius="8" IsHitTestVisible="False" />
+            <Border x:Name="Root"
+                    Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="{DynamicResource Pencil.RadiusSm}">
+              <Grid>
+                <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
+                              Padding="{TemplateBinding Padding}"
+                              HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"
+                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                <TextBlock x:Name="PlaceholderText"
+                           Text="{Binding Path=(ctl:Placeholder.Text), RelativeSource={RelativeSource TemplatedParent}}"
+                           Foreground="{DynamicResource Pencil.TextLight}"
+                           Margin="{TemplateBinding Padding}"
+                           VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                           IsHitTestVisible="False" Visibility="Collapsed" TextTrimming="CharacterEllipsis" />
+              </Grid>
+            </Border>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="ctl:Placeholder.HasPassword" Value="False">
+              <Setter TargetName="PlaceholderText" Property="Visibility" Value="Visible" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+              <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+              <Setter TargetName="Halo" Property="BorderBrush" Value="{DynamicResource Pencil.FocusRing}" />
+            </Trigger>
+            <Trigger Property="Validation.HasError" Value="True">
+              <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Pencil.Danger}" />
+            </Trigger>
+            <Trigger Property="ctl:FormField.HasError" Value="True">
+              <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Pencil.Danger}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.45" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- Bare toggle used inside other templates (no implicit-style padding/height) -->
+  <Style x:Key="Ui.ToggleButton.Bare" TargetType="ToggleButton">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="ClickMode" Value="Press" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+
+  <!-- ComboBox toggle: draws the box and the chevron at the end edge -->
+  <ControlTemplate x:Key="Ui.ComboBoxToggleTemplate" TargetType="ToggleButton">
+    <Border x:Name="Root"
+            Background="{TemplateBinding Background}"
+            BorderBrush="{TemplateBinding BorderBrush}"
+            BorderThickness="{TemplateBinding BorderThickness}"
+            CornerRadius="{DynamicResource Pencil.RadiusSm}"
+            SnapsToDevicePixels="True">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="28" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Grid.Column="1" Text="&#xE70D;"
+                   FontFamily="{DynamicResource Pencil.FontIcons}" FontSize="12"
+                   Foreground="{DynamicResource Pencil.TextMuted}"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+    <ControlTemplate.Triggers>
+      <Trigger Property="IsMouseOver" Value="True">
+        <Setter TargetName="Root" Property="Background" Value="{DynamicResource Pencil.SurfaceAlt}" />
+      </Trigger>
+    </ControlTemplate.Triggers>
+  </ControlTemplate>
+
+  <Style x:Key="Ui.ComboBoxItemStyle" TargetType="ComboBoxItem">
+    <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="MinHeight" Value="{DynamicResource Pencil.ControlHeight}" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ComboBoxItem">
+          <Border x:Name="Root" Background="{TemplateBinding Background}"
+                  Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True"
+                  CornerRadius="4">
+            <ContentPresenter Content="{TemplateBinding Content}"
+                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                              ContentTemplateSelector="{TemplateBinding ContentTemplateSelector}"
+                              ContentStringFormat="{TemplateBinding ContentStringFormat}"
+                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsHighlighted" Value="True">
+              <Setter TargetName="Root" Property="Background" Value="{DynamicResource Pencil.SurfaceAlt}" />
+            </Trigger>
+            <Trigger Property="IsSelected" Value="True">
+              <Setter TargetName="Root" Property="Background" Value="{DynamicResource Pencil.PrimaryMist}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.45" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style TargetType="ComboBoxItem" BasedOn="{StaticResource Ui.ComboBoxItemStyle}" />
+
+  <Style TargetType="ComboBox">
+    <Setter Property="Background" Value="{DynamicResource Pencil.Surface}" />
+    <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.BorderStrong}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="MinHeight" Value="{DynamicResource Pencil.ControlHeight}" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="MaxDropDownHeight" Value="320" />
+    <Setter Property="ScrollViewer.CanContentScroll" Value="True" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="Validation.ErrorTemplate" Value="{StaticResource Ui.EmptyErrorTemplate}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ComboBox">
+          <Grid SnapsToDevicePixels="True">
+            <Border x:Name="Halo" Margin="-2" BorderThickness="2" BorderBrush="Transparent"
+                    CornerRadius="8" IsHitTestVisible="False" />
+            <ToggleButton x:Name="ToggleButton"
+                          Style="{StaticResource Ui.ToggleButton.Bare}"
+                          Template="{StaticResource Ui.ComboBoxToggleTemplate}"
+                          Background="{TemplateBinding Background}"
+                          BorderBrush="{TemplateBinding BorderBrush}"
+                          BorderThickness="{TemplateBinding BorderThickness}"
+                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" />
+            <Grid Margin="0,0,28,0" IsHitTestVisible="False">
+              <ContentPresenter x:Name="ContentSite" IsHitTestVisible="False"
+                                Content="{TemplateBinding SelectionBoxItem}"
+                                ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
+                                ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"
+                                Margin="{TemplateBinding Padding}"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+              <TextBlock x:Name="PlaceholderText"
+                         Text="{Binding Path=(ctl:Placeholder.Text), RelativeSource={RelativeSource TemplatedParent}}"
+                         Foreground="{DynamicResource Pencil.TextLight}"
+                         Margin="{TemplateBinding Padding}"
+                         HorizontalAlignment="Left"
+                         VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                         IsHitTestVisible="False" Visibility="Collapsed" TextTrimming="CharacterEllipsis" />
+            </Grid>
+            <TextBox x:Name="PART_EditableTextBox" Style="{x:Null}"
+                     Margin="1,1,29,1" Padding="{TemplateBinding Padding}"
+                     Background="Transparent" BorderThickness="0"
+                     Foreground="{TemplateBinding Foreground}"
+                     CaretBrush="{DynamicResource Pencil.TextMain}"
+                     VerticalContentAlignment="Center"
+                     Focusable="True" Visibility="Collapsed"
+                     IsReadOnly="{TemplateBinding IsReadOnly}" />
+            <Popup x:Name="PART_Popup" Placement="Bottom"
+                   IsOpen="{TemplateBinding IsDropDownOpen}"
+                   AllowsTransparency="True" Focusable="False"
+                   PopupAnimation="Slide">
+              <Grid x:Name="DropDown" MinWidth="{TemplateBinding ActualWidth}"
+                    MaxHeight="{TemplateBinding MaxDropDownHeight}" SnapsToDevicePixels="True">
+                <Border Margin="0,2,0,0" Padding="4"
+                        Background="{DynamicResource Pencil.Surface}"
+                        BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="1"
+                        CornerRadius="{DynamicResource Pencil.RadiusSm}">
+                  <ScrollViewer SnapsToDevicePixels="True">
+                    <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained" />
+                  </ScrollViewer>
+                </Border>
+              </Grid>
+            </Popup>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="SelectedIndex" Value="-1">
+              <Setter TargetName="PlaceholderText" Property="Visibility" Value="Visible" />
+            </Trigger>
+            <Trigger Property="IsEditable" Value="True">
+              <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible" />
+              <Setter TargetName="ContentSite" Property="Visibility" Value="Hidden" />
+              <Setter TargetName="PlaceholderText" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions>
+                <Condition Property="IsEditable" Value="True" />
+                <Condition Property="Text" Value="" />
+              </MultiTrigger.Conditions>
+              <Setter TargetName="PlaceholderText" Property="Visibility" Value="Visible" />
+            </MultiTrigger>
+            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+              <Setter TargetName="ToggleButton" Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+              <Setter TargetName="Halo" Property="BorderBrush" Value="{DynamicResource Pencil.FocusRing}" />
+            </Trigger>
+            <Trigger Property="Validation.HasError" Value="True">
+              <Setter TargetName="ToggleButton" Property="BorderBrush" Value="{DynamicResource Pencil.Danger}" />
+            </Trigger>
+            <Trigger Property="ctl:FormField.HasError" Value="True">
+              <Setter TargetName="ToggleButton" Property="BorderBrush" Value="{DynamicResource Pencil.Danger}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.45" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+</ResourceDictionary>

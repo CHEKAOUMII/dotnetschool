@@ -5,6 +5,10 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using Pencil2.App.Navigation;
+#if DEBUG
+using System.Windows.Input;
+using Pencil2.UI.Gallery;
+#endif
 
 namespace Pencil2.App.Shell;
 
@@ -17,9 +21,28 @@ public partial class ShellWindow : Window
         _shutdown = shutdown;
         InitializeComponent();
         RegisterPageTemplates();
+#if DEBUG
+        PreviewKeyDown += OnPreviewKeyDown;
+#endif
     }
 
     private ShellViewModel? ViewModel => DataContext as ShellViewModel;
+
+#if DEBUG
+    private void OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.G && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
+        {
+            var gallery = new GalleryWindow(ViewModel?.Themes)
+            {
+                Owner = this,
+                ShowInTaskbar = false,
+            };
+            gallery.Show();
+            e.Handled = true;
+        }
+    }
+#endif
 
     private async void OnClosing(object? sender, CancelEventArgs e)
     {

@@ -12,18 +12,18 @@ public static partial class AbsenceMonth
 {
     public const string AnnualCanonical = "سنوي";
 
-    /// <summary>Throws <see cref="ArgumentException"/> when invalid; empty is allowed (date may carry the row).</summary>
-    public static void Validate(string? value)
+    /// <summary>Checks whether the month value is valid (empty is allowed).</summary>
+    public static bool IsValid(string? value)
     {
         string text = (value ?? string.Empty).Trim();
         if (text.Length == 0)
         {
-            return;
+            return true;
         }
 
         if (AnnualPattern().IsMatch(text))
         {
-            return;
+            return true;
         }
 
         if (PlainNumberPattern().IsMatch(text))
@@ -31,7 +31,7 @@ public static partial class AbsenceMonth
             int n = int.Parse(text, CultureInfo.InvariantCulture);
             if (n is >= 1 and <= 12)
             {
-                return;
+                return true;
             }
         }
         else if (YearMonthPattern().IsMatch(text))
@@ -39,11 +39,20 @@ public static partial class AbsenceMonth
             int monthNum = int.Parse(text.AsSpan(5, 2), CultureInfo.InvariantCulture);
             if (monthNum is >= 1 and <= 12)
             {
-                return;
+                return true;
             }
         }
 
-        throw new ArgumentException("month: صيغة الشهر غير صحيحة (رقم 1-12 أو YYYY-MM أو «سنوي»)", nameof(value));
+        return false;
+    }
+
+    /// <summary>Throws <see cref="ArgumentException"/> when invalid; empty is allowed (date may carry the row).</summary>
+    public static void Validate(string? value)
+    {
+        if (!IsValid(value))
+        {
+            throw new ArgumentException("month: صيغة الشهر غير صحيحة (رقم 1-12 أو YYYY-MM أو «سنوي»)", nameof(value));
+        }
     }
 
     /// <summary>

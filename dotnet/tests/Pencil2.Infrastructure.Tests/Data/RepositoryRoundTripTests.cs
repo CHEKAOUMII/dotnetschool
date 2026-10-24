@@ -79,6 +79,73 @@ public sealed class RepositoryRoundTripTests
     }
 
     [Fact]
+    public async Task SoftDeleteOneStudentCascadesAbsencesAndLetters()
+    {
+        (Pencil2DbContextFactory factory, string dbPath) = await CreateDatabaseAsync();
+        try
+        {
+            EfStudentRepository students = new(factory);
+            long id = await students.InsertAsync(NewStudent("ST-DEL", section: "S1"));
+            EfAbsenceRepository absences = new(factory);
+            Assert.Equal(1, await absences.UpsertAsync(new Absence
+            {
+                StudentCode = "ST-DEL",
+                Month = "2025-10",
+                AbsenceType = AbsenceType.Unjustified,
+                Hours = 3,
+                SchoolYear = "2025-2026",
+                CycleCode = "C",
+            }));
+            EfCorrespondenceRepository letters = new(factory);
+            Assert.True(await letters.InsertAsync(new CorrespondenceLetter
+            {
+                StudentCode = "ST-DEL",
+                LetterType = "convocation",
+                SchoolYear = "2025-2026",
+                CycleCode = "C",
+            }) > 0);
+            Assert.Equal(3, (await absences.GetStatsAsync("2025-2026", "C")).TotalHours);
+
+            Assert.Equal(1, await students.SoftDeleteByIdAsync(id, "C"));
+
+            Assert.Empty(await absences.ListByYearAsync("2025-2026", "C"));
+            Assert.Empty(await letters.ListByYearAsync("2025-2026", "C"));
+            Assert.Equal(0, (await absences.GetStatsAsync("2025-2026", "C")).TotalHours);
+        }
+        finally
+        {
+            DeleteDatabase(dbPath);
+        }
+    }
+
+    [Theory]
+    [InlineData("50%", "A50%B")]
+    [InlineData("a_b", "A_B_C")]
+    [InlineData("[x", "A[X")]
+    public async Task StudentSearchTreatsLikeWildcardsAsLiteralText(string term, string literalCode)
+    {
+        (Pencil2DbContextFactory factory, string dbPath) = await CreateDatabaseAsync();
+        try
+        {
+            EfStudentRepository students = new(factory);
+            await students.InsertAsync(NewStudent(literalCode, section: "S1"));
+            // Decoys that only match if % or _ is interpreted as a wildcard.
+            await students.InsertAsync(NewStudent("A50ZZB", section: "S1"));
+            await students.InsertAsync(NewStudent("AXBYC", section: "S1"));
+
+            IReadOnlyList<Student> rows = await students.SearchAsync(
+                "2025-2026", "C", string.Empty, string.Empty, term);
+
+            Student row = Assert.Single(rows);
+            Assert.Equal(literalCode, row.Code);
+        }
+        finally
+        {
+            DeleteDatabase(dbPath);
+        }
+    }
+
+    [Fact]
     public async Task StudentStatusBulkRoundTrip()
     {
         (Pencil2DbContextFactory factory, string dbPath) = await CreateDatabaseAsync();

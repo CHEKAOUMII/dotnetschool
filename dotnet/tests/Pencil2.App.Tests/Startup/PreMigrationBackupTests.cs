@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Pencil2.App.Services;
 using Pencil2.App.Settings;
 using Pencil2.App.Startup;
+using Pencil2.Domain.Common;
 using Pencil2.Infrastructure.Backup;
 using Pencil2.Infrastructure.Encryption;
 using Xunit;
@@ -88,8 +89,9 @@ public sealed class PreMigrationBackupTests
             byte[] key = provider.GetRequiredService<DatabaseKeySource>().Key!;
             await MakeBaselinePendingAsync(Path.Combine(dir, "pencil2.db"), key);
 
-            InvalidOperationException failure = await Assert.ThrowsAsync<InvalidOperationException>(
+            BusinessRuleException failure = await Assert.ThrowsAsync<BusinessRuleException>(
                 () => startup.MigrateAsync());
+            Assert.Equal("PRE_MIGRATION_BACKUP_FAILED", failure.Code);
             Assert.IsType<IOException>(failure.InnerException);
         }
         finally

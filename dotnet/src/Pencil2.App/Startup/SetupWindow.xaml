@@ -4,7 +4,8 @@
         xmlns:views="clr-namespace:Pencil2.App.Settings.Views"
         Title="الإعداد الأولي" Width="620" Height="620"
         WindowStartupLocation="CenterScreen"
+        Style="{StaticResource Ui.Window}"
         FlowDirection="RightToLeft"
-        Background="{StaticResource Pencil.Surface}" Foreground="{StaticResource Pencil.TextMain}">
+        Background="{DynamicResource Pencil.Surface}" Foreground="{DynamicResource Pencil.TextMain}">
   <views:SetupView x:Name="Setup" />
 </Window>

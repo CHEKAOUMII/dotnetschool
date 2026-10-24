@@ -1,24 +1,72 @@
 <UserControl x:Class="Pencil2.App.Exams.Views.ExamsRoomsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <StackPanel Margin="16">
-    <TextBlock Text="قاعات الامتحانات" FontSize="18" FontWeight="Bold" Margin="0,0,0,12" />
-    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-      <TextBlock Text="الحصة:" VerticalAlignment="Center" Margin="0,0,6,0" />
-      <TextBlock Text="{Binding SelectedSession.Label}" VerticalAlignment="Center" Margin="0,0,16,0" />
-      <TextBlock Text="التاريخ:" VerticalAlignment="Center" Margin="0,0,6,0" />
-      <TextBlock Text="{Binding SelectedSession.Date}" VerticalAlignment="Center" Margin="0,0,16,0" />
-      <TextBlock Text="المادة:" VerticalAlignment="Center" Margin="0,0,6,0" />
-      <TextBlock Text="{Binding SelectedSession.Subject}" VerticalAlignment="Center" Margin="0,0,16,0" />
-      <Button Content="تحميل" Command="{Binding LoadCommand}" Padding="16,4" />
-    </StackPanel>
-    <DataGrid ItemsSource="{Binding Invitations}" AutoGenerateColumns="False" IsReadOnly="True" MinHeight="200">
-      <DataGrid.Columns>
-        <DataGridTextColumn Header="الأستاذ" Binding="{Binding TeacherName}" Width="*" />
-        <DataGridTextColumn Header="القاعة" Binding="{Binding RoomId}" Width="Auto" />
-        <DataGridCheckBoxColumn Header="مقبول" Binding="{Binding Accepted}" Width="Auto" />
-        <DataGridTextColumn Header="تاريخ الإرسال" Binding="{Binding SentAt}" Width="Auto" />
-      </DataGrid.Columns>
-    </DataGrid>
-  </StackPanel>
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="urn:pencil2-ui"
+             FlowDirection="RightToLeft"
+             FontFamily="{DynamicResource Pencil.FontMain}">
+  <ui:PageScaffold Title="قاعات الامتحانات"
+                   Subtitle="دعوات الأساتذة لمراقبة الحصص الامتحانية وقاعاتها">
+    <ui:PageScaffold.Actions>
+      <Button Style="{StaticResource Ui.Button.Toolbar}"
+              Command="{Binding LoadCommand}"
+              AutomationProperties.Name="تحميل دعوات قاعات الامتحانات">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Text="{x:Static ui:Icons.Refresh}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+          <TextBlock Text="تحميل" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+    </ui:PageScaffold.Actions>
+
+    <ui:PageScaffold.Filters>
+      <WrapPanel Orientation="Horizontal">
+        <ui:FormField Label="الحصة" Width="240" Margin="0,0,12,12">
+          <TextBlock Text="{Binding SelectedSession.Label}"
+                     Style="{StaticResource Ui.Text.Body}"
+                     TextTrimming="CharacterEllipsis" />
+        </ui:FormField>
+        <ui:FormField Label="التاريخ" Width="160" Margin="0,0,12,12">
+          <TextBlock Text="{Binding SelectedSession.Date, StringFormat={}{0:dd/MM/yyyy}}"
+                     Style="{StaticResource Ui.Text.Body}"
+                     FlowDirection="LeftToRight" />
+        </ui:FormField>
+        <ui:FormField Label="المادة" Width="200" Margin="0,0,12,12">
+          <TextBlock Text="{Binding SelectedSession.Subject}"
+                     Style="{StaticResource Ui.Text.Body}"
+                     TextTrimming="CharacterEllipsis" />
+        </ui:FormField>
+      </WrapPanel>
+    </ui:PageScaffold.Filters>
+
+    <ui:StateView IsBusy="{Binding IsBusy}"
+                  BusyText="جارٍ تحميل دعوات القاعات…"
+                  IsEmpty="{Binding IsEmpty}"
+                  EmptyIcon="{x:Static ui:Icons.People}"
+                  EmptyTitle="لا توجد دعوات مراقبة"
+                  EmptyText="لم تُرسل أي دعوات إلى الأساتذة لهذه الحصة بعد."
+                  RetryCommand="{Binding LoadCommand}">
+      <DataGrid ItemsSource="{Binding Invitations}"
+                AutoGenerateColumns="False"
+                CanUserAddRows="False"
+                IsReadOnly="True"
+                SelectionMode="Single"
+                AutomationProperties.Name="جدول دعوات مراقبة قاعات الامتحانات">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="الأستاذ" Binding="{Binding TeacherName}" Width="*"
+                              ElementStyle="{StaticResource Ui.Text.Body}" />
+          <DataGridTextColumn Header="القاعة" Binding="{Binding RoomId}" Width="Auto"
+                              ElementStyle="{StaticResource Ui.Cell.Number}" />
+          <DataGridCheckBoxColumn Header="مقبول" Binding="{Binding Accepted}" Width="Auto">
+            <DataGridCheckBoxColumn.ElementStyle>
+              <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+                <Setter Property="HorizontalAlignment" Value="Center" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+              </Style>
+            </DataGridCheckBoxColumn.ElementStyle>
+          </DataGridCheckBoxColumn>
+          <DataGridTextColumn Header="تاريخ الإرسال" Binding="{Binding SentAt, StringFormat={}{0:dd/MM/yyyy HH:mm}}" Width="Auto"
+                              ElementStyle="{StaticResource Ui.Cell.Number}" />
+        </DataGrid.Columns>
+      </DataGrid>
+    </ui:StateView>
+  </ui:PageScaffold>
 </UserControl>

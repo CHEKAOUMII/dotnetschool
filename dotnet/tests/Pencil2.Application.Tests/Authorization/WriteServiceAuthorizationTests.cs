@@ -22,6 +22,9 @@ public sealed class WriteServiceAuthorizationTests
     private static readonly ActorContext Writer =
         new(11, CycleCodes.Collegial, new HashSet<string> { Roles.Teacher });
 
+    private static readonly ActorContext Principal =
+        new(13, CycleCodes.Collegial, new HashSet<string> { Roles.Principal });
+
     private static readonly ActorContext CyclelessWriter =
         new(12, " ", new HashSet<string> { Roles.Teacher });
 
@@ -329,20 +332,23 @@ public sealed class WriteServiceAuthorizationTests
     }
 
     [Fact]
-    public async Task SettingsWritesFollowAdminAndWritePolicies()
+    public async Task SettingsWritesFollowTheSchoolSettingsCapability()
     {
         var store = new CountingSettingsStore();
         var viewer = new SettingsMinService(store, new StubActorProvider(Viewer));
-        var writer = new SettingsMinService(store, new StubActorProvider(Writer));
+        var teacher = new SettingsMinService(store, new StubActorProvider(Writer));
+        var principal = new SettingsMinService(store, new StubActorProvider(Principal));
 
         await ForbiddenAsync(() => viewer.SetAsync(AllowedSettingsKeys.SchoolYear, "2025/2026"));
         await ForbiddenAsync(() => viewer.SetSchoolYearAsync("2026/2027"));
-        await ForbiddenAsync(() => writer.SetAsync(AllowedSettingsKeys.SchoolYear, "2025/2026"));
+        await ForbiddenAsync(() => teacher.SetAsync(AllowedSettingsKeys.SchoolYear, "2025/2026"));
+        await ForbiddenAsync(() => teacher.SetSchoolYearAsync("2026/2027"));
 
         Assert.Equal(0, store.Writes);
 
-        await writer.SetSchoolYearAsync("2026/2027");
-        Assert.Equal(1, store.Writes);
+        await principal.SetAsync(AllowedSettingsKeys.SchoolYear, "2025/2026");
+        await principal.SetSchoolYearAsync("2026/2027");
+        Assert.Equal(2, store.Writes);
     }
 
     // ------------------------------------------------------------- user admin

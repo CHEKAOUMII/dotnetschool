@@ -5,6 +5,8 @@ Goal: one shared design system (tokens, typography, control styles, components, 
 
 Scope of this plan: Phases 0–5 (design system plus pilot). Phase 6 (rollout to the remaining screens) is outlined so the guard tests and allowlists are set up for it, but it is executed later.
 
+Status (2026-10-23): Phases 0–6 implemented. All App views are migrated, `Pencil.Accent` is removed, and the design-rule allowlist contains only the permanent `D-UI-SHELL` entry. Pending: the user's visual review in both themes (CHECKPOINT 2/3).
+
 ---
 
 ## 1. Current state (verified 2026-10-21)
@@ -425,10 +427,10 @@ Rewrite `src/Pencil2.App/ImportCenter/Views/ImportCenterView.xaml` on the system
 |---|---|
 | Title + description TextBlocks (36–37) | `ui:PageScaffold Title="مركز الاستيراد" Subtitle="…"` |
 | Workflow hint border `#EFF6FF` (40–45) | `ui:InfoBar Severity="Info"` |
-| Type cards `CardBorderStyle` (9–29, 48–85) | `Ui.Button.Card` items in a WrapPanel (keyboard-focusable, `Command=SelectCardCommand`), `ui:Selection.IsSelected="{Binding IsSelected}"`, title `Ui.Text.BodyStrong`, description `Ui.Text.Caption`, count `Ui.Chip.Neutral`, disabled reason `Ui.Text.Caption` in Danger. Note: `SelectCardCommand` does not exist on the VM today (known review finding). Keep the binding and add a `D-UI-P5` note in the phase summary; do not implement the command |
+| Type cards `CardBorderStyle` (9–29, 48–85) | `Ui.Button.Card` items in a WrapPanel (keyboard-focusable, `Command=SelectCardCommand`), `ui:Selection.IsSelected="{Binding IsSelected}"`, title `Ui.Text.BodyStrong`, description `Ui.Text.Caption`, count `Ui.Chip.Neutral`, disabled reason `Ui.Text.Caption` in Danger. Note: `SelectCardCommand` exists on the VM (`ImportCenterViewModel.cs:87-100,287`). |
 | Drop area (88–102) | `Ui.DropZone`; buttons: "اختيار ملف…" `Ui.Button.Primary` with `Icons.Document`, "معاينة وتدقيق" default, "حذف البيانات" `Ui.Button.DangerOutline` |
 | Stale warning `#FEF3C7` (105–113) | `ui:InfoBar Severity="Warning"` with the CheckBox as content |
-| Review panel (116–165) | `Ui.Card`; chips `Ui.Chip.Neutral/Success/Danger`; actions: Export and Copy as default buttons, "اعتماد وحفظ" `Ui.Button.Primary` as the last button at the end edge; filter `ui:SearchBox`; rejects grid uses implicit DataGrid styles with `Ui.Cell.Number` for the row number |
+| Review panel (116–165) | `Ui.Card`; chips `Ui.Chip.Neutral/Success/Danger`; actions: Export and Copy as default buttons, "اعتماد الاستيراد" `Ui.Button.Primary` as the last button at the end edge; filter `ui:SearchBox`; rejects grid uses implicit DataGrid styles with `Ui.Cell.Number` for the row number |
 | Departed students panel (from 168) | `ui:InfoBar Severity="Warning"` or `Ui.Card` with warning chip, depending on content density |
 | Busy overlay `#80000000` (221–225) | `ui:StateView Mode="Overlay" IsBusy="{Binding IsBusy}" BusyText="جاري معالجة وتدقيق البيانات…"` |
 
@@ -504,7 +506,7 @@ Tables
 - Row height 36 (44 when rows have avatars). No zebra striping; hover and selection highlights instead.
 - Text columns align to the start; numbers, dates, codes and counts are centered and LTR. The header uses the same alignment as its column.
 - Paging is 20 rows per page with `PagerControl` at the bottom, showing "عرض 1–20 من N".
-- Date format per the CHECKPOINT 1 decision, the same everywhere.
+- Date format: dd/MM/yyyy everywhere per the CHECKPOINT 1 decision (all 5 views, 2 hints, and print converted to dd/MM/yyyy).
 
 Keyboard and accessibility
 - Every interactive element is reachable with Tab in visual reading order and shows the focus ring.
@@ -513,7 +515,7 @@ Keyboard and accessibility
 - Contrast follows 5.1.1. Never convey state by color alone; pair it with an icon or text.
 - Full WCAG conformance needs manual testing with assistive technology; these rules cover the basics only.
 
-Glossary (to be confirmed at CHECKPOINT 1)
+Glossary (approved at CHECKPOINT 1)
 
 | Action | Arabic label | Notes |
 |---|---|---|

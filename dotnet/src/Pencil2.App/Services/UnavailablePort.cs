@@ -3,10 +3,11 @@
 // pages for unfinished modules open and show an error instead of crashing the host
 // at DI resolution. Remove an entry from AppComposition as its adapter lands.
 using System.Reflection;
+using Pencil2.Domain.Common;
 
 namespace Pencil2.App.Services;
 
-public sealed class ModuleNotAvailableException : InvalidOperationException
+public sealed class ModuleNotAvailableException : UserFacingException
 {
     public ModuleNotAvailableException(string port)
         : base($"الوحدة غير متاحة بعد: {port} (لم يتم تنفيذ طبقة البيانات).")
@@ -15,6 +16,8 @@ public sealed class ModuleNotAvailableException : InvalidOperationException
     }
 
     public string Port { get; }
+
+    public override string? Code => "MODULE_NOT_AVAILABLE";
 }
 
 public class UnavailablePort : DispatchProxy

@@ -1,8 +1,10 @@
 // Ports js/message-system.js (showConfirm + validation) and the toast API
 // (showToast + loading toast in js/notifications.js).
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Threading;
+using Pencil2.App.Common.Errors;
+using Pencil2.UI.Controls;
+using Serilog;
 
 namespace Pencil2.App.Services;
 
@@ -67,8 +69,8 @@ public interface IMessageService
 
 /// <summary>
 /// WPF message service. Toasts are published as events for the shell to
-/// render; Confirm/Action dialogs are code-built modal windows (RTL, focus
-/// restore, Esc to dismiss) so no extra XAML files are needed.
+/// render; Confirm/Action dialogs use the shared <see cref="DialogWindow"/>
+/// (RTL, Esc to dismiss, focus restore).
 /// </summary>
 public sealed class WpfMessageService : IMessageService
 {
@@ -79,11 +81,57 @@ public sealed class WpfMessageService : IMessageService
         _localizer = localizer;
     }
 
+    internal Action<string, MessageSeverity>? NoSurfaceFallback { get; set; }
+    public void EnableDialogFallback() => NoSurfaceFallback = ShowFallbackDialog;
+
     public event EventHandler<(string Message, MessageSeverity Severity)>? ToastRaised;
     public event EventHandler<IReadOnlyList<FieldValidation>>? ValidationReported;
 
-    public void Toast(string message, MessageSeverity severity = MessageSeverity.Info) =>
-        ToastRaised?.Invoke(this, (message, severity));
+    public void Toast(string message, MessageSeverity severity = MessageSeverity.Info)
+    {
+        var handler = ToastRaised;
+        if (handler != null)
+        {
+            handler.Invoke(this, (message, severity));
+        }
+        else if (severity is MessageSeverity.Warning or MessageSeverity.Error)
+        {
+            NoSurfaceFallback?.Invoke(message, severity);
+        }
+        else
+        {
+            Log.Debug("Dropped toast before shell: {Severity} {Message}", severity, message);
+        }
+    }
+
+    private void ShowFallbackDialog(string message, MessageSeverity severity)
+    {
+        if (severity is MessageSeverity.Info or MessageSeverity.Success)
+        {
+            Log.Debug("Dropped toast before shell: {Severity} {Message}", severity, message);
+            return;
+        }
+
+        if (severity is MessageSeverity.Warning or MessageSeverity.Error)
+        {
+            RunOnUi(() =>
+            {
+                DialogSeverity dialogSeverity = severity == MessageSeverity.Error ? DialogSeverity.Danger : DialogSeverity.Warning;
+                string title = severity == MessageSeverity.Error
+                    ? _localizer.GetString(KnownFailureKeys.DialogErrorTitle)
+                    : _localizer.GetString(KnownFailureKeys.DialogWarningTitle);
+                var dialog = CreateDialog();
+                dialog.Configure(
+                    title,
+                    message,
+                    detail: null,
+                    dialogSeverity,
+                    wide: false,
+                    [new DialogButton(_localizer.GetString("DialogConfirmInfo"), Primary: true, IsDefault: true, IsCancel: true)]);
+                dialog.ShowDialog();
+            });
+        }
+    }
 
     public ILoadingHandle Loading(string message) => new LoadingHandle(this, message);
 
@@ -92,62 +140,138 @@ public sealed class WpfMessageService : IMessageService
 
     public Task<ConfirmResult> ConfirmAsync(ConfirmRequest request, CancellationToken ct = default)
     {
+        if (ct.IsCancellationRequested)
+        {
+            return Task.FromResult(new ConfirmResult(false, null, true));
+        }
+
         var tcs = new TaskCompletionSource<ConfirmResult>();
         RunOnUi(() =>
         {
-            var (dialog, input) = BuildDialog(request.Title, request.Message, request.Detail, request.Wide, request.RequireInput);
-            string confirmText = request.ConfirmText ?? DefaultConfirmText(request.Type);
-            string cancelText = request.CancelText ?? _localizer.GetString("Dialog.Cancel");
-            var (ok, cancel) = AddButtons(dialog, confirmText, cancelText, request.Type);
-            if (request.RequireInput)
+            if (ct.IsCancellationRequested)
             {
-                input!.Text = request.InputValue ?? string.Empty;
-                input.ToolTip = request.InputPlaceholder;
-                ok.IsEnabled = !string.IsNullOrWhiteSpace(input.Text);
-                input.TextChanged += (_, _) => ok.IsEnabled = !string.IsNullOrWhiteSpace(input.Text);
+                tcs.TrySetResult(new ConfirmResult(false, null, true));
+                return;
             }
 
-            var result = new ConfirmResult(false, null, true);
-            ok.Click += (_, _) =>
+            var dialog = CreateDialog();
+            string confirmText = request.ConfirmText ?? DefaultConfirmText(request.Type);
+            string cancelText = request.CancelText ?? _localizer.GetString("DialogCancel");
+            bool danger = request.Type == ConfirmType.Danger;
+            dialog.Configure(
+                request.Title,
+                request.Message,
+                request.Detail,
+                ToSeverity(request.Type),
+                request.Wide,
+                [
+                    // Reading order (RTL): Primary first (right), Cancel second (left).
+                    new DialogButton(confirmText, Primary: !danger, Danger: danger, IsDefault: true),
+                    new DialogButton(cancelText, IsCancel: true),
+                ],
+                request.RequireInput,
+                request.InputPlaceholder,
+                request.InputValue);
+
+            dialog.Closed += (_, _) =>
             {
-                result = new ConfirmResult(true, request.RequireInput ? input!.Text : null, false);
-                dialog.DialogResult = true;
+                bool confirmed = dialog.SelectedButtonIndex == 0;
+                tcs.TrySetResult(confirmed
+                    ? new ConfirmResult(true, request.RequireInput ? dialog.InputText : null, false)
+                    : new ConfirmResult(false, null, true));
             };
-            cancel.Click += (_, _) => dialog.DialogResult = false;
-            dialog.Closed += (_, _) => tcs.TrySetResult(result);
-            using (ct.Register(() => RunOnUi(() => dialog.Close())))
+
+            using (ct.Register(() => RunOnUi(() =>
             {
-                dialog.ShowDialog();
+                try
+                {
+                    dialog.Close();
+                }
+                catch (InvalidOperationException)
+                {
+                    // already closing
+                }
+            })))
+            {
+                if (!ct.IsCancellationRequested)
+                {
+                    try
+                    {
+                        dialog.ShowDialog();
+                    }
+                    catch (InvalidOperationException) when (ct.IsCancellationRequested)
+                    {
+                    }
+                }
             }
+
+            tcs.TrySetResult(new ConfirmResult(false, null, true));
         });
         return tcs.Task;
     }
 
     public Task<int> ActionAsync(ActionRequest request, CancellationToken ct = default)
     {
+        if (ct.IsCancellationRequested)
+        {
+            return Task.FromResult(-1);
+        }
+
         var tcs = new TaskCompletionSource<int>();
         RunOnUi(() =>
         {
-            var (dialog, _) = BuildDialog(request.Title, request.Message, request.Detail, Wide: false);
-            var panel = (StackPanel)dialog.Tag;
-            int chosen = -1;
-            for (int i = 0; i < request.Buttons.Count; i++)
+            if (ct.IsCancellationRequested)
             {
-                int index = i;
-                var button = new Button { Content = request.Buttons[i], MinWidth = 96, Margin = new Thickness(4) };
-                button.Click += (_, _) =>
-                {
-                    chosen = index;
-                    dialog.DialogResult = true;
-                };
-                panel.Children.Add(button);
+                tcs.TrySetResult(-1);
+                return;
             }
 
-            dialog.Closed += (_, _) => tcs.TrySetResult(chosen);
-            using (ct.Register(() => RunOnUi(() => dialog.Close())))
+            var dialog = CreateDialog();
+            var buttons = new List<DialogButton>(request.Buttons.Count);
+            for (int i = 0; i < request.Buttons.Count; i++)
             {
-                dialog.ShowDialog();
+                bool emphasis = i == 0;
+                buttons.Add(new DialogButton(
+                    request.Buttons[i],
+                    Primary: emphasis && request.Type != ConfirmType.Danger,
+                    Danger: emphasis && request.Type == ConfirmType.Danger,
+                    IsDefault: emphasis));
             }
+
+            dialog.Configure(
+                request.Title,
+                request.Message,
+                request.Detail,
+                ToSeverity(request.Type),
+                wide: false,
+                buttons);
+
+            dialog.Closed += (_, _) => tcs.TrySetResult(dialog.SelectedButtonIndex);
+            using (ct.Register(() => RunOnUi(() =>
+            {
+                try
+                {
+                    dialog.Close();
+                }
+                catch (InvalidOperationException)
+                {
+                    // already closing
+                }
+            })))
+            {
+                if (!ct.IsCancellationRequested)
+                {
+                    try
+                    {
+                        dialog.ShowDialog();
+                    }
+                    catch (InvalidOperationException) when (ct.IsCancellationRequested)
+                    {
+                    }
+                }
+            }
+
+            tcs.TrySetResult(-1);
         });
         return tcs.Task;
     }
@@ -159,79 +283,29 @@ public sealed class WpfMessageService : IMessageService
         _ => _localizer.GetString("DialogConfirmInfo"),
     };
 
-    private static (Window Dialog, TextBox? Input) BuildDialog(string title, string message, string? detail, bool Wide, bool requireInput = false)
+    private static DialogSeverity ToSeverity(ConfirmType type) => type switch
     {
-        var owner = System.Windows.Application.Current?.MainWindow;
-        var dialog = new Window
+        ConfirmType.Danger => DialogSeverity.Danger,
+        ConfirmType.Warning => DialogSeverity.Warning,
+        _ => DialogSeverity.Info,
+    };
+
+    private static DialogWindow CreateDialog()
+    {
+        Window? owner = null;
+        if (System.Windows.Application.Current is { } app)
         {
-            Title = title,
+            owner = app.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive)
+                 ?? (app.MainWindow is { IsVisible: true } mw ? mw : null);
+        }
+
+        return new DialogWindow
+        {
             Owner = owner,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            SizeToContent = SizeToContent.Height,
-            Width = Wide ? 640 : 480,
-            FlowDirection = FlowDirection.RightToLeft,
-            ResizeMode = ResizeMode.NoResize,
-            ShowInTaskbar = false,
+            WindowStartupLocation = owner is null
+                ? WindowStartupLocation.CenterScreen
+                : WindowStartupLocation.CenterOwner,
         };
-        var root = new StackPanel { Margin = new Thickness(20) };
-        root.Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, FontSize = 14 });
-        if (!string.IsNullOrEmpty(detail))
-        {
-            root.Children.Add(new TextBlock
-            {
-                Text = detail,
-                TextWrapping = TextWrapping.Wrap,
-                FontSize = 13,
-                Opacity = 0.75,
-                Margin = new Thickness(0, 8, 0, 0),
-            });
-        }
-
-        var input = new TextBox { Margin = new Thickness(0, 8, 0, 0) };
-        if (!requireInput)
-        {
-            input.Visibility = Visibility.Collapsed;
-        }
-
-        root.Children.Add(input);
-        var buttons = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            HorizontalAlignment = HorizontalAlignment.Left,
-            Margin = new Thickness(0, 16, 0, 0),
-        };
-        dialog.Tag = buttons;
-        root.Children.Add(buttons);
-        dialog.Content = root;
-        dialog.KeyDown += (_, e) =>
-        {
-            if (e.Key == System.Windows.Input.Key.Escape)
-            {
-                dialog.DialogResult = false;
-            }
-        };
-
-        // Focus restore: return focus to the previously focused element.
-        var previous = System.Windows.Input.FocusManager.GetFocusedElement(owner);
-        dialog.Closed += (_, _) =>
-        {
-            if (previous is System.Windows.IInputElement element)
-            {
-                System.Windows.Input.Keyboard.Focus(element);
-            }
-        };
-        return (dialog, input);
-    }
-
-    private static (Button Ok, Button Cancel) AddButtons(Window dialog, string okText, string cancelText, ConfirmType type)
-    {
-        var panel = (StackPanel)dialog.Tag;
-        var cancel = new Button { Content = cancelText, MinWidth = 96, Margin = new Thickness(4) };
-        var ok = new Button { Content = okText, MinWidth = 96, Margin = new Thickness(4), IsDefault = true };
-        panel.Children.Add(cancel);
-        panel.Children.Add(ok);
-        dialog.Loaded += (_, _) => (type == ConfirmType.Danger ? cancel : ok).Focus();
-        return (ok, cancel);
     }
 
     private static void RunOnUi(Action action)

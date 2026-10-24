@@ -3,21 +3,30 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="تسجيل الدخول" Width="400" SizeToContent="Height"
         WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
+        Style="{StaticResource Ui.Window}"
         FlowDirection="RightToLeft"
-        Background="{StaticResource Pencil.Surface}" Foreground="{StaticResource Pencil.TextMain}">
-  <StackPanel Margin="20">
-    <TextBlock Text="تسجيل الدخول" FontSize="18" FontWeight="Bold" Margin="0,0,0,12" />
-    <TextBlock x:Name="ErrorText" Foreground="{StaticResource Pencil.Danger}" TextWrapping="Wrap"
-               Visibility="Collapsed" Margin="0,0,0,8" />
-    <TextBlock Text="اسم المستخدم أو البريد" Margin="0,0,0,4" />
-    <TextBox x:Name="UserBox" Margin="0,0,0,8" AutomationProperties.Name="اسم المستخدم" />
-    <TextBlock Text="كلمة المرور" Margin="0,0,0,4" />
-    <PasswordBox x:Name="PasswordBox" Margin="0,0,0,8" AutomationProperties.Name="كلمة المرور" />
-    <CheckBox x:Name="RememberCheck" Content="تذكرني" Margin="0,0,0,12"
+        Background="{DynamicResource Pencil.Surface}" Foreground="{DynamicResource Pencil.TextMain}">
+  <StackPanel Margin="24">
+    <TextBlock Text="تسجيل الدخول" Style="{StaticResource Ui.Text.Display}" Margin="0,0,0,24" />
+    <TextBlock x:Name="ErrorText" Style="{StaticResource Ui.Text.Body}"
+               Foreground="{DynamicResource Pencil.Danger}" TextWrapping="Wrap"
+               Visibility="Collapsed" Margin="0,0,0,12" />
+    <TextBlock Text="اسم المستخدم أو البريد" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+    <TextBox x:Name="UserBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+             Margin="0,0,0,12" AutomationProperties.Name="اسم المستخدم" />
+    <TextBlock Text="كلمة المرور" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+    <PasswordBox x:Name="PasswordBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                 Margin="0,0,0,12" AutomationProperties.Name="كلمة المرور" />
+    <CheckBox x:Name="RememberCheck" Content="تذكرني" Margin="0,0,0,16"
               AutomationProperties.Name="تذكرني (حفظ اسم المستخدم فقط)" />
     <StackPanel Orientation="Horizontal">
-      <Button x:Name="LoginButton" Content="دخول" IsDefault="True" Padding="24,4" Margin="0,0,8,0" Click="Login_Click" />
-      <Button Content="خروج" IsCancel="True" Padding="24,4" />
+      <Button x:Name="LoginButton" Content="دخول" IsDefault="True"
+              Style="{StaticResource Ui.Button.Primary}"
+              Height="{DynamicResource Pencil.ControlHeightLarge}"
+              Padding="24,0" Margin="0,0,8,0" Click="Login_Click" />
+      <Button Content="خروج" IsCancel="True"
+              Height="{DynamicResource Pencil.ControlHeightLarge}"
+              Padding="24,0" />
     </StackPanel>
   </StackPanel>
 </Window>

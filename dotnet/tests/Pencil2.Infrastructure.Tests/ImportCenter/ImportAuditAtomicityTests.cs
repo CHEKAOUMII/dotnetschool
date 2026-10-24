@@ -85,11 +85,10 @@ public sealed class ImportAuditAtomicityTests
                 UnmappableCodes: Array.Empty<string>(),
                 CanCommit: true);
 
-            (ImportCommitResult? result, ImportFailure? failure) = await pipeline.CommitAsync(
-                ImportKind.MassarStudents, Array.Empty<ImportRow>(), review, context);
-
-            Assert.Null(result);
-            Assert.Equal(ImportErrorCodes.ImportRollback, failure!.Code);
+            InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => pipeline.CommitAsync(
+                    ImportKind.MassarStudents, Array.Empty<ImportRow>(), review, context));
+            Assert.Contains("audit insert failed", error.Message);
 
             await using Pencil2DbContext verify = factory.CreateDbContext();
             Assert.False(await verify.Cycles.AnyAsync(c => c.Code == "audit-atomicity"));

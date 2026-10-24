@@ -130,11 +130,11 @@ public sealed class Student : AuditableEntity, IAudited
 }
 
 /// <summary>Domain validation failure; surfaced to the UI as a validation toast.</summary>
-public sealed class StudentValidationException : Exception
+public sealed class StudentValidationException : UserFacingException
 {
     public StudentValidationException(string message) : base(message) { }
 
     public StudentValidationException(string message, string code) : base(message) => Code = code;
 
-    public string? Code { get; }
+    public override string? Code { get; }
 }

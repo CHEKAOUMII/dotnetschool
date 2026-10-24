@@ -3,7 +3,8 @@ using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Shell;
-using Pencil2.App.Theming;
+using Pencil2.App.Tests.TestSupport;
+using Pencil2.UI.Theming;
 using Xunit;
 
 namespace Pencil2.App.Tests;
@@ -17,9 +18,11 @@ public sealed class ShellViewModelTests
         ILocalizer localizer,
         ICycleProvider? cycles = null,
         ISchoolYearProvider? years = null,
-        string role = "admin") =>
+        string role = "admin",
+        TimeProvider? timeProvider = null) =>
         new(registry, navigation, messages, new ThemeManager(), localizer,
-            new CommandErrorSink(messages), cycles, years, role);
+            new CommandErrorSink(messages, localizer), FakeModuleAvailability.AllAvailable(),
+            cycles, years, role, timeProvider);
 
     private sealed class TrackingSchoolYearProvider : ISchoolYearProvider
     {
@@ -252,7 +255,8 @@ public sealed class ShellViewModelTests
         await vm.NavigateCommand.ExecuteAsync("students-list");
 
         Assert.Contains(toasts, toast =>
-            toast.Message.Contains("nav boom", StringComparison.Ordinal)
+            toast.Message.Contains(localizer.GetString("ErrorUnexpected"), StringComparison.Ordinal)
+            && !toast.Message.Contains("nav boom", StringComparison.Ordinal)
             && toast.Severity == MessageSeverity.Error);
     }
 
@@ -272,6 +276,110 @@ public sealed class ShellViewModelTests
         Assert.Equal("students-list", vm.CurrentPageId);
     }
 
+    [Fact]
+    public void TransientToastsAutoDismissWhileWarningsStay()
+    {
+        ResxLocalizer localizer = new();
+        WpfMessageService messages = new(localizer);
+        ManualTimeProvider time = new();
+
+        WpfTestApp.Run(() =>
+        {
+            using ShellViewModel vm = NewShell(
+                new PageRegistry(), new TrackingNavigationService(), messages, localizer,
+                timeProvider: time);
+
+            messages.Toast("تم الحفظ", MessageSeverity.Success);
+            messages.Toast("تحقق من البيانات", MessageSeverity.Warning);
+            Assert.Equal(2, vm.Toasts.Count);
+            Assert.Single(time.Timers);
+
+            time.FireAll();
+
+            Assert.Single(vm.Toasts);
+            Assert.Equal(MessageSeverity.Warning, vm.Toasts[0].Severity);
+
+            vm.DismissToastCommand.Execute(vm.Toasts[0]);
+            Assert.Empty(vm.Toasts);
+        });
+    }
+
+    [Fact]
+    public void DuplicateIdenticalToastsEachHaveOwnTimerAndAutoDismiss()
+    {
+        ResxLocalizer localizer = new();
+        WpfMessageService messages = new(localizer);
+        ManualTimeProvider time = new();
+
+        WpfTestApp.Run(() =>
+        {
+            using ShellViewModel vm = NewShell(
+                new PageRegistry(), new TrackingNavigationService(), messages, localizer,
+                timeProvider: time);
+
+            messages.Toast("تم الحفظ", MessageSeverity.Success);
+            messages.Toast("تم الحفظ", MessageSeverity.Success);
+
+            Assert.Equal(2, vm.Toasts.Count);
+            Assert.Equal(2, time.Timers.Count);
+
+            time.FireAll();
+
+            Assert.Empty(vm.Toasts);
+        });
+    }
+
+    [Fact]
+    public void ThemeGlyphMatchesIconsThemeAndNotifiesOnToggle()
+    {
+        ResxLocalizer localizer = new();
+        WpfMessageService messages = new(localizer);
+        using ShellViewModel vm = NewShell(
+            new PageRegistry(), new TrackingNavigationService(), messages, localizer);
+
+        Assert.Equal(Pencil2.UI.Icons.Theme, vm.ThemeGlyph);
+        bool changed = false;
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ShellViewModel.ThemeGlyph))
+            {
+                changed = true;
+            }
+        };
+        vm.ToggleThemeCommand.Execute(null);
+        Assert.True(changed);
+    }
+
+    [Fact]
+    public async Task PreCanceledTokenReturnsDismissedWithoutThrowing()
+    {
+        ResxLocalizer localizer = new();
+        WpfMessageService messages = new(localizer);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        ConfirmResult result = await messages.ConfirmAsync(new ConfirmRequest("Title", "Message"), cts.Token);
+        Assert.True(result.Dismissed);
+        Assert.False(result.Confirmed);
+
+        int actionResult = await messages.ActionAsync(new ActionRequest("Title", "Message", ["OK"]), cts.Token);
+        Assert.Equal(-1, actionResult);
+    }
+
+    [Fact]
+    public void StandardShortcutsAreRegistered()
+    {
+        ShortcutService shortcuts = new();
+        var list = shortcuts.List();
+
+        Assert.Contains(list, s => s.Id == ShortcutService.SaveId && s.Gesture.Key == System.Windows.Input.Key.S && s.Gesture.Modifiers == System.Windows.Input.ModifierKeys.Control);
+        Assert.Contains(list, s => s.Id == ShortcutService.RefreshId && s.Gesture.Key == System.Windows.Input.Key.F5 && s.Gesture.Modifiers == System.Windows.Input.ModifierKeys.None);
+        Assert.Contains(list, s => s.Id == ShortcutService.PrintPreviewId && s.Gesture.Key == System.Windows.Input.Key.P && s.Gesture.Modifiers == System.Windows.Input.ModifierKeys.Control);
+        Assert.Contains(list, s => s.Id == ShortcutService.FocusSearchId && s.Gesture.Key == System.Windows.Input.Key.F && s.Gesture.Modifiers == System.Windows.Input.ModifierKeys.Control);
+        Assert.Contains(list, s => s.Id == ShortcutService.FocusSearchId && s.Gesture.Key == System.Windows.Input.Key.Oem2 && s.Gesture.Modifiers == System.Windows.Input.ModifierKeys.None);
+        Assert.Contains(list, s => s.Id == ShortcutService.CloseDialogId && s.Gesture.Key == System.Windows.Input.Key.Escape && s.Gesture.Modifiers == System.Windows.Input.ModifierKeys.None);
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
         for (int attempt = 0; attempt < 100 && !condition(); attempt++)
@@ -280,5 +388,57 @@ public sealed class ShellViewModelTests
         }
 
         Assert.True(condition(), "condition was not met in time");
+    }
+
+    private sealed class ManualTimeProvider : TimeProvider
+    {
+        public List<ManualTimer> Timers { get; } = [];
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = new ManualTimer(callback, state);
+            Timers.Add(timer);
+            return timer;
+        }
+
+        public void FireAll()
+        {
+            foreach (ManualTimer timer in Timers.ToArray())
+            {
+                timer.Fire();
+            }
+        }
+    }
+
+    private sealed class ManualTimer : ITimer
+    {
+        private readonly TimerCallback _callback;
+        private readonly object? _state;
+
+        public ManualTimer(TimerCallback callback, object? state)
+        {
+            _callback = callback;
+            _state = state;
+        }
+
+        public bool IsDisposed { get; private set; }
+
+        public void Fire()
+        {
+            if (!IsDisposed)
+            {
+                _callback(_state);
+            }
+        }
+
+        public bool Change(TimeSpan dueTime, TimeSpan period) => !IsDisposed;
+
+        public void Dispose() => IsDisposed = true;
+
+        public ValueTask DisposeAsync()
+        {
+            Dispose();
+            return ValueTask.CompletedTask;
+        }
     }
 }

@@ -436,7 +436,7 @@ After each task, add a D-HP decision line for every behavioral change and keep `
   the backup.
 
 ## Out of scope (tracked for a later pass)
-- A unified `Result<T>` and error-code registry.
+- A unified `Result<T>` and error-code registry (partial progress in `error-handling-plan.md`, which standardizes UI error presentation and exception classification; the unified registry itself remains out of scope).
 - Entity base and ID-type unification beyond the audit and actor ids.
 - Localization (moving XAML literals to resx).
 - Importer performance (prepared commands).

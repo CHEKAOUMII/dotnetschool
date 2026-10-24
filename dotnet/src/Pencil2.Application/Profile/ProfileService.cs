@@ -168,14 +168,12 @@ public sealed class ProfileTabService
         ArgumentException.ThrowIfNullOrWhiteSpace(cycleCode);
 
         ActorContext actor = _actor.Current;
-        AccessPolicy.Require(actor, Permission.Read);
+        AccessPolicy.Require(actor, Capability.PageView("student-profile-prototype"));
         string actorCycle = AccessPolicy.RequireCycle(actor);
         // P3: never let a caller read another cycle's profile by passing its code.
         if (!string.Equals(actorCycle, cycleCode.Trim(), StringComparison.OrdinalIgnoreCase))
         {
-            throw new AuthorizationException(
-                AuthorizationErrorCodes.Forbidden,
-                "The requested cycle is outside the active session.");
+            throw new AuthorizationException(AuthorizationErrorCodes.Forbidden, string.Empty);
         }
 
         return _repo.ListTabs(studentCode, schoolYear, actorCycle, ct);
@@ -184,7 +182,7 @@ public sealed class ProfileTabService
     public SaveTabResult SaveTab(SaveTabRequest request, CancellationToken ct = default)
     {
         ActorContext actor = _actor.Current;
-        AccessPolicy.Require(actor, Permission.Write);
+        AccessPolicy.Require(actor, Capability.ProfileWrite);
         string cycleCode = AccessPolicy.RequireCycle(actor);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.StudentCode);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.SchoolYear);
@@ -205,7 +203,7 @@ public sealed class ProfileTabService
 
     public void SaveRiskSnapshot(SaveRiskSnapshotRequest request, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Permission.Write);
+        AccessPolicy.Require(_actor.Current, Capability.ProfileWrite);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.StudentCode);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.SchoolYear);
 

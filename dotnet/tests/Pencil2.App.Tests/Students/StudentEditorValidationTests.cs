@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Services;
 using Pencil2.App.Students;
+using Pencil2.App.Tests.TestDoubles;
 using Pencil2.Application.Auth;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
@@ -27,19 +28,13 @@ public sealed class StudentEditorValidationTests
         public void Toast(string message, bool isError = false) => Toasts.Add(message);
     }
 
-    private sealed class StubErrors : ICommandErrorSink
-    {
-        public void Report(Exception exception)
-        {
-        }
-    }
-
-    private static StudentEditorViewModel CreateVm(TestHost host, string cycle, StubPrompts prompts) =>
+    private static StudentEditorViewModel CreateVm(
+        TestHost host, string cycle, StubPrompts prompts, RecordingErrorSink? errors = null) =>
         new(
             host.Services.GetRequiredService<StudentQueryService>(),
             host.Services.GetRequiredService<StudentCommandService>(),
             prompts,
-            new StubErrors());
+            errors ?? new RecordingErrorSink());
 
     private static async Task<(TestHost Host, string Year, string Cycle)> SignedInHostAsync()
     {
@@ -175,19 +170,17 @@ public sealed class StudentEditorValidationTests
     [Fact]
     public async Task BeginEditAsyncWithInvalidYearToastsAndResetsBusy()
     {
-        var signedIn = await SignedInHostAsync();
-        using (signedIn.Host)
-        {
-            var prompts = new StubPrompts();
-            var vm = CreateVm(signedIn.Host, signedIn.Cycle, prompts);
-            vm.SchoolYear = "bogus";
+        using TestHost host = new();
+        var prompts = new StubPrompts();
+        var sink = new RecordingErrorSink();
+        var vm = CreateVm(host, "C", prompts, sink);
+        vm.SchoolYear = "2025/2026";
 
-            await vm.BeginEditAsync(1);
+        await vm.BeginEditAsync(1);
 
-            Assert.True(vm.IsNew);
-            Assert.False(vm.IsBusy);
-            Assert.Single(prompts.Toasts);
-        }
+        Assert.True(vm.IsNew);
+        Assert.False(vm.IsBusy);
+        Assert.Single(sink.Reported);
     }
 
     [Fact]

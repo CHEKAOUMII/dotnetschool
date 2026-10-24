@@ -22,7 +22,17 @@ public sealed record AgeBucket(int Age, int Males, int Females);
 /// <summary>Students-per-teacher for one subject (total and female share).</summary>
 public sealed record SubjectRatio(string Subject, int Ratio, int FemaleRatio, int TeacherCount);
 
-public sealed record RiskCohort(RiskLevel Level, string Label, string Note, int Value, int WidthPercent);
+public sealed record RiskCohort(RiskLevel Level, string Label, string Note, int Value, int WidthPercent)
+{
+    public string LevelLabel => Level switch
+    {
+        RiskLevel.Critical => "حرج",
+        RiskLevel.Warning => "تحذير",
+        RiskLevel.Monitor => "متابعة",
+        RiskLevel.Stable => "مستقر",
+        _ => string.Empty,
+    };
+}
 
 public sealed record Milestone(MilestoneKind Kind, string Title, string Date, string Text);
 

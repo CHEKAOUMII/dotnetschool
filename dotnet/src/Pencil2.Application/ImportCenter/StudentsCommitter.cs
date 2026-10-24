@@ -34,6 +34,7 @@ public sealed class StudentsCommitter : IImportCommitter
         }
 
         var students = new List<StudentBulkUpsert>(validRows.Count);
+        var rejects = new List<RowReject>(review.Rejects);
 
         foreach (var row in validRows)
         {
@@ -41,6 +42,8 @@ public sealed class StudentsCommitter : IImportCommitter
             string code = ImportNormalizer.NormalizeStudentCode(rawCode);
             if (string.IsNullOrWhiteSpace(code))
             {
+                // Task 6: never drop an unkeyed row silently; report it at its real row number.
+                rejects.Add(new RowReject(row.RowNumber, "CODE_REQUIRED", null));
                 continue;
             }
 
@@ -90,22 +93,25 @@ public sealed class StudentsCommitter : IImportCommitter
                 CycleCode = context.CycleCode,
                 Status = StudentStatus.Active,
                 RegistrationType = "new"
-            }, Status: null));
+            }, Status: null, RowNumber: row.RowNumber));
         }
 
         BulkUpsertResult result = await _studentRepo.UpsertBulkAsync(students, context.CycleCode, ct)
             .ConfigureAwait(false);
 
-        var allRejects = new List<RowReject>(review.Rejects);
+        var allRejects = new List<RowReject>(rejects);
         foreach (var skipped in result.Skipped)
         {
-            allRejects.Add(new RowReject(-1, "CYCLE_MISMATCH", $"التلميذ «{skipped.Code}» ينتمي لسلك آخر ولم يُحدّث."));
+            allRejects.Add(new RowReject(
+                skipped.RowNumber ?? -1,
+                "CYCLE_MISMATCH",
+                $"التلميذ «{skipped.Code}» ينتمي لسلك آخر ولم يُحدّث."));
         }
 
         // M7: a batch that applied only part of the file is not "fully saved".
         ImportSaveState saveState = result.Applied == 0
             ? ImportSaveState.NoneSaved
-            : result.Skipped.Count > 0 || review.Rejects.Count > 0
+            : allRejects.Count > 0
                 ? ImportSaveState.PartiallySaved
                 : ImportSaveState.FullySaved;
 

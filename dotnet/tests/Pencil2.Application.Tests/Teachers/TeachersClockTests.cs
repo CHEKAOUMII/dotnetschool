@@ -11,7 +11,7 @@ public sealed class TeachersClockTests
 {
     private static readonly DateTimeOffset FixedNow = new(2030, 1, 2, 3, 4, 5, TimeSpan.Zero);
     private static readonly ActorContext Writer =
-        new(1, "collegial", new HashSet<string> { "teacher" });
+        new(1, "collegial", new HashSet<string> { "principal" });
 
     private sealed class FixedClock : TimeProvider
     {

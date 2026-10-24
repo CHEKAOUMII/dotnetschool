@@ -22,6 +22,32 @@ public sealed class XlsxReader : IImportReader
 
     private static List<ImportRow> ReadCore(string path, ImportKind kind, CancellationToken ct)
     {
+        try
+        {
+            return ReadWorkbook(path, kind, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex) when (IsWorkbookFormatException(ex))
+        {
+            throw new InvalidDataException("The workbook is not a valid XLSX file.", ex);
+        }
+    }
+
+    private static bool IsWorkbookFormatException(Exception exception) =>
+        exception is ClosedXML.Excel.Exceptions.ClosedXMLException
+            or DocumentFormat.OpenXml.Packaging.OpenXmlPackageException
+            or FileFormatException
+        // ClosedXML 0.105.1 keeps PartStructureException internal; match it by name.
+        || string.Equals(
+            exception.GetType().FullName,
+            "ClosedXML.Excel.IO.PartStructureException",
+            StringComparison.Ordinal);
+
+    private static List<ImportRow> ReadWorkbook(string path, ImportKind kind, CancellationToken ct)
+    {
         var result = new List<ImportRow>();
 
         using var workbook = new XLWorkbook(path);

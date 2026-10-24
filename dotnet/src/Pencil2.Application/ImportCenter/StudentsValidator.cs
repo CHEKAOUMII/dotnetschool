@@ -27,15 +27,11 @@ public sealed class StudentsValidator : IImportValidator
         var unmappable = new List<string>();
         var seenCodes = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
-        // Fetch cross-cycle codes to report students already present in another cycle for this school year
-        // Repository failures propagate: the pipeline fails closed (STUDENTS_UNAVAILABLE) instead of
-        // silently skipping the cross-cycle check.
-        IReadOnlySet<string> anyCycleCodes =
-            await _studentRepo.ListCodesAnyCycleAsync(context.SchoolYear, ct).ConfigureAwait(false);
-        IReadOnlyList<CodeIndexEntry> currentCycleCodes =
-            await _studentRepo.ListCodeIndexAsync(context.SchoolYear, context.CycleCode, ct).ConfigureAwait(false);
-
-        var currentCycleSet = new HashSet<string>(currentCycleCodes.Select(c => c.Code), StringComparer.OrdinalIgnoreCase);
+        // Fetch live code → cycle pairs to report students already present in another
+        // cycle for this school year. Repository failures propagate: the pipeline fails
+        // closed (STUDENTS_UNAVAILABLE) instead of silently skipping the check.
+        IReadOnlyDictionary<string, string> cyclesByCode =
+            await _studentRepo.ListCodeCyclesAsync(context.SchoolYear, ct).ConfigureAwait(false);
 
         int validCount = 0;
 
@@ -64,8 +60,9 @@ public sealed class StudentsValidator : IImportValidator
             }
             seenCodes[code] = rowNum;
 
-            // Cross cycle check
-            if (anyCycleCodes.Contains(code) && !currentCycleSet.Contains(code))
+            // Cross cycle check: reject only when the live row belongs elsewhere.
+            if (cyclesByCode.TryGetValue(code, out string? owningCycle)
+                && !string.Equals(owningCycle, context.CycleCode, StringComparison.OrdinalIgnoreCase))
             {
                 rejects.Add(new RowReject(rowNum, "CYCLE_MISMATCH", $"التلميذ «{code}» مسجل بالفعل في سلك تعليمي آخر لهذا الموسم."));
                 continue;

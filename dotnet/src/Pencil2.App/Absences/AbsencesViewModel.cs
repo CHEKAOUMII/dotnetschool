@@ -70,8 +70,16 @@ public sealed class AbsencesViewModel : PageViewModel, IPageActivation
     public IReadOnlyList<AbsenceDto> Rows
     {
         get => _rows;
-        private set => SetProperty(ref _rows, value);
+        private set
+        {
+            if (SetProperty(ref _rows, value))
+            {
+                OnPropertyChanged(nameof(IsEmpty));
+            }
+        }
     }
+
+    public bool IsEmpty => Rows.Count == 0;
 
     public string? StatusMessage
     {

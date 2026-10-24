@@ -7,11 +7,16 @@ using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
-using Pencil2.App.Theming;
+using Pencil2.UI;
+using Pencil2.UI.Theming;
 
 namespace Pencil2.App.Shell;
 
-public sealed record ToastItem(string Message, MessageSeverity Severity);
+public sealed class ToastItem(string message, MessageSeverity severity)
+{
+    public string Message { get; } = message;
+    public MessageSeverity Severity { get; } = severity;
+}
 
 public sealed class SidebarItem : ObservableObject
 {
@@ -92,6 +97,9 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
     private readonly ICycleProvider? _cycles;
     private readonly ISchoolYearProvider? _schoolYears;
     private readonly ILocalizer _localizer;
+    private readonly TimeProvider _timeProvider;
+    private readonly IModuleAvailability _availability;
+    private readonly Dictionary<ToastItem, ITimer> _toastTimers = [];
     private string _role;
     private object? _currentContent;
     private string? _currentPageId;
@@ -110,9 +118,11 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         ThemeManager themes,
         ILocalizer localizer,
         ICommandErrorSink errors,
+        IModuleAvailability availability,
         ICycleProvider? cycles = null,
         ISchoolYearProvider? schoolYears = null,
-        string role = "viewer")
+        string role = "viewer",
+        TimeProvider? timeProvider = null)
         : base(errors)
     {
         _registry = registry;
@@ -120,13 +130,11 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         _messages = messages;
         _themes = themes;
         _localizer = localizer;
+        _availability = availability ?? throw new ArgumentNullException(nameof(availability));
         _cycles = cycles;
         _schoolYears = schoolYears;
+        _timeProvider = timeProvider ?? TimeProvider.System;
         _role = PageRegistry.ResolveRole(role);
-
-        // M1: apply the persisted theme before the window renders; the old
-        // code only applied it when the toggle was clicked.
-        _themes.Apply(System.Windows.Application.Current?.Resources);
 
         Groups = [];
         CycleOptions = [];
@@ -139,11 +147,15 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
             (page, ct) => page.ActivateAsync(ct),
             options: AsyncRelayCommandOptions.AllowConcurrentExecutions);
         RefreshSchoolYearsCommand = GuardedCommand(ct => LoadSchoolYearsAsync(ct));
-        ToggleThemeCommand = new CommunityToolkit.Mvvm.Input.RelayCommand(_themes.Toggle);
-        ToggleSidebarCommand = new CommunityToolkit.Mvvm.Input.RelayCommand(
+        ToggleThemeCommand = GuardedSyncCommand(() =>
+        {
+            _themes.Toggle();
+            OnPropertyChanged(nameof(ThemeGlyph));
+        });
+        ToggleSidebarCommand = GuardedSyncCommand(
             () => IsSidebarCollapsed = !IsSidebarCollapsed);
-        GroupCommand = new CommunityToolkit.Mvvm.Input.RelayCommand<SidebarGroup?>(OnGroupInvoked);
-        DismissToastCommand = new CommunityToolkit.Mvvm.Input.RelayCommand<ToastItem?>(DismissToast);
+        GroupCommand = GuardedSyncCommand<SidebarGroup?>(OnGroupInvoked);
+        DismissToastCommand = GuardedSyncCommand<ToastItem?>(DismissToast);
 
         _navigation.Navigated += OnNavigated;
         _messages.ToastRaised += OnToastRaised;
@@ -221,6 +233,11 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
     public IAsyncRelayCommand RefreshSchoolYearsCommand { get; }
 
     public IRelayCommand ToggleThemeCommand { get; }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "WPF binding target")]
+    public string ThemeGlyph => Icons.Theme;
+
+    internal ThemeManager Themes => _themes;
 
     public IRelayCommand<ToastItem?> DismissToastCommand { get; }
 
@@ -364,7 +381,9 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
     public Task NavigateHomeAsync(CancellationToken ct = default)
     {
         HashSet<string> registered = RegisteredIds();
-        List<string> allowed = _registry.GetAllowedPages(Role).Where(registered.Contains).ToList();
+        List<string> allowed = _registry.GetAllowedPages(Role)
+            .Where(id => registered.Contains(id) && IsPageAvailable(id))
+            .ToList();
         string? start = allowed.Contains(SidebarMenu.HomePageId, StringComparer.OrdinalIgnoreCase)
             ? SidebarMenu.HomePageId
             : allowed.Count > 0 ? allowed[0] : null;
@@ -392,6 +411,13 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         {
             _schoolYears.ActiveYearChanged -= OnActiveSchoolYearChanged;
         }
+
+        foreach (ITimer timer in _toastTimers.Values)
+        {
+            timer.Dispose();
+        }
+
+        _toastTimers.Clear();
     }
 
     private void OnActiveSchoolYearChanged(string newYear)
@@ -413,6 +439,12 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         }
 
         string id = PageRegistry.NormalizePageId(pageId);
+        if (!IsPageAvailable(id))
+        {
+            _messages.Toast(_localizer.GetString("Nav.PageUnavailable"), MessageSeverity.Warning);
+            return;
+        }
+
         bool navigated = await _navigation.NavigateAsync(id, ct).ConfigureAwait(true);
         if (!navigated && !RegisteredIds().Contains(id))
         {
@@ -440,37 +472,77 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
             var existing = Toasts.FirstOrDefault(t => t.Message == done);
             if (existing is not null)
             {
-                Toasts.Remove(existing);
+                DismissToast(existing);
             }
 
             return;
         }
 
-        Toasts.Add(new ToastItem(toast.Message, toast.Severity));
+        var item = new ToastItem(toast.Message, toast.Severity);
+        Toasts.Add(item);
         while (Toasts.Count > 5)
         {
-            Toasts.RemoveAt(0);
+            DismissToast(Toasts[0]);
         }
+
+        // Info and Success confirmations are transient; warnings stay until dismissed.
+        if (toast.Severity is MessageSeverity.Info or MessageSeverity.Success)
+        {
+            _toastTimers[item] = _timeProvider.CreateTimer(
+                _ => DismissDueToast(item),
+                state: null,
+                dueTime: TimeSpan.FromSeconds(5),
+                period: Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    private void DismissDueToast(ToastItem toast)
+    {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.CheckAccess())
+        {
+            DismissToast(toast);
+            return;
+        }
+
+        dispatcher.BeginInvoke(new Action(() => DismissToast(toast)));
     }
 
     private void DismissToast(ToastItem? toast)
     {
-        if (toast is not null)
+        if (toast is null)
         {
-            Toasts.Remove(toast);
+            return;
         }
+
+        if (_toastTimers.Remove(toast, out ITimer? timer))
+        {
+            timer.Dispose();
+        }
+
+        Toasts.Remove(toast);
     }
 
     private HashSet<string> RegisteredIds() =>
         new(_navigation.RegisteredPageIds, StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>D-RF1: a page is available only when every required port has an adapter.</summary>
+    private bool IsPageAvailable(string pageId)
+    {
+        PageViewEntry? entry = PageRegistrations.Find(pageId);
+        return entry is null || entry.RequiredPorts.All(_availability.IsAvailable);
+    }
+
     private void RebuildSidebar()
     {
         Groups.Clear();
-        // H1: the registry matrix contains 23 page ids with no shipped view; the
-        // sidebar only lists ids that can actually navigate.
+        // H1: the registry matrix contains page ids with no shipped view; the
+        // sidebar only lists ids that can actually navigate. D-RF1 additionally
+        // hides pages whose required module port is still unavailable.
         HashSet<string> registered = RegisteredIds();
-        List<string> allowed = _registry.GetAllowedPages(Role).Where(registered.Contains).ToList();
+        List<string> allowed = _registry.GetAllowedPages(Role)
+            .Where(id => registered.Contains(id) && IsPageAvailable(id))
+            .ToList();
 
         if (allowed.Contains(SidebarMenu.HomePageId, StringComparer.OrdinalIgnoreCase))
         {

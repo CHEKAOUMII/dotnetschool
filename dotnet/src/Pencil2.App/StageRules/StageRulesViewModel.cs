@@ -9,6 +9,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.Application.StageRules;
@@ -448,7 +449,11 @@ public sealed class StageRulesViewModel : PageViewModel, IDisposable, IPageActiv
         }
         catch (Exception ex)
         {
-            StatusMessage = ex.Message;
+            UserError error = DescribeError(ex);
+            if (error.Kind != ErrorKind.Cancelled)
+            {
+                StatusMessage = error.Message;
+            }
         }
         finally
         {
@@ -479,7 +484,11 @@ public sealed class StageRulesViewModel : PageViewModel, IDisposable, IPageActiv
         }
         catch (Exception ex)
         {
-            StatusMessage = ex.Message;
+            UserError error = DescribeError(ex);
+            if (error.Kind != ErrorKind.Cancelled)
+            {
+                StatusMessage = error.Message;
+            }
         }
     }
 
@@ -505,7 +514,11 @@ public sealed class StageRulesViewModel : PageViewModel, IDisposable, IPageActiv
         }
         catch (Exception ex)
         {
-            StatusMessage = ex.Message;
+            UserError error = DescribeError(ex);
+            if (error.Kind != ErrorKind.Cancelled)
+            {
+                StatusMessage = error.Message;
+            }
         }
     }
 
@@ -684,6 +697,7 @@ public sealed class StageRulesViewModel : PageViewModel, IDisposable, IPageActiv
 
         ActiveEdit.PropertyChanged -= OnEditPropertyChanged;
         ActiveEdit = null;
+        ClearErrorStatus();
         MarkClean();
     }
 
@@ -863,7 +877,11 @@ public sealed class StageRulesViewModel : PageViewModel, IDisposable, IPageActiv
         }
         catch (Exception ex)
         {
-            StatusMessage = ex.Message;
+            UserError error = DescribeError(ex);
+            if (error.Kind != ErrorKind.Cancelled)
+            {
+                StatusMessage = error.Message;
+            }
         }
     }
 
@@ -958,6 +976,7 @@ public sealed class StageRulesViewModel : PageViewModel, IDisposable, IPageActiv
 
     private void OpenEdit(RuleEditViewModel edit)
     {
+        ClearErrorStatus();
         if (ActiveEdit is not null)
         {
             ActiveEdit.PropertyChanged -= OnEditPropertyChanged;
@@ -969,6 +988,17 @@ public sealed class StageRulesViewModel : PageViewModel, IDisposable, IPageActiv
     }
 
     private void OnEditPropertyChanged(object? sender, PropertyChangedEventArgs e) => MarkDirty();
+
+    private void ClearErrorStatus()
+    {
+        if (ErrorCode is null)
+        {
+            return;
+        }
+
+        ErrorCode = null;
+        StatusMessage = null;
+    }
 
     private void SetError(string code)
     {

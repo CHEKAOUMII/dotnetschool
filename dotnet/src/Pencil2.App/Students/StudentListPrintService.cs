@@ -9,6 +9,7 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
 using Pencil2.Application.Students;
+using Pencil2.UI.Theming;
 
 namespace Pencil2.App.Students;
 
@@ -46,8 +47,9 @@ public sealed class FlowDocumentStudentListPrintService : IStudentListPrintServi
     internal static FlowDocument BuildDocument(StudentListPrintRequest request)
     {
         CultureInfo arabic = CultureInfo.GetCultureInfo("ar-MA");
-        string date = request.PrintedAt.ToString("yyyy/MM/dd", arabic);
-        FontFamily font = new("Segoe UI");
+        string date = request.PrintedAt.ToString("dd/MM/yyyy", arabic);
+        FontFamily font = (FontFamily?)System.Windows.Application.Current?.TryFindResource("Pencil.FontMain")
+            ?? new FontFamily(new Uri("pack://application:,,,/Pencil2.UI;component/Fonts/"), "./#IBM Plex Sans Arabic");
 
         FlowDocument document = new()
         {
@@ -92,7 +94,7 @@ public sealed class FlowDocumentStudentListPrintService : IStudentListPrintServi
         table.Columns.Add(new TableColumn { Width = new GridLength(110) });
 
         TableRowGroup head = new();
-        TableRow header = new() { Background = new SolidColorBrush(Color.FromRgb(0xF3, 0xF1, 0xEC)) };
+        TableRow header = new() { Background = ThemeBrushes.Get("Pencil.SurfaceAlt", Colors.WhiteSmoke) };
         foreach (string text in new[] { "#", "رمز مسار", "الاسم الكامل", "القسم", "الجنس", "تاريخ الازدياد" })
         {
             header.Cells.Add(HeaderCell(text, font));
@@ -157,7 +159,7 @@ public sealed class FlowDocumentStudentListPrintService : IStudentListPrintServi
 
     private static void StyleCell(TableCell cell, bool header)
     {
-        SolidColorBrush border = new(Color.FromRgb(0xDE, 0xDB, 0xD3));
+        Brush border = ThemeBrushes.Get("Pencil.Border", Colors.LightGray);
         cell.BorderBrush = border;
         cell.BorderThickness = new Thickness(header ? 1 : 0, 0, 1, 1);
         cell.Padding = new Thickness(4, 2, 4, 2);

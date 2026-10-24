@@ -6,6 +6,7 @@
 
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.Application.Auth;
@@ -393,6 +394,7 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            UserError error = DescribeError(ex);
             _roster = [];
             _filtered = [];
             Rows = [];
@@ -401,9 +403,11 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
             TotalPages = 1;
             PageNumbers = [];
             RangeText = string.Empty;
-            ErrorMessage = "تعذر جلب بيانات التلاميذ. حاول مرة أخرى.";
+            ErrorMessage = error.Kind == ErrorKind.Expected
+                ? error.Message
+                : "تعذر جلب بيانات التلاميذ. حاول مرة أخرى." + error.ReferenceSuffix;
             FeedbackMessage = "تعذر جلب بيانات التلاميذ.";
-            _prompts.Toast("حدث خطأ أثناء جلب البيانات", isError: true);
+            _prompts.Toast("حدث خطأ أثناء جلب البيانات" + error.ReferenceSuffix, isError: true);
             RefreshDerivedFlags();
             RefreshCommands();
         }
@@ -472,7 +476,10 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            CardError = "تعذر تحميل بطاقة التلميذ.";
+            UserError error = DescribeError(ex);
+            CardError = error.Kind == ErrorKind.Expected
+                ? error.Message
+                : "تعذر تحميل بطاقة التلميذ." + error.ReferenceSuffix;
             _prompts.Toast(CardError, isError: true);
         }
         finally
@@ -506,7 +513,7 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _prompts.Toast(ex.Message, isError: true);
+            ReportError(ex);
         }
     }
 
@@ -542,7 +549,7 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _prompts.Toast(ex.Message, isError: true);
+                ReportError(ex);
             }
         }
     }
@@ -588,7 +595,7 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _prompts.Toast(ex.Message, isError: true);
+            ReportError(ex);
         }
     }
 

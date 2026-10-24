@@ -1,31 +1,6 @@
-using System.Diagnostics.CodeAnalysis;
+using Pencil2.Domain.Common;
 
 namespace Pencil2.Application.Auth;
-
-/// <summary>Application-level operations that require an authorization decision.</summary>
-[SuppressMessage(
-    "Naming", "CA1711:Identifiers should not have incorrect suffix",
-    Justification = "Permission is the domain term used by the hardening plan; the values are operations, not a type suffix pattern.")]
-public enum Permission
-{
-    /// <summary>Any authenticated actor (Electron <c>handleRead</c>).</summary>
-    Read,
-
-    /// <summary>Any stored role except viewer-only (Electron <c>handleWrite</c>).</summary>
-    Write,
-
-    /// <summary>Admin only (settings and user administration).</summary>
-    Admin,
-
-    /// <summary>Rule editing: admin, principal or developer.</summary>
-    RuleEdit,
-
-    /// <summary>User administration: admin only.</summary>
-    UserAdmin,
-
-    /// <summary>Import commit: non-viewer (parity with <c>handleWrite</c>).</summary>
-    ImportWrite,
-}
 
 public static class AuthorizationErrorCodes
 {
@@ -34,69 +9,47 @@ public static class AuthorizationErrorCodes
     public const string CycleRequired = "CYCLE_REQUIRED";
 }
 
-public sealed class AuthorizationException : Exception
+public sealed class AuthorizationException : UserFacingException
 {
-    public AuthorizationException(string code, string message)
-        : base(message) => Code = code;
+    public AuthorizationException(string code, string message, params object?[] arguments)
+        : base(message)
+    {
+        Code = code;
+        Arguments = arguments;
+    }
 
-    public string Code { get; }
+    public override string Code { get; }
+
+    public override IReadOnlyList<object?> Arguments { get; }
 }
 
 /// <summary>
 /// The single implementation of every role rule. Pure: it never reads the session;
 /// services pass the <see cref="ActorContext"/> resolved from <see cref="IActorProvider"/>.
+/// Unknown or empty role sets fail closed; mixed role sets receive the union.
 /// </summary>
 public static class AccessPolicy
 {
-    private static readonly HashSet<string> RuleEditorRoles = new(StringComparer.OrdinalIgnoreCase)
-    {
-        Roles.Admin, Roles.Principal, Roles.Developer,
-    };
-
-    public static bool IsAllowed(ActorContext actor, Permission permission)
+    public static bool IsAllowed(ActorContext actor, Capability capability)
     {
         ArgumentNullException.ThrowIfNull(actor);
-        return permission switch
-        {
-            Permission.Read => true,
-            Permission.Write or Permission.ImportWrite => HasWriteRole(actor.Roles),
-            Permission.Admin or Permission.UserAdmin => HasRole(actor.Roles, Roles.Admin),
-            Permission.RuleEdit => HasAnyRole(actor.Roles, RuleEditorRoles),
-            _ => false,
-        };
-    }
-
-    public static void Require(ActorContext actor, Permission permission)
-    {
-        if (IsAllowed(actor, permission))
-        {
-            return;
-        }
-
-        string message = permission switch
-        {
-            Permission.Admin or Permission.UserAdmin => "This operation requires the admin role.",
-            Permission.RuleEdit => "This operation requires a rule-edit role.",
-            _ => "This operation requires a non-viewer role.",
-        };
-        throw new AuthorizationException(AuthorizationErrorCodes.Forbidden, message);
-    }
-
-    /// <summary>
-    /// Electron <c>handleWrite</c>: any stored role except a viewer-only session.
-    /// A mixed role set that includes viewer is still writable.
-    /// </summary>
-    public static bool HasWriteRole(IReadOnlySet<string>? roles)
-    {
-        if (roles is null || roles.Count == 0)
+        if (actor.Roles is null || actor.Roles.Count == 0)
         {
             return false;
         }
 
-        bool onlyViewer = roles.Count == 1
-            && roles.Any(role => string.Equals(
-                Roles.ResolveRole(role), Roles.Viewer, StringComparison.OrdinalIgnoreCase));
-        return !onlyViewer;
+        return actor.Roles.Any(role => RoleCapabilities.HasCapability(role, capability));
+    }
+
+    public static void Require(ActorContext actor, Capability capability)
+    {
+        if (IsAllowed(actor, capability))
+        {
+            return;
+        }
+
+        // D-RF11: the UI resolves Errors.FORBIDDEN from resx; the exception carries no prose.
+        throw new AuthorizationException(AuthorizationErrorCodes.Forbidden, string.Empty);
     }
 
     public static string RequireCycle(ActorContext actor)
@@ -104,18 +57,9 @@ public static class AccessPolicy
         ArgumentNullException.ThrowIfNull(actor);
         if (string.IsNullOrWhiteSpace(actor.CycleCode))
         {
-            throw new AuthorizationException(
-                AuthorizationErrorCodes.CycleRequired,
-                "السلك التعليمي غير محدد لهذه العملية");
+            throw new AuthorizationException(AuthorizationErrorCodes.CycleRequired, string.Empty);
         }
 
         return actor.CycleCode.Trim();
     }
-
-    private static bool HasRole(IReadOnlySet<string> roles, string role) =>
-        roles.Any(candidate => string.Equals(
-            Roles.ResolveRole(candidate), role, StringComparison.OrdinalIgnoreCase));
-
-    private static bool HasAnyRole(IReadOnlySet<string> roles, HashSet<string> allowed) =>
-        roles.Any(candidate => allowed.Contains(Roles.ResolveRole(candidate)));
 }

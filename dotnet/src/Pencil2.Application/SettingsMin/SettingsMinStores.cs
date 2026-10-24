@@ -1,7 +1,7 @@
 // M0 minimum settings — generic settings store + current-school-year handling.
-// Electron source: main/ipc/settings-ipc.js. settings:set is admin-only with an
-// allow-listed key set; setSchoolYear is open to all write roles (viewer excluded)
-// and allowed pre-login (school-year switch on the login screen).
+// Electron source: main/ipc/settings-ipc.js. settings:set is admin/principal with
+// an allow-listed key set; setSchoolYear uses the same SchoolSettingsWrite gate
+// (D-RF2c). The login-screen switch is an in-memory ISchoolYearProvider concern.
 
 using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
@@ -49,10 +49,10 @@ public sealed class SettingsMinService
     public Task<string?> GetAsync(string key, CancellationToken ct = default) =>
         _store.GetAsync(key, ct);
 
-    /// <summary>settings:set — admin only, allow-listed keys only.</summary>
+    /// <summary>settings:set — admin/principal, allow-listed keys only.</summary>
     public async Task SetAsync(string key, string value, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Permission.Admin);
+        AccessPolicy.Require(_actor.Current, Capability.SchoolSettingsWrite);
         if (!AllowedSettingsKeys.All.Contains(key))
         {
             throw new StudentValidationException("Invalid setting key");
@@ -62,13 +62,13 @@ public sealed class SettingsMinService
     }
 
     /// <summary>
-    /// settings:setSchoolYear — any write role. The year must match YYYY/YYYY.
+    /// settings:setSchoolYear — admin/principal. The year must match YYYY/YYYY.
     /// The login-screen switch is an in-memory <c>ISchoolYearProvider</c> concern;
-    /// persisted settings writes require a signed-in non-viewer.
+    /// persisted settings writes use <see cref="Capability.SchoolSettingsWrite"/>.
     /// </summary>
     public async Task SetSchoolYearAsync(string year, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Permission.Write);
+        AccessPolicy.Require(_actor.Current, Capability.SchoolSettingsWrite);
         string next = StudentValidation.RequireSchoolYear(year);
         await _store.SetAsync(AllowedSettingsKeys.CurrentSchoolYear, next, ct);
     }

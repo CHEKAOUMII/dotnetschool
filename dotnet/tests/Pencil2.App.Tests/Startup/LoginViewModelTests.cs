@@ -7,6 +7,7 @@ using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Services;
 using Pencil2.App.Settings;
 using Pencil2.App.Startup;
+using Pencil2.App.Tests.TestDoubles;
 using Pencil2.Application.Auth;
 using Xunit;
 
@@ -15,13 +16,6 @@ namespace Pencil2.App.Tests.Startup;
 public sealed class LoginViewModelTests
 {
     private const string Password = "Adm1n-passw0rd!";
-
-    private sealed class RecordingErrorSink : ICommandErrorSink
-    {
-        public List<Exception> Reported { get; } = [];
-
-        public void Report(Exception exception) => Reported.Add(exception);
-    }
 
     private static async Task<TestHost> CreateSignedInHostAsync()
     {
@@ -142,7 +136,8 @@ public sealed class LoginViewModelTests
 
         Assert.False(ok);
         Assert.True(failed);
-        Assert.Equal("حدث خطأ غير متوقع", vm.ErrorMessage);
+        Assert.Single(sink.Described);
+        Assert.Equal(sink.Described[0].Message, vm.ErrorMessage);
         Assert.False(vm.IsBusy);
         Assert.Empty(sink.Reported);
     }

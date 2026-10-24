@@ -1,5 +1,6 @@
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.StudentProfile;
+using Pencil2.App.Tests.TestDoubles;
 using Pencil2.Application.Profile;
 using Xunit;
 
@@ -25,19 +26,12 @@ public sealed class StudentProfileViewModelTests
         }
     }
 
-    private sealed class StubErrors : ICommandErrorSink
-    {
-        public void Report(Exception exception)
-        {
-        }
-    }
-
     [Fact]
     public void KeyFieldsRaisePropertyChangedWhenNavigationSetsThem()
     {
         var vm = new StudentProfileViewModel(
             new ProfileTabService(new EmptyProfileRepository(), TestActorProvider.Admin()),
-            new StubErrors());
+            new RecordingErrorSink());
         var changed = new List<string?>();
         vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
 

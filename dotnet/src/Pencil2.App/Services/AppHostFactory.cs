@@ -5,6 +5,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Pencil2.App.Common;
+using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.Infrastructure.Backup;
 using Pencil2.Infrastructure.Encryption;
@@ -51,18 +52,17 @@ public static class AppHostFactory
             {
                 // M8: the log folder follows the configured DbPath instead of
                 // the hard-coded LocalApplicationData\Pencil2.
-                string logPath = Pencil2Options.FromConfiguration(context.Configuration).LogPath();
-                Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
+                string logPath = AppLogging.ResolveLogPath(context.Configuration);
+                string? dir = Path.GetDirectoryName(logPath);
+                if (!string.IsNullOrEmpty(dir))
+                {
+                    Directory.CreateDirectory(dir);
+                }
+
                 logger
                     .ReadFrom.Configuration(context.Configuration)
-                    .ReadFrom.Services(services)
-                    .Enrich.FromLogContext()
-                    .WriteTo.File(
-                        logPath,
-                        rollingInterval: RollingInterval.Day,
-                        retainedFileCountLimit: 14,
-                        shared: false,
-                        formatProvider: System.Globalization.CultureInfo.InvariantCulture);
+                    .ReadFrom.Services(services);
+                AppLogging.ConfigureFileSink(logger, logPath);
             })
             .ConfigureServices((context, services) => ConfigureServices(services, context.Configuration))
             .Build();
@@ -88,7 +88,7 @@ public static class AppHostFactory
         services.AddSingleton<ICommandErrorSink, CommandErrorSink>();
         services.AddSingleton<Navigation.PageRegistry>();
         services.AddSingleton<Navigation.INavigationService, Navigation.NavigationService>();
-        services.AddSingleton(_ => new Theming.ThemeManager(Path.Combine(options.DataDir, "settings.json")));
+        services.AddSingleton(_ => new Pencil2.UI.Theming.ThemeManager(Path.Combine(options.DataDir, "settings.json")));
         services.AddSingleton<Students.IStudentListFilterStore>(
             _ => new Students.JsonStudentListFilterStore(Path.Combine(options.DataDir, "students-list-filters.json")));
         // Key provisioning: login/first-run unlocks via DatabaseKeyManager
@@ -118,24 +118,21 @@ public static class AppHostFactory
     /// Global fail-safe handlers: recoverable domain failures become a toast,
     /// while an unknown UI-thread exception is fatal (dialog + shutdown).
     /// </summary>
-    public static void AttachGlobalHandlers(System.Windows.Application app, IMessageService messages, ILocalizer localizer)
+    public static void AttachGlobalHandlers(System.Windows.Application app, ICommandErrorSink errors, ILocalizer localizer)
     {
         app.DispatcherUnhandledException += (_, e) =>
         {
+            e.Handled = true;
             if (ExceptionTriage.IsRecoverable(e.Exception))
             {
-                Log.Error(e.Exception, "Recoverable UI exception");
-                e.Handled = true;
-                messages.Toast(
-                    UnhandledMessage(localizer.GetString("ErrorUnexpected"), e.Exception),
-                    MessageSeverity.Error);
+                errors.Report(e.Exception);
                 return;
             }
 
-            Log.Fatal(e.Exception, "Unhandled UI exception");
-            e.Handled = true;
+            UserError error = errors.Describe(e.Exception);
+            Log.Fatal("Fatal UI exception {ErrorId}; shutting down", error.ErrorId);
             System.Windows.MessageBox.Show(
-                UnhandledMessage(localizer.GetString("ErrorUnexpected"), e.Exception),
+                FatalMessage(localizer, error),
                 "Pencil2",
                 System.Windows.MessageBoxButton.OK,
                 System.Windows.MessageBoxImage.Error,
@@ -144,7 +141,13 @@ public static class AppHostFactory
             app.Shutdown(1);
         };
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
-            Log.Fatal(e.ExceptionObject as Exception, "Unhandled AppDomain exception");
+        {
+            Log.Fatal(e.ExceptionObject as Exception, "Unhandled AppDomain exception (terminating: {IsTerminating})", e.IsTerminating);
+            if (e.IsTerminating)
+            {
+                Log.CloseAndFlush();
+            }
+        };
         TaskScheduler.UnobservedTaskException += (_, e) =>
         {
             Log.Error(e.Exception, "Unobserved task exception");
@@ -152,12 +155,9 @@ public static class AppHostFactory
         };
     }
 
-    /// <summary>
-    /// M12: the toast keeps the localized headline but also shows the exception
-    /// message, so a half-state failure is diagnosable instead of generic.
-    /// </summary>
-    public static string UnhandledMessage(string headline, Exception exception) =>
-        string.IsNullOrWhiteSpace(exception.Message)
-            ? headline
-            : $"{headline}: {exception.Message}";
+    internal static string FatalMessage(ILocalizer localizer, UserError error) =>
+        localizer.GetString(KnownFailureKeys.Fatal) + error.ReferenceSuffix;
+
+    internal static string StartupFailureMessage(ILocalizer localizer, UserError error) =>
+        $"{localizer.GetString(KnownFailureKeys.StartupFailed)}\n{error.Message}";
 }

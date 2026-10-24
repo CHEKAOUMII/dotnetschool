@@ -44,7 +44,7 @@ public sealed class StaffRecordsService
 
     public string? AddAbsence(TeacherAbsence absence, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Permission.Write);
+        AccessPolicy.Require(_actor.Current, Capability.StaffWrite);
         if (absence.TeacherId <= 0)
         {
             return "الأستاذ غير موجود";
@@ -66,13 +66,13 @@ public sealed class StaffRecordsService
 
     public void DeleteAbsence(int id, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Permission.Write);
+        AccessPolicy.Require(_actor.Current, Capability.StaffWrite);
         _repo.DeleteAbsence(id, ct);
     }
 
     public string? UpsertAttendance(StaffAttendanceDay day, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Permission.Write);
+        AccessPolicy.Require(_actor.Current, Capability.StaffWrite);
         if (day.TeacherId <= 0)
         {
             return "الأستاذ غير موجود";
@@ -89,7 +89,7 @@ public sealed class StaffRecordsService
 
     public string? AddCompensation(CompensationEntry entry, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Permission.Write);
+        AccessPolicy.Require(_actor.Current, Capability.StaffWrite);
         if (entry.TeacherId <= 0)
         {
             return "الأستاذ غير موجود";
@@ -111,14 +111,14 @@ public sealed class StaffRecordsService
 
     public void SetCompensationStatus(int id, string status, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Permission.Write);
+        AccessPolicy.Require(_actor.Current, Capability.StaffWrite);
         ArgumentException.ThrowIfNullOrWhiteSpace(status);
         _repo.SetCompensationStatus(id, status, ct);
     }
 
     public void UpsertPerformance(TeacherPerformance performance, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Permission.Write);
+        AccessPolicy.Require(_actor.Current, Capability.StaffWrite);
         ArgumentException.ThrowIfNullOrWhiteSpace(performance.SchoolYear);
         _repo.UpsertPerformance(performance, ct);
     }
@@ -162,7 +162,7 @@ public sealed class SmallDomainService
 
     public string? UpsertInspector(Inspector inspector, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Permission.Write);
+        AccessPolicy.Require(_actor.Current, Capability.StaffWrite);
         if (string.IsNullOrWhiteSpace(inspector.FullName))
         {
             return "اسم المفتش مطلوب";
@@ -174,7 +174,7 @@ public sealed class SmallDomainService
 
     public string? UpsertTag(SystemTag tag, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Permission.Write);
+        AccessPolicy.Require(_actor.Current, Capability.StaffWrite);
         if (string.IsNullOrWhiteSpace(tag.Name))
         {
             return "اسم الوسم مطلوب";
@@ -187,7 +187,7 @@ public sealed class SmallDomainService
     public void Notify(string title, string? body, string? mention, long? actorUserId,
         CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Permission.Write);
+        AccessPolicy.Require(_actor.Current, Capability.StaffWrite);
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         _repo.AddNotification(new Notification
         {
@@ -201,7 +201,7 @@ public sealed class SmallDomainService
 
     public void MarkRead(int id, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Permission.Write);
+        AccessPolicy.Require(_actor.Current, Capability.StaffWrite);
         _repo.MarkRead(id, ct);
     }
 }

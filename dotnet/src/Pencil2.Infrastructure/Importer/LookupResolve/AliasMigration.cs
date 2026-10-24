@@ -117,12 +117,16 @@ public sealed class ImportTargetAliasWriter : IAliasWriter
 /// </summary>
 public sealed class EfAliasWriter : IAliasWriter
 {
-    private readonly IDbContextFactory<Pencil2DbContext> _factory;
+    private readonly AmbientDbScope _db;
     private readonly TimeProvider _clock;
 
-    public EfAliasWriter(IDbContextFactory<Pencil2DbContext> factory, TimeProvider? clock = null)
+    public EfAliasWriter(
+        IDbContextFactory<Pencil2DbContext> factory,
+        AmbientDbScope? ambient = null,
+        TimeProvider? clock = null)
     {
-        _factory = factory;
+        ArgumentNullException.ThrowIfNull(factory);
+        _db = ambient ?? new AmbientDbScope(factory);
         _clock = clock ?? TimeProvider.System;
     }
 
@@ -182,7 +186,8 @@ public sealed class EfAliasWriter : IAliasWriter
             return;
         }
 
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         DbConnection connection = db.Database.GetDbConnection();
         await db.Database.OpenConnectionAsync(ct).ConfigureAwait(false);
         if (!await TableExistsAsync(connection, table, ct).ConfigureAwait(false))

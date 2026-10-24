@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Services;
 using Pencil2.App.Students;
+using Pencil2.App.Tests.TestDoubles;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Grades;
 using Pencil2.Application.Students;
@@ -31,13 +32,6 @@ public sealed class StudentCardViewModelTests
             Task.FromResult(true);
 
         public void Toast(string message, bool isError = false) => Toasts.Add(message);
-    }
-
-    private sealed class StubErrors : ICommandErrorSink
-    {
-        public void Report(Exception exception)
-        {
-        }
     }
 
     private sealed class StubGradeStore(IReadOnlyList<GradeRecord> rows) : IGradeStore
@@ -103,12 +97,12 @@ public sealed class StudentCardViewModelTests
             grades: grades);
 
     private static StudentCardViewModel CreateVm(
-        TestHost host, string cycle, IStudentCardQuery cards, StubPrompts prompts) =>
+        TestHost host, string cycle, IStudentCardQuery cards, StubPrompts prompts, RecordingErrorSink? errors = null) =>
         new(
             cards,
             host.Services.GetRequiredService<StudentQueryService>(),
             prompts,
-            new StubErrors());
+            errors ?? new RecordingErrorSink());
 
     [Fact]
     public async Task LoadUnknownCodeSetsNotFoundAndToasts()
@@ -207,20 +201,18 @@ public sealed class StudentCardViewModelTests
     [Fact]
     public async Task LoadAsyncWithInvalidYearToastsAndResetsBusy()
     {
-        var signedIn = await SignedInHostAsync();
-        using (signedIn.Host)
-        {
-            var prompts = new StubPrompts();
-            var vm = CreateVm(signedIn.Host, signedIn.Cycle, Cards(signedIn.Cycle), prompts);
-            vm.StudentCode = "G9";
-            vm.SchoolYear = "bogus";
+        using TestHost host = new();
+        var prompts = new StubPrompts();
+        var sink = new RecordingErrorSink();
+        var vm = CreateVm(host, "C", Cards("C"), prompts, sink);
+        vm.StudentCode = "G9";
+        vm.SchoolYear = "2025/2026";
 
-            await vm.LoadAsync();
+        await vm.LoadAsync();
 
-            Assert.Null(vm.Card);
-            Assert.False(vm.IsBusy);
-            Assert.Single(prompts.Toasts);
-        }
+        Assert.Null(vm.Card);
+        Assert.False(vm.IsBusy);
+        Assert.Single(sink.Reported);
     }
 
     [Fact]

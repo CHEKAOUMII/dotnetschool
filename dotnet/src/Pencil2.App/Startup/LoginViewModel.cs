@@ -84,8 +84,7 @@ public sealed class LoginViewModel : PageViewModel
         }
         catch (Exception ex)
         {
-            Log.Error(ex, "Login failed unexpectedly");
-            ErrorMessage = "حدث خطأ غير متوقع";
+            ErrorMessage = DescribeError(ex).Message;
             LoginFailed?.Invoke();
             return false;
         }

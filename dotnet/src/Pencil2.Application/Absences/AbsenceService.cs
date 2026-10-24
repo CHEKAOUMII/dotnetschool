@@ -1,6 +1,7 @@
 using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
 using Pencil2.Domain.Absences;
+using Pencil2.Domain.Common;
 
 namespace Pencil2.Application.Absences;
 
@@ -353,7 +354,7 @@ public sealed class AbsenceService
     private string RequireWriteCycle()
     {
         ActorContext actor = _actor.Current;
-        AccessPolicy.Require(actor, Permission.Write);
+        AccessPolicy.Require(actor, Capability.AbsencesWrite);
         return AccessPolicy.RequireCycle(actor);
     }
 
@@ -367,7 +368,10 @@ public sealed class AbsenceService
             throw new AbsenceValidationException("سنة سجل الغياب لا تطابق سنة الاستبدال", "SCHOOL_YEAR_MISMATCH");
         }
 
-        AbsenceMonth.Validate(absence.Month);
+        if (!AbsenceMonth.IsValid(absence.Month))
+        {
+            throw new AbsenceValidationException("month: صيغة الشهر غير صحيحة (رقم 1-12 أو YYYY-MM أو «سنوي»)", "INVALID_MONTH");
+        }
         if (absence.AbsenceDate is null && string.IsNullOrWhiteSpace(absence.Month))
         {
             throw new AbsenceValidationException("month: يجب تحديد الشهر (month) أو تاريخ الغياب (absence_date)");
@@ -406,9 +410,9 @@ public sealed class AbsenceService
 }
 
 /// <summary>Validation failure carrying an optional legacy error code.</summary>
-public sealed class AbsenceValidationException : Exception
+public sealed class AbsenceValidationException : UserFacingException
 {
-    public string? Code { get; }
+    public override string? Code { get; }
 
     public AbsenceValidationException(string message, string? code = null)
         : base(message) => Code = code;

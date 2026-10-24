@@ -74,7 +74,7 @@ public sealed class AffiliationService
     public AffiliationFailure? AddManual(int teacherId, string schoolYear, string cycleCode,
         string? note, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Permission.Write);
+        AccessPolicy.Require(_actor.Current, Capability.TeachersWrite);
         var failure = RequireTeacherInYear(teacherId, schoolYear, ct)
             ?? RequireInstitutionCycle(cycleCode);
         if (failure is not null)
@@ -105,7 +105,7 @@ public sealed class AffiliationService
     public AffiliationFailure? RemoveManual(int teacherId, string schoolYear, string cycleCode,
         CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Permission.Write);
+        AccessPolicy.Require(_actor.Current, Capability.TeachersWrite);
         var failure = RequireTeacherInYear(teacherId, schoolYear, ct)
             ?? RequireInstitutionCycle(cycleCode);
         if (failure is not null)
@@ -138,7 +138,7 @@ public sealed class AffiliationService
     public AffiliationFailure? ApplyMinistryImport(MinistryAffiliationImport import,
         CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Permission.Write);
+        AccessPolicy.Require(_actor.Current, Capability.TeachersWrite);
         var failure = RequireTeacherInYear(import.TeacherId, import.SchoolYear, ct);
         if (failure is not null)
         {

@@ -1,57 +1,136 @@
 <UserControl x:Class="Pencil2.App.Settings.Views.SchoolIdentityView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <ScrollViewer VerticalScrollBarVisibility="Auto">
-    <StackPanel Margin="16">
-      <TextBlock Text="هوية المؤسسة" FontSize="20" FontWeight="Bold" Margin="0,0,0,12" />
-      <Grid Margin="0,0,0,12">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="160" />
-          <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
-        <Grid.RowDefinitions>
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
-        <TextBlock Grid.Row="0" Grid.Column="0" Text="البلد" VerticalAlignment="Center" Margin="0,4" />
-        <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Country, UpdateSourceTrigger=PropertyChanged}" Margin="0,4" />
-        <TextBlock Grid.Row="1" Grid.Column="0" Text="الوزارة" VerticalAlignment="Center" Margin="0,4" />
-        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Ministry, UpdateSourceTrigger=PropertyChanged}" Margin="0,4" />
-        <TextBlock Grid.Row="2" Grid.Column="0" Text="الأكاديمية" VerticalAlignment="Center" Margin="0,4" />
-        <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Academy, UpdateSourceTrigger=PropertyChanged}" Margin="0,4" />
-        <TextBlock Grid.Row="3" Grid.Column="0" Text="المديرية" VerticalAlignment="Center" Margin="0,4" />
-        <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding Directorate, UpdateSourceTrigger=PropertyChanged}" Margin="0,4" />
-        <TextBlock Grid.Row="4" Grid.Column="0" Text="اسم المؤسسة" VerticalAlignment="Center" Margin="0,4" />
-        <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding SchoolName, UpdateSourceTrigger=PropertyChanged}" Margin="0,4" />
-        <TextBlock Grid.Row="5" Grid.Column="0" Text="رمز المؤسسة" VerticalAlignment="Center" Margin="0,4" />
-        <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding SchoolCode, UpdateSourceTrigger=PropertyChanged}" Margin="0,4" />
-        <TextBlock Grid.Row="6" Grid.Column="0" Text="اسم المدير" VerticalAlignment="Center" Margin="0,4" />
-        <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding DirectorName, UpdateSourceTrigger=PropertyChanged}" Margin="0,4" />
-        <TextBlock Grid.Row="7" Grid.Column="0" Text="صفة المدير" VerticalAlignment="Center" Margin="0,4" />
-        <TextBox Grid.Row="7" Grid.Column="1" Text="{Binding DirectorTitle, UpdateSourceTrigger=PropertyChanged}" Margin="0,4" />
-        <TextBlock Grid.Row="8" Grid.Column="0" Text="المدينة" VerticalAlignment="Center" Margin="0,4" />
-        <TextBox Grid.Row="8" Grid.Column="1" Text="{Binding City, UpdateSourceTrigger=PropertyChanged}" Margin="0,4" />
-        <TextBlock Grid.Row="9" Grid.Column="0" Text="الجماعة" VerticalAlignment="Center" Margin="0,4" />
-        <TextBox Grid.Row="9" Grid.Column="1" Text="{Binding Commune, UpdateSourceTrigger=PropertyChanged}" Margin="0,4" />
-        <TextBlock Grid.Row="10" Grid.Column="0" Text="السنة الدراسية" VerticalAlignment="Center" Margin="0,4" />
-        <TextBox Grid.Row="10" Grid.Column="1" Text="{Binding SchoolYear, UpdateSourceTrigger=PropertyChanged}" Margin="0,4" />
-        <TextBlock Grid.Row="11" Grid.Column="0" Text="نص التذييل" VerticalAlignment="Center" Margin="0,4" />
-        <TextBox Grid.Row="11" Grid.Column="1" Text="{Binding FooterText, UpdateSourceTrigger=PropertyChanged}" Margin="0,4" />
-      </Grid>
-      <StackPanel Orientation="Horizontal">
-        <Button Content="تحميل" Command="{Binding LoadCommand}" Padding="16,4" Margin="0,0,8,0" />
-        <Button Content="حفظ" Command="{Binding SaveCommand}" Padding="16,4" />
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="urn:pencil2-ui"
+             FlowDirection="RightToLeft"
+             FontFamily="{DynamicResource Pencil.FontMain}">
+  <ui:PageScaffold Title="هوية المؤسسة"
+                   Subtitle="بيانات المؤسسة التي تظهر في الوثائق والتقارير الرسمية">
+    <ui:PageScaffold.Actions>
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <Button Style="{StaticResource Ui.Button.Toolbar}"
+                Command="{Binding LoadCommand}"
+                Margin="0,0,8,0"
+                AutomationProperties.Name="تحميل هوية المؤسسة"
+                ToolTip="تحميل البيانات المحفوظة">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{x:Static ui:Icons.Refresh}" Style="{StaticResource Ui.Icon}"
+                       Margin="0,0,8,0" />
+            <TextBlock Text="تحميل" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Style="{StaticResource Ui.Button.Primary}"
+                Command="{Binding SaveCommand}"
+                IsEnabled="{Binding CanWrite}"
+                AutomationProperties.Name="حفظ هوية المؤسسة"
+                ToolTip="حفظ بيانات هوية المؤسسة">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{x:Static ui:Icons.Save}" Style="{StaticResource Ui.Icon}"
+                       Margin="0,0,8,0" />
+            <TextBlock Text="حفظ" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
       </StackPanel>
-    </StackPanel>
-  </ScrollViewer>
+    </ui:PageScaffold.Actions>
+
+    <ui:StateView IsBusy="{Binding IsBusy}"
+                  BusyText="جارٍ تحميل هوية المؤسسة…">
+      <ScrollViewer VerticalScrollBarVisibility="Auto"
+                    HorizontalScrollBarVisibility="Disabled">
+        <Border Style="{StaticResource Ui.Card}"
+                Margin="0,0,0,16">
+          <StackPanel>
+            <TextBlock Text="بيانات المؤسسة"
+                       Style="{StaticResource Ui.Text.Subtitle}"
+                       Margin="0,0,0,16" />
+
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+
+              <ui:FormField Grid.Row="0" Grid.Column="0" Label="البلد" Margin="0,0,12,12">
+                <TextBox Text="{Binding Country, UpdateSourceTrigger=PropertyChanged}"
+                         IsReadOnly="{Binding IsReadOnly}"
+                         AutomationProperties.Name="البلد" />
+              </ui:FormField>
+              <ui:FormField Grid.Row="0" Grid.Column="1" Label="الوزارة" Margin="0,0,0,12">
+                <TextBox Text="{Binding Ministry, UpdateSourceTrigger=PropertyChanged}"
+                         IsReadOnly="{Binding IsReadOnly}"
+                         AutomationProperties.Name="الوزارة" />
+              </ui:FormField>
+
+              <ui:FormField Grid.Row="1" Grid.Column="0" Label="الأكاديمية" Margin="0,0,12,12">
+                <TextBox Text="{Binding Academy, UpdateSourceTrigger=PropertyChanged}"
+                         IsReadOnly="{Binding IsReadOnly}"
+                         AutomationProperties.Name="الأكاديمية" />
+              </ui:FormField>
+              <ui:FormField Grid.Row="1" Grid.Column="1" Label="المديرية" Margin="0,0,0,12">
+                <TextBox Text="{Binding Directorate, UpdateSourceTrigger=PropertyChanged}"
+                         IsReadOnly="{Binding IsReadOnly}"
+                         AutomationProperties.Name="المديرية" />
+              </ui:FormField>
+
+              <ui:FormField Grid.Row="2" Grid.Column="0" Label="اسم المؤسسة" Margin="0,0,12,12">
+                <TextBox Text="{Binding SchoolName, UpdateSourceTrigger=PropertyChanged}"
+                         IsReadOnly="{Binding IsReadOnly}"
+                         AutomationProperties.Name="اسم المؤسسة" />
+              </ui:FormField>
+              <ui:FormField Grid.Row="2" Grid.Column="1" Label="رمز المؤسسة"
+                            Hint="مثال: 123456" Margin="0,0,0,12">
+                <TextBox Text="{Binding SchoolCode, UpdateSourceTrigger=PropertyChanged}"
+                         IsReadOnly="{Binding IsReadOnly}"
+                         FlowDirection="LeftToRight"
+                         AutomationProperties.Name="رمز المؤسسة" />
+              </ui:FormField>
+
+              <ui:FormField Grid.Row="3" Grid.Column="0" Label="اسم المدير" Margin="0,0,12,12">
+                <TextBox Text="{Binding DirectorName, UpdateSourceTrigger=PropertyChanged}"
+                         IsReadOnly="{Binding IsReadOnly}"
+                         AutomationProperties.Name="اسم المدير" />
+              </ui:FormField>
+              <ui:FormField Grid.Row="3" Grid.Column="1" Label="صفة المدير" Margin="0,0,0,12">
+                <TextBox Text="{Binding DirectorTitle, UpdateSourceTrigger=PropertyChanged}"
+                         IsReadOnly="{Binding IsReadOnly}"
+                         AutomationProperties.Name="صفة المدير" />
+              </ui:FormField>
+
+              <ui:FormField Grid.Row="4" Grid.Column="0" Label="المدينة" Margin="0,0,12,12">
+                <TextBox Text="{Binding City, UpdateSourceTrigger=PropertyChanged}"
+                         IsReadOnly="{Binding IsReadOnly}"
+                         AutomationProperties.Name="المدينة" />
+              </ui:FormField>
+              <ui:FormField Grid.Row="4" Grid.Column="1" Label="الجماعة" Margin="0,0,0,12">
+                <TextBox Text="{Binding Commune, UpdateSourceTrigger=PropertyChanged}"
+                         IsReadOnly="{Binding IsReadOnly}"
+                         AutomationProperties.Name="الجماعة" />
+              </ui:FormField>
+
+              <ui:FormField Grid.Row="5" Grid.Column="0" Label="السنة الدراسية"
+                            Hint="YYYY/YYYY" Margin="0,0,12,0">
+                <TextBox Text="{Binding SchoolYear, UpdateSourceTrigger=PropertyChanged}"
+                         IsReadOnly="{Binding IsReadOnly}"
+                         FlowDirection="LeftToRight"
+                         AutomationProperties.Name="السنة الدراسية" />
+              </ui:FormField>
+              <ui:FormField Grid.Row="5" Grid.Column="1" Label="نص التذييل" Margin="0,0,0,0">
+                <TextBox Text="{Binding FooterText, UpdateSourceTrigger=PropertyChanged}"
+                         IsReadOnly="{Binding IsReadOnly}"
+                         AutomationProperties.Name="نص التذييل" />
+              </ui:FormField>
+            </Grid>
+          </StackPanel>
+        </Border>
+      </ScrollViewer>
+    </ui:StateView>
+  </ui:PageScaffold>
 </UserControl>

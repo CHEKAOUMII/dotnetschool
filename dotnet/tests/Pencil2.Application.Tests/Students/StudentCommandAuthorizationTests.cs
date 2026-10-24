@@ -37,6 +37,18 @@ public sealed class StudentCommandAuthorizationTests
     }
 
     [Fact]
+    public async Task TeacherCannotCreateAStudent()
+    {
+        StudentCommandService teacher = new(
+            new ThrowingStudentRepository(),
+            new StubActorProvider(new ActorContext(
+                9, "C", new HashSet<string>(StringComparer.Ordinal) { Roles.Teacher })),
+            new StubUnitOfWork());
+
+        await AssertForbidden(() => teacher.CreateAsync(NewStudent()));
+    }
+
+    [Fact]
     public async Task MissingCycleDoesNotBypassTheRoleCheck()
     {
         StudentCommandService viewer = new(
@@ -114,7 +126,7 @@ public sealed class StudentCommandAuthorizationTests
         public Task<IReadOnlyList<CodeIndexEntry>> ListCodeIndexAsync(
             string schoolYear, string cycleCode, CancellationToken ct = default) =>
             throw Unexpected();
-        public Task<IReadOnlySet<string>> ListCodesAnyCycleAsync(
+        public Task<IReadOnlyDictionary<string, string>> ListCodeCyclesAsync(
             string schoolYear, CancellationToken ct = default) =>
             throw Unexpected();
         public Task<IReadOnlyList<StudentMovementRow>> ListMovementsAsync(

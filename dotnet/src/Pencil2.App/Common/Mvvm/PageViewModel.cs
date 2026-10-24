@@ -4,6 +4,7 @@
 
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Errors;
 using Pencil2.App.Navigation;
 
 namespace Pencil2.App.Common.Mvvm;
@@ -35,6 +36,10 @@ public abstract class PageViewModel : ObservableObject, IDirtyAware
     protected void MarkDirty() => IsDirty = true;
 
     protected void MarkClean() => IsDirty = false;
+
+    protected void ReportError(Exception exception) => _errorSink.Report(exception);
+
+    protected UserError DescribeError(Exception exception) => _errorSink.Describe(exception);
 
     /// <summary>Marks the page busy until the returned scope is disposed.</summary>
     protected IDisposable BeginBusy()
@@ -69,6 +74,56 @@ public abstract class PageViewModel : ObservableObject, IDirtyAware
             (parameter, ct) => RunGuardedAsync(execute, parameter, ct),
             parameter => parameter is not null && (canExecute?.Invoke(parameter) ?? true),
             options);
+    }
+
+    /// <summary>
+    /// Creates a synchronous guarded command. Handled exceptions are reported to the error sink;
+    /// cancellations are ignored. Does not set busy state.
+    /// </summary>
+    protected IRelayCommand GuardedSyncCommand(Action execute, Func<bool>? canExecute = null)
+    {
+        ArgumentNullException.ThrowIfNull(execute);
+        return new RelayCommand(
+            () =>
+            {
+                try
+                {
+                    execute();
+                }
+                catch (OperationCanceledException)
+                {
+                }
+                catch (Exception ex)
+                {
+                    _errorSink.Report(ex);
+                }
+            },
+            canExecute ?? (() => true));
+    }
+
+    /// <summary>
+    /// Creates a generic synchronous guarded command. Handled exceptions are reported to the error sink;
+    /// cancellations are ignored. Does not set busy state.
+    /// </summary>
+    protected IRelayCommand<T> GuardedSyncCommand<T>(Action<T?> execute, Predicate<T?>? canExecute = null)
+    {
+        ArgumentNullException.ThrowIfNull(execute);
+        return new RelayCommand<T>(
+            param =>
+            {
+                try
+                {
+                    execute(param);
+                }
+                catch (OperationCanceledException)
+                {
+                }
+                catch (Exception ex)
+                {
+                    _errorSink.Report(ex);
+                }
+            },
+            canExecute ?? (_ => true));
     }
 
     private async Task RunGuardedAsync(Func<CancellationToken, Task> execute, CancellationToken ct)

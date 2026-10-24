@@ -3,10 +3,28 @@
 // first-run page (M0) which is navigated directly, not via the role-filtered sidebar.
 // Composition root calls RegisterFactories() with a VM resolver; this file never
 // constructs VMs itself (most require services / cycle scope owned by other workers).
+using Pencil2.Application.Exams;
+using Pencil2.Application.Grades;
+using Pencil2.Application.Profile;
+using Pencil2.Application.Teachers;
+using Pencil2.App.Timetable;
+using Pencil2.Infrastructure.Reporting;
+
 namespace Pencil2.App.Navigation;
 
-/// <summary>One navigable page: Shell key plus its view-model and view types.</summary>
-public sealed record PageViewEntry(string PageId, Type ViewModelType, Type ViewType);
+/// <summary>
+/// One navigable page: Shell key plus its view-model and view types. Required
+/// ports whose adapter is missing hide the whole page (D-RF1); optional ports
+/// keep the page visible and disable only the affected action.
+/// </summary>
+public sealed record PageViewEntry(
+    string PageId,
+    Type ViewModelType,
+    Type ViewType,
+    IReadOnlyList<Type>? portTypes = null)
+{
+    public IReadOnlyList<Type> RequiredPorts { get; init; } = portTypes ?? [];
+}
 
 /// <summary>
 /// The 25 shipped views with their navigation keys and view-model mappings.
@@ -22,20 +40,29 @@ public static class PageRegistrations
         new("students-movement", typeof(Students.StudentMovementsViewModel), typeof(Students.Views.StudentMovementsView)),
         new("students-status", typeof(Students.StudentsStatusViewModel), typeof(Students.Views.StudentsStatusView)),
         new("students-files", typeof(Students.StudentFilesViewModel), typeof(Students.Views.StudentFilesView)),
-        new("student-profile-prototype", typeof(StudentProfile.StudentProfileViewModel), typeof(StudentProfile.Views.StudentProfileView)),
+        new("student-profile-prototype", typeof(StudentProfile.StudentProfileViewModel), typeof(StudentProfile.Views.StudentProfileView),
+            [typeof(IProfileRepository)]),
         new("absence-students", typeof(Absences.AbsencesViewModel), typeof(Absences.Views.AbsencesView)),
         new("absence-weekly", typeof(Absences.AbsenceWeeklyViewModel), typeof(Absences.Views.AbsenceWeeklyView)),
         new("absence-analytics", typeof(Absences.AbsenceAnalyticsViewModel), typeof(Absences.Views.AbsenceAnalyticsView)),
         new("absence-correspondence", typeof(Correspondence.CorrespondenceViewModel), typeof(Correspondence.Views.CorrespondenceView)),
-        new("grades-sheets", typeof(Grades.GradesSheetsViewModel), typeof(Grades.Views.GradesSheetsView)),
-        new("grades-results", typeof(Grades.GradesResultsViewModel), typeof(Grades.Views.GradesResultsView)),
-        new("exams-schedule", typeof(Exams.ExamsScheduleViewModel), typeof(Exams.Views.ExamsScheduleView)),
-        new("exams-rooms", typeof(Exams.ExamsRoomsViewModel), typeof(Exams.Views.ExamsRoomsView)),
+        new("grades-sheets", typeof(Grades.GradesSheetsViewModel), typeof(Grades.Views.GradesSheetsView),
+            [typeof(IGradeStore)]),
+        new("grades-results", typeof(Grades.GradesResultsViewModel), typeof(Grades.Views.GradesResultsView),
+            [typeof(IGradeStore)]),
+        new("exams-schedule", typeof(Exams.ExamsScheduleViewModel), typeof(Exams.Views.ExamsScheduleView),
+            [typeof(IExamScheduleService)]),
+        new("exams-rooms", typeof(Exams.ExamsRoomsViewModel), typeof(Exams.Views.ExamsRoomsView),
+            [typeof(IExamScheduleService)]),
         new("exams-proctors", typeof(Exams.ProctorsViewModel), typeof(Exams.Views.ProctorsView)),
-        new("teachers-list", typeof(Teachers.TeachersViewModel), typeof(Teachers.Views.TeachersView)),
-        new("staff-attendance", typeof(Staff.StaffViewModel), typeof(Staff.Views.StaffView)),
-        new("timetable", typeof(Timetable.TimetableViewModel), typeof(Timetable.Views.TimetableView)),
-        new("reports-forms", typeof(Reports.ReportsViewModel), typeof(Reports.Views.ReportsView)),
+        new("teachers-list", typeof(Teachers.TeachersViewModel), typeof(Teachers.Views.TeachersView),
+            [typeof(ITeacherRepository), typeof(IAffiliationRepository)]),
+        new("staff-attendance", typeof(Staff.StaffViewModel), typeof(Staff.Views.StaffView),
+            [typeof(IStaffRecordsRepository), typeof(ISmallDomainRepository)]),
+        new("timetable", typeof(Timetable.TimetableViewModel), typeof(Timetable.Views.TimetableView),
+            [typeof(ITimetableQuery)]),
+        new("reports-forms", typeof(Reports.ReportsViewModel), typeof(Reports.Views.ReportsView),
+            [typeof(IReportRenderer)]),
         new("settings-school", typeof(Settings.SchoolIdentityViewModel), typeof(Settings.Views.SchoolIdentityView)),
         new("settings-imports", typeof(ImportCenter.ImportCenterViewModel), typeof(ImportCenter.Views.ImportCenterView)),
         new("settings-users", typeof(Settings.UsersAdminViewModel), typeof(Settings.Views.UsersAdminView)),
@@ -56,6 +83,21 @@ public static class PageRegistrations
             Type vmType = entry.ViewModelType;
             navigation.RegisterFactory(entry.PageId, () => resolveViewModel(vmType));
         }
+    }
+
+    /// <summary>Resolves the registration for a page id, or null when no view ships for it.</summary>
+    public static PageViewEntry? Find(string pageId)
+    {
+        string id = PageRegistry.NormalizePageId(pageId);
+        foreach (PageViewEntry entry in All)
+        {
+            if (string.Equals(entry.PageId, id, StringComparison.OrdinalIgnoreCase))
+            {
+                return entry;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Resolves the view type for a view-model type (for DataTemplate wiring).</summary>

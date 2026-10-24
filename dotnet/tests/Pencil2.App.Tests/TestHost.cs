@@ -21,12 +21,16 @@ internal sealed class TestHost : IDisposable
         }).Build();
         ServiceCollection services = new();
         AppHostFactory.ConfigureServices(services, config);
+        Registrations = services;
         Services = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = false });
     }
 
     private readonly bool _keepFiles;
 
     public string DataDir { get; }
+
+    /// <summary>The production registrations, for tests that must inspect bindings.</summary>
+    public ServiceCollection Registrations { get; }
 
     public ServiceProvider Services { get; }
 

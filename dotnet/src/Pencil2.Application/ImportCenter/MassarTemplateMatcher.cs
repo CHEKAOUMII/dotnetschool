@@ -92,7 +92,7 @@ public static class MassarTemplateMatcher
                 }
             }
         }
-        catch
+        catch (Exception ex) when (ex is JsonException or IOException or NotSupportedException)
         {
             // fallback to built-in dictionary
         }

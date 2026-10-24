@@ -4,6 +4,7 @@
 // actions over UnresolvedWorklistService.
 using System.Collections.ObjectModel;
 using System.Windows.Input;
+using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.Infrastructure.Importer.LookupResolve;
 
@@ -28,21 +29,44 @@ public sealed class UnresolvedWorklistViewModel : PageViewModel
     private long _pendingCount;
     private string _statusMessage = string.Empty;
 
+    private readonly CommunityToolkit.Mvvm.Input.IAsyncRelayCommand _refreshCommand;
+    private readonly CommunityToolkit.Mvvm.Input.IAsyncRelayCommand<object?> _acceptCommand;
+    private readonly CommunityToolkit.Mvvm.Input.IAsyncRelayCommand<object?> _rejectCommand;
+    private readonly CommunityToolkit.Mvvm.Input.IAsyncRelayCommand _reResolveCommand;
+
     public UnresolvedWorklistViewModel(UnresolvedWorklistService service, ICommandErrorSink errors)
         : base(errors)
     {
         _service = service;
-        RefreshCommand = GuardedCommand(_ => RefreshAsync());
-        AcceptCommand = GuardedCommand<object?>(
+        _refreshCommand = GuardedCommand(_ => RefreshAsync(), () => !IsBusy);
+        RefreshCommand = _refreshCommand;
+        _acceptCommand = GuardedCommand<object?>(
             (parameter, _) => AcceptAsync(parameter as UnresolvedWorklistItemViewModel),
-            parameter => parameter is UnresolvedWorklistItemViewModel);
-        RejectCommand = GuardedCommand<object?>(
+            parameter => !IsBusy && parameter is UnresolvedWorklistItemViewModel);
+        AcceptCommand = _acceptCommand;
+        _rejectCommand = GuardedCommand<object?>(
             (parameter, _) => RejectAsync(parameter as UnresolvedWorklistItemViewModel),
-            parameter => parameter is UnresolvedWorklistItemViewModel);
-        ReResolveCommand = GuardedCommand(_ => ReResolveAsync());
+            parameter => !IsBusy && parameter is UnresolvedWorklistItemViewModel);
+        RejectCommand = _rejectCommand;
+        _reResolveCommand = GuardedCommand(_ => ReResolveAsync(), () => !IsBusy);
+        ReResolveCommand = _reResolveCommand;
+    }
+
+    protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName is null or nameof(IsBusy))
+        {
+            _refreshCommand.NotifyCanExecuteChanged();
+            _acceptCommand.NotifyCanExecuteChanged();
+            _rejectCommand.NotifyCanExecuteChanged();
+            _reResolveCommand.NotifyCanExecuteChanged();
+        }
     }
 
     public ObservableCollection<UnresolvedWorklistItemViewModel> Items { get; } = [];
+
+    public bool IsEmpty => Items.Count == 0;
 
     /// <summary>Visible unresolved count (pending rows).</summary>
     public long PendingCount
@@ -64,11 +88,6 @@ public sealed class UnresolvedWorklistViewModel : PageViewModel
 
     public async Task RefreshAsync()
     {
-        if (IsBusy)
-        {
-            return;
-        }
-
         using IDisposable busy = BeginBusy();
         await RefreshCoreAsync().ConfigureAwait(true);
     }
@@ -92,18 +111,23 @@ public sealed class UnresolvedWorklistViewModel : PageViewModel
                 });
             }
 
+            OnPropertyChanged(nameof(IsEmpty));
             PendingCount = await _service.PendingCountAsync().ConfigureAwait(true);
-            StatusMessage = $"Loaded {Items.Count} pending rows.";
+            StatusMessage = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"تم تحميل {Items.Count} من السجلات المعلقة.");
         }
         catch (Exception ex)
         {
-            StatusMessage = ex.Message;
+            UserError error = DescribeError(ex);
+            if (error.Kind != ErrorKind.Cancelled)
+            {
+                StatusMessage = error.Message;
+            }
         }
     }
 
     private async Task AcceptAsync(UnresolvedWorklistItemViewModel? item)
     {
-        if (item is null || IsBusy)
+        if (item is null)
         {
             return;
         }
@@ -114,18 +138,22 @@ public sealed class UnresolvedWorklistViewModel : PageViewModel
             int reResolved = await _service.AcceptSuggestionAsync(
                 item.EntityType, item.EntityRowId, item.ColumnName,
                 Environment.UserName, scopeCycle: item.ScopeCycle).ConfigureAwait(true);
-            StatusMessage = $"Accepted; re-resolved {reResolved}.";
+            StatusMessage = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"تم القبول وإعادة المطابقة ({reResolved}).");
             await RefreshCoreAsync().ConfigureAwait(true);
         }
         catch (Exception ex)
         {
-            StatusMessage = ex.Message;
+            UserError error = DescribeError(ex);
+            if (error.Kind != ErrorKind.Cancelled)
+            {
+                StatusMessage = error.Message;
+            }
         }
     }
 
     private async Task RejectAsync(UnresolvedWorklistItemViewModel? item)
     {
-        if (item is null || IsBusy)
+        if (item is null)
         {
             return;
         }
@@ -135,32 +163,35 @@ public sealed class UnresolvedWorklistViewModel : PageViewModel
         {
             await _service.RejectAsync(
                 item.EntityType, item.EntityRowId, item.ColumnName, Environment.UserName).ConfigureAwait(true);
-            StatusMessage = "Rejected.";
+            StatusMessage = "تم الرفض.";
             await RefreshCoreAsync().ConfigureAwait(true);
         }
         catch (Exception ex)
         {
-            StatusMessage = ex.Message;
+            UserError error = DescribeError(ex);
+            if (error.Kind != ErrorKind.Cancelled)
+            {
+                StatusMessage = error.Message;
+            }
         }
     }
 
     private async Task ReResolveAsync()
     {
-        if (IsBusy)
-        {
-            return;
-        }
-
         using IDisposable busy = BeginBusy();
         try
         {
             int reResolved = await _service.ReResolveAsync().ConfigureAwait(true);
-            StatusMessage = $"Re-resolved {reResolved}.";
+            StatusMessage = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"تمت إعادة المطابقة ({reResolved}).");
             await RefreshCoreAsync().ConfigureAwait(true);
         }
         catch (Exception ex)
         {
-            StatusMessage = ex.Message;
+            UserError error = DescribeError(ex);
+            if (error.Kind != ErrorKind.Cancelled)
+            {
+                StatusMessage = error.Message;
+            }
         }
     }
 }

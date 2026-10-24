@@ -1,5 +1,6 @@
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Teachers;
+using Pencil2.App.Tests.TestDoubles;
 using Pencil2.Application.Teachers;
 using Pencil2.Domain.Teachers;
 using Xunit;
@@ -77,20 +78,13 @@ public sealed class TeachersViewModelListTests
             IsSurplus = surplus
         };
 
-    private sealed class StubErrors : ICommandErrorSink
-    {
-        public void Report(Exception exception)
-        {
-        }
-    }
-
     private static TeachersViewModel CreateViewModel(IReadOnlyList<Teacher> teachers)
     {
         var service = new TeacherService(
             new FakeTeacherRepository(teachers), TestActorProvider.Admin());
         var affiliations = new AffiliationService(
             new FakeAffiliationRepository(), TestActorProvider.Admin());
-        return new TeachersViewModel(service, affiliations, new StubErrors()) { SchoolYear = "2025/2026" };
+        return new TeachersViewModel(service, affiliations, new RecordingErrorSink()) { SchoolYear = "2025/2026" };
     }
 
     private static List<Teacher> ManyTeachers(int count)
@@ -263,7 +257,7 @@ public sealed class TeachersViewModelListTests
             new FakeTeacherRepository(ManyTeachers(3)), TestActorProvider.Admin());
         var affiliations = new AffiliationService(
             new FakeAffiliationRepository(), TestActorProvider.Admin());
-        var vm = new TeachersViewModel(service, affiliations, new StubErrors(), null, new FakeYearProvider());
+        var vm = new TeachersViewModel(service, affiliations, new RecordingErrorSink(), null, new FakeYearProvider());
 
         await vm.ActivateAsync();
 
@@ -280,13 +274,34 @@ public sealed class TeachersViewModelListTests
             new ThrowingTeacherRepository(), TestActorProvider.Admin());
         var affiliations = new AffiliationService(
             new FakeAffiliationRepository(), TestActorProvider.Admin());
-        var vm = new TeachersViewModel(service, affiliations, new StubErrors(), null, new FakeYearProvider());
+        var vm = new TeachersViewModel(service, affiliations, new RecordingErrorSink(), null, new FakeYearProvider());
 
         await vm.ActivateAsync();
 
-        Assert.Equal("store down", vm.StatusMessage);
+        Assert.Equal("تعذر تحميل قائمة الأساتذة. حاول مرة أخرى.", vm.ErrorMessage);
+        Assert.Null(vm.StatusMessage);
+        Assert.True(vm.HasNoResults);
         Assert.Empty(vm.Items);
         Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task ClearFiltersCommandResetsSearchDropdownsAndSurplus()
+    {
+        var vm = CreateViewModel(ManyTeachers(10));
+        await vm.RefreshAsync();
+        vm.SearchText = "أستاذ";
+        vm.GenderFilter = TeacherQuery.GenderMale;
+        vm.SubjectFilter = "رياضيات";
+        vm.SurplusOnly = true;
+
+        vm.ClearFiltersCommand.Execute(null);
+
+        Assert.Equal(string.Empty, vm.SearchText);
+        Assert.Equal(string.Empty, vm.GenderFilter);
+        Assert.Equal(string.Empty, vm.SubjectFilter);
+        Assert.False(vm.SurplusOnly);
+        Assert.Equal(10, vm.FilteredCount);
     }
 
     private sealed class FakeYearProvider : ISchoolYearProvider

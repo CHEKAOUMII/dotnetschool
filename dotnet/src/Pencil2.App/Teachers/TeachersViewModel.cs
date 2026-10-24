@@ -7,6 +7,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Services;
 using Pencil2.Application.Teachers;
@@ -23,6 +24,7 @@ public sealed record TeacherFilterOption(string Value, string Label);
 public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IPageActivation, IDisposable
 {
     private const int SearchDebounceMs = 150;
+    private const string LoadErrorMessage = "تعذر تحميل قائمة الأساتذة. حاول مرة أخرى.";
 
     private readonly TeacherService _teachers;
     private readonly AffiliationService _affiliations;
@@ -33,12 +35,13 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
     private readonly IAsyncRelayCommand _deleteSelectedCommand;
     private readonly IAsyncRelayCommand _addAffiliationCommand;
     private readonly IAsyncRelayCommand _removeAffiliationCommand;
-    private readonly RelayCommand _toggleSurplusOnlyCommand;
-    private readonly RelayCommand _nextPageCommand;
-    private readonly RelayCommand _prevPageCommand;
-    private readonly RelayCommand<object?> _goToPageCommand;
+    private readonly IRelayCommand _toggleSurplusOnlyCommand;
+    private readonly IRelayCommand _nextPageCommand;
+    private readonly IRelayCommand _prevPageCommand;
+    private readonly IRelayCommand<object?> _goToPageCommand;
     private readonly IAsyncRelayCommand<object?> _deleteRowCommand;
     private string? _statusMessage;
+    private string? _errorMessage;
     private bool _showReviewQueueOnly;
     private TeacherListItem? _selectedTeacher;
     private TeacherGridRow? _selectedRow;
@@ -83,13 +86,13 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
         _removeAffiliationCommand = GuardedCommand(
             ct => RemoveSelectedAffiliationAsync(ct), HasSelectionAndCycle);
         RemoveAffiliationCommand = _removeAffiliationCommand;
-        _toggleSurplusOnlyCommand = new RelayCommand(ToggleSurplusOnly, () => !IsBusy);
+        _toggleSurplusOnlyCommand = GuardedSyncCommand(ToggleSurplusOnly, () => !IsBusy);
         ToggleSurplusOnlyCommand = _toggleSurplusOnlyCommand;
-        _nextPageCommand = new RelayCommand(() => SetPage(_page + 1), () => !IsBusy && _page < _totalPages);
+        _nextPageCommand = GuardedSyncCommand(() => SetPage(_page + 1), () => !IsBusy && _page < _totalPages);
         NextPageCommand = _nextPageCommand;
-        _prevPageCommand = new RelayCommand(() => SetPage(_page - 1), () => !IsBusy && _page > 1);
+        _prevPageCommand = GuardedSyncCommand(() => SetPage(_page - 1), () => !IsBusy && _page > 1);
         PrevPageCommand = _prevPageCommand;
-        _goToPageCommand = new RelayCommand<object?>(
+        _goToPageCommand = GuardedSyncCommand<object?>(
             p => { if (p is int target) { SetPage(target); } },
             p => !IsBusy && p is int target && target >= 1 && target <= _totalPages && target != _page);
         GoToPageCommand = _goToPageCommand;
@@ -97,6 +100,7 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
             (p, ct) => p is TeacherGridRow row ? DeleteRowAsync(row, ct) : Task.CompletedTask,
             _ => !IsBusy);
         DeleteRowCommand = _deleteRowCommand;
+        ClearFiltersCommand = GuardedSyncCommand(ClearFilters);
     }
 
     public string SchoolYear { get; set; } = string.Empty;
@@ -139,6 +143,13 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
     {
         get => _statusMessage;
         private set => SetProperty(ref _statusMessage, value);
+    }
+
+    /// <summary>Friendly page-level load error shown by the shared StateView.</summary>
+    public string? ErrorMessage
+    {
+        get => _errorMessage;
+        private set => SetProperty(ref _errorMessage, value);
     }
 
     public bool ShowReviewQueueOnly
@@ -201,10 +212,13 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
 
     public ICommand DeleteRowCommand { get; }
 
+    public ICommand ClearFiltersCommand { get; }
+
     public async Task RefreshAsync(CancellationToken ct = default)
     {
         using IDisposable busy = BeginBusy();
         StatusMessage = null;
+        ErrorMessage = null;
         try
         {
             string year = SchoolYear;
@@ -222,10 +236,15 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
         {
             throw;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // H17: a failed refresh surfaces on the page instead of leaving it empty.
-            StatusMessage = ex.Message;
+            // Keep the page usable and show friendly copy instead of the raw store error.
+            var error = DescribeError(ex);
+            _allItems = [];
+            _stats = new TeacherStats(0, 0, 0, 0, 0);
+            OnPropertyChanged(nameof(Stats));
+            ApplyFilters();
+            ErrorMessage = error.Kind == ErrorKind.Expected ? error.Message : LoadErrorMessage + error.ReferenceSuffix;
         }
     }
 
@@ -420,6 +439,32 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
         OnPropertyChanged(nameof(HasResults));
         OnPropertyChanged(nameof(HasNoResults));
         OnPropertyChanged(nameof(ShowPager));
+    }
+
+    /// <summary>Resets the search, dropdown filters and surplus toggle without reloading.</summary>
+    public void ClearFilters()
+    {
+        _searchDebouncer.Cancel();
+        bool surplusWasOn = _surplusOnly;
+        _searchText = string.Empty;
+        _genderFilter = string.Empty;
+        _subjectFilter = string.Empty;
+        _cadreFilter = string.Empty;
+        _sourceFilter = string.Empty;
+        _functionFilter = string.Empty;
+        _surplusOnly = false;
+        OnPropertyChanged(nameof(SearchText));
+        OnPropertyChanged(nameof(GenderFilter));
+        OnPropertyChanged(nameof(SubjectFilter));
+        OnPropertyChanged(nameof(CadreFilter));
+        OnPropertyChanged(nameof(SourceFilter));
+        OnPropertyChanged(nameof(FunctionFilter));
+        if (surplusWasOn)
+        {
+            OnPropertyChanged(nameof(SurplusOnly));
+        }
+
+        ResetAndApply();
     }
 
     public void SetPage(int page)

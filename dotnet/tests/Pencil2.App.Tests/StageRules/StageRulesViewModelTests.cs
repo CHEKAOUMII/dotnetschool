@@ -4,6 +4,7 @@
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.App.StageRules;
+using Pencil2.App.Tests.TestDoubles;
 using Pencil2.Application.StageRules;
 using Pencil2.Domain.Grading;
 using Xunit;
@@ -372,20 +373,13 @@ public sealed class StageRulesViewModelTests
 
     // ---------------------------------------------------------------- helpers
 
-    private sealed class StubErrors : ICommandErrorSink
-    {
-        public void Report(Exception exception)
-        {
-        }
-    }
-
     private static StageRulesViewModel CreateViewModel(
         FakeReferenceDataService service,
         FakeSchoolYearProvider? years = null,
         FakeCycleProvider? cycles = null,
         FakeRuleEditAuthorizer? authorizer = null) =>
         new(service, authorizer ?? new FakeRuleEditAuthorizer(), years ?? new FakeSchoolYearProvider(),
-            cycles ?? new FakeCycleProvider(), new StubErrors());
+            cycles ?? new FakeCycleProvider(), new RecordingErrorSink());
 
     private static FakeReferenceDataService ServiceWithCatalogs()
     {
@@ -730,6 +724,32 @@ public sealed class StageRulesViewModelTests
         Assert.Null(viewModel.ActiveEdit);
         Assert.Empty(service.CoefficientWrites);
         Assert.Equal(4, Assert.Single(viewModel.Coefficients).EffectiveCoefficient);
+    }
+
+    [Fact]
+    public async Task CancellingAfterAValidationErrorClearsIt()
+    {
+        FakeReferenceDataService service = ServiceWithCatalogs();
+        service.CoefficientRows.Add(Coefficient("TC", "TCS", "MATH", 4, source: "official"));
+        StageRulesViewModel viewModel = CreateViewModel(service);
+        await viewModel.LoadAsync();
+        CoefficientRowViewModel row = Assert.Single(viewModel.Coefficients);
+
+        viewModel.BeginEditCoefficient(row);
+        RuleEditViewModel edit = viewModel.ActiveEdit
+            ?? throw new InvalidOperationException("The edit panel did not open.");
+        edit.Value = 9;
+        edit.Reason = string.Empty;
+        await viewModel.SaveEditAsync();
+
+        Assert.NotNull(viewModel.ErrorCode);
+        Assert.NotNull(viewModel.StatusMessage);
+
+        viewModel.CancelEdit();
+
+        Assert.Null(viewModel.ErrorCode);
+        Assert.Null(viewModel.StatusMessage);
+        Assert.Empty(service.CoefficientWrites);
     }
 
     [Fact]

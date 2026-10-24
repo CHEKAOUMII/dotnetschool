@@ -1152,7 +1152,7 @@ public sealed class FkMatrixTests
         public Task<IReadOnlyList<CodeIndexEntry>> ListCodeIndexAsync(
             string schoolYear, string cycleCode, CancellationToken ct = default) =>
             throw new NotImplementedException();
-        public Task<IReadOnlySet<string>> ListCodesAnyCycleAsync(string schoolYear, CancellationToken ct = default) =>
+        public Task<IReadOnlyDictionary<string, string>> ListCodeCyclesAsync(string schoolYear, CancellationToken ct = default) =>
             throw new NotImplementedException();
         public Task<IReadOnlyList<StudentMovementRow>> ListMovementsAsync(
             string schoolYear, string cycleCode, CancellationToken ct = default) =>

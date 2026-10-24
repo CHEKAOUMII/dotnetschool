@@ -2,6 +2,7 @@ using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
 using Pencil2.Application.ImportCenter;
 using Pencil2.Application.Tests.Auth;
+using Pencil2.Domain.Common;
 using Xunit;
 
 namespace Pencil2.Application.Tests.ImportCenter;
@@ -9,7 +10,7 @@ namespace Pencil2.Application.Tests.ImportCenter;
 public sealed class ImportPipelineTests
 {
     private static readonly ActorContext Writer =
-        new(1, "collegial", new HashSet<string> { "teacher" });
+        new(1, "collegial", new HashSet<string> { "principal" });
     private static readonly ActorContext Viewer =
         new(1, "collegial", new HashSet<string> { "viewer" });
     private static readonly ActorContext NoRole =
@@ -34,11 +35,13 @@ public sealed class ImportPipelineTests
     private sealed class FakeValidator : IImportValidator
     {
         public Exception? Throw;
+        public ImportContext? SeenContext;
         public ImportKind Kind { get; init; } = ImportKind.MassarStudents;
 
         public Task<ImportReviewReport> ValidateAsync(
             IReadOnlyList<ImportRow> rows, string fileName, ImportContext context, CancellationToken ct = default)
         {
+            SeenContext = context;
             if (Throw is not null)
             {
                 throw Throw;
@@ -163,6 +166,65 @@ public sealed class ImportPipelineTests
     }
 
     [Fact]
+    public async Task PreviewRejectsCallerCycleThatDiffersFromTheActor()
+    {
+        var pipeline = Pipeline(
+            new[] { new FakeReader() }, new[] { new FakeValidator() }, Array.Empty<IImportCommitter>());
+        var context = new ImportContext("2025/2026", "INST1", "qualifiant", 1);
+
+        AuthorizationException error = await Assert.ThrowsAsync<AuthorizationException>(
+            () => pipeline.PreviewWithRowsAsync(ImportKind.MassarStudents, "f.csv", context));
+
+        Assert.Equal(AuthorizationErrorCodes.Forbidden, error.Code);
+    }
+
+    [Fact]
+    public async Task CommitRejectsCallerActorIdThatDiffersFromTheActor()
+    {
+        var committer = new FakeCommitter();
+        var pipeline = Pipeline(
+            Array.Empty<IImportReader>(), Array.Empty<IImportValidator>(), new[] { committer });
+        var context = new ImportContext("2025/2026", "INST1", "collegial", 99);
+
+        AuthorizationException error = await Assert.ThrowsAsync<AuthorizationException>(
+            () => pipeline.CommitAsync(
+                ImportKind.MassarStudents, Array.Empty<ImportRow>(), GoodReview(), context));
+
+        Assert.Equal(AuthorizationErrorCodes.Forbidden, error.Code);
+        Assert.Equal(0, committer.Calls);
+    }
+
+    [Fact]
+    public async Task PreviewBindsTheSessionCycleAndUserIdIntoTheValidatorContext()
+    {
+        var validator = new FakeValidator();
+        var pipeline = Pipeline(
+            new[] { new FakeReader() }, new[] { validator }, Array.Empty<IImportCommitter>());
+        var context = new ImportContext("2025/2026", "INST1", string.Empty, 0);
+
+        ImportPreview preview = await pipeline.PreviewWithRowsAsync(
+            ImportKind.MassarStudents, "f.csv", context);
+
+        Assert.Null(preview.Failure);
+        Assert.NotNull(validator.SeenContext);
+        Assert.Equal("collegial", validator.SeenContext.CycleCode);
+        Assert.Equal(1, validator.SeenContext.ActorUserId);
+    }
+
+    [Fact]
+    public async Task CommitPropagatesUnexpectedCommitterFailure()
+    {
+        var committer = new FakeCommitter { Throw = new InvalidOperationException("db down") };
+        var pipeline = Pipeline(
+            Array.Empty<IImportReader>(), Array.Empty<IImportValidator>(), new[] { committer });
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => pipeline.CommitAsync(
+            ImportKind.MassarStudents, Array.Empty<ImportRow>(), GoodReview(), Context()));
+
+        Assert.Equal(1, committer.Calls);
+    }
+
+    [Fact]
     public async Task CancelledCommitIsNotReportedAsRollback()
     {
         var committer = new FakeCommitter { Throw = new OperationCanceledException("cancelled") };
@@ -175,9 +237,9 @@ public sealed class ImportPipelineTests
     }
 
     [Fact]
-    public async Task ValidatorFailureFailsClosedInsteadOfProducingAReview()
+    public async Task ValidatorUserFacingFailureFailsClosedInsteadOfProducingAReview()
     {
-        var validator = new FakeValidator { Throw = new InvalidOperationException("db down") };
+        var validator = new FakeValidator { Throw = new BusinessRuleException("db down") };
         var pipeline = Pipeline(new[] { new FakeReader() }, new[] { validator }, Array.Empty<IImportCommitter>());
 
         ImportPreview preview = await pipeline.PreviewWithRowsAsync(ImportKind.MassarStudents, "f.csv", Context());
@@ -185,6 +247,7 @@ public sealed class ImportPipelineTests
         Assert.Null(preview.Review);
         Assert.Equal(ImportErrorCodes.StudentsUnavailable, preview.Failure!.Code);
         Assert.Equal(ImportSaveState.NoneSaved, preview.Failure.SaveState);
+        Assert.DoesNotContain("db down", string.Join(" ", preview.Failure.Details));
     }
 
     [Fact]
@@ -212,9 +275,8 @@ public sealed class ImportPipelineTests
     }
 
     [Theory]
-    [InlineData("", "", "والسلك التعليمي غير محددين")]
     [InlineData("", "collegial", "السنة الدراسية غير محددة")]
-    [InlineData("2025/2026", "", "السلك التعليمي غير محدد")]
+    [InlineData("", "", "السنة الدراسية غير محددة")]
     public async Task PreviewFailsClosedWhenDestinationContextIsMissing(string schoolYear, string cycleCode, string expectedDetailSubstring)
     {
         var pipeline = Pipeline(new[] { new FakeReader() }, new[] { new FakeValidator() }, Array.Empty<IImportCommitter>());

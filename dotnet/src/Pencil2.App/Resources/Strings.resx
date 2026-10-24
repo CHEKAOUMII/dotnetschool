@@ -11,6 +11,9 @@
   <data name="DialogConfirmWarning" xml:space="preserve"><value>متابعة</value></data>
   <data name="DialogConfirmInfo" xml:space="preserve"><value>حسنا</value></data>
   <data name="ErrorUnexpected" xml:space="preserve"><value>حدث خطأ غير متوقع. تم تسجيل التفاصيل في ملف السجل.</value></data>
+  <data name="Errors.AUTH_REQUIRED" xml:space="preserve"><value>يجب تسجيل الدخول لتنفيذ هذه العملية.</value></data>
+  <data name="Errors.FORBIDDEN" xml:space="preserve"><value>ليست لديك صلاحية لتنفيذ هذه العملية.</value></data>
+  <data name="Errors.CYCLE_REQUIRED" xml:space="preserve"><value>السلك التعليمي غير محدد لهذه العملية.</value></data>
   <data name="Nav.AccessDenied" xml:space="preserve"><value>ليس لديك صلاحية الوصول إلى هذه الصفحة.</value></data>
   <data name="Nav.PageUnavailable" xml:space="preserve"><value>هذه الصفحة غير متوفرة بعد في هذا الإصدار.</value></data>
   <data name="Nav.UnsavedTitle" xml:space="preserve"><value>تغييرات غير محفوظة</value></data>
@@ -173,4 +176,19 @@
   <data name="Import_Card_Orientation_Title" xml:space="preserve"><value>التوجيه المدرسي</value></data>
   <data name="Import_Card_Orientation_Desc" xml:space="preserve"><value>رغبات وتوجيهات التلاميذ ومحاضر مجالس التوجيه</value></data>
   <data name="Import_Error_ORIENTATION_UNAVAILABLE" xml:space="preserve"><value>وحدة التوجيه غير متوفرة بعد.</value></data>
+  <data name="Error.Reference" xml:space="preserve"><value>(رقم المرجع: {0})</value></data>
+  <data name="Error.Fatal" xml:space="preserve"><value>حدث خطأ غير متوقع وسيتم إغلاق البرنامج. تم تسجيل التفاصيل في ملف السجل.</value></data>
+  <data name="Error.StartupFailed" xml:space="preserve"><value>تعذر تشغيل البرنامج.</value></data>
+  <data name="Error.DatabaseBusy" xml:space="preserve"><value>قاعدة البيانات مشغولة حاليا. أعد المحاولة بعد لحظات.</value></data>
+  <data name="Error.DatabaseReadOnly" xml:space="preserve"><value>تعذر الحفظ لأن ملف قاعدة البيانات للقراءة فقط أو لا تملك صلاحية الكتابة عليه.</value></data>
+  <data name="Error.DatabaseDamaged" xml:space="preserve"><value>تعذر قراءة قاعدة البيانات: الملف تالف أو مفتاح التشفير غير صحيح.</value></data>
+  <data name="Error.DiskFull" xml:space="preserve"><value>لا توجد مساحة كافية على القرص.</value></data>
+  <data name="Error.DuplicateRecord" xml:space="preserve"><value>يوجد سجل بنفس المعطيات مسبقا.</value></data>
+  <data name="Error.RelatedRecordConflict" xml:space="preserve"><value>تعذرت العملية لأن السجل مرتبط بمعطيات أخرى.</value></data>
+  <data name="Error.InvalidData" xml:space="preserve"><value>بعض المعطيات ناقصة أو غير صالحة.</value></data>
+  <data name="Error.ConcurrentChange" xml:space="preserve"><value>تم تعديل هذا السجل أو حذفه في هذه الأثناء. أعد تحميل الصفحة ثم حاول مجددا.</value></data>
+  <data name="Error.FileInUse" xml:space="preserve"><value>الملف مفتوح في برنامج آخر. أغلقه ثم أعد المحاولة.</value></data>
+  <data name="Error.FileAccessDenied" xml:space="preserve"><value>لا تملك صلاحية الوصول إلى هذا الملف أو المجلد.</value></data>
+  <data name="Dialog.ErrorTitle" xml:space="preserve"><value>خطأ</value></data>
+  <data name="Dialog.WarningTitle" xml:space="preserve"><value>تنبيه</value></data>
 </root>

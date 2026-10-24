@@ -308,7 +308,7 @@ public sealed class ChangeLogRowViewModel
     public string? MemoRef { get; }
 
     public string ChangedAtDisplay =>
-        ChangedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+        ChangedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
 
     public string TableLabel => ReferenceDataTableText.Label(TableName);
 

@@ -25,6 +25,8 @@ public sealed class ExamsRoomsViewModel : PageViewModel
 
     public ObservableCollection<ProctorInvitation> Invitations { get; } = new();
 
+    public bool IsEmpty => Invitations.Count == 0;
+
     public ExamSession? SelectedSession
     {
         get => _selectedSession;
@@ -56,5 +58,7 @@ public sealed class ExamsRoomsViewModel : PageViewModel
         {
             Invitations.Add(i);
         }
+
+        OnPropertyChanged(nameof(IsEmpty));
     }
 }

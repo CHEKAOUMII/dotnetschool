@@ -10,6 +10,7 @@ using System.Globalization;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
+using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
@@ -27,6 +28,7 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
 {
     private readonly ImportPipeline _pipeline;
     private readonly IStudentRepository _studentRepo;
+    private readonly IStudentYearClear _studentYearClear;
     private readonly ISchoolIdentityStore _schoolIdentityStore;
     private readonly IActorProvider _actorProvider;
     private readonly ISchoolYearProvider _schoolYearProvider;
@@ -36,13 +38,13 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
 
     private readonly IAsyncRelayCommand _previewCommand;
     private readonly IAsyncRelayCommand _commitCommand;
-    private readonly RelayCommand _pickFileCommand;
+    private readonly IRelayCommand _pickFileCommand;
     private readonly IAsyncRelayCommand _clearCommand;
-    private readonly RelayCommand _exportReportCommand;
-    private readonly RelayCommand _copyReportCommand;
+    private readonly IRelayCommand _exportReportCommand;
+    private readonly IRelayCommand _copyReportCommand;
     private readonly IAsyncRelayCommand<object?> _selectCardCommand;
     private readonly IAsyncRelayCommand _applyDepartedStatusCommand;
-    private readonly RelayCommand _skipDepartedCommand;
+    private readonly IRelayCommand _skipDepartedCommand;
 
     private ImportTypeCardViewModel? _selectedCard;
     private string _filePath = string.Empty;
@@ -62,6 +64,7 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
     public ImportCenterViewModel(
         ImportPipeline pipeline,
         IStudentRepository studentRepo,
+        IStudentYearClear studentYearClear,
         ISchoolIdentityStore schoolIdentityStore,
         IActorProvider actorProvider,
         IAuditReader auditReader,
@@ -73,6 +76,7 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
     {
         _pipeline = pipeline;
         _studentRepo = studentRepo;
+        _studentYearClear = studentYearClear;
         _schoolIdentityStore = schoolIdentityStore;
         _actorProvider = actorProvider;
         _schoolYearProvider = schoolYearProvider;
@@ -100,21 +104,21 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
         SelectCardCommand = _selectCardCommand;
         _commitCommand = GuardedCommand(ct => CommitAsync(ct), () => CanCommit);
         CommitCommand = _commitCommand;
-        _pickFileCommand = new RelayCommand(PickFile, () => !IsBusy && SelectedCard?.IsEnabled == true);
+        _pickFileCommand = GuardedSyncCommand(PickFile, () => !IsBusy && SelectedCard?.IsEnabled == true);
         PickFileCommand = _pickFileCommand;
         _clearCommand = GuardedCommand(
             ct => ClearDataAsync(ct),
             () => !IsBusy && SelectedCard is not null && SelectedCard.RecordCount > 0);
         ClearCommand = _clearCommand;
-        _exportReportCommand = new RelayCommand(
+        _exportReportCommand = GuardedSyncCommand(
             ExportReport, () => Review is not null && Review.Rejects.Count > 0);
         ExportReportCommand = _exportReportCommand;
-        _copyReportCommand = new RelayCommand(CopyReport, () => Review is not null);
+        _copyReportCommand = GuardedSyncCommand(CopyReport, () => Review is not null);
         CopyReportCommand = _copyReportCommand;
         _applyDepartedStatusCommand = GuardedCommand(
             ct => ApplyDepartedStatusAsync(ct), () => !IsBusy && DepartedStudents.Count > 0);
         ApplyDepartedStatusCommand = _applyDepartedStatusCommand;
-        _skipDepartedCommand = new RelayCommand(SkipDeparted, () => DepartedStudents.Count > 0);
+        _skipDepartedCommand = GuardedSyncCommand(SkipDeparted, () => DepartedStudents.Count > 0);
         SkipDepartedCommand = _skipDepartedCommand;
 
         InitializeCards();
@@ -268,7 +272,7 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
         {
             try
             {
-                return AccessPolicy.IsAllowed(_actorProvider.Current, Permission.ImportWrite);
+                return AccessPolicy.IsAllowed(_actorProvider.Current, Capability.ImportWrite);
             }
             catch (UnauthorizedAccessException)
             {
@@ -278,10 +282,11 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
         }
     }
 
-    public bool CanCommit => !IsBusy &&
-                             CanWrite &&
-                             Review?.CanCommit == true &&
-                             (!IsStaleFileWarningVisible || AcknowledgeStaleFile);
+    public bool CanCommit => !IsBusy && CanCommitCore;
+
+    private bool CanCommitCore => CanWrite &&
+                                  Review?.CanCommit == true &&
+                                  (!IsStaleFileWarningVisible || AcknowledgeStaleFile);
 
     public ICommand PreviewCommand { get; }
     public ICommand SelectCardCommand { get; }
@@ -580,8 +585,12 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
         }
         catch (Exception ex)
         {
-            StatusKey = "Import_Failed";
-            FailureMessage = ex.Message;
+            UserError error = DescribeError(ex);
+            if (error.Kind != ErrorKind.Cancelled)
+            {
+                StatusKey = "Import_Failed";
+                FailureMessage = error.Message;
+            }
         }
         finally
         {
@@ -591,7 +600,7 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
 
     public async Task CommitAsync(CancellationToken ct)
     {
-        if (SelectedCard is null || Review is null || !CanCommit)
+        if (SelectedCard is null || Review is null || !CanCommitCore)
         {
             return;
         }
@@ -637,14 +646,23 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
             {
                 StatusKey = "Import_Failed";
                 FailureMessage = _localizer.GetString(ImportErrorCodes.MessageKey(failure.Code));
+                if (failure.Details.Count > 0)
+                {
+                    FailureMessage += "\n" + string.Join("\n", failure.Details);
+                }
+
                 _prompts.Toast(FailureMessage, isError: true);
             }
         }
         catch (Exception ex)
         {
-            StatusKey = "Import_Failed";
-            FailureMessage = ex.Message;
-            _prompts.Toast(ex.Message, isError: true);
+            UserError error = DescribeError(ex);
+            if (error.Kind != ErrorKind.Cancelled)
+            {
+                StatusKey = "Import_Failed";
+                FailureMessage = error.Message;
+                _prompts.Toast(error.Message, isError: true);
+            }
         }
         finally
         {
@@ -733,7 +751,7 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
         using IDisposable busy = BeginBusy();
         if (SelectedCard.Kind == ImportKind.MassarStudents)
         {
-            int deleted = await _studentRepo.SoftDeleteByYearAsync(Context.SchoolYear, Context.CycleCode, ct).ConfigureAwait(true);
+            int deleted = await _studentYearClear.DeleteByYearAsync(Context.SchoolYear, ct).ConfigureAwait(true);
             _prompts.Toast($"تم حذف بيانات {deleted} تلميذ بنجاح.");
         }
 
@@ -758,6 +776,8 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
         }
     }
 
+    internal Func<string?>? SaveFilePicker { get; set; }
+
     private void ExportReport()
     {
         if (Review is null)
@@ -765,13 +785,11 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
             return;
         }
 
-        var sfd = new SaveFileDialog
-        {
-            FileName = string.Create(CultureInfo.InvariantCulture, $"تقرير_استيراد_{DateTime.Now:yyyyMMdd_HHmm}.csv"),
-            Filter = "CSV files (*.csv)|*.csv"
-        };
+        string? fileName = SaveFilePicker is not null
+            ? SaveFilePicker()
+            : PromptSaveFilePath();
 
-        if (sfd.ShowDialog() == true)
+        if (!string.IsNullOrEmpty(fileName))
         {
             var sb = new StringBuilder();
             sb.AppendLine("رقم الصف,رمز الخطأ,التفاصيل");
@@ -779,9 +797,19 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
             {
                 sb.AppendLine(CultureInfo.InvariantCulture, $"{r.RowNumber},\"{r.Code}\",\"{r.Detail?.Replace("\"", "\"\"")}\"");
             }
-            File.WriteAllText(sfd.FileName, sb.ToString(), Encoding.UTF8);
+            File.WriteAllText(fileName, sb.ToString(), Encoding.UTF8);
             _prompts.Toast("تم حفظ التقرير بنجاح.");
         }
+    }
+
+    private static string? PromptSaveFilePath()
+    {
+        var sfd = new SaveFileDialog
+        {
+            FileName = string.Create(CultureInfo.InvariantCulture, $"تقرير_استيراد_{DateTime.Now:yyyyMMdd_HHmm}.csv"),
+            Filter = "CSV files (*.csv)|*.csv"
+        };
+        return sfd.ShowDialog() == true ? sfd.FileName : null;
     }
 
     private void CopyReport()

@@ -1,5 +1,7 @@
 // Ports main/auth/permissions.js (page registry + access checks) and the
 // top-bar stage switcher contract from js/sidebar.js (buildCycleSwitcherOptions).
+using Pencil2.Application.Auth;
+
 namespace Pencil2.App.Navigation;
 
 /// <summary>Which school cycles a page applies to.</summary>
@@ -43,24 +45,19 @@ public interface IPageAccessStore
 /// Static page registry with the exact role matrix from permissions.js.
 /// 'developer' and 'admin' bypass all checks; legacy aliases
 /// director/staff resolve to 'principal'. Empty role set = bypass-only page.
+/// The role lists live in <see cref="RoleCapabilities"/> (Application); this
+/// registry only adds App-specific cycle scopes and title keys.
 /// </summary>
 public sealed class PageRegistry
 {
     public const string DeveloperRole = "developer";
     public const string AdminRole = "admin";
 
-    private static readonly Dictionary<string, string> RoleAliases =
-        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["director"] = "principal",
-            ["staff"] = "principal",
-        };
-
-    private static readonly string[] AllStaff =
-    [
-        "principal", "supervisor", "external-guardian", "internal-guardian",
-        "admin-assistant", "educational-specialist", "social-specialist", "teacher", "viewer",
-    ];
+    private static readonly HashSet<string> AllScopePages = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "index", "settings-school", "settings-imports", "settings-users",
+        "settings-defaults", "settings-sync",
+    };
 
     private readonly Dictionary<string, PageDescriptor> _pages;
     private readonly IPageAccessStore? _store;
@@ -74,8 +71,7 @@ public sealed class PageRegistry
 
     public IReadOnlyCollection<PageDescriptor> Pages => _pages.Values;
 
-    public static string ResolveRole(string role) =>
-        RoleAliases.TryGetValue(role, out string? mapped) ? mapped : role;
+    public static string ResolveRole(string role) => Roles.ResolveRole(role);
 
     public static string NormalizePageId(string pageId) =>
         pageId.EndsWith(".html", StringComparison.OrdinalIgnoreCase)
@@ -85,7 +81,8 @@ public sealed class PageRegistry
     public bool CanAccess(string role, string pageId)
     {
         string r = ResolveRole(role);
-        if (r is DeveloperRole or AdminRole)
+        if (string.Equals(r, DeveloperRole, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(r, AdminRole, StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
@@ -96,7 +93,8 @@ public sealed class PageRegistry
     public async Task<bool> CanAccessAsync(string role, string pageId, CancellationToken ct = default)
     {
         string r = ResolveRole(role);
-        if (r is DeveloperRole or AdminRole)
+        if (string.Equals(r, DeveloperRole, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(r, AdminRole, StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
@@ -108,7 +106,8 @@ public sealed class PageRegistry
     public IReadOnlyList<string> GetAllowedPages(string role)
     {
         string r = ResolveRole(role);
-        if (r is DeveloperRole or AdminRole)
+        if (string.Equals(r, DeveloperRole, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(r, AdminRole, StringComparison.OrdinalIgnoreCase))
         {
             return [.. _pages.Keys];
         }
@@ -163,65 +162,14 @@ public sealed class PageRegistry
         return GetEffectiveRoles(pageId);
     }
 
-    private static PageDescriptor[] BuildDefaults()
-    {
-        PageDescriptor P(string id, string[] roles, PageCycleScope scope = PageCycleScope.ActiveCycle) =>
-            new(id, $"Nav.{id}", new HashSet<string>(roles, StringComparer.OrdinalIgnoreCase), scope);
-        string[] all = AllStaff;
-        string[] grades = new[] { "principal", "supervisor", "external-guardian", "educational-specialist", "teacher", "viewer" };
-        string[] register = new[] { "principal", "supervisor", "external-guardian", "admin-assistant" };
-        string[] correspond = new[] { "principal", "supervisor", "external-guardian", "internal-guardian", "admin-assistant" };
-        return
-        [
-            P("index", all, PageCycleScope.All),
-            P("students-list", all),
-            P("students-files", all),
-            P("students-register", register),
-            P("students-movement", register),
-            P("students-status", register),
-            P("students-orientation", ["principal", "supervisor", "external-guardian", "admin-assistant", "educational-specialist", "viewer"]),
-            P("student-profile-prototype", all),
-            P("student-support", ["principal", "supervisor", "external-guardian", "internal-guardian", "admin-assistant", "educational-specialist", "social-specialist", "viewer"]),
-            P("absence-students", all),
-            P("absence-weekly", all),
-            P("absence-analytics", all),
-            P("absence-correspondence", correspond),
-            P("grades-sheets", grades),
-            P("exam-papers", []),
-            P("grades-results", grades),
-            P("results-hub", grades),
-            P("exams-schedule", []),
-            P("exams-rooms", []),
-            P("exams-proctors", []),
-            P("exams-tests", []),
-            P("teachers-list", ["principal", "supervisor", "external-guardian", "internal-guardian", "admin-assistant", "viewer"]),
-            P("inspectors", ["principal", "supervisor", "external-guardian"]),
-            P("teachers-schedule", ["principal", "supervisor", "external-guardian", "internal-guardian", "admin-assistant", "educational-specialist", "social-specialist", "viewer"]),
-            P("teachers-performance", ["principal", "supervisor", "external-guardian", "admin-assistant", "viewer"]),
-            P("teachers-absence", ["principal", "supervisor", "external-guardian", "internal-guardian", "admin-assistant", "educational-specialist", "viewer"]),
-            P("staff-attendance", ["principal", "supervisor", "external-guardian", "internal-guardian", "admin-assistant", "viewer"]),
-            P("staff-daily-report", ["principal", "supervisor", "external-guardian", "internal-guardian", "admin-assistant", "viewer"]),
-            P("timetable", all),
-            P("timetable-teachers", ["principal", "supervisor", "external-guardian", "internal-guardian", "admin-assistant", "educational-specialist", "social-specialist", "viewer"]),
-            P("timetable-students", all),
-            P("timetable-rooms", ["principal", "supervisor", "external-guardian", "internal-guardian", "admin-assistant", "educational-specialist", "social-specialist", "viewer"]),
-            P("timetable-redistribution", ["principal", "supervisor", "admin-assistant"]),
-            P("compensation-tracking", ["principal", "supervisor", "external-guardian", "admin-assistant", "viewer"]),
-            P("tracking-teachers-performance", ["principal", "supervisor", "external-guardian", "admin-assistant", "viewer"]),
-            P("analytics", ["principal", "supervisor", "external-guardian", "internal-guardian", "admin-assistant", "educational-specialist", "social-specialist", "viewer"]),
-            P("reports-forms", ["principal", "supervisor", "external-guardian", "internal-guardian", "admin-assistant", "educational-specialist", "social-specialist"]),
-            P("reports-certificates", ["principal", "supervisor", "external-guardian", "admin-assistant"]),
-            P("reports-semester", ["principal", "supervisor", "external-guardian", "admin-assistant", "educational-specialist"]),
-            P("settings-school", ["principal", "external-guardian"], PageCycleScope.All),
-            P("settings-imports", ["principal", "supervisor", "external-guardian"], PageCycleScope.All),
-            P("settings-users", ["principal"], PageCycleScope.All),
-            P("settings-defaults", ["principal"], PageCycleScope.All),
-            P("app-admin", []),
-            P("settings-license", []),
-            P("settings-logs", []),
-            P("settings-sync", ["principal", "supervisor", "external-guardian"], PageCycleScope.All),
-        ];
-    }
+    private static PageDescriptor[] BuildDefaults() =>
+    [
+        .. RoleCapabilities.PageIds.Select(id => new PageDescriptor(
+            id,
+            $"Nav.{id}",
+            RoleCapabilities.RolesForPage(id),
+            AllScopePages.Contains(id) ? PageCycleScope.All : PageCycleScope.ActiveCycle)),
+    ];
 }
 
 /// <summary>

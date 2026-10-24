@@ -4,6 +4,7 @@
 // its persistence adapter exists (see docs/dotnet-migration/decisions.md).
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Dashboard;
 using Pencil2.App.Navigation;
 using Pencil2.App.Settings;
@@ -63,6 +64,7 @@ public static class AppComposition
     public static IServiceCollection AddPencil2Application(this IServiceCollection services)
     {
         services.AddSingleton<IUserPrompts, WpfUserPrompts>();
+        services.AddSingleton<IModuleAvailability, ModuleAvailability>();
         services.AddSingleton<StartupCoordinator>();
         services.AddSingleton<IFirstRunSetup, FirstRunSetupService>();
         services.AddSingleton<IPageAccessStore, RepositoryPageAccessStore>();
@@ -86,6 +88,7 @@ public static class AppComposition
         // re-import API exists; Accept/Reject/Refresh are fully functional).
         services.AddTransient<Pencil2.Infrastructure.Importer.LookupResolve.UnresolvedWorklistService>();
         services.AddTransient<StudentCommandService>();
+        services.AddTransient<IStudentYearClear>(sp => sp.GetRequiredService<StudentCommandService>());
         services.AddTransient<AbsenceService>();
         services.AddTransient<CorrespondenceService>();
         services.AddTransient<SettingsMinService>();
@@ -123,7 +126,21 @@ public static class AppComposition
                 sp.GetRequiredService<IActorProvider>(),
                 key => localizer.GetString(key),
                 sp.GetService<IImportAuditSink>(),
-                sp.GetRequiredService<Pencil2.Application.Data.IUnitOfWork>());
+                sp.GetRequiredService<Pencil2.Application.Data.IUnitOfWork>(),
+                logFailure: ex =>
+                {
+                    string id = CommandErrorSink.NewErrorId();
+                    if (ex is UserFacingException)
+                    {
+                        Serilog.Log.Information("Import failure {ErrorId} {ExceptionType}", id, ex.GetType().Name);
+                    }
+                    else
+                    {
+                        Serilog.Log.Error(ex, "Import failure {ErrorId}", id);
+                    }
+
+                    return id;
+                });
         });
         services.AddTransient<Pencil2.App.ImportCenter.ImportCenterViewModel>();
 

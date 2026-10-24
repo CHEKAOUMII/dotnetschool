@@ -1,9 +1,12 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Absences;
+using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Correspondence;
 using Pencil2.App.Navigation;
+using Pencil2.App.Services;
+using Pencil2.App.Tests.TestDoubles;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
@@ -246,7 +249,7 @@ public sealed class AbsenceViewModelTests
             throw new NotImplementedException();
         public Task<IReadOnlyList<CodeIndexEntry>> ListCodeIndexAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
             throw new NotImplementedException();
-        public Task<IReadOnlySet<string>> ListCodesAnyCycleAsync(string schoolYear, CancellationToken ct = default) =>
+        public Task<IReadOnlyDictionary<string, string>> ListCodeCyclesAsync(string schoolYear, CancellationToken ct = default) =>
             throw new NotImplementedException();
         public Task<IReadOnlyList<StudentMovementRow>> ListMovementsAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
             throw new NotImplementedException();
@@ -306,7 +309,7 @@ public sealed class AbsenceViewModelTests
     {
         FakeAbsenceRepository repo = new();
         repo.Rows.Add(Absence("M1", new DateOnly(2025, 10, 6), AbsenceType.Unjustified));
-        AbsencesViewModel vm = new(AbsenceService(repo), new StubErrors(), new FakeYearProvider());
+        AbsencesViewModel vm = new(AbsenceService(repo), new RecordingErrorSink(), new FakeYearProvider());
 
         await vm.ActivateAsync();
 
@@ -320,7 +323,7 @@ public sealed class AbsenceViewModelTests
         FakeAbsenceRepository repo = new();
         repo.Rows.Add(Absence("M1", new DateOnly(2025, 10, 6), AbsenceType.Unjustified));
         repo.Summary.Add(new StudentAbsenceSummaryDto(1, "M1", "تلميذ", null, "1AC-1", 2, 0, 2));
-        AbsenceAnalyticsViewModel vm = new(AbsenceService(repo), new StubErrors(), new FakeYearProvider());
+        AbsenceAnalyticsViewModel vm = new(AbsenceService(repo), new RecordingErrorSink(), new FakeYearProvider());
 
         await vm.ActivateAsync();
 
@@ -337,7 +340,7 @@ public sealed class AbsenceViewModelTests
         repo.Rows.Add(new CorrespondenceLetterDto(
             1, null, "M1", "تلميذ", "1AC-1", "outgoing", new DateOnly(2025, 10, 6),
             2, Year, Cycle, false));
-        CorrespondenceViewModel vm = new(CorrespondenceService(repo), new StubErrors(), new FakeYearProvider());
+        CorrespondenceViewModel vm = new(CorrespondenceService(repo), new RecordingErrorSink(), new FakeYearProvider());
 
         await vm.ActivateAsync();
 
@@ -360,7 +363,7 @@ public sealed class AbsenceViewModelTests
         AbsenceService service = AbsenceService(absences);
 
         AbsenceWeeklyViewModel vm = new(
-            new StubErrors(), Cycle, students, service, new FakeYearProvider())
+            new RecordingErrorSink(), Cycle, students, service, new FakeYearProvider())
         {
             WeekStart = monday,
             ClassName = "1AC-1",
@@ -379,20 +382,6 @@ public sealed class AbsenceViewModelTests
     private sealed class StubActorProvider(ActorContext actor) : IActorProvider
     {
         public ActorContext Current { get; } = actor;
-    }
-
-    private sealed class StubErrors : ICommandErrorSink
-    {
-        public void Report(Exception exception)
-        {
-        }
-    }
-
-    private sealed class RecordingErrorSink : ICommandErrorSink
-    {
-        public List<Exception> Reported { get; } = [];
-
-        public void Report(Exception exception) => Reported.Add(exception);
     }
 
     private static Absence AbsenceRow(string code, DateOnly date) => new()
@@ -436,7 +425,7 @@ public sealed class AbsenceViewModelTests
     {
         FakeAbsenceRepository repo = new();
         var owner = new AbsenceStudentOwner(9, "M1", Cycle, false);
-        AbsencesViewModel vm = new(AbsenceService(repo, owner), new StubErrors(), new FakeYearProvider())
+        AbsencesViewModel vm = new(AbsenceService(repo, owner), new RecordingErrorSink(), new FakeYearProvider())
         {
             SchoolYear = Year,
         };
@@ -453,7 +442,7 @@ public sealed class AbsenceViewModelTests
     {
         FakeAbsenceRepository repo = new();
         var owner = new AbsenceStudentOwner(9, "M1", Cycle, false);
-        AbsencesViewModel vm = new(AbsenceService(repo, owner), new StubErrors(), new FakeYearProvider())
+        AbsencesViewModel vm = new(AbsenceService(repo, owner), new RecordingErrorSink(), new FakeYearProvider())
         {
             SchoolYear = Year,
         };
@@ -472,7 +461,7 @@ public sealed class AbsenceViewModelTests
     public async Task DeleteCommandDeletesAndRefreshes()
     {
         FakeAbsenceRepository repo = new();
-        AbsencesViewModel vm = new(AbsenceService(repo), new StubErrors(), new FakeYearProvider())
+        AbsencesViewModel vm = new(AbsenceService(repo), new RecordingErrorSink(), new FakeYearProvider())
         {
             SchoolYear = Year,
         };
@@ -487,7 +476,7 @@ public sealed class AbsenceViewModelTests
     public async Task RefreshAsyncWhenStoreThrowsPropagatesAndResetsBusy()
     {
         FakeAbsenceRepository repo = new() { ThrowOnRead = true };
-        AbsencesViewModel vm = new(AbsenceService(repo), new StubErrors(), new FakeYearProvider())
+        AbsencesViewModel vm = new(AbsenceService(repo), new RecordingErrorSink(), new FakeYearProvider())
         {
             SchoolYear = Year,
         };
@@ -521,7 +510,7 @@ public sealed class AbsenceViewModelTests
         {
             ReadGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously),
         };
-        AbsencesViewModel vm = new(AbsenceService(repo), new StubErrors(), new FakeYearProvider())
+        AbsencesViewModel vm = new(AbsenceService(repo), new RecordingErrorSink(), new FakeYearProvider())
         {
             SchoolYear = Year,
         };
@@ -558,7 +547,7 @@ public sealed class AbsenceViewModelTests
     public async Task AnalyticsRefreshAsyncWhenStoreThrowsPropagatesAndResetsBusy()
     {
         FakeAbsenceRepository repo = new() { ThrowOnRead = true };
-        AbsenceAnalyticsViewModel vm = new(AbsenceService(repo), new StubErrors(), new FakeYearProvider())
+        AbsenceAnalyticsViewModel vm = new(AbsenceService(repo), new RecordingErrorSink(), new FakeYearProvider())
         {
             SchoolYear = Year,
         };
@@ -599,7 +588,7 @@ public sealed class AbsenceViewModelTests
         students.Rows.Add(Student("M1", "أحمد", "1AC-1", "الأولى إعدادي"));
         FakeAbsenceRepository absences = new() { ThrowOnRead = true };
         AbsenceWeeklyViewModel vm = new(
-            new StubErrors(), Cycle, students, AbsenceService(absences), new FakeYearProvider());
+            new RecordingErrorSink(), Cycle, students, AbsenceService(absences), new FakeYearProvider());
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => vm.ActivateAsync());
 
@@ -614,7 +603,7 @@ public sealed class AbsenceViewModelTests
             ReadGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously),
         };
         AbsenceWeeklyViewModel vm = new(
-            new StubErrors(), Cycle, students, AbsenceService(new FakeAbsenceRepository()),
+            new RecordingErrorSink(), Cycle, students, AbsenceService(new FakeAbsenceRepository()),
             new FakeYearProvider());
 
         Task activate = vm.ActivateAsync();
@@ -651,7 +640,7 @@ public sealed class AbsenceViewModelTests
         FakeCorrespondenceRepository repo = new();
         var owner = new AbsenceStudentOwner(9, "M1", Cycle, false);
         CorrespondenceViewModel vm = new(
-            CorrespondenceService(repo, owner), new StubErrors(), new FakeYearProvider())
+            CorrespondenceService(repo, owner), new RecordingErrorSink(), new FakeYearProvider())
         {
             SchoolYear = Year,
         };
@@ -669,7 +658,7 @@ public sealed class AbsenceViewModelTests
     {
         FakeCorrespondenceRepository repo = new();
         CorrespondenceViewModel vm = new(
-            CorrespondenceService(repo), new StubErrors(), new FakeYearProvider())
+            CorrespondenceService(repo), new RecordingErrorSink(), new FakeYearProvider())
         {
             SchoolYear = Year,
         };
@@ -685,7 +674,7 @@ public sealed class AbsenceViewModelTests
     {
         FakeCorrespondenceRepository repo = new() { ThrowOnRead = true };
         CorrespondenceViewModel vm = new(
-            CorrespondenceService(repo), new StubErrors(), new FakeYearProvider())
+            CorrespondenceService(repo), new RecordingErrorSink(), new FakeYearProvider())
         {
             SchoolYear = Year,
         };
@@ -703,7 +692,7 @@ public sealed class AbsenceViewModelTests
             ReadGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously),
         };
         CorrespondenceViewModel vm = new(
-            CorrespondenceService(repo), new StubErrors(), new FakeYearProvider())
+            CorrespondenceService(repo), new RecordingErrorSink(), new FakeYearProvider())
         {
             SchoolYear = Year,
         };
@@ -714,5 +703,93 @@ public sealed class AbsenceViewModelTests
         await refresh;
 
         Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task AbsencesIsEmptyTracksTheLoadedRows()
+    {
+        FakeAbsenceRepository repo = new();
+        AbsencesViewModel vm = new(AbsenceService(repo), new RecordingErrorSink(), new FakeYearProvider())
+        {
+            SchoolYear = Year,
+        };
+
+        await vm.RefreshAsync();
+        Assert.True(vm.IsEmpty);
+
+        repo.Rows.Add(Absence("M1", new DateOnly(2025, 10, 6), AbsenceType.Unjustified));
+        await vm.RefreshAsync();
+        Assert.False(vm.IsEmpty);
+    }
+
+    [Fact]
+    public async Task AnalyticsIsEmptyWhenStatsHaveNoHoursOrAbsentees()
+    {
+        FakeAbsenceRepository repo = new();
+        AbsenceAnalyticsViewModel vm = new(AbsenceService(repo), new RecordingErrorSink(), new FakeYearProvider())
+        {
+            SchoolYear = Year,
+        };
+
+        await vm.RefreshAsync();
+        Assert.True(vm.IsEmpty);
+
+        repo.Rows.Add(Absence("M1", new DateOnly(2025, 10, 6), AbsenceType.Unjustified));
+        repo.Summary.Add(new StudentAbsenceSummaryDto(1, "M1", "تلميذ", null, "1AC-1", 2, 0, 2));
+        await vm.RefreshAsync();
+        Assert.False(vm.IsEmpty);
+    }
+
+    [Fact]
+    public async Task WeeklyIsEmptyOnlyWhenNoStudentsAndNoWarning()
+    {
+        FakeStudentRepository students = new();
+        AbsenceWeeklyViewModel vm = new(
+            new RecordingErrorSink(), Cycle, students, AbsenceService(new FakeAbsenceRepository()),
+            new FakeYearProvider())
+        {
+            WeekStart = new DateOnly(2025, 10, 6),
+            ClassName = "1AC-1",
+        };
+
+        await vm.ActivateAsync();
+        Assert.True(vm.IsEmpty);
+
+        students.Rows.Add(Student("M1", "أحمد", "1AC-1", "الأولى إعدادي"));
+        await vm.ActivateAsync();
+        Assert.False(vm.IsEmpty);
+    }
+
+    [Fact]
+    public async Task WeeklyIsEmptyStaysOffWhenTheYearIsMissing()
+    {
+        AbsenceWeeklyViewModel vm = new(
+            new RecordingErrorSink(), Cycle, new FakeStudentRepository(),
+            AbsenceService(new FakeAbsenceRepository()), new FakeYearProvider { ActiveYear = null });
+
+        await vm.ActivateAsync();
+
+        Assert.False(string.IsNullOrEmpty(vm.Notice));
+        Assert.False(vm.IsEmpty);
+    }
+
+    [Fact]
+    public async Task CorrespondenceIsEmptyTracksTheLoadedLetters()
+    {
+        FakeCorrespondenceRepository repo = new();
+        CorrespondenceViewModel vm = new(
+            CorrespondenceService(repo), new RecordingErrorSink(), new FakeYearProvider())
+        {
+            SchoolYear = Year,
+        };
+
+        await vm.RefreshAsync();
+        Assert.True(vm.IsEmpty);
+
+        repo.Rows.Add(new CorrespondenceLetterDto(
+            1, null, "M1", "تلميذ", "1AC-1", "outgoing", new DateOnly(2025, 10, 6),
+            2, Year, Cycle, false));
+        await vm.RefreshAsync();
+        Assert.False(vm.IsEmpty);
     }
 }

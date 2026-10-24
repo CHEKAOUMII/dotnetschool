@@ -1,6 +1,6 @@
-# Pencil2 design system (proposed values)
+# Pencil2 design system
 
-Status: proposed, awaiting approval (Checkpoint 1). "verify" values are finalised by the Phase 1 `ContrastTests`; the final hex is then written back here.
+Status: approved at Checkpoint 1 (tokens, contrast, typography, and UX conventions signed off); colors finalised in Phase 1 (`ContrastTests` green, both themes). Phase 6 rollout complete (2026-10-23): every App view uses `PageScaffold`, the implicit control styles, `StateView`/`InfoBar`/`FormField`; `XamlDesignRulesTests` holds only the permanent `D-UI-SHELL` allowance. Visual review in both themes is recommended for runtime staging (CHECKPOINT 2/3). Source of truth: `src/Pencil2.UI/Themes/Colors.*.xaml`.
 Source plan: `design-system-plan.md`. Resource keys: `Pencil.*` tokens (always `DynamicResource`), `Ui.*` styles/templates (`StaticResource`), `Shell.*` (ShellWindow only).
 
 ## 1. Colors
@@ -13,20 +13,19 @@ Source plan: `design-system-plan.md`. Resource keys: `Pencil.*` tokens (always `
 | `Pencil.Sidebar` | Top bar and sidebar | `#F4F2ED` | `#182236` |
 | `Pencil.Secondary` | Legacy quiet fill | `#FAF9F6` | `#232E45` |
 | `Pencil.Border` NEW | Hairline (decorative) | `#DEDBD3` | `#3B4763` |
-| `Pencil.BorderStrong` NEW | Input/button outline, ≥3:1 on Surface | verify (≈`#8E8B84`) | verify (≈`#64748B`) |
-| `Pencil.Accent` | Legacy alias of Border (removed in Phase 6) | `#DEDBD3` | `#3B4763` |
+| `Pencil.BorderStrong` NEW | Input/button outline, ≥3:1 on Surface | `#8A877F` | `#64748B` |
 | `Pencil.TextMain` | Body text | `#30323A` | `#E2E8F0` |
 | `Pencil.TextMuted` | Secondary text, labels | `#656872` | `#94A3B8` |
-| `Pencil.TextLight` | Placeholders, decorative icons | verify (current `#858892` fails) | `#8FA0B8` |
+| `Pencil.TextLight` | Placeholders, decorative icons | `#6B6E78` | `#8FA0B8` |
 | `Pencil.Primary` | Primary fill, links, focus ring, active nav | `#42516A` | `#9AAACA` |
 | `Pencil.PrimaryDark` | Primary hover/pressed | `#303D53` | `#8799BB` |
 | `Pencil.PrimaryLight` | Charts, decorative | `#70819D` | `#BDC8E2` |
-| `Pencil.PrimaryMist` | Selected row, active nav bg (translucent) | `#1442516A` | verify (≈`#299AAACA`) |
+| `Pencil.PrimaryMist` | Selected row, active nav bg (translucent) | `#1442516A` | `#299AAACA` |
 | `Pencil.OnPrimary` NEW | Text/icons on Primary and semantic fills | `#FFFFFF` | `#0F172A` |
-| `Pencil.Success/Warning/Danger/Info` | Semantic text, icons, borders | verify (light darkened) | current dark values |
-| `Pencil.SuccessSoft/WarningSoft/DangerSoft/InfoSoft` NEW | Banner and chip backgrounds | verify (≈`#E8F3EC` / `#FBF1DE` / `#FBE9E7` / `#E6F1F4`) | verify (≈ semantic at 18% over Surface, stored opaque) |
-| `Pencil.Neutral` | Neutral chip text | `#6C757D` | `#9AA3B2` |
-| `Pencil.Grade*` | Grade bands (domain) | verify (orange/green fail as text) | current |
+| `Pencil.Success/Warning/Danger/Info` | Semantic text, icons, borders | Success `#2A7850`, Warning `#8F6212`, Danger `#B33F36`, Info `#376F7E` | Success `#5FBF8F`, Warning `#D4A04A`, Danger `#E2918A`, Info `#6FB3C4` |
+| `Pencil.SuccessSoft/WarningSoft/DangerSoft/InfoSoft` NEW | Banner and chip backgrounds | `#E8F3EC` / `#FBF1DE` / `#FBE9E7` / `#E6F1F4` | `#263B45` / `#34373D` / `#363544` / `#283A4B` (semantic at 12% over Surface, stored opaque) |
+| `Pencil.Neutral` | Neutral chip text | `#626A72` | `#9AA3B2` |
+| `Pencil.Grade*` | Grade bands (domain) | Excellent `#2E7D32`, Good `#4F7A1A`, Average `#9A5B00`, Poor `#C62828` | Excellent `#4CAF50`, Good `#8BC34A`, Average `#FF9800`, Poor `#E57373` |
 | `Pencil.Export` | Excel action | `#217346` | `#55B981` |
 | `Pencil.FocusRing` | Focus halo fill | `#2E42516A` | `#2E9AAACA` |
 | `Pencil.Overlay` NEW | Busy overlay, drawer scrim | `#66000000` | `#99000000` |
@@ -34,7 +33,7 @@ Source plan: `design-system-plan.md`. Resource keys: `Pencil.*` tokens (always `
 Contrast pairs enforced by test (translucent colors composited over `Surface`):
 - Text ≥ 4.5:1 in both themes: `TextMain`/`TextMuted`/`TextLight` on `Surface`, `Background`, `SurfaceAlt`, `Sidebar`; `Primary` on `Surface`/`Background`; `OnPrimary` on `Primary`/`PrimaryDark`; `TextMain` on `PrimaryMist`-over-`Surface`; `Success/Warning/Danger/Info/Neutral` on `Surface` and own `*Soft`; `OnPrimary` on `Danger`; every `Grade*` on `Surface`.
 - Non-text ≥ 3:1: `BorderStrong` on `Surface`/`Background`; `Primary` on `Surface`.
-- Known current failures: light `Success` (~3.7), `Warning` (~3.0), `Danger` (~4.2), `TextLight` (~3.5), `GradeAverage` (~2.2); white on dark `Primary` (~2.3, fixed by `OnPrimary`).
+- All pairs are verified by `ContrastTests` in both themes. `Pencil.Accent` was removed in Phase 6; use `Pencil.Border`.
 
 ## 2. Typography
 

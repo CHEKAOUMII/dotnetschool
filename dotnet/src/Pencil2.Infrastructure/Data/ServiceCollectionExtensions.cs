@@ -71,6 +71,7 @@ public static class Pencil2ServiceCollectionExtensions
         services.AddTransient(sp => new UnresolvedWorklistService(
             sp.GetRequiredService<IUnresolvedReferenceSink>(),
             sp.GetRequiredService<IAliasWriter>(),
+            sp.GetRequiredService<IUnitOfWork>(),
             reResolve: null,
             clock: sp.GetService<TimeProvider>(),
             entityWriter: sp.GetRequiredService<IUnresolvedEntityWriter>()));

@@ -85,13 +85,28 @@ public sealed class AbsenceWeeklyViewModel : PageViewModel, IPageActivation
     public IReadOnlyList<WeeklySheetRow> Sheet
     {
         get => _sheet;
-        private set => SetProperty(ref _sheet, value);
+        private set
+        {
+            if (SetProperty(ref _sheet, value))
+            {
+                OnPropertyChanged(nameof(IsEmpty));
+            }
+        }
     }
+
+    /// <summary>No rows to show and no warning already explaining why (for example a missing school year).</summary>
+    public bool IsEmpty => Sheet.Count == 0 && string.IsNullOrEmpty(Notice);
 
     public string? Notice
     {
         get => _notice;
-        private set => SetProperty(ref _notice, value);
+        private set
+        {
+            if (SetProperty(ref _notice, value))
+            {
+                OnPropertyChanged(nameof(IsEmpty));
+            }
+        }
     }
 
     /// <summary>
@@ -172,7 +187,8 @@ public sealed class AbsenceWeeklyViewModel : PageViewModel, IPageActivation
         if (roster.Count == 0)
         {
             Sheet = [];
-            Notice = "لا يوجد تلاميذ في هذا القسم";
+            // The StateView empty state carries the "no students" message; keep Notice for page warnings.
+            Notice = null;
             return;
         }
 

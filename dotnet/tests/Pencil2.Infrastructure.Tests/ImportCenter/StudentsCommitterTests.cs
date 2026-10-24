@@ -179,6 +179,56 @@ public sealed class StudentsCommitterTests
     }
 
     [Fact]
+    public async Task StudentsCommitterRejectsRowsWhoseCodeNormalizesToEmpty()
+    {
+        byte[] key = RandomNumberGenerator.GetBytes(32);
+        string dbPath = Path.Combine(Path.GetTempPath(), $"pencil2-emptycode-{Guid.NewGuid():N}.db");
+        Pencil2DbContextFactory factory = new(dbPath, () => (byte[])key.Clone(), true);
+
+        try
+        {
+            using (Pencil2DbContext context = factory.CreateDbContext())
+            {
+                await context.Database.MigrateAsync();
+                await SeedLookupParentsAsync(context);
+            }
+
+            EfStudentRepository repo = new(factory);
+            StudentsCommitter committer = new(repo);
+            var importContext = new ImportContext("2025-2026", "LYCEE", "qualifiant", 1);
+
+            var rows = new List<ImportRow>
+            {
+                new(1, new Dictionary<string, string?>
+                {
+                    ["code"] = "S0004001", ["first_name"] = "أمين", ["family_name"] = "العلوي",
+                    ["section"] = "1BACSE-1", ["level"] = "1BAC",
+                }),
+                new(2, new Dictionary<string, string?>
+                {
+                    ["code"] = "''", ["first_name"] = "بلا", ["family_name"] = "رمز",
+                    ["section"] = "1BACSE-1", ["level"] = "1BAC",
+                }),
+            };
+            var review = new ImportReviewReport(
+                ImportKind.MassarStudents, "students.xlsx", 2, 2,
+                Array.Empty<RowReject>(), Array.Empty<string>(), true);
+
+            ImportCommitResult result = await committer.CommitAsync(rows, review, importContext);
+
+            Assert.Equal(1, result.CommittedRows);
+            Assert.Equal(ImportSaveState.PartiallySaved, result.SaveState);
+            RowReject reject = Assert.Single(result.Rejects, r => r.Code == "CODE_REQUIRED");
+            Assert.Equal(2, reject.RowNumber);
+            Assert.Equal(1, await repo.CountTotalAsync("2025-2026", "qualifiant"));
+        }
+        finally
+        {
+            SafeDeleteDb(dbPath);
+        }
+    }
+
+    [Fact]
     public async Task StudentsCommitterCreatesMissingSections()
     {
         byte[] key = RandomNumberGenerator.GetBytes(32);
@@ -299,7 +349,8 @@ public sealed class StudentsCommitterTests
             // Should skip the cross-cycle student to preserve cycle isolation
             Assert.Equal(0, result.CommittedRows);
             Assert.Equal(1, result.SkippedRows);
-            Assert.Contains(result.Rejects, r => r.Code == "CYCLE_MISMATCH");
+            RowReject mismatch = Assert.Single(result.Rejects, r => r.Code == "CYCLE_MISMATCH");
+            Assert.Equal(1, mismatch.RowNumber);
         }
         finally
         {

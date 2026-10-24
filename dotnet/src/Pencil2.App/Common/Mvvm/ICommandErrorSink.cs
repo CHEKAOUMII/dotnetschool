@@ -1,9 +1,12 @@
-// One reporting seam for failures that escape a command body.
+using Pencil2.App.Common.Errors;
 
 namespace Pencil2.App.Common.Mvvm;
 
 public interface ICommandErrorSink
 {
-    /// <summary>Logs and surfaces an unexpected command failure.</summary>
+    /// <summary>Classifies, logs and toasts a failure. Cancellation is ignored.</summary>
     void Report(Exception exception);
+
+    /// <summary>Classifies and logs a failure without a toast, for pages that show errors inline.</summary>
+    UserError Describe(Exception exception);
 }

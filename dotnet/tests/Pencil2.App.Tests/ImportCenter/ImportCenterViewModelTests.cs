@@ -1,8 +1,13 @@
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.ImportCenter;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
+using Pencil2.App.Tests.TestDoubles;
 using Pencil2.Application.Auth;
 using Pencil2.Application.ImportCenter;
 using Pencil2.Application.SettingsMin;
@@ -11,6 +16,7 @@ using Pencil2.App.Settings;
 using Pencil2.App.Students;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
+using Serilog;
 using Xunit;
 
 namespace Pencil2.App.Tests.ImportCenter;
@@ -156,13 +162,6 @@ public sealed class ImportCenterViewModelTests
         Assert.False(vm.CanCommit);
     }
 
-    private sealed class StubErrors : ICommandErrorSink
-    {
-        public void Report(Exception exception)
-        {
-        }
-    }
-
     private const string Password = "Adm1n-passw0rd!";
 
     private static async Task<TestHost> CreateSignedInHostAsync()
@@ -214,13 +213,14 @@ public sealed class ImportCenterViewModelTests
         ImportCenterViewModel vmCycleMissing = new(
             host.Services.GetRequiredService<ImportPipeline>(),
             host.Services.GetRequiredService<IStudentRepository>(),
+            host.Services.GetRequiredService<IStudentYearClear>(),
             host.Services.GetRequiredService<ISchoolIdentityStore>(),
             noCycleActor,
             host.Services.GetRequiredService<Pencil2.Infrastructure.Audit.IAuditReader>(),
             host.Services.GetRequiredService<IUserPrompts>(),
             localizer,
             validYearProvider,
-            new StubErrors());
+            new RecordingErrorSink());
 
         await vmCycleMissing.RefreshStateAsync();
 
@@ -237,13 +237,14 @@ public sealed class ImportCenterViewModelTests
         ImportCenterViewModel vmYearMissing = new(
             host.Services.GetRequiredService<ImportPipeline>(),
             host.Services.GetRequiredService<IStudentRepository>(),
+            host.Services.GetRequiredService<IStudentYearClear>(),
             host.Services.GetRequiredService<ISchoolIdentityStore>(),
             validActor,
             host.Services.GetRequiredService<Pencil2.Infrastructure.Audit.IAuditReader>(),
             host.Services.GetRequiredService<IUserPrompts>(),
             localizer,
             emptyYearProvider,
-            new StubErrors());
+            new RecordingErrorSink());
 
         await vmYearMissing.RefreshStateAsync();
         Assert.Equal("Import_Failed", vmYearMissing.StatusKey);
@@ -259,13 +260,14 @@ public sealed class ImportCenterViewModelTests
         ImportCenterViewModel vmBothMissing = new(
             host.Services.GetRequiredService<ImportPipeline>(),
             host.Services.GetRequiredService<IStudentRepository>(),
+            host.Services.GetRequiredService<IStudentYearClear>(),
             host.Services.GetRequiredService<ISchoolIdentityStore>(),
             emptyActorProvider,
             host.Services.GetRequiredService<Pencil2.Infrastructure.Audit.IAuditReader>(),
             host.Services.GetRequiredService<IUserPrompts>(),
             localizer,
             emptyYearProvider,
-            new StubErrors());
+            new RecordingErrorSink());
 
         await vmBothMissing.RefreshStateAsync();
         Assert.Equal("Import_Failed", vmBothMissing.StatusKey);
@@ -287,13 +289,14 @@ public sealed class ImportCenterViewModelTests
         ImportCenterViewModel vm = new(
             host.Services.GetRequiredService<ImportPipeline>(),
             host.Services.GetRequiredService<IStudentRepository>(),
+            host.Services.GetRequiredService<IStudentYearClear>(),
             host.Services.GetRequiredService<ISchoolIdentityStore>(),
             actor,
             host.Services.GetRequiredService<Pencil2.Infrastructure.Audit.IAuditReader>(),
             host.Services.GetRequiredService<IUserPrompts>(),
             host.Services.GetRequiredService<ILocalizer>(),
             yearProvider,
-            new StubErrors());
+            new RecordingErrorSink());
 
         await vm.RefreshStateAsync();
         Assert.Equal("Import_Failed", vm.StatusKey);
@@ -325,6 +328,45 @@ public sealed class ImportCenterViewModelTests
 
         Assert.Equal("Import_Committed", vm.StatusKey);
         Assert.Null(vm.FailureMessage);
+    }
+
+    [Fact]
+    public async Task CommitCommandExecutesCommitAndPersistsStudentsWhenInvokedThroughGuardedCommand()
+    {
+        using TestHost host = await CreateSignedInHostAsync();
+        ISchoolYearProvider yearProvider = host.Services.GetRequiredService<ISchoolYearProvider>();
+        await yearProvider.SetActiveAsync("2026/2027");
+
+        ImportCenterViewModel vm = (ImportCenterViewModel)PageViewModelFactory.Create(host.Services, typeof(ImportCenterViewModel));
+        await vm.RefreshStateAsync();
+
+        vm.SelectedCard = vm.Cards.First(c => c.Kind == ImportKind.MassarStudents);
+        var rows = new List<ImportRow>
+        {
+            new(1, new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["code"] = "G155049846",
+                ["first_name"] = "يونس",
+                ["family_name"] = "الرفاعي",
+                ["gender"] = "ذكر",
+                ["birth_date"] = "2009-06-03",
+                ["section"] = "1APIC-1",
+                ["level"] = "الأولى إعدادي مسار دولي",
+                ["school_name"] = "الثانوية التأهيلية تالمست",
+                ["schoolYear"] = "2026/2027",
+            })
+        };
+        vm.SetPreviewForTesting(
+            new ImportReviewReport(
+                ImportKind.MassarStudents, "ListEleve_20261002.xlsx", 1, 1, Array.Empty<RowReject>(), Array.Empty<string>(), CanCommit: true),
+            rows);
+
+        Assert.True(vm.CommitCommand.CanExecute(null));
+        await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)vm.CommitCommand).ExecuteAsync(null);
+
+        Assert.Equal("Import_Committed", vm.StatusKey);
+        Assert.Null(vm.FailureMessage);
+        Assert.Equal(1, vm.SelectedCard.RecordCount);
     }
 
     [Fact]
@@ -380,6 +422,181 @@ public sealed class ImportCenterViewModelTests
         ImportCenterViewModel vm2 = (ImportCenterViewModel)PageViewModelFactory.Create(host.Services, typeof(ImportCenterViewModel));
         await vm2.RefreshStateAsync();
         Assert.Equal("2026/2027", vm2.Context.SchoolYear);
+    }
+
+    [Fact]
+    public void ExportReportFailureIsReportedViaErrorSinkAndNotRethrown()
+    {
+        using TestHost host = new();
+        RecordingErrorSink sink = new();
+        var vm = new ImportCenterViewModel(
+            host.Services.GetRequiredService<ImportPipeline>(),
+            host.Services.GetRequiredService<IStudentRepository>(),
+            host.Services.GetRequiredService<IStudentYearClear>(),
+            host.Services.GetRequiredService<ISchoolIdentityStore>(),
+            host.Services.GetRequiredService<IActorProvider>(),
+            host.Services.GetRequiredService<Pencil2.Infrastructure.Audit.IAuditReader>(),
+            host.Services.GetRequiredService<IUserPrompts>(),
+            host.Services.GetRequiredService<ILocalizer>(),
+            host.Services.GetRequiredService<ISchoolYearProvider>(),
+            sink)
+        {
+            SaveFilePicker = () => throw new IOException("disk failure"),
+        };
+
+        var report = new ImportReviewReport(
+            ImportKind.MassarStudents,
+            "test.csv",
+            TotalRows: 1,
+            ValidRows: 0,
+            Rejects: [new RowReject(1, "ERR", "Invalid row")],
+            UnmappableCodes: [],
+            CanCommit: false);
+        vm.SetPreviewForTesting(report);
+
+        Assert.True(vm.ExportReportCommand.CanExecute(null));
+        var ex = Record.Exception(() => vm.ExportReportCommand.Execute(null));
+
+        Assert.Null(ex);
+        Assert.Single(sink.Reported);
+    }
+
+    [Fact]
+    public async Task ClearStudentsCallsTheYearClearService()
+    {
+        using TestHost host = await CreateSignedInHostAsync();
+        var yearClear = new RecordingYearClear(2);
+        var prompts = new RecordingPrompts();
+        ImportCenterViewModel vm = new(
+            host.Services.GetRequiredService<ImportPipeline>(),
+            host.Services.GetRequiredService<IStudentRepository>(),
+            yearClear,
+            host.Services.GetRequiredService<ISchoolIdentityStore>(),
+            host.Services.GetRequiredService<IActorProvider>(),
+            host.Services.GetRequiredService<Pencil2.Infrastructure.Audit.IAuditReader>(),
+            prompts,
+            host.Services.GetRequiredService<ILocalizer>(),
+            host.Services.GetRequiredService<ISchoolYearProvider>(),
+            new RecordingErrorSink());
+        vm.Context = new ImportContext("2025/2026", CycleCodes.Collegial, "INST1", 1);
+        ImportTypeCardViewModel card = vm.Cards.First(c => c.Kind == ImportKind.MassarStudents);
+        card.RecordCount = 2;
+        vm.SelectedCard = card;
+
+        Assert.True(vm.ClearCommand.CanExecute(null));
+        await ((IAsyncRelayCommand)vm.ClearCommand).ExecuteAsync(null);
+
+        Assert.Equal(["2025/2026"], yearClear.Years);
+        Assert.Contains(prompts.Toasts, toast => toast.Contains('2'));
+    }
+
+    [Fact]
+    public async Task CommitUserFacingFailureShowsTheLocalizedReferenceAndNotTheExceptionText()
+    {
+        using TestHost host = new();
+        ILocalizer localizer = host.Services.GetRequiredService<ILocalizer>();
+        const string FixedId = "IMPORT01";
+        ImportPipeline pipeline = new(
+            Array.Empty<IImportReader>(),
+            Array.Empty<IImportValidator>(),
+            [new ThrowingCommitter(new BusinessRuleException("internal import detail"))],
+            TestActorProvider.Admin(),
+            localizer.GetString,
+            logFailure: _ => FixedId);
+        var vm = CreateImportVm(host, pipeline, localizer, CreateErrorSink(localizer, FixedId));
+        vm.SetPreviewForTesting(GoodReview(), [new ImportRow(1, new Dictionary<string, string?> { ["code"] = "S1" })]);
+        vm.Context = new ImportContext("2025/2026", "INST1", CycleCodes.Collegial, 1);
+
+        await vm.CommitAsync(default);
+
+        Assert.Equal("Import_Failed", vm.StatusKey);
+        Assert.NotNull(vm.FailureMessage);
+        Assert.Contains(localizer.GetString("Import_Error_IMPORT_ROLLBACK"), vm.FailureMessage);
+        Assert.Contains(FixedId, vm.FailureMessage);
+        Assert.DoesNotContain("internal import detail", vm.FailureMessage);
+    }
+
+    [Fact]
+    public async Task CommitDatabaseFailureShowsTheLocalizedDatabaseMessageWithAReferenceId()
+    {
+        using TestHost host = new();
+        ILocalizer localizer = host.Services.GetRequiredService<ILocalizer>();
+        const string FixedId = "DBERR001";
+        var toasts = new List<string>();
+        host.Services.GetRequiredService<IMessageService>().ToastRaised +=
+            (_, toast) => toasts.Add(toast.Message);
+        CommandErrorSink sink = CreateErrorSink(localizer, FixedId);
+        var databaseError = new DbUpdateException(
+            "db update failed", new SqliteException("UNIQUE constraint failed: t.col", 19, 2067));
+        ImportPipeline pipeline = new(
+            Array.Empty<IImportReader>(),
+            Array.Empty<IImportValidator>(),
+            [new ThrowingCommitter(databaseError)],
+            TestActorProvider.Admin(),
+            localizer.GetString);
+        var vm = CreateImportVm(host, pipeline, localizer, sink);
+        vm.SetPreviewForTesting(GoodReview(), [new ImportRow(1, new Dictionary<string, string?> { ["code"] = "S1" })]);
+        vm.Context = new ImportContext("2025/2026", "INST1", CycleCodes.Collegial, 1);
+
+        await vm.CommitAsync(default);
+
+        string expected = localizer.GetString(KnownFailureKeys.DuplicateRecord)
+            + " " + localizer.GetString(KnownFailureKeys.Reference, FixedId);
+        Assert.Equal("Import_Failed", vm.StatusKey);
+        Assert.Equal(expected, vm.FailureMessage);
+        Assert.DoesNotContain("db update failed", vm.FailureMessage);
+        Assert.Contains(expected, toasts);
+    }
+
+    private static ImportCenterViewModel CreateImportVm(
+        TestHost host, ImportPipeline pipeline, ILocalizer localizer, ICommandErrorSink sink) =>
+        new(
+            pipeline,
+            host.Services.GetRequiredService<IStudentRepository>(),
+            host.Services.GetRequiredService<IStudentYearClear>(),
+            host.Services.GetRequiredService<ISchoolIdentityStore>(),
+            TestActorProvider.Admin(),
+            host.Services.GetRequiredService<Pencil2.Infrastructure.Audit.IAuditReader>(),
+            host.Services.GetRequiredService<IUserPrompts>(),
+            localizer,
+            host.Services.GetRequiredService<ISchoolYearProvider>(),
+            sink);
+
+    private static CommandErrorSink CreateErrorSink(ILocalizer localizer, string fixedId) =>
+        new(new WpfMessageService(localizer), localizer, () => fixedId, new LoggerConfiguration().CreateLogger());
+
+    private static ImportReviewReport GoodReview() =>
+        new(ImportKind.MassarStudents, "f.csv", 1, 1, Array.Empty<RowReject>(), Array.Empty<string>(), true);
+
+    private sealed class ThrowingCommitter(Exception error) : IImportCommitter
+    {
+        public ImportKind Kind => ImportKind.MassarStudents;
+
+        public Task<ImportCommitResult> CommitAsync(
+            IReadOnlyList<ImportRow> validRows, ImportReviewReport review, ImportContext context,
+            CancellationToken ct = default) =>
+            Task.FromException<ImportCommitResult>(error);
+    }
+
+    private sealed class RecordingYearClear(int deleted) : IStudentYearClear
+    {
+        public List<string> Years { get; } = [];
+
+        public Task<int> DeleteByYearAsync(string schoolYear, CancellationToken ct = default)
+        {
+            Years.Add(schoolYear);
+            return Task.FromResult(deleted);
+        }
+    }
+
+    private sealed class RecordingPrompts : IUserPrompts
+    {
+        public List<string> Toasts { get; } = [];
+
+        public Task<bool> ConfirmAsync(string title, string message, CancellationToken ct = default) =>
+            Task.FromResult(true);
+
+        public void Toast(string message, bool isError = false) => Toasts.Add(message);
     }
 
     private sealed class TrackingYearProvider : ISchoolYearProvider

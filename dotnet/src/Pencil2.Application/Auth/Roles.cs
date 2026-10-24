@@ -43,7 +43,7 @@ public static class Roles
 
     /// <summary>Legacy slugs stored in old DB rows resolve to current slugs.</summary>
     public static readonly IReadOnlyDictionary<string, string> Aliases =
-        new Dictionary<string, string>(StringComparer.Ordinal)
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["director"] = Principal,
             ["staff"] = Principal,

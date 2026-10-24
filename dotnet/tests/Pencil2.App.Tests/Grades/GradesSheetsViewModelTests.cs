@@ -1,5 +1,7 @@
+using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Grades;
+using Pencil2.App.Tests.TestDoubles;
 using Pencil2.Application.Grades;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
@@ -14,9 +16,10 @@ public sealed class GradesSheetsViewModelTests
     {
         public List<(IReadOnlyList<GradeRecord> Records, string? Actor)> Batches { get; } = new();
         public Exception? Failure { get; init; }
+        public GradePage Page { get; set; } = new();
 
         public Task<GradePage> ListAsync(GradeFilter filter, CancellationToken ct = default) =>
-            Task.FromResult(new GradePage());
+            Task.FromResult(Page);
 
         public Task<IReadOnlyList<GradeRecord>> ListByStudentAsync(
             string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) =>
@@ -51,17 +54,10 @@ public sealed class GradesSheetsViewModelTests
         public string? UserName => name;
     }
 
-    private sealed class StubErrors : ICommandErrorSink
-    {
-        public void Report(Exception exception)
-        {
-        }
-    }
-
     private static GradesSheetsViewModel ViewModel(IGradeStore store, ICurrentUser? user = null)
     {
         var viewModel = new GradesSheetsViewModel(
-            new GradeService(store, TestActorProvider.Admin()), new StubErrors(), user);
+            new GradeService(store, TestActorProvider.Admin()), new RecordingErrorSink(), user);
         viewModel.Filter.SchoolYear = "2025/2026";
         viewModel.Filter.CycleCode = CycleCodes.Collegial;
         return viewModel;
@@ -73,6 +69,16 @@ public sealed class GradesSheetsViewModelTests
         StudentCode = code,
         Subject = "Math",
         Grade = grade,
+    };
+
+    private static GradeRecord Record(int id) => new()
+    {
+        Id = id,
+        SchoolYear = "2025/2026",
+        CycleCode = CycleCodes.Collegial,
+        StudentCode = "S0001",
+        Subject = "Math",
+        Grade = 15,
     };
 
     [Fact]
@@ -131,5 +137,69 @@ public sealed class GradesSheetsViewModelTests
 
         Assert.Empty(store.Batches);
         Assert.Equal("لا توجد درجات للحفظ", viewModel.StatusMessage);
+    }
+
+    [Fact]
+    public void IsEmptyStartsTrue()
+    {
+        GradesSheetsViewModel viewModel = ViewModel(new RecordingGradeStore());
+
+        Assert.True(viewModel.IsEmpty);
+    }
+
+    [Fact]
+    public async Task LoadingOneRecordMakesIsEmptyFalse()
+    {
+        var store = new RecordingGradeStore
+        {
+            Page = new GradePage { Total = 1, Rows = [Record(1)] },
+        };
+        GradesSheetsViewModel viewModel = ViewModel(store);
+
+        await viewModel.LoadAsync();
+
+        Assert.False(viewModel.IsEmpty);
+    }
+
+    [Fact]
+    public async Task LoadingAnEmptyPageMakesIsEmptyTrueAgain()
+    {
+        var store = new RecordingGradeStore
+        {
+            Page = new GradePage { Total = 1, Rows = [Record(1)] },
+        };
+        GradesSheetsViewModel viewModel = ViewModel(store);
+        await viewModel.LoadAsync();
+        Assert.False(viewModel.IsEmpty);
+
+        store.Page = new GradePage();
+        await viewModel.LoadAsync();
+
+        Assert.True(viewModel.IsEmpty);
+    }
+
+    [Fact]
+    public async Task LoadingRaisesPropertyChangedForIsEmpty()
+    {
+        var store = new RecordingGradeStore
+        {
+            Page = new GradePage { Total = 1, Rows = [Record(1)] },
+        };
+        GradesSheetsViewModel viewModel = ViewModel(store);
+        var raised = new List<string?>();
+        bool? isEmptyWhenRaised = null;
+        viewModel.PropertyChanged += (_, e) =>
+        {
+            raised.Add(e.PropertyName);
+            if (e.PropertyName == nameof(GradesSheetsViewModel.IsEmpty))
+            {
+                isEmptyWhenRaised = viewModel.IsEmpty;
+            }
+        };
+
+        await ((IAsyncRelayCommand)viewModel.LoadCommand).ExecuteAsync(null);
+
+        Assert.Contains(nameof(GradesSheetsViewModel.IsEmpty), raised);
+        Assert.False(isEmptyWhenRaised ?? true);
     }
 }

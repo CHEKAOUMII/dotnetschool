@@ -6,6 +6,7 @@ using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Settings;
 using Pencil2.Application.SettingsMin;
+using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
 using Pencil2.Infrastructure.Backup;
 using Pencil2.Infrastructure.Data;
@@ -147,8 +148,9 @@ public sealed class StartupCoordinator
         }
         catch (Exception ex)
         {
-            throw new InvalidOperationException(
+            throw new BusinessRuleException(
                 "تعذر إنشاء نسخة احتياطية قبل تحديث قاعدة البيانات؛ تم إيقاف التشغيل لحماية المعطيات",
+                "PRE_MIGRATION_BACKUP_FAILED",
                 ex);
         }
     }
@@ -287,12 +289,12 @@ public sealed class FirstRunSetupService : IFirstRunSetup
     {
         if (string.IsNullOrWhiteSpace(name))
         {
-            throw new ArgumentException("اسم المدير مطلوب");
+            throw new BusinessRuleException("اسم المدير مطلوب");
         }
 
         if (string.IsNullOrWhiteSpace(password) || password.Length < 8)
         {
-            throw new ArgumentException("كلمة المرور مطلوبة (8 أحرف على الأقل)");
+            throw new BusinessRuleException("كلمة المرور مطلوبة (8 أحرف على الأقل)");
         }
 
         if (_startup.EncryptionEnabled)
@@ -312,7 +314,7 @@ public sealed class FirstRunSetupService : IFirstRunSetup
         await _startup.SeedLookupsAsync().ConfigureAwait(false);
         if (await _startup.HasAnyUserAsync().ConfigureAwait(false))
         {
-            throw new InvalidOperationException("الإعداد الأولي تم مسبقا");
+            throw new BusinessRuleException("الإعداد الأولي تم مسبقا", "SETUP_ALREADY_DONE");
         }
 
         long adminId = await _users.CreateAsync(

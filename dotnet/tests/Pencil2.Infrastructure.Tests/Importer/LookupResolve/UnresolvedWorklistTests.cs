@@ -1,8 +1,11 @@
+using System.Globalization;
 using System.Security.Cryptography;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Pencil2.Application.Data;
+using Pencil2.Domain.Common;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Students;
+using Pencil2.Infrastructure.Audit;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Infrastructure.Encryption;
 using Pencil2.Infrastructure.Importer.LookupResolve;
@@ -19,6 +22,7 @@ namespace Pencil2.Infrastructure.Tests.Importer.LookupResolve;
 public sealed class UnresolvedWorklistTests : IDisposable
 {
     private const string Qualifiant = "secondary_qualifiant";
+    private static readonly IUnitOfWork NoTransactionUnit = new PassthroughUnitOfWork();
 
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "pencil2-worklist-" + Guid.NewGuid().ToString("N"));
     private readonly byte[] _key = RandomNumberGenerator.GetBytes(32);
@@ -41,8 +45,80 @@ public sealed class UnresolvedWorklistTests : IDisposable
         }
     }
 
-    private Pencil2DbContextFactory TargetFactory(string name) =>
-        new(Path.Combine(_dir, name), () => (byte[])_key.Clone(), true);
+    private Pencil2DbContextFactory TargetFactory(string name, long? actorId = null) =>
+        new(
+            Path.Combine(_dir, name),
+            () => (byte[])_key.Clone(),
+            true,
+            TimeProvider.System,
+            actorId is null ? null : new FixedUser(actorId.Value));
+
+    private static async Task<long> CreateStudentAsync(
+        Pencil2DbContextFactory factory, string code, string level = "")
+    {
+        await using Pencil2DbContext db = factory.CreateDbContext();
+        db.Cycles.Add(new Cycle { Code = Qualifiant, LabelAr = Qualifiant });
+        await db.SaveChangesAsync();
+        Student student = new()
+        {
+            Code = code,
+            FullName = "Worklist Student",
+            SchoolYear = "2025-2026",
+            CycleCode = Qualifiant,
+            Level = level,
+        };
+        db.Students.Add(student);
+        await db.SaveChangesAsync();
+        return student.Id;
+    }
+
+    private sealed class FixedUser(long id) : ICurrentUser
+    {
+        public long? UserId => id;
+
+        public string? UserName => "worklist-tester";
+    }
+
+    private sealed class PassthroughUnitOfWork : IUnitOfWork
+    {
+        public Task ExecuteAsync(Func<CancellationToken, Task> work, CancellationToken ct = default)
+        {
+            ArgumentNullException.ThrowIfNull(work);
+            return work(ct);
+        }
+
+        public Task<T> ExecuteAsync<T>(Func<CancellationToken, Task<T>> work, CancellationToken ct = default)
+        {
+            ArgumentNullException.ThrowIfNull(work);
+            return work(ct);
+        }
+    }
+
+    private sealed class FailingMarkReviewedSink(IUnresolvedReferenceSink inner) : IUnresolvedReferenceSink
+    {
+        public Task UpsertAsync(UnresolvedReferenceRow row, CancellationToken ct = default) =>
+            inner.UpsertAsync(row, ct);
+
+        public Task WithdrawForOwnerAsync(
+            string entityType, long entityRowId, CancellationToken ct = default) =>
+            inner.WithdrawForOwnerAsync(entityType, entityRowId, ct);
+
+        public Task<long> CountAsync(string? status = null, CancellationToken ct = default) =>
+            inner.CountAsync(status, ct);
+
+        public Task<IReadOnlyList<UnresolvedReferenceRow>> ListAsync(
+            string? status = null, int take = 200, CancellationToken ct = default) =>
+            inner.ListAsync(status, take, ct);
+
+        public Task<UnresolvedReferenceRow?> GetAsync(
+            string entityType, long entityRowId, string columnName, CancellationToken ct = default) =>
+            inner.GetAsync(entityType, entityRowId, columnName, ct);
+
+        public Task MarkReviewedAsync(
+            string entityType, long entityRowId, string columnName,
+            string status, string? reviewedBy, DateTime reviewedAt, CancellationToken ct = default) =>
+            throw new InvalidOperationException("simulated review failure");
+    }
 
     private static async Task EnsureTargetAsync(Pencil2DbContextFactory factory)
     {
@@ -232,7 +308,8 @@ public sealed class UnresolvedWorklistTests : IDisposable
         var writer = new RecordingAliasWriter();
         int reResolveCalls = 0;
         var service = new UnresolvedWorklistService(
-            sink, writer, _ => { reResolveCalls++; return Task.FromResult(2); });
+            sink, writer, NoTransactionUnit,
+            reResolve: _ => { reResolveCalls++; return Task.FromResult(2); });
 
         int reResolved = await service.AcceptSuggestionAsync(
             "grades", 4, "subject", "reviewer", scopeCycle: Qualifiant);
@@ -257,46 +334,112 @@ public sealed class UnresolvedWorklistTests : IDisposable
     public async Task AcceptWritesTheCanonicalValueBackToTheEntityRow()
     {
         Pencil2DbContextFactory factory = TargetFactory("writeback.db");
-        string dbPath = Path.Combine(_dir, "writeback.db");
-        await using (Pencil2DbContext db = factory.CreateDbContext())
-        {
-            await db.Database.ExecuteSqlRawAsync(
-                "CREATE TABLE students (id INTEGER PRIMARY KEY, level TEXT);");
-            await db.Database.ExecuteSqlRawAsync(
-                """
-                CREATE TABLE unresolved_reference (
-                  id INTEGER PRIMARY KEY AUTOINCREMENT,
-                  entity_type TEXT NOT NULL,
-                  entity_row_id INTEGER NOT NULL,
-                  column_name TEXT NOT NULL,
-                  raw_text TEXT NOT NULL,
-                  suggested_canonical TEXT,
-                  score REAL,
-                  status TEXT NOT NULL,
-                  reviewed_by TEXT,
-                  reviewed_at TEXT,
-                  created_at TEXT,
-                  updated_at TEXT,
-                  deleted_at TEXT,
-                  UNIQUE (entity_type, entity_row_id, column_name));
-                """);
-            await db.Database.ExecuteSqlRawAsync("INSERT INTO students (id, level) VALUES (3, NULL);");
-        }
-
-        var sink = new EfUnresolvedReferenceStore(factory);
-        await sink.UpsertAsync(PendingRow(suggested: "TCS"));
+        await EnsureTargetAsync(factory);
+        long studentId = await CreateStudentAsync(factory, "WB1");
+        var scope = new AmbientDbScope(factory);
+        var sink = new EfUnresolvedReferenceStore(factory, scope);
+        await sink.UpsertAsync(PendingRow(entityRowId: studentId, suggested: "TCS"));
         var service = new UnresolvedWorklistService(
-            sink, new RecordingAliasWriter(), entityWriter: new EfUnresolvedEntityWriter(factory));
+            sink,
+            new RecordingAliasWriter(),
+            new EfUnitOfWork(scope),
+            entityWriter: new EfUnresolvedEntityWriter(factory, scope));
 
         int applied = await service.AcceptSuggestionAsync(
-            "students", 3, "level", "reviewer", scopeCycle: Qualifiant);
+            "students", studentId, "level", "reviewer", scopeCycle: Qualifiant);
 
         Assert.Equal(1, applied);
-        await using SqliteConnection connection = SqliteConnectionFactory.Create(dbPath);
-        await SqliteConnectionFactory.ApplyKeyAndPragmasAsync(connection, _key);
-        await using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = "SELECT level FROM students WHERE id = 3;";
-        Assert.Equal("TCS", await command.ExecuteScalarAsync());
+        await using Pencil2DbContext db = factory.CreateDbContext();
+        Student stored = await db.Students.AsNoTracking().SingleAsync(s => s.Id == studentId);
+        Assert.Equal("TCS", stored.Level);
+    }
+
+    [Fact]
+    public async Task AcceptWritesCanonicalValueAndOneUpdatedAuditRowWithActor()
+    {
+        Pencil2DbContextFactory factory = TargetFactory("writeback-audit.db", actorId: 77);
+        await EnsureTargetAsync(factory);
+        long studentId = await CreateStudentAsync(factory, "AUD1");
+        var scope = new AmbientDbScope(factory);
+        var sink = new EfUnresolvedReferenceStore(factory, scope);
+        await sink.UpsertAsync(PendingRow(entityRowId: studentId, suggested: "TCS"));
+        var service = new UnresolvedWorklistService(
+            sink,
+            new RecordingAliasWriter(),
+            new EfUnitOfWork(scope),
+            entityWriter: new EfUnresolvedEntityWriter(factory, scope));
+
+        int applied = await service.AcceptSuggestionAsync(
+            "students", studentId, "level", "reviewer", scopeCycle: Qualifiant);
+
+        Assert.Equal(1, applied);
+        await using Pencil2DbContext db = factory.CreateDbContext();
+        Student stored = await db.Students.AsNoTracking().SingleAsync(s => s.Id == studentId);
+        Assert.Equal("TCS", stored.Level);
+        AuditLogEntry audit = await db.AuditLog.AsNoTracking().SingleAsync(
+            a => a.EntityType == nameof(Student)
+                && a.EntityId == studentId.ToString(CultureInfo.InvariantCulture)
+                && a.Action == AuditAction.Updated);
+        Assert.Equal(77L, audit.ActorUserId);
+    }
+
+    [Fact]
+    public async Task AcceptDoesNotTouchASoftDeletedStudent()
+    {
+        Pencil2DbContextFactory factory = TargetFactory("soft-deleted.db");
+        await EnsureTargetAsync(factory);
+        long studentId = await CreateStudentAsync(factory, "GONE1");
+        var repo = new EfStudentRepository(factory);
+        Assert.Equal(1, await repo.SoftDeleteByIdAsync(studentId, Qualifiant));
+
+        var scope = new AmbientDbScope(factory);
+        var sink = new EfUnresolvedReferenceStore(factory, scope);
+        await sink.UpsertAsync(PendingRow(entityRowId: studentId, suggested: "TCS"));
+        var service = new UnresolvedWorklistService(
+            sink,
+            new RecordingAliasWriter(),
+            new EfUnitOfWork(scope),
+            entityWriter: new EfUnresolvedEntityWriter(factory, scope));
+
+        int applied = await service.AcceptSuggestionAsync(
+            "students", studentId, "level", "reviewer", scopeCycle: Qualifiant);
+
+        Assert.Equal(0, applied);
+        await using Pencil2DbContext db = factory.CreateDbContext();
+        Student stored = await db.Students.IgnoreQueryFilters().AsNoTracking()
+            .SingleAsync(s => s.Id == studentId);
+        Assert.Equal(string.Empty, stored.Level);
+        Assert.Equal(
+            0,
+            await db.AuditLog.AsNoTracking().CountAsync(
+                a => a.EntityType == nameof(Student) && a.Action == AuditAction.Updated));
+    }
+
+    [Fact]
+    public async Task AcceptRollsBackTheEntityChangeWhenMarkReviewedFails()
+    {
+        Pencil2DbContextFactory factory = TargetFactory("rollback.db");
+        await EnsureTargetAsync(factory);
+        long studentId = await CreateStudentAsync(factory, "ROLL1");
+        var inner = new InMemoryUnresolvedReferenceStore();
+        await inner.UpsertAsync(PendingRow(entityRowId: studentId, suggested: "TCS"));
+        var scope = new AmbientDbScope(factory);
+        var service = new UnresolvedWorklistService(
+            new FailingMarkReviewedSink(inner),
+            new RecordingAliasWriter(),
+            new EfUnitOfWork(scope),
+            entityWriter: new EfUnresolvedEntityWriter(factory, scope));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.AcceptSuggestionAsync(
+            "students", studentId, "level", "reviewer", scopeCycle: Qualifiant));
+
+        await using Pencil2DbContext db = factory.CreateDbContext();
+        Student stored = await db.Students.AsNoTracking().SingleAsync(s => s.Id == studentId);
+        Assert.Equal(string.Empty, stored.Level);
+        Assert.Equal(
+            0,
+            await db.AuditLog.AsNoTracking().CountAsync(
+                a => a.EntityType == nameof(Student) && a.Action == AuditAction.Updated));
     }
 
     [Fact]
@@ -317,7 +460,7 @@ public sealed class UnresolvedWorklistTests : IDisposable
         await sink.UpsertAsync(PendingRow(column: "level", suggested: "TCS"));
         await sink.UpsertAsync(PendingRow(column: "from_section", suggested: "2BACSM-1"));
         var writer = new RecordingAliasWriter();
-        var service = new UnresolvedWorklistService(sink, writer);
+        var service = new UnresolvedWorklistService(sink, writer, NoTransactionUnit);
 
         await service.AcceptSuggestionAsync("students", 3, "level", "r", scopeCycle: Qualifiant);
         await service.AcceptSuggestionAsync("students", 3, "from_section", "r", scopeCycle: Qualifiant);
@@ -332,7 +475,7 @@ public sealed class UnresolvedWorklistTests : IDisposable
         var sink = new InMemoryUnresolvedReferenceStore();
         await sink.UpsertAsync(PendingRow(suggested: "TCS"));
         await sink.UpsertAsync(PendingRow(entityRowId: 8, suggested: null));
-        var service = new UnresolvedWorklistService(sink, new RecordingAliasWriter());
+        var service = new UnresolvedWorklistService(sink, new RecordingAliasWriter(), NoTransactionUnit);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             service.AcceptSuggestionAsync("students", 3, "level", "r"));
@@ -351,7 +494,7 @@ public sealed class UnresolvedWorklistTests : IDisposable
     {
         var sink = new InMemoryUnresolvedReferenceStore();
         await sink.UpsertAsync(PendingRow(column: "cycle_code", suggested: Qualifiant));
-        var service = new UnresolvedWorklistService(sink, new RecordingAliasWriter());
+        var service = new UnresolvedWorklistService(sink, new RecordingAliasWriter(), NoTransactionUnit);
 
         InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             service.AcceptSuggestionAsync("students", 3, "cycle_code", "r", scopeCycle: Qualifiant));
@@ -363,7 +506,7 @@ public sealed class UnresolvedWorklistTests : IDisposable
     {
         var sink = new InMemoryUnresolvedReferenceStore();
         await sink.UpsertAsync(PendingRow());
-        var service = new UnresolvedWorklistService(sink, new RecordingAliasWriter());
+        var service = new UnresolvedWorklistService(sink, new RecordingAliasWriter(), NoTransactionUnit);
 
         Assert.Equal(1, await service.PendingCountAsync());
         await service.RejectAsync("students", 3, "level", "reviewer");
@@ -379,7 +522,7 @@ public sealed class UnresolvedWorklistTests : IDisposable
     public async Task ReResolveWithoutCallbackReturnsZero()
     {
         var service = new UnresolvedWorklistService(
-            new InMemoryUnresolvedReferenceStore(), new RecordingAliasWriter());
+            new InMemoryUnresolvedReferenceStore(), new RecordingAliasWriter(), NoTransactionUnit);
 
         Assert.Equal(0, await service.ReResolveAsync());
         Assert.Empty(await service.PendingAsync());

@@ -1,18 +1,17 @@
 <Window x:Class="Pencil2.App.Students.Views.StudentCardDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:common="clr-namespace:Pencil2.App.Common"
         xmlns:local="clr-namespace:Pencil2.App.Students"
         Title="بطاقة التلميذ" Width="660" Height="640" MinWidth="520" MinHeight="420"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Style="{StaticResource Ui.Window}"
         FlowDirection="RightToLeft" Background="{DynamicResource Pencil.Surface}">
   <Window.Resources>
-    <local:GenderLabelConverter x:Key="GenderLabel" />
+    <common:GenderLabelConverter x:Key="GenderLabel" />
     <local:InitialConverter x:Key="Initial" />
     <local:GradeBandBrushConverter x:Key="GradeBrush" />
     <local:AvatarBrushConverter x:Key="AvatarBrush" />
-    <local:NullOrEmptyToVisibilityConverter x:Key="NullToVisible" />
-    <local:NullOrEmptyToVisibilityConverter x:Key="NullToCollapsed" Invert="True" />
-    <BooleanToVisibilityConverter x:Key="BoolToVisible" />
   </Window.Resources>
   <Grid Margin="16">
     <Grid.RowDefinitions>
@@ -31,112 +30,133 @@
       <Grid Width="56" Height="56" Margin="0,0,12,0">
         <Ellipse Fill="{Binding Card.Student.FullName, Converter={StaticResource AvatarBrush}}" />
         <TextBlock Text="{Binding Card.Student.FullName, Converter={StaticResource Initial}}"
-                   Foreground="White" FontSize="22" FontWeight="Bold"
+                   Style="{StaticResource Ui.Text.Title}"
+                   Foreground="{DynamicResource Pencil.OnPrimary}"
                    HorizontalAlignment="Center" VerticalAlignment="Center" />
       </Grid>
       <StackPanel Grid.Column="1" VerticalAlignment="Center">
-        <TextBlock Text="{Binding Card.Student.FullName, FallbackValue='…'}" FontSize="18" FontWeight="Bold"
-                   Foreground="{DynamicResource Pencil.TextMain}" TextTrimming="CharacterEllipsis" />
+        <TextBlock Text="{Binding Card.Student.FullName, FallbackValue='…'}"
+                   Style="{StaticResource Ui.Text.Title}"
+                   TextTrimming="CharacterEllipsis" />
         <StackPanel Orientation="Horizontal">
           <TextBlock Text="{Binding Card.Student.Code, FallbackValue=''}" FlowDirection="LeftToRight"
-                     Foreground="{DynamicResource Pencil.TextMuted}" Margin="0,0,8,0" />
-          <TextBlock Text="{Binding Card.Student.Section, FallbackValue=''}" Foreground="{DynamicResource Pencil.TextMuted}" />
+                     Style="{StaticResource Ui.Text.Muted}" Margin="0,0,8,0" />
+          <TextBlock Text="{Binding Card.Student.Section, FallbackValue=''}"
+                     Style="{StaticResource Ui.Text.Muted}" />
         </StackPanel>
       </StackPanel>
     </Grid>
 
     <ProgressBar Grid.Row="1" IsIndeterminate="True" Height="4" Margin="0,0,0,8"
-                 Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisible}}" />
+                 Visibility="{Binding IsBusy, Converter={StaticResource Ui.BoolToVisibility}}" />
     <TextBlock Grid.Row="1" Text="التلميذ غير موجود" Foreground="{DynamicResource Pencil.Danger}"
-               Visibility="{Binding NotFound, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,8" />
+               Style="{StaticResource Ui.Text.Body}"
+               Visibility="{Binding NotFound, Converter={StaticResource Ui.BoolToVisibility}}" Margin="0,0,0,8" />
 
     <!-- Card body -->
     <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto"
-                  Visibility="{Binding Card, Converter={StaticResource NullToVisible}}">
+                  Visibility="{Binding Card, Converter={StaticResource Ui.NullOrEmptyToVisibility}}">
       <StackPanel Orientation="Vertical">
         <UniformGrid Columns="2" Margin="0,0,0,12">
           <StackPanel Margin="0,0,0,8">
-            <TextBlock Text="رمز مسار" Foreground="{DynamicResource Pencil.TextMuted}" FontSize="12" />
+            <TextBlock Text="رمز مسار" Style="{StaticResource Ui.Text.Label}" />
             <TextBlock Text="{Binding Card.Student.Code, TargetNullValue='-'}" FlowDirection="LeftToRight"
-                       HorizontalAlignment="Right" FontSize="14" />
+                       HorizontalAlignment="Left" Style="{StaticResource Ui.Text.Body}" />
           </StackPanel>
           <StackPanel Margin="0,0,0,8">
-            <TextBlock Text="القسم" Foreground="{DynamicResource Pencil.TextMuted}" FontSize="12" />
-            <TextBlock Text="{Binding Card.Student.Section, TargetNullValue='-'}" FontSize="14" />
+            <TextBlock Text="القسم" Style="{StaticResource Ui.Text.Label}" />
+            <TextBlock Text="{Binding Card.Student.Section, TargetNullValue='-'}"
+                       Style="{StaticResource Ui.Text.Body}" />
           </StackPanel>
           <StackPanel Margin="0,0,0,8">
-            <TextBlock Text="الجنس" Foreground="{DynamicResource Pencil.TextMuted}" FontSize="12" />
-            <TextBlock Text="{Binding Card.Student.Gender, Converter={StaticResource GenderLabel}}" FontSize="14" />
+            <TextBlock Text="الجنس" Style="{StaticResource Ui.Text.Label}" />
+            <TextBlock Text="{Binding Card.Student.Gender, Converter={StaticResource GenderLabel}}"
+                       Style="{StaticResource Ui.Text.Body}" />
           </StackPanel>
           <StackPanel Margin="0,0,0,8">
-            <TextBlock Text="تاريخ الازدياد" Foreground="{DynamicResource Pencil.TextMuted}" FontSize="12" />
-            <TextBlock Text="{Binding Card.Student.BirthDate, TargetNullValue='-'}" FontSize="14" />
+            <TextBlock Text="تاريخ الازدياد" Style="{StaticResource Ui.Text.Label}" />
+            <TextBlock Text="{Binding Card.Student.BirthDate, TargetNullValue='-'}"
+                       Style="{StaticResource Ui.Text.Body}" />
           </StackPanel>
           <StackPanel Margin="0,0,0,8">
-            <TextBlock Text="ساعات الغياب المبررة" Foreground="{DynamicResource Pencil.TextMuted}" FontSize="12" />
-            <TextBlock Text="{Binding Card.JustifiedHours, StringFormat={}{0} ساعة}" FontSize="14"
-                       Foreground="{DynamicResource Pencil.Success}" FontWeight="Bold" />
+            <TextBlock Text="ساعات الغياب المبررة" Style="{StaticResource Ui.Text.Label}" />
+            <TextBlock Text="{Binding Card.JustifiedHours, StringFormat={}{0} ساعة}"
+                       Style="{StaticResource Ui.Text.BodyStrong}"
+                       Foreground="{DynamicResource Pencil.Success}" />
           </StackPanel>
           <StackPanel Margin="0,0,0,8">
-            <TextBlock Text="ساعات الغياب غير المبررة" Foreground="{DynamicResource Pencil.TextMuted}" FontSize="12" />
-            <TextBlock Text="{Binding Card.UnjustifiedHours, StringFormat={}{0} ساعة}" FontSize="14"
-                       Foreground="{DynamicResource Pencil.Danger}" FontWeight="Bold" />
+            <TextBlock Text="ساعات الغياب غير المبررة" Style="{StaticResource Ui.Text.Label}" />
+            <TextBlock Text="{Binding Card.UnjustifiedHours, StringFormat={}{0} ساعة}"
+                       Style="{StaticResource Ui.Text.BodyStrong}"
+                       Foreground="{DynamicResource Pencil.Danger}" />
           </StackPanel>
         </UniformGrid>
 
-        <TextBlock Text="تفاصيل النقط حسب المادة" FontSize="15" FontWeight="Bold" Margin="0,0,0,8" />
+        <TextBlock Text="تفاصيل النقط حسب المادة" Style="{StaticResource Ui.Text.Subtitle}"
+                   Margin="0,0,0,8" />
 
         <UniformGrid Columns="5" Margin="0,0,0,8"
-                     Visibility="{Binding Card.GradesNote, Converter={StaticResource NullToCollapsed}}">
-          <StackPanel HorizontalAlignment="Center" Margin="2">
+                     Visibility="{Binding Card.GradesNote, Converter={StaticResource Ui.NullOrEmptyToCollapsed}}">
+          <StackPanel HorizontalAlignment="Center" Margin="4">
             <TextBlock Text="{Binding Card.Kpis.GeneralAverage, StringFormat={}{0:F2}, TargetNullValue='—'}"
-                       FontSize="16" FontWeight="Bold" HorizontalAlignment="Center"
+                       Style="{StaticResource Ui.Text.Subtitle}" HorizontalAlignment="Center"
                        Foreground="{Binding Card.Kpis.GeneralAverage, Converter={StaticResource GradeBrush}}" />
-            <TextBlock Text="المعدل العام" FontSize="11" Foreground="{DynamicResource Pencil.TextMuted}" HorizontalAlignment="Center" />
+            <TextBlock Text="المعدل العام" Style="{StaticResource Ui.Text.Caption}"
+                       HorizontalAlignment="Center" />
           </StackPanel>
-          <StackPanel HorizontalAlignment="Center" Margin="2">
-            <TextBlock Text="{Binding Card.Kpis.SubjectCount}" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" />
-            <TextBlock Text="عدد المواد" FontSize="11" Foreground="{DynamicResource Pencil.TextMuted}" HorizontalAlignment="Center" />
+          <StackPanel HorizontalAlignment="Center" Margin="4">
+            <TextBlock Text="{Binding Card.Kpis.SubjectCount}"
+                       Style="{StaticResource Ui.Text.Subtitle}" HorizontalAlignment="Center" />
+            <TextBlock Text="عدد المواد" Style="{StaticResource Ui.Text.Caption}"
+                       HorizontalAlignment="Center" />
           </StackPanel>
-          <StackPanel HorizontalAlignment="Center" Margin="2">
-            <TextBlock Text="{Binding Card.Kpis.GradeCount}" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" />
-            <TextBlock Text="عدد النقط" FontSize="11" Foreground="{DynamicResource Pencil.TextMuted}" HorizontalAlignment="Center" />
+          <StackPanel HorizontalAlignment="Center" Margin="4">
+            <TextBlock Text="{Binding Card.Kpis.GradeCount}"
+                       Style="{StaticResource Ui.Text.Subtitle}" HorizontalAlignment="Center" />
+            <TextBlock Text="عدد النقط" Style="{StaticResource Ui.Text.Caption}"
+                       HorizontalAlignment="Center" />
           </StackPanel>
-          <StackPanel HorizontalAlignment="Center" Margin="2">
-            <TextBlock Text="{Binding Card.Kpis.Max, StringFormat={}{0:F1}}" FontSize="16" FontWeight="Bold"
+          <StackPanel HorizontalAlignment="Center" Margin="4">
+            <TextBlock Text="{Binding Card.Kpis.Max, StringFormat={}{0:F1}}"
+                       Style="{StaticResource Ui.Text.Subtitle}"
                        HorizontalAlignment="Center" Foreground="{DynamicResource Pencil.Success}" />
-            <TextBlock Text="أعلى نقطة" FontSize="11" Foreground="{DynamicResource Pencil.TextMuted}" HorizontalAlignment="Center" />
+            <TextBlock Text="أعلى نقطة" Style="{StaticResource Ui.Text.Caption}"
+                       HorizontalAlignment="Center" />
           </StackPanel>
-          <StackPanel HorizontalAlignment="Center" Margin="2">
-            <TextBlock Text="{Binding Card.Kpis.Min, StringFormat={}{0:F1}}" FontSize="16" FontWeight="Bold"
+          <StackPanel HorizontalAlignment="Center" Margin="4">
+            <TextBlock Text="{Binding Card.Kpis.Min, StringFormat={}{0:F1}}"
+                       Style="{StaticResource Ui.Text.Subtitle}"
                        HorizontalAlignment="Center" Foreground="{DynamicResource Pencil.Danger}" />
-            <TextBlock Text="أدنى نقطة" FontSize="11" Foreground="{DynamicResource Pencil.TextMuted}" HorizontalAlignment="Center" />
+            <TextBlock Text="أدنى نقطة" Style="{StaticResource Ui.Text.Caption}"
+                       HorizontalAlignment="Center" />
           </StackPanel>
         </UniformGrid>
 
-        <TextBlock Text="{Binding Card.GradesNote}" Foreground="{DynamicResource Pencil.TextMuted}"
+        <TextBlock Text="{Binding Card.GradesNote}" Style="{StaticResource Ui.Text.Muted}"
                    Margin="0,4,0,8"
-                   Visibility="{Binding Card.GradesNote, Converter={StaticResource NullToVisible}}" />
+                   Visibility="{Binding Card.GradesNote, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
 
         <ItemsControl ItemsSource="{Binding Card.Subjects}">
           <ItemsControl.ItemTemplate>
             <DataTemplate>
-              <Expander Margin="0,0,0,6" IsExpanded="False"
-                        BorderBrush="{DynamicResource Pencil.Accent}" BorderThickness="1">
+              <Expander Margin="0,0,0,8" IsExpanded="False"
+                        BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="1">
                 <Expander.Header>
                   <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="{Binding Subject}" FontWeight="Bold" Margin="0,0,8,0" />
+                    <TextBlock Text="{Binding Subject}" Style="{StaticResource Ui.Text.BodyStrong}"
+                               Margin="0,0,8,0" />
                     <TextBlock Text="{Binding Average, StringFormat={}{0:F2}, TargetNullValue='—'}"
-                               Foreground="{Binding Average, Converter={StaticResource GradeBrush}}" FontWeight="Bold" />
+                               Style="{StaticResource Ui.Text.BodyStrong}"
+                               Foreground="{Binding Average, Converter={StaticResource GradeBrush}}" />
                   </StackPanel>
                 </Expander.Header>
                 <ItemsControl ItemsSource="{Binding Semesters}" Margin="8,4,8,8">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                      <StackPanel Margin="0,0,0,6">
-                        <TextBlock Text="{Binding Label}" FontSize="12"
-                                   Foreground="{DynamicResource Pencil.TextMuted}" Margin="0,0,0,4"
-                                   Visibility="{Binding DataContext.ShowSemesterHeaders, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToVisible}}" />
+                      <StackPanel Margin="0,0,0,8">
+                        <TextBlock Text="{Binding Label}" Style="{StaticResource Ui.Text.Caption}"
+                                   Margin="0,0,0,4"
+                                   Visibility="{Binding DataContext.ShowSemesterHeaders, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource Ui.BoolToVisibility}}" />
                         <ItemsControl ItemsSource="{Binding Chips}">
                           <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
@@ -146,11 +166,13 @@
                           <ItemsControl.ItemTemplate>
                             <DataTemplate>
                               <Border BorderBrush="{Binding Grade, Converter={StaticResource GradeBrush}}"
-                                      BorderThickness="1" CornerRadius="12" Padding="8,4" Margin="0,0,6,6">
+                                      BorderThickness="1" CornerRadius="{DynamicResource Pencil.RadiusPill}"
+                                      Padding="8,4" Margin="0,0,8,8">
                                 <StackPanel Orientation="Horizontal">
-                                  <TextBlock Text="{Binding Label}" FontSize="12" Margin="0,0,6,0"
-                                             Foreground="{DynamicResource Pencil.TextMuted}" />
-                                  <TextBlock Text="{Binding Grade, StringFormat={}{0:F2}}" FontWeight="Bold"
+                                  <TextBlock Text="{Binding Label}" Style="{StaticResource Ui.Text.Caption}"
+                                             Margin="0,0,8,0" />
+                                  <TextBlock Text="{Binding Grade, StringFormat={}{0:F2}}"
+                                             Style="{StaticResource Ui.Text.BodyStrong}"
                                              Foreground="{Binding Grade, Converter={StaticResource GradeBrush}}" />
                                 </StackPanel>
                               </Border>
@@ -176,9 +198,9 @@
         <ColumnDefinition Width="Auto" />
       </Grid.ColumnDefinitions>
       <Button Grid.Column="1" Content="عرض الملف الكامل" Command="{Binding OpenFullProfileCommand}"
-              Padding="12,4" Margin="0,0,8,0"
-              Visibility="{Binding Card, Converter={StaticResource NullToVisible}}" />
-      <Button Grid.Column="2" Content="إغلاق" Command="{Binding CloseCommand}" Padding="12,4" IsCancel="True" />
+              Margin="0,0,8,0"
+              Visibility="{Binding Card, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
+      <Button Grid.Column="2" Content="إغلاق" Command="{Binding CloseCommand}" IsCancel="True" />
     </Grid>
   </Grid>
 </Window>

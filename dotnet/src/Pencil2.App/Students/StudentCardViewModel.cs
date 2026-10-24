@@ -106,6 +106,6 @@ public sealed class StudentCardViewModel : PageViewModel
             Card = await _cards.BuildAsync(student, SchoolYear, ct);
             NotFound = false;
         }
-        catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
+        catch (Exception ex) { ReportError(ex); }
     }
 }

@@ -130,7 +130,7 @@ public sealed class TeacherService
 
     public TeacherFailure? Add(TeacherUpsert upsert, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Permission.Write);
+        AccessPolicy.Require(_actor.Current, Capability.TeachersWrite);
         var failure = Validate(upsert);
         if (failure is not null)
         {
@@ -155,7 +155,7 @@ public sealed class TeacherService
 
     public TeacherFailure? Update(int id, TeacherUpsert upsert, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Permission.Write);
+        AccessPolicy.Require(_actor.Current, Capability.TeachersWrite);
         var failure = Validate(upsert);
         if (failure is not null)
         {
@@ -187,7 +187,7 @@ public sealed class TeacherService
 
     public TeacherFailure? Delete(int id, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Permission.Admin);
+        AccessPolicy.Require(_actor.Current, Capability.TeachersDelete);
         var existing = _repo.Find(id, ct);
         if (existing is null || existing.DeletedAt is not null)
         {

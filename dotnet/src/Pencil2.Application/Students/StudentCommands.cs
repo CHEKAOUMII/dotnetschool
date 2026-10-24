@@ -8,7 +8,17 @@ using Pencil2.Domain.Students;
 
 namespace Pencil2.Application.Students;
 
-public sealed class StudentCommandService
+/// <summary>
+/// The Import Center's year-clear seam. The clear must run through the student
+/// service so its cascades share one unit; the narrow interface keeps the App
+/// testable without a real database.
+/// </summary>
+public interface IStudentYearClear
+{
+    Task<int> DeleteByYearAsync(string schoolYear, CancellationToken ct = default);
+}
+
+public sealed class StudentCommandService : IStudentYearClear
 {
     private readonly IStudentRepository _repo;
     private readonly IActorProvider _actor;
@@ -29,7 +39,7 @@ public sealed class StudentCommandService
         CreateStudentRequest request, CancellationToken ct = default)
     {
         ActorContext actor = _actor.Current;
-        AccessPolicy.Require(actor, Permission.Write);
+        AccessPolicy.Require(actor, Capability.StudentsWrite);
         string cycle = AccessPolicy.RequireCycle(actor);
         var fields = new Dictionary<string, object?>
         {
@@ -71,7 +81,7 @@ public sealed class StudentCommandService
         IReadOnlyList<CreateStudentRequest> items, CancellationToken ct = default)
     {
         ActorContext actor = _actor.Current;
-        AccessPolicy.Require(actor, Permission.Write);
+        AccessPolicy.Require(actor, Capability.StudentsWrite);
         string cycle = AccessPolicy.RequireCycle(actor);
         if (items.Count > Student.MaxBulkBatch)
         {
@@ -128,7 +138,7 @@ public sealed class StudentCommandService
         long id, IReadOnlyDictionary<string, object?> fields, CancellationToken ct = default)
     {
         ActorContext actor = _actor.Current;
-        AccessPolicy.Require(actor, Permission.Write);
+        AccessPolicy.Require(actor, Capability.StudentsWrite);
         string cycle = AccessPolicy.RequireCycle(actor);
         if (id <= 0)
         {
@@ -165,14 +175,15 @@ public sealed class StudentCommandService
         long id, CancellationToken ct = default)
     {
         ActorContext actor = _actor.Current;
-        AccessPolicy.Require(actor, Permission.Write);
+        AccessPolicy.Require(actor, Capability.StudentsWrite);
         string cycle = AccessPolicy.RequireCycle(actor);
         if (id <= 0)
         {
             return (false, "Invalid student id", 0);
         }
 
-        int deleted = await _repo.SoftDeleteByIdAsync(id, cycle, ct);
+        int deleted = await _unit.ExecuteAsync(
+            token => _repo.SoftDeleteByIdAsync(id, cycle, token), ct);
         return (true, null, deleted);
     }
 
@@ -181,7 +192,7 @@ public sealed class StudentCommandService
         string schoolYear, CancellationToken ct = default)
     {
         ActorContext actor = _actor.Current;
-        AccessPolicy.Require(actor, Permission.Write);
+        AccessPolicy.Require(actor, Capability.StudentsWrite);
         string cycle = AccessPolicy.RequireCycle(actor);
         string year = StudentValidation.RequireSchoolYear(schoolYear);
         return await _unit.ExecuteAsync(
@@ -193,7 +204,7 @@ public sealed class StudentCommandService
         IReadOnlyList<(long StudentId, string Status)> items, CancellationToken ct = default)
     {
         ActorContext actor = _actor.Current;
-        AccessPolicy.Require(actor, Permission.Write);
+        AccessPolicy.Require(actor, Capability.StudentsWrite);
         string cycle = AccessPolicy.RequireCycle(actor);
         if (items.Count > Student.MaxStatusBulkBatch)
         {
@@ -213,7 +224,7 @@ public sealed class StudentCommandService
         AddMovementRequest request, CancellationToken ct = default)
     {
         ActorContext actor = _actor.Current;
-        AccessPolicy.Require(actor, Permission.Write);
+        AccessPolicy.Require(actor, Capability.StudentsWrite);
         string cycle = AccessPolicy.RequireCycle(actor);
         string code = request.StudentCode?.Trim() ?? string.Empty;
         if (code.Length == 0)
@@ -276,7 +287,7 @@ public sealed class StudentCommandService
         CancellationToken ct = default)
     {
         ActorContext actor = _actor.Current;
-        AccessPolicy.Require(actor, Permission.Write);
+        AccessPolicy.Require(actor, Capability.StudentFilesWrite);
         string cycle = AccessPolicy.RequireCycle(actor);
         string code = studentCode?.Trim() ?? string.Empty;
         if (code.Length == 0)
@@ -298,7 +309,7 @@ public sealed class StudentCommandService
         IReadOnlyList<FileUpsertItem> items, CancellationToken ct = default)
     {
         ActorContext actor = _actor.Current;
-        AccessPolicy.Require(actor, Permission.Write);
+        AccessPolicy.Require(actor, Capability.StudentFilesWrite);
         string cycle = AccessPolicy.RequireCycle(actor);
         foreach (var item in items)
         {

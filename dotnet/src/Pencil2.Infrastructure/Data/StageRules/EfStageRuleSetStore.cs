@@ -14,12 +14,12 @@ namespace Pencil2.Infrastructure.Data.StageRules;
 /// <inheritdoc />
 public sealed class EfStageRuleSetStore : IStageRuleSetStore
 {
-    private readonly IDbContextFactory<Pencil2DbContext> _factory;
+    private readonly AmbientDbScope _db;
 
-    public EfStageRuleSetStore(IDbContextFactory<Pencil2DbContext> factory)
+    public EfStageRuleSetStore(IDbContextFactory<Pencil2DbContext> factory, AmbientDbScope? ambient = null)
     {
         ArgumentNullException.ThrowIfNull(factory);
-        _factory = factory;
+        _db = ambient ?? new AmbientDbScope(factory);
     }
 
     /// <summary>
@@ -39,7 +39,8 @@ public sealed class EfStageRuleSetStore : IStageRuleSetStore
         string year = schoolYear.Trim();
         string cycle = cycleCode.Trim();
 
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
 
         RuleSet? set = await db.RuleSets
             .AsNoTracking()

@@ -1,3 +1,5 @@
+using Pencil2.Domain.Common;
+
 namespace Pencil2.Application.Auth;
 
 /// <summary>
@@ -16,9 +18,9 @@ public static class CycleAccess
         public const string CycleAccessSchemaRequired = "CYCLE_ACCESS_SCHEMA_REQUIRED";
     }
 
-    public sealed class CycleAccessException : Exception
+    public sealed class CycleAccessException : UserFacingException
     {
-        public string Code { get; }
+        public override string Code { get; }
 
         public CycleAccessException(string code, string message)
             : base(message) => Code = code;

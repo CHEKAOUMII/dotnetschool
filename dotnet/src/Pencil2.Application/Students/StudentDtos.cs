@@ -42,13 +42,13 @@ public sealed record CreateStudentRequest(
     string? Status,
     string? RegistrationType);
 
-public sealed record SkippedRow(string Code, string SchoolYear);
+public sealed record SkippedRow(string Code, string SchoolYear, int? RowNumber = null);
 
 /// <summary>
 /// H10: one bulk-upsert row. <c>Status</c> is null when the caller did not provide
 /// a status, so the repository can tell "leave unchanged" from "explicitly Active".
 /// </summary>
-public sealed record StudentBulkUpsert(Student Student, StudentStatus? Status);
+public sealed record StudentBulkUpsert(Student Student, StudentStatus? Status, int? RowNumber = null);
 
 public sealed record BulkUpsertResult(int Applied, IReadOnlyList<SkippedRow> Skipped)
 {

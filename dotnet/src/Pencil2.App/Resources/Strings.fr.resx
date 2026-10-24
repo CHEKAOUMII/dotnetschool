@@ -11,6 +11,9 @@
   <data name="DialogConfirmWarning" xml:space="preserve"><value>Continuer</value></data>
   <data name="DialogConfirmInfo" xml:space="preserve"><value>OK</value></data>
   <data name="ErrorUnexpected" xml:space="preserve"><value>Une erreur inattendue est survenue. Les détails ont été journalisés.</value></data>
+  <data name="Errors.AUTH_REQUIRED" xml:space="preserve"><value>Vous devez vous connecter pour effectuer cette opération.</value></data>
+  <data name="Errors.FORBIDDEN" xml:space="preserve"><value>Vous n'avez pas la permission d'effectuer cette opération.</value></data>
+  <data name="Errors.CYCLE_REQUIRED" xml:space="preserve"><value>Le cycle d'enseignement n'est pas défini pour cette opération.</value></data>
   <data name="Nav.AccessDenied" xml:space="preserve"><value>Vous n’avez pas accès à cette page.</value></data>
   <data name="Nav.PageUnavailable" xml:space="preserve"><value>Cette page n’est pas encore disponible dans cette version.</value></data>
   <data name="Nav.UnsavedTitle" xml:space="preserve"><value>Modifications non enregistrées</value></data>
@@ -173,4 +176,19 @@
   <data name="Nav.settings-license" xml:space="preserve"><value>Licence</value></data>
   <data name="Nav.settings-logs" xml:space="preserve"><value>Journaux</value></data>
   <data name="Nav.settings-sync" xml:space="preserve"><value>Synchronisation</value></data>
+  <data name="Error.Reference" xml:space="preserve"><value>(Référence : {0})</value></data>
+  <data name="Error.Fatal" xml:space="preserve"><value>Une erreur inattendue est survenue et l’application va se fermer. Les détails ont été journalisés.</value></data>
+  <data name="Error.StartupFailed" xml:space="preserve"><value>Impossible de démarrer l’application.</value></data>
+  <data name="Error.DatabaseBusy" xml:space="preserve"><value>La base de données est occupée. Réessayez dans quelques instants.</value></data>
+  <data name="Error.DatabaseReadOnly" xml:space="preserve"><value>Enregistrement impossible : la base est en lecture seule ou l’écriture est refusée.</value></data>
+  <data name="Error.DatabaseDamaged" xml:space="preserve"><value>Lecture de la base impossible : fichier endommagé ou clé de chiffrement incorrecte.</value></data>
+  <data name="Error.DiskFull" xml:space="preserve"><value>Espace disque insuffisant.</value></data>
+  <data name="Error.DuplicateRecord" xml:space="preserve"><value>Un enregistrement identique existe déjà.</value></data>
+  <data name="Error.RelatedRecordConflict" xml:space="preserve"><value>Opération impossible : l’enregistrement est lié à d’autres données.</value></data>
+  <data name="Error.InvalidData" xml:space="preserve"><value>Certaines données sont manquantes ou invalides.</value></data>
+  <data name="Error.ConcurrentChange" xml:space="preserve"><value>Cet enregistrement a été modifié ou supprimé entre-temps. Rechargez la page puis réessayez.</value></data>
+  <data name="Error.FileInUse" xml:space="preserve"><value>Le fichier est ouvert dans un autre programme. Fermez-le puis réessayez.</value></data>
+  <data name="Error.FileAccessDenied" xml:space="preserve"><value>Accès refusé à ce fichier ou dossier.</value></data>
+  <data name="Dialog.ErrorTitle" xml:space="preserve"><value>Erreur</value></data>
+  <data name="Dialog.WarningTitle" xml:space="preserve"><value>Avertissement</value></data>
 </root>

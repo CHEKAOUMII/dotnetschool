@@ -4,6 +4,7 @@
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Services;
 using Pencil2.App.Teachers;
+using Pencil2.App.Tests.TestDoubles;
 using Pencil2.Application.Teachers;
 using Pencil2.Domain.Teachers;
 using Xunit;
@@ -139,22 +140,15 @@ public sealed class TeacherDetailEditTests
 
     private const string Year = "2025/2026";
 
-    private sealed class StubErrors : ICommandErrorSink
-    {
-        public void Report(Exception exception)
-        {
-        }
-    }
-
     private static TeacherEditorViewModel NewEditor(
         FakeTeacherRepository repo, IMessageService? messages = null) =>
-        new(new TeacherService(repo, TestActorProvider.Admin()), repo, new StubErrors(), messages);
+        new(new TeacherService(repo, TestActorProvider.Admin()), repo, new RecordingErrorSink(), messages);
 
     private static TeacherDetailViewModel NewDetail(
         FakeTeacherRepository teachers, FakeAffiliationRepository affiliations,
         IMessageService? messages = null) =>
         new(new TeacherService(teachers, TestActorProvider.Admin()), teachers, affiliations,
-            new AffiliationService(affiliations, TestActorProvider.Admin()), new StubErrors(), messages);
+            new AffiliationService(affiliations, TestActorProvider.Admin()), new RecordingErrorSink(), messages);
 
     private static int SeedTeacher(FakeTeacherRepository repo, string name = "أحمد العلوي",
         string? functionCode = "E001") => repo.Add(new Teacher

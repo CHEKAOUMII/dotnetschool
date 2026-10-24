@@ -18,6 +18,10 @@ Project("{9A19103F-16F7-4638-A86B-0F1DB3A99C92}") = "Pencil2.Infrastructure.Test
 EndProject
 Project("{9A19103F-16F7-4638-A86B-0F1DB3A99C92}") = "Pencil2.App.Tests", "tests\Pencil2.App.Tests\Pencil2.App.Tests.csproj", "{A1B2C3D4-0008-4000-8000-000000000008}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{827E0CD3-B72D-47B6-A68D-7590B98EB39B}"
+EndProject
+Project("{9A19103F-16F7-4638-A86B-0F1DB3A99C92}") = "Pencil2.UI", "src\Pencil2.UI\Pencil2.UI.csproj", "{6D32FB24-0758-467C-931D-8AB6EBACE307}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -56,5 +60,15 @@ Global
 		{A1B2C3D4-0008-4000-8000-000000000008}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{A1B2C3D4-0008-4000-8000-000000000008}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{A1B2C3D4-0008-4000-8000-000000000008}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6D32FB24-0758-467C-931D-8AB6EBACE307}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6D32FB24-0758-467C-931D-8AB6EBACE307}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6D32FB24-0758-467C-931D-8AB6EBACE307}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6D32FB24-0758-467C-931D-8AB6EBACE307}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{6D32FB24-0758-467C-931D-8AB6EBACE307} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal

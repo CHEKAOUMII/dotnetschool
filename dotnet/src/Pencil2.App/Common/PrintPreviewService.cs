@@ -3,6 +3,7 @@
 // (A4, letterhead from SchoolIdentity, row count, school year, date, optional
 // signature block) so every reconstructed page previews the same way. Print
 // with zero rows is rejected, like the legacy pages.
+using Pencil2.App.Common.Mvvm;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Infrastructure.Reporting;
 
@@ -27,11 +28,13 @@ public sealed class PrintPreviewService
 
     private readonly IReportRenderer _renderer;
     private readonly ISchoolIdentityStore _identity;
+    private readonly ICommandErrorSink _errors;
 
-    public PrintPreviewService(IReportRenderer renderer, ISchoolIdentityStore identity)
+    public PrintPreviewService(IReportRenderer renderer, ISchoolIdentityStore identity, ICommandErrorSink errors)
     {
         _renderer = renderer;
         _identity = identity;
+        _errors = errors;
     }
 
     /// <summary>
@@ -89,7 +92,7 @@ public sealed class PrintPreviewService
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return new PrintPreviewOutcome(false, ex.Message);
+            return new PrintPreviewOutcome(false, _errors.Describe(ex).Message);
         }
     }
 
@@ -110,7 +113,7 @@ public sealed class PrintPreviewService
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return new PrintPreviewOutcome(false, ex.Message);
+            return new PrintPreviewOutcome(false, _errors.Describe(ex).Message);
         }
     }
 }

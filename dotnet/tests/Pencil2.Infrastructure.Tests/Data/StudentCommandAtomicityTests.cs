@@ -1,11 +1,14 @@
+using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Pencil2.Application.Auth;
+using Pencil2.Application.ImportCenter;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Students;
 using Pencil2.Infrastructure.Data;
+using Pencil2.Infrastructure.Importer.LookupResolve;
 using Pencil2.Infrastructure.Repositories;
 using Xunit;
 
@@ -63,6 +66,73 @@ public sealed class StudentCommandAtomicityTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.DeleteByYearAsync(Year));
 
         Assert.Single(await repo.ListByYearAsync(Year, CycleCode));
+    }
+
+    [Fact]
+    public async Task YearClearWithPendingWorklistCompletesWithoutDatabaseLock()
+    {
+        await using TestDatabase db = await TestDatabase.CreateAsync();
+        var store = new EfUnresolvedReferenceStore(db.Factory, db.Scope);
+        var repo = new EfStudentRepository(db.Factory, store, db.Scope);
+        await repo.InsertAsync(NewStudent("ST-1"));
+        Student student = (await repo.GetByCodeAsync("ST-1", Year, CycleCode))!;
+        await store.UpsertAsync(new UnresolvedReferenceRow(
+            "students", student.Id, "level", "unresolved", "L1", 1, UnresolvedStatus.Pending, null, null));
+        StudentCommandService service = CreateService(db, repo);
+
+        Stopwatch elapsed = Stopwatch.StartNew();
+        int deleted = await service.DeleteByYearAsync(Year);
+        elapsed.Stop();
+
+        Assert.Equal(1, deleted);
+        Assert.True(
+            elapsed.Elapsed < TimeSpan.FromSeconds(2),
+            $"year clear took {elapsed.Elapsed.TotalSeconds:0.0}s; the store leased a second connection");
+        Assert.Equal(0, await store.CountAsync(UnresolvedStatus.Pending));
+        Assert.Equal(1, await store.CountAsync(UnresolvedStatus.Withdrawn));
+    }
+
+    [Fact]
+    public async Task ClearedYearReimportsWithoutCycleMismatchAndCreatesLiveRows()
+    {
+        await using TestDatabase db = await TestDatabase.CreateAsync();
+        var store = new EfUnresolvedReferenceStore(db.Factory, db.Scope);
+        var repo = new EfStudentRepository(db.Factory, store, db.Scope);
+        long originalId = await repo.InsertAsync(NewStudent("ST-REIMPORT"));
+        StudentCommandService service = CreateService(db, repo);
+        Assert.Equal(1, await service.DeleteByYearAsync(Year));
+
+        var validator = new StudentsValidator(repo);
+        var rows = new List<ImportRow>
+        {
+            new(1, new Dictionary<string, string?>
+            {
+                ["code"] = "ST-REIMPORT",
+                ["full_name"] = "Reimported Student",
+                ["level"] = "1",
+            }),
+        };
+        ImportReviewReport report = await validator.ValidateAsync(
+            rows,
+            "roster.csv",
+            new ImportContext(SchoolYear: Year, InstitutionCode: "INST", CycleCode: CycleCode, ActorUserId: 1));
+        Assert.DoesNotContain(report.Rejects, reject => reject.Code == "CYCLE_MISMATCH");
+        Assert.Equal(1, report.ValidRows);
+
+        BulkUpsertResult imported = await service.BulkUpsertAsync(
+        [
+            new CreateStudentRequest(
+                "ST-REIMPORT", "Reimported Student", null, null, null, null, "S1", "1", "Atomic School",
+                Year, null, null),
+        ]);
+
+        Assert.Equal(1, imported.Applied);
+        Student live = Assert.Single(await repo.ListByYearAsync(Year, CycleCode));
+        Assert.NotEqual(originalId, live.Id);
+        Assert.Equal("ST-REIMPORT", live.Code);
+        await using Pencil2DbContext check = db.Factory.CreateDbContext();
+        Assert.Equal(2, await check.Students.IgnoreQueryFilters()
+            .CountAsync(row => row.Code == "ST-REIMPORT" && row.SchoolYear == Year));
     }
 
     [Fact]
@@ -177,9 +247,9 @@ public sealed class StudentCommandAtomicityTests
         public Task<IReadOnlyList<CodeIndexEntry>> ListCodeIndexAsync(
             string schoolYear, string cycleCode, CancellationToken ct = default) =>
             inner.ListCodeIndexAsync(schoolYear, cycleCode, ct);
-        public Task<IReadOnlySet<string>> ListCodesAnyCycleAsync(
+        public Task<IReadOnlyDictionary<string, string>> ListCodeCyclesAsync(
             string schoolYear, CancellationToken ct = default) =>
-            inner.ListCodesAnyCycleAsync(schoolYear, ct);
+            inner.ListCodeCyclesAsync(schoolYear, ct);
         public Task<IReadOnlyList<StudentMovementRow>> ListMovementsAsync(
             string schoolYear, string cycleCode, CancellationToken ct = default) =>
             inner.ListMovementsAsync(schoolYear, cycleCode, ct);

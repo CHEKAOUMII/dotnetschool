@@ -1,5 +1,6 @@
 using Pencil2.App.Common;
 using Pencil2.Application.SettingsMin;
+using Pencil2.App.Tests.TestDoubles;
 using Pencil2.Infrastructure.Reporting;
 using Xunit;
 
@@ -81,7 +82,7 @@ public sealed class PrintPreviewServiceTests
     public async Task PreviewRejectsEmptyRowsWithoutRendering()
     {
         var renderer = new StubRenderer();
-        var service = new PrintPreviewService(renderer, new StubIdentity());
+        var service = new PrintPreviewService(renderer, new StubIdentity(), new RecordingErrorSink());
 
         PrintPreviewOutcome outcome = await service.PreviewAsync(Request(0));
 
@@ -94,7 +95,7 @@ public sealed class PrintPreviewServiceTests
     public async Task PreviewRendersThroughTheRenderer()
     {
         var renderer = new StubRenderer();
-        var service = new PrintPreviewService(renderer, new StubIdentity());
+        var service = new PrintPreviewService(renderer, new StubIdentity(), new RecordingErrorSink());
 
         PrintPreviewOutcome outcome = await service.PreviewAsync(Request());
 
@@ -108,7 +109,7 @@ public sealed class PrintPreviewServiceTests
     public async Task FailuresReturnOutcomeInsteadOfThrowing()
     {
         var service = new PrintPreviewService(
-            new ThrowingRenderer(), new StubIdentity());
+            new ThrowingRenderer(), new StubIdentity(), new RecordingErrorSink());
 
         PrintPreviewOutcome outcome = await service.PreviewAsync(Request());
 

@@ -33,14 +33,20 @@ public sealed class SchoolIdentityViewModel : PageViewModel, IPageActivation
         _actor = actor;
         _prompts = prompts;
         _schoolYears = schoolYears;
+        CanWrite = IsWriteAllowed(actor);
         LoadCommand = GuardedCommand(ct => LoadAsync(ct));
         // C1: saving empty defaults over the stored record must be impossible;
         // the command only lights up once the stored values are on screen.
-        _saveCommand = GuardedCommand(ct => SaveAsync(ct), () => IsLoaded);
+        _saveCommand = GuardedCommand(ct => SaveAsync(ct), () => IsLoaded && CanWrite);
     }
 
     public ICommand LoadCommand { get; }
     public ICommand SaveCommand => _saveCommand;
+
+    /// <summary>D-RF2c: admin and principal may edit the identity; guardian is read-only.</summary>
+    public bool CanWrite { get; }
+
+    public bool IsReadOnly => !CanWrite;
 
     private bool _isLoaded;
 
@@ -104,6 +110,22 @@ public sealed class SchoolIdentityViewModel : PageViewModel, IPageActivation
     /// <summary>Shell activation: loads the stored identity (C1 — the page used to open empty).</summary>
     public Task ActivateAsync(CancellationToken ct = default) => LoadAsync(ct);
 
+    /// <summary>
+    /// Fail closed when the composition root builds the page before login (as the
+    /// container smoke test does); an unauthenticated actor can never write.
+    /// </summary>
+    private static bool IsWriteAllowed(IActorProvider actor)
+    {
+        try
+        {
+            return AccessPolicy.IsAllowed(actor.Current, Capability.SchoolSettingsWrite);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     public async Task LoadAsync(CancellationToken ct = default)
     {
         using IDisposable busy = BeginBusy();
@@ -125,12 +147,12 @@ public sealed class SchoolIdentityViewModel : PageViewModel, IPageActivation
             MarkClean();
             IsLoaded = true;
         }
-        catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
+        catch (Exception ex) { ReportError(ex); }
     }
 
     public async Task SaveAsync(CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Permission.Admin);
+        AccessPolicy.Require(_actor.Current, Capability.SchoolSettingsWrite);
         using IDisposable busy = BeginBusy();
         try
         {
@@ -156,6 +178,6 @@ public sealed class SchoolIdentityViewModel : PageViewModel, IPageActivation
             _prompts.Toast("تم حفظ هوية المؤسسة");
             MarkClean();
         }
-        catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
+        catch (Exception ex) { ReportError(ex); }
     }
 }

@@ -3,6 +3,7 @@
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Exams;
+using Pencil2.App.Tests.TestDoubles;
 using Pencil2.Application.Exams;
 using Xunit;
 
@@ -36,13 +37,6 @@ public sealed class ExamsViewModelTests
             ThrowOnRead
                 ? throw new InvalidOperationException("exams store down")
                 : Task.FromResult<IReadOnlyList<ProctorInvitation>>(Invitations);
-    }
-
-    private sealed class RecordingErrorSink : ICommandErrorSink
-    {
-        public List<Exception> Reported { get; } = [];
-
-        public void Report(Exception exception) => Reported.Add(exception);
     }
 
     private static ExamSession Session(int id, DateOnly date, TimeOnly startsAt) => new(
@@ -127,5 +121,78 @@ public sealed class ExamsViewModelTests
         Assert.Equal("Proctors_Partial", vm.StatusKey);
         Assert.NotEmpty(vm.Unfilled);
         Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task ScheduleIsEmptyTracksLoadedSessions()
+    {
+        FakeExamScheduleService service = new();
+        ExamsScheduleViewModel vm = new(service, new RecordingErrorSink())
+        {
+            CycleCode = "c-prim",
+            SchoolYear = "2025/2026",
+        };
+        Assert.True(vm.IsEmpty);
+
+        service.Sessions.Add(Session(1, new DateOnly(2025, 6, 1), new TimeOnly(10, 0)));
+        await ((IAsyncRelayCommand)vm.LoadCommand).ExecuteAsync(null);
+        Assert.False(vm.IsEmpty);
+
+        service.Sessions.Clear();
+        await ((IAsyncRelayCommand)vm.LoadCommand).ExecuteAsync(null);
+        Assert.True(vm.IsEmpty);
+    }
+
+    [Fact]
+    public async Task RoomsIsEmptyTracksLoadedInvitations()
+    {
+        FakeExamScheduleService service = new();
+        ExamsRoomsViewModel vm = new(service, new RecordingErrorSink());
+        Assert.True(vm.IsEmpty);
+
+        vm.SelectedSession = Session(9, new DateOnly(2025, 6, 1), new TimeOnly(8, 0));
+        await ((IAsyncRelayCommand)vm.LoadCommand).ExecuteAsync(null);
+        Assert.True(vm.IsEmpty);
+
+        service.Invitations.Add(new ProctorInvitation(9, 3, "Karim", 12, DateTimeOffset.UtcNow, false));
+        await ((IAsyncRelayCommand)vm.LoadCommand).ExecuteAsync(null);
+        Assert.False(vm.IsEmpty);
+
+        service.Invitations.Clear();
+        await ((IAsyncRelayCommand)vm.LoadCommand).ExecuteAsync(null);
+        Assert.True(vm.IsEmpty);
+    }
+
+    [Fact]
+    public async Task ProctorsIsEmptyTracksComputedRows()
+    {
+        ProctorsViewModel vm = new(new RecordingErrorSink());
+        Assert.True(vm.IsEmpty);
+
+        await ((IAsyncRelayCommand)vm.ComputeCommand).ExecuteAsync(null);
+        Assert.True(vm.IsEmpty);
+        Assert.Equal("Proctors_NotComputed", vm.StatusKey);
+
+        vm.Needs.Add(new ProctorNeed(1, 12, 1));
+        vm.Candidates.Add(new ProctorCandidate(3, "T3", "Karim"));
+        await ((IAsyncRelayCommand)vm.ComputeCommand).ExecuteAsync(null);
+        Assert.False(vm.IsEmpty);
+    }
+
+    [Fact]
+    public async Task ScheduleLoadCommandRaisesIsEmptyNotification()
+    {
+        FakeExamScheduleService service = new();
+        ExamsScheduleViewModel vm = new(service, new RecordingErrorSink())
+        {
+            CycleCode = "c-prim",
+            SchoolYear = "2025/2026",
+        };
+        List<string?> changed = [];
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        await ((IAsyncRelayCommand)vm.LoadCommand).ExecuteAsync(null);
+
+        Assert.Contains(nameof(vm.IsEmpty), changed);
     }
 }

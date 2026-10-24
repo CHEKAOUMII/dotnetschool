@@ -3,6 +3,7 @@ using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Settings;
 using Pencil2.App.Students;
+using Pencil2.App.Tests.TestDoubles;
 using Pencil2.Application.Auth;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
@@ -37,13 +38,6 @@ public sealed class SchoolIdentityViewModelTests
         public void Toast(string message, bool isError = false) { }
     }
 
-    private sealed class NoOpErrors : ICommandErrorSink
-    {
-        public void Report(Exception exception)
-        {
-        }
-    }
-
     private sealed class TrackingSchoolYearProvider : ISchoolYearProvider
     {
         public string? ActiveYear { get; set; } = "2024/2025";
@@ -75,7 +69,7 @@ public sealed class SchoolIdentityViewModelTests
         string? changedYear = null;
         yearProvider.ActiveYearChanged += year => changedYear = year;
 
-        SchoolIdentityViewModel vm = new(store, actor, prompts, new NoOpErrors(), yearProvider);
+        SchoolIdentityViewModel vm = new(store, actor, prompts, new RecordingErrorSink(), yearProvider);
         await vm.LoadAsync();
 
         Assert.Equal("2024/2025", vm.SchoolYear);
@@ -96,7 +90,7 @@ public sealed class SchoolIdentityViewModelTests
         FakeUserPrompts prompts = new();
         TrackingSchoolYearProvider yearProvider = new();
 
-        SchoolIdentityViewModel vm = new(store, actor, prompts, new NoOpErrors(), yearProvider);
+        SchoolIdentityViewModel vm = new(store, actor, prompts, new RecordingErrorSink(), yearProvider);
         await Assert.ThrowsAsync<AuthorizationException>(() => vm.SaveAsync());
     }
 
@@ -108,7 +102,7 @@ public sealed class SchoolIdentityViewModelTests
             Current = SchoolIdentity.Defaults with { SchoolName = "مدرسة الاختبار", SchoolYear = "2024/2025" }
         };
         FakeActorProvider actor = new(new ActorContext(1, "college", new HashSet<string> { "admin" }));
-        SchoolIdentityViewModel vm = new(store, actor, new FakeUserPrompts(), new NoOpErrors(), new TrackingSchoolYearProvider());
+        SchoolIdentityViewModel vm = new(store, actor, new FakeUserPrompts(), new RecordingErrorSink(), new TrackingSchoolYearProvider());
 
         // C1: the page used to open empty with Save executable.
         Assert.False(vm.SaveCommand.CanExecute(null));
@@ -120,6 +114,45 @@ public sealed class SchoolIdentityViewModelTests
         Assert.Equal("2024/2025", vm.SchoolYear);
         Assert.False(vm.IsDirty);
         Assert.True(vm.SaveCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task ExternalGuardianSeesReadOnlyIdentityAndSaveStaysDisabled()
+    {
+        FakeSchoolIdentityStore store = new()
+        {
+            Current = SchoolIdentity.Defaults with { SchoolName = "مدرسة", SchoolYear = "2024/2025" }
+        };
+        FakeActorProvider actor = new(new ActorContext(3, "college", new HashSet<string> { "external-guardian" }));
+        SchoolIdentityViewModel vm = new(
+            store, actor, new FakeUserPrompts(), new RecordingErrorSink(), new TrackingSchoolYearProvider());
+
+        await vm.ActivateAsync();
+
+        Assert.False(vm.CanWrite);
+        Assert.True(vm.IsReadOnly);
+        Assert.False(vm.SaveCommand.CanExecute(null));
+        await Assert.ThrowsAsync<AuthorizationException>(() => vm.SaveAsync());
+    }
+
+    [Fact]
+    public async Task PrincipalCanSaveSchoolIdentity()
+    {
+        FakeSchoolIdentityStore store = new()
+        {
+            Current = SchoolIdentity.Defaults with { SchoolName = "مدرسة", SchoolYear = "2024/2025" }
+        };
+        FakeActorProvider actor = new(new ActorContext(4, "college", new HashSet<string> { "principal" }));
+        SchoolIdentityViewModel vm = new(
+            store, actor, new FakeUserPrompts(), new RecordingErrorSink(), new TrackingSchoolYearProvider());
+
+        await vm.ActivateAsync();
+        vm.SchoolName = "مدرسة جديدة";
+        await vm.SaveAsync();
+
+        Assert.True(vm.CanWrite);
+        Assert.False(vm.IsReadOnly);
+        Assert.Equal("مدرسة جديدة", store.Current.SchoolName);
     }
 
     [Fact]
@@ -142,7 +175,7 @@ public sealed class SchoolIdentityViewModelTests
         };
         FakeSchoolIdentityStore store = new() { Current = stored };
         FakeActorProvider actor = new(new ActorContext(1, "college", new HashSet<string> { "admin" }));
-        SchoolIdentityViewModel vm = new(store, actor, new FakeUserPrompts(), new NoOpErrors(), new TrackingSchoolYearProvider());
+        SchoolIdentityViewModel vm = new(store, actor, new FakeUserPrompts(), new RecordingErrorSink(), new TrackingSchoolYearProvider());
         await vm.ActivateAsync();
 
         vm.SchoolName = "ثانوية جديدة";

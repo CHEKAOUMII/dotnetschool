@@ -51,6 +51,8 @@ public sealed class GradesSheetsViewModel : PageViewModel, IDisposable
 
     public ObservableCollection<GradeRowViewModel> Rows { get; }
 
+    public bool IsEmpty => Rows.Count == 0;
+
     public GradeFilter Filter { get; } = new() { PageSize = 20 };
 
     public int Page
@@ -102,6 +104,10 @@ public sealed class GradesSheetsViewModel : PageViewModel, IDisposable
         }
         catch (OperationCanceledException)
         {
+        }
+        finally
+        {
+            OnPropertyChanged(nameof(IsEmpty));
         }
     }
 
@@ -188,6 +194,8 @@ public sealed class GradesResultsViewModel : PageViewModel
 
     public ObservableCollection<StudentResultRow> Results { get; }
 
+    public bool IsEmpty => Results.Count == 0;
+
     public string SchoolYear { get; set; } = string.Empty;
 
     public string CycleCode { get; set; } = CycleCodes.Qualifiant;
@@ -198,8 +206,16 @@ public sealed class GradesResultsViewModel : PageViewModel
     public bool OfficialExportBlocked
     {
         get => officialExportBlocked;
-        private set => SetProperty(ref officialExportBlocked, value);
+        private set
+        {
+            if (SetProperty(ref officialExportBlocked, value))
+            {
+                OnPropertyChanged(nameof(ExportStatusLabel));
+            }
+        }
     }
+
+    public string ExportStatusLabel => OfficialExportBlocked ? "التصدير الرسمي: محظور" : "التصدير الرسمي: متاح";
 
     public string? StatusMessage
     {
@@ -212,52 +228,59 @@ public sealed class GradesResultsViewModel : PageViewModel
     public async Task ComputeAsync(CancellationToken ct = default)
     {
         using IDisposable busy = BeginBusy();
-        var rules = await ruleStore.GetActiveAsync(SchoolYear, CycleCode, ct).ConfigureAwait(true);
-        var context = new GradingContextInput
+        try
         {
-            SchoolYear = SchoolYear,
-            CycleCode = CycleCode,
-            Section = ClassName,
-            RuleSet = rules,
-        };
-        string? branch = BranchDetection.DetectBranch(ClassName);
-        var page = await gradeStore.ListAsync(new GradeFilter
-        {
-            SchoolYear = SchoolYear,
-            CycleCode = CycleCode,
-            ClassName = ClassName,
-            Page = 1,
-            PageSize = int.MaxValue,
-        }, ct).ConfigureAwait(true);
-
-        Results.Clear();
-        bool blocked = rules is not { HasActiveSet: true };
-        foreach (var group in page.Rows.GroupBy(r => r.StudentCode))
-        {
-            var averages = StudentAverages.ComputeStudentAverages(group, branch, context);
-            var mention = averages.General is { } g
-                ? StageThresholds.ResolveMentionBand(g, CycleCode)
-                : null;
-            var comment = averages.General is { } g2
-                ? StageThresholds.ResolveGradeComment(g2, CycleCode)
-                : null;
-            blocked |= averages.Incomplete || (averages.General is not null && mention?.Ok == false);
-
-            Results.Add(new StudentResultRow
+            var rules = await ruleStore.GetActiveAsync(SchoolYear, CycleCode, ct).ConfigureAwait(true);
+            var context = new GradingContextInput
             {
-                StudentCode = group.Key,
-                Term1Text = GradeValues.FormatAverage(averages.Term1).Text,
-                Term2Text = GradeValues.FormatAverage(averages.Term2).Text,
-                GeneralText = GradeValues.FormatAverage(averages.General).Text,
-                Mention = mention?.Ok == true ? mention.Label : null,
-                Comment = comment?.Ok == true ? comment.Label : null,
-                IsIncomplete = averages.Incomplete,
-            });
-        }
+                SchoolYear = SchoolYear,
+                CycleCode = CycleCode,
+                Section = ClassName,
+                RuleSet = rules,
+            };
+            string? branch = BranchDetection.DetectBranch(ClassName);
+            var page = await gradeStore.ListAsync(new GradeFilter
+            {
+                SchoolYear = SchoolYear,
+                CycleCode = CycleCode,
+                ClassName = ClassName,
+                Page = 1,
+                PageSize = int.MaxValue,
+            }, ct).ConfigureAwait(true);
 
-        OfficialExportBlocked = blocked || !ExportGates.IsOfficialExportAllowed(false, blocked);
-        StatusMessage = OfficialExportBlocked
-            ? "التصدير الرسمي محظور: نتائج ناقصة أو قواعد غير متوفرة"
-            : $"{Results.Count} نتيجة جاهزة";
+            Results.Clear();
+            bool blocked = rules is not { HasActiveSet: true };
+            foreach (var group in page.Rows.GroupBy(r => r.StudentCode))
+            {
+                var averages = StudentAverages.ComputeStudentAverages(group, branch, context);
+                var mention = averages.General is { } g
+                    ? StageThresholds.ResolveMentionBand(g, CycleCode)
+                    : null;
+                var comment = averages.General is { } g2
+                    ? StageThresholds.ResolveGradeComment(g2, CycleCode)
+                    : null;
+                blocked |= averages.Incomplete || (averages.General is not null && mention?.Ok == false);
+
+                Results.Add(new StudentResultRow
+                {
+                    StudentCode = group.Key,
+                    Term1Text = GradeValues.FormatAverage(averages.Term1).Text,
+                    Term2Text = GradeValues.FormatAverage(averages.Term2).Text,
+                    GeneralText = GradeValues.FormatAverage(averages.General).Text,
+                    Mention = mention?.Ok == true ? mention.Label : null,
+                    Comment = comment?.Ok == true ? comment.Label : null,
+                    IsIncomplete = averages.Incomplete,
+                });
+            }
+
+            OfficialExportBlocked = blocked || !ExportGates.IsOfficialExportAllowed(false, blocked);
+            StatusMessage = OfficialExportBlocked
+                ? "التصدير الرسمي محظور: نتائج ناقصة أو قواعد غير متوفرة"
+                : $"{Results.Count} نتيجة جاهزة";
+        }
+        finally
+        {
+            OnPropertyChanged(nameof(IsEmpty));
+        }
     }
 }

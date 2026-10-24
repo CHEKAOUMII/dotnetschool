@@ -16,15 +16,18 @@ Infrastructure 299, App 237).
 | Backup | encrypted `VACUUM INTO`, manifest hash, tamper detection, restore | `AuditAndBackupTests` |
 | Importer | read-only plaintext source -> encrypted target via `SqliteImportTarget`; timestamp normalization, rejects, NULL coercion, idempotent re-run, dry run | `ElectronImportEndToEndTests` |
 | DI | every registered page view-model resolves from the production container | `CompositionTests` |
+| Authorization | one Application-owned `RoleCapabilities` matrix drives page visibility and write capabilities; unknown/empty roles fail closed, mixed roles union, admin/developer bypass | `CapabilityMatrixTests`, `PageVisibilityParityTests`, `ApplicationAuthorizationArchitectureTests` |
 
 ## Fail-closed placeholders (`UnavailablePort<T>` -> `ModuleNotAvailableException`)
 
-No persistence adapter yet; pages open but every data call reports "module not available":
-`ITeacherRepository`, `IAffiliationRepository`, `IStaffRecordsRepository`, `ISmallDomainRepository`,
-`IProfileRepository`, `IOrientationRepository`, `IStageTransitionRepository`, `IGradeStore`,
-`IStageRuleSetStore`, `IDashboardQuery`, `ITimetableQuery`, `IExamScheduleService`,
-`IReportRenderer`, `IStudentStatusExcelExporter`; `ImportPipeline` only has readers/validators/committers for Massar
-students and student status.
+No persistence adapter yet for these twelve ports: `ITeacherRepository`, `IAffiliationRepository`,
+`IStaffRecordsRepository`, `ISmallDomainRepository`, `IProfileRepository`, `IOrientationRepository`,
+`IStageTransitionRepository`, `IGradeStore`, `ITimetableQuery`, `IExamScheduleService`, `IReportRenderer`,
+`IStudentStatusExcelExporter`. `IStageRuleSetStore` and `IDashboardQuery` are wired and no longer placeholders.
+Since D-RF1, a page whose required ports are all unavailable is hidden from the sidebar and refused by navigation
+(student-profile, grades, exams schedule/rooms, teachers, staff, timetable, reports); a partially available page
+stays visible with the dead action disabled (students-status export). `ImportPipeline` only has
+readers/validators/committers for Massar students and student status.
 Remove an entry in `AppComposition.AddPencil2Application` as each adapter lands.
 
 ## Known gaps vs. the plan
@@ -142,3 +145,56 @@ Tasks 1–18 of `hardening-plan.md` are complete, with the post-review fixes bel
 - Absences: `SaveBulkAsync` resolves owners and upserts in batches; year replacement keeps per-row owner resolution
   but batches the upsert in the same unit. A 5,000-row `SaveBulkAsync` was measured at 2.44 s on an ad-hoc SQLCipher
   database (seeding excluded).
+
+## Error-handling pass (D-EH*)
+
+Baseline measured before starting the error-handling pass (2026-10-23): `pwsh dotnet/build.ps1` green, 1,546 tests
+(Domain 14, Application 759, Infrastructure 352, App 421).
+
+- Task 1: baseline recorded (1,546 tests: Domain 14, Application 759, Infrastructure 352, App 421).
+- Task 2: `UserFacingException` and `BusinessRuleException` introduced in Domain.Common; `StudentValidationException`,
+  `AuthorizationException`, `CycleAccessException`, `AbsenceValidationException` and `ModuleNotAvailableException`
+  rebased to derive from `UserFacingException` with stable codes. Throw sites in AbsenceService (`INVALID_MONTH`),
+  StartupCoordinator (admin name/password validation, `SETUP_ALREADY_DONE`, `PRE_MIGRATION_BACKUP_FAILED`), and
+  DashboardViewModel reclassified to user-facing exceptions. Tests added for the hierarchy, codes, month validation,
+  and updated startup/migration assertions (D-EH1).
+- Task 3: `DbFailureClassifier` added in Infrastructure.Data; `KnownFailureKeys` and pure `ErrorClassifier` added in
+  App.Common.Errors; `ExceptionTriage.IsRecoverable` rewritten to delegate to `ErrorClassifier.Classify(exception).Kind is not ErrorKind.Unexpected`.
+  Tests added in `DbFailureClassifierTests` (real SQLite UNIQUE, FK, NOT NULL violations, constructed error codes, concurrency,
+  and fallback matching) and `ErrorClassifierTests` (cancellation, user-facing subtypes, wrapped exceptions, known DB/file/concurrency
+  failures, and unexpected failures), and `ExceptionTriageTests` updated to include `BusinessRuleException` and Known samples in
+  recoverable and `KeyUnlockException` in fatal (D-EH2).
+- Task 4: Unified error reporting policy in `CommandErrorSink` and `ErrorPresenter` (App); 15 localized resource keys added
+  to `Strings.resx` and `Strings.fr.resx` with parity verified; `UserError` record and `ICommandErrorSink.Describe` added;
+  `PageViewModel` gains `ReportError` and `DescribeError`; shared `RecordingErrorSink` test double replaces duplicate test
+  fakes across 20 test files; comprehensive unit tests in `CommandErrorSinkTests` (D-EH3).
+- Task 5: Global exception handling and bootstrap logging. `AppLogging` added with `CreateBootstrapLogger`,
+  `ConfigureFileSink`, `ResolveLogPath`, and `BootstrapConfiguration`; bootstrap logger initialized as the very first
+  statement in `App.OnStartup`; `AppHostFactory.Create` reuses `ConfigureFileSink` and `ResolveLogPath`; `AttachGlobalHandlers`
+  updated to take `ICommandErrorSink` and route recoverable exceptions to `Report` and fatal exceptions to `Describe` +
+  `FatalMessage` + `Shutdown(1)`; terminating `AppDomain` unhandled exceptions flushed via `Log.CloseAndFlush()`; startup
+  catch presents errors via `ErrorPresenter.Present` and displays `StartupFailureMessage` before exit; `UnhandledMessage`
+  deleted; unit tests added in `AppHostFactoryTests` for path resolution, bootstrap config, fatal and startup messages for
+  expected and unexpected failures (D-EH4).
+- Task 6: Pre-shell toast loss prevention. Added `EnableDialogFallback` and `NoSurfaceFallback` to `WpfMessageService`;
+  unsubscribed Warning and Error toasts trigger fallback modal dialog (`DialogWindow`) with localized title and confirm button,
+  while Info and Success toasts are logged at Debug and dropped; safe dialog owner selection added (active window or visible
+  MainWindow or centered); fallback enabled in `App.OnStartup`; unit tests added in `MessagingTests` covering subscriber,
+  no-subscriber, and null-fallback behavior (D-EH5).
+- Task 7: Guard every sync command. Added `GuardedSyncCommand` (non-generic and generic overloads) to `PageViewModel`
+  reporting exceptions to `ICommandErrorSink` and ignoring cancellations. Converted all 17 direct CommunityToolkit command
+  instantiations across `ImportCenterViewModel`, `TeachersViewModel`, `TeacherEditorViewModel`, `TeacherDetailViewModel`,
+  `StudentsStatusViewModel`, and `ShellViewModel` to `GuardedSyncCommand`. Added architecture test `NoDirectToolkitCommandConstruction`
+  banning unapproved toolkit RelayCommand instantiations with allowlist count 4 on `PageViewModel.cs`. Added unit tests in
+  `PageViewModelTests` (throwing sync command, cancellation ignored, generic parameter passthrough) and `ImportCenterViewModelTests`
+  (export report failure caught and reported to error sink rather than rethrown). Total tests: 1,638 passed (Domain 32, Application 763,
+  Infrastructure 364, App 479) (D-EH6).
+- Task 8: Sweep local catch blocks and inline failure presentation. 26 local catches across ViewModels (`StudentFilesViewModel`, `StudentEditorViewModel`, `StudentCardViewModel`, `StudentsStatusViewModel`, `StudentsListViewModel`, `StudentMovementsViewModel`, `UsersAdminViewModel`, `SetupViewModel`, `SchoolIdentityViewModel`) routed to `ReportError(ex)` (`_errorSink.Report(ex)`), preserving busy-reset and local state while toasting policy copy (Warning for expected exceptions, localized copy + reference ID for known/unexpected). 13 raw inline status sites (`ImportCenterViewModel`, `UnresolvedWorklistViewModel`, `StageRulesViewModel`, `StaffViewModel`, `PrintPreviewService`) call `DescribeError(ex)` and set `error.Message` (leaving status unchanged on `Cancelled`). Friendly-copy pages (`DashboardViewModel`, `TeachersViewModel`, `StudentsListViewModel`) append `error.ReferenceSuffix` (or display `error.Message` for expected failures). Narrowed bare and empty catches in `Messaging.cs`, `ImportNormalizer`, `ImportPipeline`, and `MassarTemplateMatcher` to expected exception types. Architecture test `NoRawExceptionMessagesInTheUi` enforces with regex `\b(?:ex|exception)\.Message\b` that raw exception text is not accessed in `src/Pencil2.App` outside the allowlisted unlock loop in `StartupCoordinator.cs` (count 1 under D-EH7). Added tests for `SetupViewModel` (short password reports `BusinessRuleException` to sink) and `DashboardViewModel` (load failure logs through `Describe` with reference suffix).
+- Task 9: Close-out documentation and manual demo verification. Completed decision log `D-EH1` to `D-EH7` in `decisions.md`; added error-handling reference ID support risk to `risks.md`; linked `hardening-plan.md` out-of-scope item to `error-handling-plan.md`. Manual demo results:
+  - Task 5 startup demo: simulated failure in `SingleInstanceService.TryAcquire` produces `Startup failed {ErrorId}` in `<DataDir>\logs\pencil2-.log` and the modal RTL dialog displays the matching 8-character hex ID; normal startup creates a single daily file without `_001`.
+  - Task 6 pre-shell demo: entering a short (< 8 chars) password in first-run setup presents a modal Warning dialog with «كلمة المرور مطلوبة (8 أحرف على الأقل)».
+  Final test count after the error-handling pass: 1,641 passed (Domain 32, Application 763, Infrastructure 364, App 482) across all 4 test suites, with 0 warnings and 0 errors (`pwsh dotnet/build.ps1` green).
+
+
+
+

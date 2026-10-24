@@ -1,227 +1,272 @@
-﻿<UserControl x:Class="Pencil2.App.ImportCenter.Views.ImportCenterView"
+<UserControl x:Class="Pencil2.App.ImportCenter.Views.ImportCenterView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:ui="urn:pencil2-ui"
              xmlns:local="clr-namespace:Pencil2.App.ImportCenter"
-             mc:Ignorable="d"
              FlowDirection="RightToLeft">
-  <UserControl.Resources>
-    <BooleanToVisibilityConverter x:Key="BoolToVis" />
-    <Style x:Key="CardBorderStyle" TargetType="Border">
-      <Setter Property="Background" Value="#FFFFFF" />
-      <Setter Property="BorderBrush" Value="#E2E8F0" />
-      <Setter Property="BorderThickness" Value="1.5" />
-      <Setter Property="CornerRadius" Value="8" />
-      <Setter Property="Padding" Value="14" />
-      <Setter Property="Margin" Value="0,0,12,12" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Style.Triggers>
-        <DataTrigger Binding="{Binding IsSelected}" Value="True">
-          <Setter Property="BorderBrush" Value="#2563EB" />
-          <Setter Property="Background" Value="#F8FAFC" />
-        </DataTrigger>
-        <DataTrigger Binding="{Binding IsEnabled}" Value="False">
-          <Setter Property="Opacity" Value="0.6" />
-          <Setter Property="Cursor" Value="No" />
-        </DataTrigger>
-      </Style.Triggers>
-    </Style>
-  </UserControl.Resources>
+  <ui:StateView Mode="Overlay" IsBusy="{Binding IsBusy}" BusyText="جاري معالجة وتدقيق البيانات…">
+    <ui:PageScaffold Title="مركز الاستيراد"
+                     Subtitle="استيراد وتدقيق لوائح المعطيات من منظومة مسار وبرامج الجدولة المعتمدة">
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+          <ui:InfoBar Severity="Info"
+                      Title="الترتيب الموصى به"
+                      Message="لوائح التلاميذ ← ملف الوزارة ← استعمال الزمن FET ← النقط ← الغياب"
+                      Margin="0,0,0,16" />
 
-  <Grid Margin="20">
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-      <StackPanel>
-        <!-- Header -->
-        <TextBlock Text="مركز الاستيراد" FontSize="22" FontWeight="Bold" Foreground="#1E293B" Margin="0,0,0,4" />
-        <TextBlock Text="استيراد وتدقيق لوائح المعطيات من منظومة مسار وبرامج الجدولة المعتمدة" FontSize="13" Foreground="#64748B" Margin="0,0,0,12" />
+          <TextBlock Text="اختر نوع البيانات للاستيراد:"
+                     Style="{StaticResource Ui.Text.BodyStrong}"
+                     Margin="0,0,0,8" />
 
-        <!-- Workflow Hint -->
-        <Border Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,0,16">
-          <StackPanel Orientation="Horizontal">
-            <TextBlock Text="الترتيب الموصى به: " FontWeight="Bold" Foreground="#1E40AF" />
-            <TextBlock Text="لوائح التلاميذ  ←  ملف الوزارة  ←  استعمال الزمن FET  ←  النقط  ←  الغياب" Foreground="#1E40AF" />
-          </StackPanel>
-        </Border>
-
-        <!-- Type Cards -->
-        <TextBlock Text="اختر نوع البيانات للاستيراد:" FontWeight="Bold" FontSize="15" Margin="0,0,0,8" Foreground="#334155" />
-        <ItemsControl ItemsSource="{Binding Cards}">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate>
-              <WrapPanel Orientation="Horizontal" />
-            </ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate DataType="{x:Type local:ImportTypeCardViewModel}">
-              <Border Width="220" MinHeight="110" Style="{StaticResource CardBorderStyle}">
-                <Border.InputBindings>
-                  <MouseBinding Gesture="LeftClick"
-                                Command="{Binding DataContext.SelectCardCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                CommandParameter="{Binding}" />
-                </Border.InputBindings>
-                <Grid>
+          <ItemsControl ItemsSource="{Binding Cards}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <WrapPanel Orientation="Horizontal" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="{x:Type local:ImportTypeCardViewModel}">
+                <Button Style="{StaticResource Ui.Button.Card}"
+                        Width="220" MinHeight="110" Margin="0,0,12,12"
+                        IsEnabled="{Binding IsEnabled}"
+                        AutomationProperties.Name="{Binding Title}"
+                        ui:Selection.IsSelected="{Binding IsSelected}"
+                        Command="{Binding DataContext.SelectCardCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        CommandParameter="{Binding}">
                   <StackPanel>
-                    <DockPanel LastChildFill="True">
-                      <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="14" Foreground="#0F172A" VerticalAlignment="Center" />
-                    </DockPanel>
-                    <TextBlock Text="{Binding Description}" FontSize="11" Foreground="#64748B" TextWrapping="Wrap" Margin="0,4,0,8" />
-                    
+                    <TextBlock Text="{Binding Title}"
+                               Style="{StaticResource Ui.Text.BodyStrong}"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Description}"
+                               Style="{StaticResource Ui.Text.Caption}"
+                               TextWrapping="Wrap"
+                               Margin="0,4,0,8" />
                     <DockPanel LastChildFill="False" Margin="0,4,0,0">
-                      <!-- Record Count Badge -->
-                      <Border Background="#F1F5F9" CornerRadius="4" Padding="6,2" DockPanel.Dock="Left">
-                        <TextBlock FontSize="11" Foreground="#475569">
+                      <Border Style="{StaticResource Ui.Chip.Neutral}" DockPanel.Dock="Left">
+                        <TextBlock Style="{StaticResource Ui.Chip.Text}">
                           <Run Text="{Binding RecordCount, Mode=OneWay}" FontWeight="Bold" />
                           <Run Text="مسجل" />
                         </TextBlock>
                       </Border>
-                      
-                      <!-- Disabled Notice -->
-                      <TextBlock Text="{Binding DisabledReason}" FontSize="10" Foreground="#DC2626" DockPanel.Dock="Right"
-                                 TextTrimming="CharacterEllipsis" MaxWidth="110" VerticalAlignment="Center" />
+                      <TextBlock Text="{Binding DisabledReason}"
+                                 Style="{StaticResource Ui.Text.Caption}"
+                                 Foreground="{DynamicResource Pencil.Danger}"
+                                 DockPanel.Dock="Right"
+                                 TextTrimming="CharacterEllipsis"
+                                 MaxWidth="110"
+                                 VerticalAlignment="Center"
+                                 Visibility="{Binding DisabledReason, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
                     </DockPanel>
                   </StackPanel>
-                </Grid>
-              </Border>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
 
-        <!-- Selected Type File Drop / Picker Area -->
-        <Border BorderBrush="#CBD5E1" BorderThickness="2" CornerRadius="8"
-                Background="#FAFAFA" Padding="20" Margin="0,8,0,16"
-                AllowDrop="True" Drop="DropZone_Drop" DragOver="DropZone_DragOver">
-          <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-            <TextBlock Text="اسحب وأفلت ملف البيانات هنا، أو انقر لاختياره من الجهاز" FontSize="14" FontWeight="SemiBold"
-                       Foreground="#475569" HorizontalAlignment="Center" Margin="0,0,0,8" />
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,8">
-              <Button Content="اختيار ملف..." Command="{Binding PickFileCommand}" Padding="16,6" Margin="0,0,8,0"
-                      Background="#2563EB" Foreground="White" BorderThickness="0" FontWeight="SemiBold" />
-              <Button Content="معاينة وتدقيق" Command="{Binding PreviewCommand}" Padding="16,6" Margin="0,0,8,0" />
-              <Button Content="حذف البيانات" Command="{Binding ClearCommand}" Padding="14,6" Foreground="#DC2626" />
+          <ContentControl Style="{StaticResource Ui.DropZone}"
+                          Margin="0,8,0,16"
+                          Drop="DropZone_Drop"
+                          DragOver="DropZone_DragOver"
+                          DragEnter="DropZone_DragEnter"
+                          DragLeave="DropZone_DragLeave">
+            <StackPanel HorizontalAlignment="Center">
+              <TextBlock Text="اسحب وأفلت ملف البيانات هنا، أو انقر لاختياره من الجهاز"
+                         Style="{StaticResource Ui.Text.BodyStrong}"
+                         HorizontalAlignment="Center"
+                         TextWrapping="Wrap"
+                         Margin="0,0,0,8" />
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,8">
+                <Button Style="{StaticResource Ui.Button.Primary}"
+                        Command="{Binding PickFileCommand}"
+                        AutomationProperties.Name="اختيار ملف"
+                        Margin="0,0,8,0">
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="{x:Static ui:Icons.Document}"
+                               Style="{StaticResource Ui.Icon}"
+                               Margin="0,0,8,0" />
+                    <TextBlock Text="اختيار ملف…" />
+                  </StackPanel>
+                </Button>
+                <Button Content="معاينة وتدقيق" Command="{Binding PreviewCommand}" Margin="0,0,8,0" />
+                <Button Content="حذف البيانات"
+                        Style="{StaticResource Ui.Button.DangerOutline}"
+                        Command="{Binding ClearCommand}" />
+              </StackPanel>
+              <TextBlock Text="{Binding FilePath}"
+                         Style="{StaticResource Ui.Text.Caption}"
+                         HorizontalAlignment="Center"
+                         TextTrimming="CharacterEllipsis"
+                         MaxWidth="600"
+                         Visibility="{Binding FilePath, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
             </StackPanel>
-            <TextBlock Text="{Binding FilePath}" FontSize="12" Foreground="#64748B" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="600" />
-          </StackPanel>
-        </Border>
+          </ContentControl>
 
-        <!-- Stale File Warning Banner -->
-        <Border Background="#FEF3C7" BorderBrush="#F59E0B" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,0,16"
-                Visibility="{Binding IsStaleFileWarningVisible, Converter={StaticResource BoolToVis}}">
-          <StackPanel>
-            <TextBlock Text="{Binding StaleFileWarningMessage}" Foreground="#92400E" FontWeight="SemiBold" Margin="0,0,0,6" />
-            <CheckBox Content="أؤكد المتابعة واعتماد هذا الملف القديم على مسؤوليتي"
-                      IsChecked="{Binding AcknowledgeStaleFile, UpdateSourceTrigger=PropertyChanged}"
-                      Foreground="#92400E" FontWeight="Bold" />
-          </StackPanel>
-        </Border>
+          <ui:InfoBar Severity="Warning"
+                      Message="{Binding StaleFileWarningMessage}"
+                      Margin="0,0,0,16"
+                      Visibility="{Binding IsStaleFileWarningVisible, Converter={StaticResource Ui.BoolToVisibility}}">
+            <CheckBox IsChecked="{Binding AcknowledgeStaleFile, UpdateSourceTrigger=PropertyChanged}"
+                      AutomationProperties.Name="أؤكد المتابعة واعتماد هذا الملف القديم على مسؤوليتي"
+                      Margin="0,0,8,0">
+              <TextBlock Text="أؤكد المتابعة واعتماد هذا الملف القديم على مسؤوليتي"
+                         Style="{StaticResource Ui.Text.BodyStrong}"
+                         TextWrapping="Wrap" />
+            </CheckBox>
+          </ui:InfoBar>
 
-        <!-- Review & Diagnostics Panel -->
-        <Border BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Background="White" Padding="16" Margin="0,0,0,16"
-                Visibility="{Binding HasReview, Converter={StaticResource BoolToVis}}">
-          <StackPanel>
-            <DockPanel LastChildFill="False" Margin="0,0,0,12">
-              <!-- Summary Chips -->
-              <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
-                <Border Background="#F1F5F9" CornerRadius="16" Padding="12,4" Margin="0,0,8,0">
-                  <TextBlock FontSize="12" Foreground="#334155">
-                    <Run Text="المجموع: " />
-                    <Run Text="{Binding Review.TotalRows, Mode=OneWay}" FontWeight="Bold" />
-                  </TextBlock>
+          <Border Style="{StaticResource Ui.Card}"
+                  Margin="0,0,0,16"
+                  Visibility="{Binding HasReview, Converter={StaticResource Ui.BoolToVisibility}}">
+            <StackPanel>
+              <Grid Margin="0,0,0,12">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <Border Style="{StaticResource Ui.Chip.Neutral}" Margin="0,0,8,0">
+                    <TextBlock Style="{StaticResource Ui.Chip.Text}">
+                      <Run Text="المجموع: " />
+                      <Run Text="{Binding Review.TotalRows, Mode=OneWay}" FontWeight="Bold" />
+                    </TextBlock>
+                  </Border>
+                  <Border Style="{StaticResource Ui.Chip.Success}" Margin="0,0,8,0">
+                    <TextBlock Style="{StaticResource Ui.Chip.Text}">
+                      <Run Text="الصالحة: " />
+                      <Run Text="{Binding Review.ValidRows, Mode=OneWay}" FontWeight="Bold" />
+                    </TextBlock>
+                  </Border>
+                  <Border Style="{StaticResource Ui.Chip.Danger}" Margin="0,0,8,0">
+                    <TextBlock Style="{StaticResource Ui.Chip.Text}">
+                      <Run Text="المرفوضة: " />
+                      <Run Text="{Binding Review.Rejects.Count, Mode=OneWay}" FontWeight="Bold" />
+                    </TextBlock>
+                  </Border>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                  <Button Content="تصدير التقرير (Excel/CSV)" Command="{Binding ExportReportCommand}" Margin="0,0,8,0" />
+                  <Button Content="نسخ التقرير" Command="{Binding CopyReportCommand}" Margin="0,0,8,0" />
+                  <Button Content="اعتماد الاستيراد"
+                          Style="{StaticResource Ui.Button.Primary}"
+                          Command="{Binding CommitCommand}" />
+                </StackPanel>
+              </Grid>
+
+              <Grid Margin="0,0,0,8">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="قائمة الصفوف المرفوضة والتنبيهات:"
+                           Style="{StaticResource Ui.Text.BodyStrong}"
+                           VerticalAlignment="Center" />
+                <ui:SearchBox Grid.Column="1"
+                              Width="240"
+                              Text="{Binding RejectFilter, UpdateSourceTrigger=PropertyChanged}"
+                              Placeholder="تصفية حسب الرمز أو التفاصيل"
+                              AutomationProperties.Name="تصفية الصفوف المرفوضة" />
+              </Grid>
+
+              <DataGrid ItemsSource="{Binding FilteredRejects}"
+                        AutoGenerateColumns="False"
+                        IsReadOnly="True"
+                        MinHeight="140"
+                        MaxHeight="260"
+                        GridLinesVisibility="Horizontal"
+                        Margin="0,0,0,8">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="رقم الصف"
+                                      Binding="{Binding RowNumber}"
+                                      ElementStyle="{StaticResource Ui.Cell.Number}"
+                                      Width="90" />
+                  <DataGridTextColumn Header="رمز الخطأ" Binding="{Binding Code}" ElementStyle="{StaticResource Ui.Cell.Number}" Width="180" />
+                  <DataGridTextColumn Header="التفاصيل والتنبيه" Binding="{Binding Detail}" Width="*" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </StackPanel>
+          </Border>
+
+          <Border Style="{StaticResource Ui.Card}"
+                  Margin="0,0,0,16"
+                  Visibility="{Binding HasDepartedStudents, Converter={StaticResource Ui.BoolToVisibility}}">
+            <StackPanel>
+              <Grid Margin="0,0,0,4">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Style="{StaticResource Ui.Chip.Warning}" Margin="0,0,8,0">
+                  <TextBlock Text="تنبيه" Style="{StaticResource Ui.Chip.Text}" />
                 </Border>
-                <Border Background="#DCFCE7" CornerRadius="16" Padding="12,4" Margin="0,0,8,0">
-                  <TextBlock FontSize="12" Foreground="#166534">
-                    <Run Text="الصالحة: " />
-                    <Run Text="{Binding Review.ValidRows, Mode=OneWay}" FontWeight="Bold" />
-                  </TextBlock>
-                </Border>
-                <Border Background="#FEE2E2" CornerRadius="16" Padding="12,4" Margin="0,0,8,0">
-                  <TextBlock FontSize="12" Foreground="#991B1B">
-                    <Run Text="المرفوضة: " />
-                    <Run Text="{Binding Review.Rejects.Count, Mode=OneWay}" FontWeight="Bold" />
-                  </TextBlock>
-                </Border>
+                <TextBlock Grid.Column="1"
+                           Text="تلاميذ مسجلون في المؤسسة لم يرد ذكرهم في الملف المستورد (مغادرون / منقطعون):"
+                           Style="{StaticResource Ui.Text.BodyStrong}"
+                           VerticalAlignment="Center"
+                           TextWrapping="Wrap" />
+              </Grid>
+              <TextBlock Text="يمكنك تحيين وضعياتهم مباشرة أو تخطي هذه الخطوة للإبقاء على وضعياتهم دون تغيير:"
+                         Style="{StaticResource Ui.Text.Caption}"
+                         TextWrapping="Wrap"
+                         Margin="0,0,0,8" />
+
+              <DataGrid ItemsSource="{Binding DepartedStudents}"
+                        AutoGenerateColumns="False"
+                        IsReadOnly="False"
+                        MinHeight="120"
+                        MaxHeight="200"
+                        Margin="0,0,0,12">
+                <DataGrid.Columns>
+                  <DataGridCheckBoxColumn Header="تحديد" Binding="{Binding IsSelected}" Width="60" />
+                  <DataGridTextColumn Header="رمز مسار" Binding="{Binding Code}" ElementStyle="{StaticResource Ui.Cell.Number}" IsReadOnly="True" Width="120" />
+                  <DataGridTextColumn Header="الاسم الكامل" Binding="{Binding FullName}" IsReadOnly="True" Width="200" />
+                  <DataGridTextColumn Header="القسم" Binding="{Binding Section}" IsReadOnly="True" Width="100" />
+                  <DataGridTextColumn Header="الوضعية المقترحة" Binding="{Binding SelectedStatus}" Width="140" />
+                </DataGrid.Columns>
+              </DataGrid>
+
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="تخطي والإبقاء عليهم"
+                        Command="{Binding SkipDepartedCommand}"
+                        Margin="0,0,8,0" />
+                <Button Content="تطبيق تحيين الوضعيات"
+                        Style="{StaticResource Ui.Button.Primary}"
+                        Command="{Binding ApplyDepartedStatusCommand}" />
               </StackPanel>
+            </StackPanel>
+          </Border>
 
-              <!-- Commit & Export Actions -->
-              <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                <Button Content="تصدير التقرير (Excel/CSV)" Command="{Binding ExportReportCommand}" Padding="12,4" Margin="0,0,8,0" />
-                <Button Content="نسخ التقرير" Command="{Binding CopyReportCommand}" Padding="12,4" Margin="0,0,8,0" />
-                <Button Content="اعتماد وحفظ" Command="{Binding CommitCommand}" Padding="20,6"
-                        Background="#16A34A" Foreground="White" BorderThickness="0" FontWeight="Bold" />
-              </StackPanel>
-            </DockPanel>
+          <TextBlock Text="{Binding StatusText}"
+                     Style="{StaticResource Ui.Text.BodyStrong}"
+                     Foreground="{DynamicResource Pencil.Primary}"
+                     Margin="0,0,0,4" />
+          <ui:InfoBar Severity="Danger"
+                      Message="{Binding FailureMessage}"
+                      Visibility="{Binding FailureMessage, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
 
-            <!-- Rejects Filter & Table -->
-            <DockPanel Margin="0,0,0,8">
-              <TextBlock Text="قائمة الصفوف المرفوضة والتنبيهات:" FontWeight="Bold" VerticalAlignment="Center" DockPanel.Dock="Left" />
-              <TextBox Text="{Binding RejectFilter, UpdateSourceTrigger=PropertyChanged}" Width="240" DockPanel.Dock="Right" Padding="6,3" />
-              <TextBlock Text="تصفية:" VerticalAlignment="Center" Margin="0,0,8,0" DockPanel.Dock="Right" Foreground="#64748B" />
-            </DockPanel>
-
-            <DataGrid ItemsSource="{Binding FilteredRejects}" AutoGenerateColumns="False" IsReadOnly="True"
-                      MinHeight="140" MaxHeight="260" GridLinesVisibility="Horizontal" Margin="0,0,0,8">
+          <Expander Header="سجل عمليات الاستيراد والتحيين السابقة"
+                    IsExpanded="False"
+                    Margin="0,8,0,0">
+            <DataGrid ItemsSource="{Binding RecentImports}"
+                      AutoGenerateColumns="False"
+                      IsReadOnly="True"
+                      MinHeight="100"
+                      MaxHeight="200"
+                      Margin="0,8,0,0">
               <DataGrid.Columns>
-                <DataGridTextColumn Header="رقم الصف" Binding="{Binding RowNumber}" Width="90" />
-                <DataGridTextColumn Header="رمز الخطأ" Binding="{Binding Code}" Width="180" />
-                <DataGridTextColumn Header="التفاصيل والتنبيه" Binding="{Binding Detail}" Width="*" />
+                <DataGridTextColumn Header="التاريخ"
+                                    Binding="{Binding UtcAt, StringFormat=\{0:dd/MM/yyyy HH:mm\}}"
+                                    ElementStyle="{StaticResource Ui.Cell.Number}"
+                                    Width="140" />
+                <DataGridTextColumn Header="المستخدم" Binding="{Binding ActorUserId}" ElementStyle="{StaticResource Ui.Cell.Number}" Width="90" />
+                <DataGridTextColumn Header="نوع العملية" Binding="{Binding Action}" Width="110" />
+                <DataGridTextColumn Header="الكيان" Binding="{Binding EntityType}" Width="110" />
+                <DataGridTextColumn Header="معرف السجل" Binding="{Binding EntityId}" ElementStyle="{StaticResource Ui.Cell.Number}" Width="120" />
+                <DataGridTextColumn Header="البيان والتفاصيل" Binding="{Binding Reason}" Width="*" />
               </DataGrid.Columns>
             </DataGrid>
-          </StackPanel>
-        </Border>
-
-        <!-- Departed Students Panel (Phase C.2) -->
-        <Border BorderBrush="#F59E0B" BorderThickness="1.5" CornerRadius="8" Background="#FFFBEB" Padding="16" Margin="0,0,0,16"
-                Visibility="{Binding HasDepartedStudents, Converter={StaticResource BoolToVis}}">
-          <StackPanel>
-            <TextBlock Text="تنبيه: تلاميذ مسجلون في المؤسسة لم يرد ذكرهم في الملف المستورد (مغادرون / منقطعون):" FontWeight="Bold" FontSize="14" Foreground="#92400E" Margin="0,0,0,6" />
-            <TextBlock Text="يمكنك تحيين وضعياتهم مباشرة أو تخطي هذه الخطوة للإبقاء على وضعياتهم دون تغيير:" FontSize="12" Foreground="#B45309" Margin="0,0,0,10" />
-
-            <DataGrid ItemsSource="{Binding DepartedStudents}" AutoGenerateColumns="False" IsReadOnly="False"
-                      MinHeight="120" MaxHeight="200" Margin="0,0,0,10">
-              <DataGrid.Columns>
-                <DataGridCheckBoxColumn Header="تحديد" Binding="{Binding IsSelected}" Width="60" />
-                <DataGridTextColumn Header="رمز مسار" Binding="{Binding Code}" IsReadOnly="True" Width="120" />
-                <DataGridTextColumn Header="الاسم الكامل" Binding="{Binding FullName}" IsReadOnly="True" Width="200" />
-                <DataGridTextColumn Header="القسم" Binding="{Binding Section}" IsReadOnly="True" Width="100" />
-                <DataGridTextColumn Header="الوضعية المقترحة" Binding="{Binding SelectedStatus}" Width="140" />
-              </DataGrid.Columns>
-            </DataGrid>
-
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-              <Button Content="تخطي والإبقاء عليهم" Command="{Binding SkipDepartedCommand}" Padding="14,5" Margin="0,0,8,0" />
-              <Button Content="تطبيق تحيين الوضعيات" Command="{Binding ApplyDepartedStatusCommand}" Padding="16,5"
-                      Background="#D97706" Foreground="White" BorderThickness="0" FontWeight="Bold" />
-            </StackPanel>
-          </StackPanel>
-        </Border>
-
-        <!-- Status & Failure Messages -->
-        <TextBlock Text="{Binding StatusText}" FontWeight="Bold" FontSize="13" Foreground="#2563EB" Margin="0,0,0,4" />
-        <TextBlock Text="{Binding FailureMessage}" Foreground="#DC2626" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,12" />
-
-        <!-- Recent Imports Log -->
-        <Expander Header="سجل عمليات الاستيراد والتحيين السابقة" IsExpanded="False" Margin="0,8,0,0">
-          <DataGrid ItemsSource="{Binding RecentImports}" AutoGenerateColumns="False" IsReadOnly="True"
-                    MinHeight="100" MaxHeight="200" Margin="0,8,0,0">
-            <DataGrid.Columns>
-              <DataGridTextColumn Header="التاريخ" Binding="{Binding UtcAt, StringFormat=\{0:yyyy-MM-dd HH:mm\}}" Width="140" />
-              <DataGridTextColumn Header="المستخدم" Binding="{Binding ActorUserId}" Width="90" />
-              <DataGridTextColumn Header="نوع العملية" Binding="{Binding Action}" Width="110" />
-              <DataGridTextColumn Header="الكيان" Binding="{Binding EntityType}" Width="110" />
-              <DataGridTextColumn Header="معرف السجل" Binding="{Binding EntityId}" Width="120" />
-              <DataGridTextColumn Header="البيان والتفاصيل" Binding="{Binding Reason}" Width="*" />
-            </DataGrid.Columns>
-          </DataGrid>
-        </Expander>
-      </StackPanel>
-    </ScrollViewer>
-
-    <!-- Busy Overlay -->
-    <Border Background="#80000000" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}">
-      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-        <ProgressBar IsIndeterminate="True" Width="200" Height="8" Margin="0,0,0,10" />
-        <TextBlock Text="جاري معالجة وتدقيق البيانات..." Foreground="White" FontWeight="Bold" FontSize="14" HorizontalAlignment="Center" />
-      </StackPanel>
-    </Border>
-  </Grid>
+          </Expander>
+        </StackPanel>
+      </ScrollViewer>
+    </ui:PageScaffold>
+  </ui:StateView>
 </UserControl>

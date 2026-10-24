@@ -184,7 +184,7 @@ public static class ImportNormalizer
                     var dt = new DateTime(1899, 12, 30).AddDays(serial);
                     return DateOnly.FromDateTime(dt);
                 }
-                catch
+                catch (ArgumentOutOfRangeException)
                 {
                     return null;
                 }
@@ -207,7 +207,7 @@ public static class ImportNormalizer
                 var dt = new DateTime(1899, 12, 30).AddDays(parsedSerial);
                 return DateOnly.FromDateTime(dt);
             }
-            catch
+            catch (ArgumentOutOfRangeException)
             {
                 // continue to string patterns
             }
@@ -222,7 +222,7 @@ public static class ImportNormalizer
             {
                 if (m >= 1 && m <= 12 && d >= 1 && d <= 31)
                 {
-                    try { return new DateOnly(y, m, d); } catch { return null; }
+                    try { return new DateOnly(y, m, d); } catch (ArgumentOutOfRangeException) { return null; }
                 }
             }
             return null;
@@ -237,7 +237,7 @@ public static class ImportNormalizer
             {
                 if (m >= 1 && m <= 12 && d >= 1 && d <= 31)
                 {
-                    try { return new DateOnly(y, m, d); } catch { return null; }
+                    try { return new DateOnly(y, m, d); } catch (ArgumentOutOfRangeException) { return null; }
                 }
             }
             return null;

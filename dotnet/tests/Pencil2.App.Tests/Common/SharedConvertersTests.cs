@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
 using Pencil2.App.Common;
+using Pencil2.UI.Converters;
 using Xunit;
 
 namespace Pencil2.App.Tests.Common;

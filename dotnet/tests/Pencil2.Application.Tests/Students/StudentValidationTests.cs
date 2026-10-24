@@ -24,6 +24,8 @@ public sealed class StudentValidationTests
                 StudentValidation.RequireDate("movement_date", "2024/3/5"));
             Assert.Equal(new DateOnly(2024, 12, 31),
                 StudentValidation.OptionalDate("birth_date", " 2024-12-31 "));
+            Assert.Equal(new DateOnly(2024, 3, 15),
+                StudentValidation.RequireDate("birth_date", "15/03/2024"));
         }
         finally
         {

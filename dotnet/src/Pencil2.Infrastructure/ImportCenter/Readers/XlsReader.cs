@@ -27,6 +27,22 @@ public sealed class XlsReader : IImportReader
 
     private static List<ImportRow> ReadCore(string path, ImportKind kind, CancellationToken ct)
     {
+        try
+        {
+            return ReadWorkbook(path, kind, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (ExcelDataReader.Exceptions.ExcelReaderException ex)
+        {
+            throw new InvalidDataException("The workbook is not a valid XLS file.", ex);
+        }
+    }
+
+    private static List<ImportRow> ReadWorkbook(string path, ImportKind kind, CancellationToken ct)
+    {
         var result = new List<ImportRow>();
         var template = MassarTemplateMatcher.GetTemplate(kind);
         int overallRowIndex = 1;

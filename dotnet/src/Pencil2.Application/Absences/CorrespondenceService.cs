@@ -120,7 +120,7 @@ public sealed class CorrespondenceService
     private ActorContext AuthorizeWrite()
     {
         ActorContext actor = _actor.Current;
-        AccessPolicy.Require(actor, Permission.Write);
+        AccessPolicy.Require(actor, Capability.CorrespondenceWrite);
         return actor;
     }
 

@@ -1,36 +1,124 @@
 <UserControl x:Class="Pencil2.App.Exams.Views.ProctorsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <StackPanel Margin="16">
-    <TextBlock Text="تعيين المراقبين" FontSize="18" FontWeight="Bold" Margin="0,0,0,12" />
-    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-      <Button Content="احسب التوزيع" Command="{Binding ComputeCommand}" Padding="16,4" Margin="0,0,12,0" />
-      <TextBlock Text="الحالة:" VerticalAlignment="Center" Margin="0,0,6,0" />
-      <TextBlock Text="{Binding StatusKey}" VerticalAlignment="Center" />
-    </StackPanel>
-    <TextBlock Text="التعيينات" FontWeight="Bold" Margin="0,0,0,4" />
-    <DataGrid ItemsSource="{Binding Rows}" AutoGenerateColumns="False" IsReadOnly="True" MinHeight="120" Margin="0,0,0,12">
-      <DataGrid.Columns>
-        <DataGridTextColumn Header="الحصة" Binding="{Binding SessionId}" Width="Auto" />
-        <DataGridTextColumn Header="القاعة" Binding="{Binding RoomId}" Width="Auto" />
-        <DataGridTextColumn Header="الأستاذ" Binding="{Binding TeacherId}" Width="Auto" />
-        <DataGridTextColumn Header="رمز الأستاذ" Binding="{Binding TeacherKey}" Width="*" />
-      </DataGrid.Columns>
-    </DataGrid>
-    <TextBlock Text="ملخص العبء" FontWeight="Bold" Margin="0,0,0,4" />
-    <DataGrid ItemsSource="{Binding LoadSummary}" AutoGenerateColumns="False" IsReadOnly="True" MinHeight="100" Margin="0,0,0,12">
-      <DataGrid.Columns>
-        <DataGridTextColumn Header="الأستاذ" Binding="{Binding TeacherName}" Width="*" />
-        <DataGridTextColumn Header="عدد التعيينات" Binding="{Binding AssignedCount}" Width="Auto" />
-      </DataGrid.Columns>
-    </DataGrid>
-    <TextBlock Text="الاحتياجات غير المغطاة" FontWeight="Bold" Margin="0,0,0,4" />
-    <DataGrid ItemsSource="{Binding Unfilled}" AutoGenerateColumns="False" IsReadOnly="True" MinHeight="80">
-      <DataGrid.Columns>
-        <DataGridTextColumn Header="الحصة" Binding="{Binding SessionId}" Width="Auto" />
-        <DataGridTextColumn Header="القاعة" Binding="{Binding RoomId}" Width="Auto" />
-        <DataGridTextColumn Header="العدد المطلوب" Binding="{Binding RequiredCount}" Width="Auto" />
-      </DataGrid.Columns>
-    </DataGrid>
-  </StackPanel>
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="urn:pencil2-ui"
+             FlowDirection="RightToLeft"
+             FontFamily="{DynamicResource Pencil.FontMain}">
+  <ui:PageScaffold Title="تعيين المراقبين"
+                   Subtitle="توزيع المراقبة على حصص الامتحانات وحساب عبء كل أستاذ"
+                   Badge="{Binding StatusLabel}">
+    <ui:PageScaffold.Actions>
+      <Button Style="{StaticResource Ui.Button.Primary}"
+              Content="احسب التوزيع"
+              Command="{Binding ComputeCommand}"
+              AutomationProperties.Name="حساب توزيع المراقبين" />
+    </ui:PageScaffold.Actions>
+
+    <ui:StateView IsBusy="{Binding IsBusy}"
+                  BusyText="جارٍ حساب توزيع المراقبة…"
+                  IsEmpty="{Binding IsEmpty}"
+                  EmptyIcon="{x:Static ui:Icons.People}"
+                  EmptyTitle="لم يُحسب التوزيع بعد"
+                  EmptyText="اضغط «احسب التوزيع» لتوزيع المراقبة على الحصص وعرض عبء كل أستاذ."
+                  RetryCommand="{Binding ComputeCommand}">
+      <ui:StateView.EmptyAction>
+        <Button Content="احسب التوزيع"
+                Command="{Binding ComputeCommand}"
+                HorizontalAlignment="Center"
+                AutomationProperties.Name="حساب توزيع المراقبين" />
+      </ui:StateView.EmptyAction>
+
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="*" />
+          <RowDefinition Height="*" />
+          <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="0,0,0,12">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+          </Grid.RowDefinitions>
+
+          <TextBlock Grid.Row="0" Text="التعيينات"
+                     Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,8" />
+
+          <DataGrid Grid.Row="1"
+                    ItemsSource="{Binding Rows}"
+                    AutoGenerateColumns="False"
+                    CanUserAddRows="False"
+                    IsReadOnly="True"
+                    SelectionMode="Single"
+                    MinHeight="120"
+                    AutomationProperties.Name="جدول تعيينات المراقبين">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="الحصة" Binding="{Binding SessionId}" Width="Auto"
+                                  ElementStyle="{StaticResource Ui.Cell.Number}" />
+              <DataGridTextColumn Header="القاعة" Binding="{Binding RoomId}" Width="Auto"
+                                  ElementStyle="{StaticResource Ui.Cell.Number}" />
+              <DataGridTextColumn Header="الأستاذ" Binding="{Binding TeacherId}" Width="Auto"
+                                  ElementStyle="{StaticResource Ui.Cell.Number}" />
+              <DataGridTextColumn Header="رمز الأستاذ" Binding="{Binding TeacherKey}" Width="*"
+                                  ElementStyle="{StaticResource Ui.Text.Body}" />
+            </DataGrid.Columns>
+          </DataGrid>
+        </Grid>
+
+        <Grid Grid.Row="1" Margin="0,0,0,12">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+          </Grid.RowDefinitions>
+
+          <TextBlock Grid.Row="0" Text="ملخص العبء"
+                     Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,8" />
+
+          <DataGrid Grid.Row="1"
+                    ItemsSource="{Binding LoadSummary}"
+                    AutoGenerateColumns="False"
+                    CanUserAddRows="False"
+                    IsReadOnly="True"
+                    SelectionMode="Single"
+                    MinHeight="100"
+                    AutomationProperties.Name="جدول ملخص عبء المراقبة">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="الأستاذ" Binding="{Binding TeacherName}" Width="*"
+                                  ElementStyle="{StaticResource Ui.Text.Body}" />
+              <DataGridTextColumn Header="عدد التعيينات" Binding="{Binding AssignedCount}" Width="Auto"
+                                  ElementStyle="{StaticResource Ui.Cell.Number}" />
+            </DataGrid.Columns>
+          </DataGrid>
+        </Grid>
+
+        <Grid Grid.Row="2">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+          </Grid.RowDefinitions>
+
+          <TextBlock Grid.Row="0" Text="الاحتياجات غير المغطاة"
+                     Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,8" />
+
+          <DataGrid Grid.Row="1"
+                    ItemsSource="{Binding Unfilled}"
+                    AutoGenerateColumns="False"
+                    CanUserAddRows="False"
+                    IsReadOnly="True"
+                    SelectionMode="Single"
+                    MinHeight="80"
+                    AutomationProperties.Name="جدول الاحتياجات غير المغطاة">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="الحصة" Binding="{Binding SessionId}" Width="Auto"
+                                  ElementStyle="{StaticResource Ui.Cell.Number}" />
+              <DataGridTextColumn Header="القاعة" Binding="{Binding RoomId}" Width="Auto"
+                                  ElementStyle="{StaticResource Ui.Cell.Number}" />
+              <DataGridTextColumn Header="العدد المطلوب" Binding="{Binding RequiredCount}" Width="Auto"
+                                  ElementStyle="{StaticResource Ui.Cell.Number}" />
+            </DataGrid.Columns>
+          </DataGrid>
+        </Grid>
+      </Grid>
+    </ui:StateView>
+  </ui:PageScaffold>
 </UserControl>

@@ -6,24 +6,10 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Media;
+using Pencil2.Application.Students;
+using Pencil2.UI.Theming;
 
 namespace Pencil2.App.Common;
-
-/// <summary>Theme brush lookup with a test-safe frozen fallback.</summary>
-public static class ThemeBrushes
-{
-    public static Brush Get(string resourceKey, Color fallback)
-    {
-        if (System.Windows.Application.Current?.TryFindResource(resourceKey) is Brush themed)
-        {
-            return themed;
-        }
-
-        var brush = new SolidColorBrush(fallback);
-        brush.Freeze();
-        return brush;
-    }
-}
 
 /// <summary>
 /// Grade colour bands (§5.1: ≥16 / ≥14 / ≥12 / ≥10 / else). Accepts double,
@@ -73,55 +59,11 @@ public sealed class GradeColorConverter : IValueConverter
 /// <summary>Gender code to Arabic label (§5.1: M→ذكر, F→أنثى, unknown→"-").</summary>
 public sealed class GenderLabelConverter : IValueConverter
 {
-    public static string ToLabel(string? code)
-    {
-        if (string.IsNullOrWhiteSpace(code))
-        {
-            return "-";
-        }
-
-        return code.Trim().ToUpperInvariant() switch
-        {
-            "M" => "ذكر",
-            "F" => "أنثى",
-            _ => "-",
-        };
-    }
+    public static string ToLabel(string? code) => StudentGender.Label(code);
 
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         ToLabel(value as string);
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException("GenderLabelConverter is one-way.");
-}
-
-public sealed class InverseBooleanConverter : IValueConverter
-{
-    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        value is bool b ? !b : DependencyProperty.UnsetValue;
-
-    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        value is bool b ? !b : DependencyProperty.UnsetValue;
-}
-
-public sealed class NullOrEmptyToVisibilityConverter : IValueConverter
-{
-    public bool Invert { get; set; }
-
-    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
-    {
-        bool empty = value switch
-        {
-            null => true,
-            string s => s.Length == 0,
-            System.Collections.ICollection c => c.Count == 0,
-            System.Collections.IEnumerable e => !e.Cast<object>().Any(),
-            _ => false,
-        };
-        bool visible = Invert ? empty : !empty;
-        return visible ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        throw new NotSupportedException("NullOrEmptyToVisibilityConverter is one-way.");
 }

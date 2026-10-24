@@ -219,16 +219,16 @@ public sealed class StudentListFilteringTests
     }
 
     [Fact]
-    public void PageDefaultsTo25AndReportsOnePageWhenEmpty()
+    public void PageDefaultsTo20AndReportsOnePageWhenEmpty()
     {
         List<StudentDto> rows = Enumerable.Range(1, 30).Select(i => Dto(i)).ToList();
 
         PagedResult<StudentDto> paged = StudentListFiltering.Page(rows, 1, 0);
-        Assert.Equal(25, paged.PageSize);
+        Assert.Equal(20, paged.PageSize);
         Assert.Equal(2, paged.TotalPages);
-        Assert.Equal(25, paged.Rows.Count);
+        Assert.Equal(20, paged.Rows.Count);
 
-        PagedResult<StudentDto> empty = StudentListFiltering.Page([], 1, 25);
+        PagedResult<StudentDto> empty = StudentListFiltering.Page([], 1, 20);
         Assert.Equal(1, empty.TotalPages);
         Assert.Equal(1, empty.Page);
     }
@@ -430,7 +430,7 @@ public sealed class StudentListQueryServiceTests
             throw new NotImplementedException();
         public Task<IReadOnlyList<CodeIndexEntry>> ListCodeIndexAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
             throw new NotImplementedException();
-        public Task<IReadOnlySet<string>> ListCodesAnyCycleAsync(string schoolYear, CancellationToken ct = default) =>
+        public Task<IReadOnlyDictionary<string, string>> ListCodeCyclesAsync(string schoolYear, CancellationToken ct = default) =>
             throw new NotImplementedException();
         public Task<IReadOnlyList<StudentMovementRow>> ListMovementsAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
             throw new NotImplementedException();

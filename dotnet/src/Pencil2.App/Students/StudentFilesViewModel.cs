@@ -34,14 +34,22 @@ public sealed class StudentFilesViewModel : PageViewModel
     public IReadOnlyList<StudentFileRow> Rows
     {
         get => _rows;
-        private set => SetProperty(ref _rows, value);
+        private set
+        {
+            if (SetProperty(ref _rows, value))
+            {
+                OnPropertyChanged(nameof(IsEmpty));
+            }
+        }
     }
+
+    public bool IsEmpty => Rows.Count == 0;
 
     public async Task LoadAsync(CancellationToken ct = default)
     {
         using IDisposable busy = BeginBusy();
         try { Rows = await _queries.ListFilesByYearAsync(SchoolYear, ct); }
-        catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
+        catch (Exception ex) { ReportError(ex); }
     }
 
     public async Task ToggleDocumentAsync(string studentCode, string docKey, bool isPresent,
@@ -54,7 +62,7 @@ public sealed class StudentFilesViewModel : PageViewModel
                 studentCode, SchoolYear, docKey, isPresent, ct);
             await LoadAsync(ct);
         }
-        catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
+        catch (Exception ex) { ReportError(ex); }
     }
 
     public async Task SaveBulkAsync(IReadOnlyList<FileUpsertItem> items, CancellationToken ct = default)
@@ -68,6 +76,6 @@ public sealed class StudentFilesViewModel : PageViewModel
                 : $"تم حفظ {result.Applied}");
             await LoadAsync(ct);
         }
-        catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
+        catch (Exception ex) { ReportError(ex); }
     }
 }

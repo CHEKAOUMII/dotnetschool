@@ -6,6 +6,7 @@ using Pencil2.App.Startup;
 using Pencil2.App.Students;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
+using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
 using Xunit;
 
@@ -97,8 +98,9 @@ public sealed class StartupFlowTests
         using TestHost host = new();
         IFirstRunSetup setup = host.Services.GetRequiredService<IFirstRunSetup>();
         await setup.CreateInitialAdminAsync("admin", string.Empty, AdminPassword);
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        BusinessRuleException ex = await Assert.ThrowsAsync<BusinessRuleException>(() =>
             setup.CreateInitialAdminAsync("other", string.Empty, AdminPassword));
+        Assert.Equal("SETUP_ALREADY_DONE", ex.Code);
     }
 
     [Fact]
@@ -106,7 +108,7 @@ public sealed class StartupFlowTests
     {
         using TestHost host = new();
         StartupCoordinator startup = host.Services.GetRequiredService<StartupCoordinator>();
-        await Assert.ThrowsAsync<ArgumentException>(() =>
+        await Assert.ThrowsAsync<BusinessRuleException>(() =>
             host.Services.GetRequiredService<IFirstRunSetup>().CreateInitialAdminAsync("admin", string.Empty, "short"));
         Assert.True(startup.KeyFileMissing);
     }

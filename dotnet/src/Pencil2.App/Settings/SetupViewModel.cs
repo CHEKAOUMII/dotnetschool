@@ -108,7 +108,7 @@ public sealed class SetupViewModel : PageViewModel
         {
             Step = await _setup.IsSetupRequiredAsync(ct) ? SetupStep.CreateAdmin : SetupStep.Done;
         }
-        catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
+        catch (Exception ex) { ReportError(ex); }
     }
 
     public async Task CreateAdminAsync(CancellationToken ct = default)
@@ -121,14 +121,14 @@ public sealed class SetupViewModel : PageViewModel
             Step = SetupStep.RecoveryKey;
             _prompts.Toast("تم إنشاء حساب المدير");
         }
-        catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
+        catch (Exception ex) { ReportError(ex); }
     }
 
     public async Task GenerateKeyAsync(CancellationToken ct = default)
     {
         using IDisposable busy = BeginBusy();
         try { RecoveryKey = await _setup.GenerateRecoveryKeyAsync(ct); }
-        catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
+        catch (Exception ex) { ReportError(ex); }
     }
 
     public async Task ConfirmKeySavedAsync(CancellationToken ct = default)
@@ -146,6 +146,6 @@ public sealed class SetupViewModel : PageViewModel
             Step = SetupStep.Done;
             _prompts.Toast("اكتمل الإعداد الأولي");
         }
-        catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
+        catch (Exception ex) { ReportError(ex); }
     }
 }

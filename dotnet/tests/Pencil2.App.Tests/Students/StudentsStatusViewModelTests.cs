@@ -1,6 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Students;
+using Pencil2.App.Tests.TestDoubles;
+using Pencil2.App.Tests.TestSupport;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Grading;
 using Xunit;
@@ -19,7 +21,7 @@ public sealed class StudentsStatusViewModelTests
         null);
 
     private static StudentsStatusViewModel ViewModel() =>
-        new(null!, null!, null!, null!, new StubErrors());
+        new(null!, null!, null!, null!, new RecordingErrorSink(), FakeModuleAvailability.AllAvailable());
 
     [Fact]
     public void SetSelectedRowsPopulatesIdsAndEnablesTheBulkCommand()
@@ -50,21 +52,49 @@ public sealed class StudentsStatusViewModelTests
     {
         using TestHost host = new();
         StubPrompts prompts = new();
+        RecordingErrorSink sink = new();
         StudentsStatusViewModel vm = new(
             host.Services.GetRequiredService<StudentQueryService>(),
             host.Services.GetRequiredService<StudentCommandService>(),
             new StubExporter(),
             prompts,
-            new StubErrors())
+            sink,
+            FakeModuleAvailability.AllAvailable())
         {
             SchoolYear = "bogus",
         };
 
         await vm.LoadAsync();
 
-        Assert.Single(prompts.Toasts);
+        Assert.Single(sink.Reported);
         Assert.False(vm.IsBusy);
         Assert.Empty(vm.Rows);
+    }
+
+    [Fact]
+    public void ExportIsDisabledWhenTheExporterPortIsUnavailable()
+    {
+        StudentsStatusViewModel vm = new(
+            null!, null!, null!, new StubPrompts(), new RecordingErrorSink(),
+            new FakeModuleAvailability(typeof(IStudentStatusExcelExporter)));
+        vm.Rows = [Row(1)];
+        vm.Summary = new StatusSummary(1, 0, 0, 0, 0, 1);
+
+        Assert.False(vm.CanExport);
+        Assert.False(vm.ExportCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void ExportIsEnabledWhenTheExporterPortIsAvailable()
+    {
+        StudentsStatusViewModel vm = new(
+            null!, null!, null!, new StubPrompts(), new RecordingErrorSink(),
+            FakeModuleAvailability.AllAvailable());
+        vm.Rows = [Row(1)];
+        vm.Summary = new StatusSummary(1, 0, 0, 0, 0, 1);
+
+        Assert.True(vm.CanExport);
+        Assert.True(vm.ExportCommand.CanExecute(null));
     }
 
     private sealed class StubPrompts : IUserPrompts
@@ -75,13 +105,6 @@ public sealed class StudentsStatusViewModelTests
             Task.FromResult(true);
 
         public void Toast(string message, bool isError = false) => Toasts.Add(message);
-    }
-
-    private sealed class StubErrors : ICommandErrorSink
-    {
-        public void Report(Exception exception)
-        {
-        }
     }
 
     private sealed class StubExporter : IStudentStatusExcelExporter

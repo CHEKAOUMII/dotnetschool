@@ -251,19 +251,19 @@ public sealed class OrientationService
     public OrientationImportResult BulkUpsert(
         string schoolYear, IReadOnlyList<OrientationRecord> records, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Permission.Write);
+        AccessPolicy.Require(_actor.Current, Capability.OrientationWrite);
         return _repo.BulkUpsert(schoolYear, records, ct);
     }
 
     public int ClearYear(string schoolYear, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Permission.Write);
+        AccessPolicy.Require(_actor.Current, Capability.OrientationWrite);
         return _repo.ClearYear(schoolYear, ct);
     }
 
     public bool Delete(string studentCode, string schoolYear, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Permission.Write);
+        AccessPolicy.Require(_actor.Current, Capability.OrientationWrite);
         return _repo.Delete(studentCode, schoolYear, ct);
     }
 }
@@ -374,7 +374,7 @@ public sealed class StageTransitionService
 
     public StageTransitionResult Apply(StageTransitionRequest request, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Permission.Write);
+        AccessPolicy.Require(_actor.Current, Capability.StudentsWrite);
         StageTransitionResult validation = StageTransitionValidator.Validate(request);
         return validation.Ok ? _repo.Apply(request, ct) : validation;
     }

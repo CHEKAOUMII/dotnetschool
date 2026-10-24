@@ -137,9 +137,9 @@ public sealed class StudentEditorViewModel : PageViewModel
                 throw new StudentValidationException("وضعية التلميذ غير صالحة");
             }
         }
-        catch (StudentValidationException ex)
+        catch (StudentValidationException sve)
         {
-            error = ex.Message;
+            error = sve.Message;
         }
 
         ValidationError = error;
@@ -193,7 +193,7 @@ public sealed class StudentEditorViewModel : PageViewModel
             ValidationError = null;
             MarkClean();
         }
-        catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
+        catch (Exception ex) { ReportError(ex); }
     }
 
     public async Task SaveAsync(CancellationToken ct = default)
@@ -235,7 +235,7 @@ public sealed class StudentEditorViewModel : PageViewModel
             }
             MarkClean();
         }
-        catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
+        catch (Exception ex) { ReportError(ex); }
     }
 
     private static string? BlankToNull(string? value) =>

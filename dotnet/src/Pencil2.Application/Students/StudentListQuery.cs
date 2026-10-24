@@ -404,8 +404,8 @@ public interface IStudentListQueryService
 /// </summary>
 public sealed class StudentListQueryService : IStudentListQueryService
 {
-    /// <summary>Legacy PAGE_SIZE (PQ): the list pages by 25, not the default 20.</summary>
-    public const int DefaultListPageSize = 25;
+    /// <summary>Default list page size: aligned to 20 per ux-rules and PagerControl.</summary>
+    public const int DefaultListPageSize = 20;
 
     private readonly IStudentRepository? _repo;
     private readonly StudentQueryService? _queries;

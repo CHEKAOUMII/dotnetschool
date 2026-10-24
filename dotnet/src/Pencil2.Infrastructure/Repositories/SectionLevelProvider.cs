@@ -10,17 +10,19 @@ namespace Pencil2.Infrastructure.Repositories;
 
 public sealed class SectionLevelProvider : ISectionLevelProvider
 {
-    private readonly IDbContextFactory<Pencil2DbContext> _factory;
+    private readonly AmbientDbScope _db;
 
-    public SectionLevelProvider(IDbContextFactory<Pencil2DbContext> factory)
+    public SectionLevelProvider(IDbContextFactory<Pencil2DbContext> factory, AmbientDbScope? ambient = null)
     {
-        _factory = factory;
+        ArgumentNullException.ThrowIfNull(factory);
+        _db = ambient ?? new AmbientDbScope(factory);
     }
 
     public async Task<IReadOnlyDictionary<string, string>> GetLevelsAsync(
         string schoolYear, string cycleCode, CancellationToken ct = default)
     {
-        using Pencil2DbContext context = _factory.CreateDbContext();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
         List<(string SectionCode, string LevelCode)> rows = await context.Sections
             .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode && s.LevelCode != null)
             .Select(s => new ValueTuple<string, string>(s.SectionCode, s.LevelCode!))

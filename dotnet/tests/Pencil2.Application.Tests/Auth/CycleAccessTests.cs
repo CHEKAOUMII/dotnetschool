@@ -40,4 +40,13 @@ public sealed class CycleAccessTests
     public void RestrictedRoleWithAnotherCycleIsForbidden() =>
         Assert.Throws<CycleAccess.CycleAccessException>(() =>
             CycleAccess.AssertCycleAuthorized(Roles.Teacher, new HashSet<string> { "qualifiant" }, "college"));
+
+    [Fact]
+    public void CycleAccessExceptionInheritsUserFacingException()
+    {
+        var ex = new CycleAccess.CycleAccessException(CycleAccess.ErrorCodes.Forbidden, "forbidden");
+        Assert.True(ex is Pencil2.Domain.Common.UserFacingException);
+        Assert.Equal(CycleAccess.ErrorCodes.Forbidden, ex.Code);
+        Assert.Equal("forbidden", ex.Message);
+    }
 }

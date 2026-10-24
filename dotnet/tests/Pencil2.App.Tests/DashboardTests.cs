@@ -4,6 +4,7 @@ using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Dashboard;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
+using Pencil2.App.Tests.TestDoubles;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Lookups;
@@ -16,13 +17,6 @@ namespace Pencil2.App.Tests;
 public sealed class DashboardTests
 {
     private const string Password = "Adm1n-passw0rd!";
-
-    private sealed class StubErrors : ICommandErrorSink
-    {
-        public void Report(Exception exception)
-        {
-        }
-    }
 
     private sealed class ThrowingQuery : IDashboardQuery
     {
@@ -154,18 +148,60 @@ public sealed class DashboardTests
         (TestHost host, _, _) = await SignedInHostAsync();
         using (host)
         {
+            RecordingErrorSink sink = new();
             DashboardViewModel vm = new(
                 new ThrowingQuery(),
                 host.Services.GetRequiredService<AppSession>(),
                 host.Services.GetRequiredService<AppSession>(),
-                new StubErrors());
+                sink);
             vm.RefreshCommand.Execute(null);
             await WaitLoadedAsync(vm);
 
             Assert.True(vm.HasError);
-            Assert.Equal("boom", vm.ErrorMessage);
+            Assert.Single(sink.Described);
+            Assert.Equal("تعذر تحميل بيانات مسار الطالب. حاول مرة أخرى.", vm.ErrorMessage);
             Assert.False(vm.IsBusy);
             Assert.Empty(vm.AgeBars);
+        }
+    }
+
+    [Fact]
+    public async Task LoadFailureLogsThroughDescribeAndKeepsLoadErrorMessageAsPrefixWithReferenceSuffix()
+    {
+        (TestHost host, _, _) = await SignedInHostAsync();
+        using (host)
+        {
+            var sink = new SuffixErrorSink(" (رقم المرجع: TEST8888)");
+            DashboardViewModel vm = new(
+                new ThrowingQuery(),
+                host.Services.GetRequiredService<AppSession>(),
+                host.Services.GetRequiredService<AppSession>(),
+                sink);
+            vm.RefreshCommand.Execute(null);
+            await WaitLoadedAsync(vm);
+
+            Assert.True(vm.HasError);
+            Assert.Single(sink.Described);
+            Assert.Equal("تعذر تحميل بيانات مسار الطالب. حاول مرة أخرى. (رقم المرجع: TEST8888)", vm.ErrorMessage);
+            Assert.False(vm.IsBusy);
+        }
+    }
+
+    private sealed class SuffixErrorSink(string suffix) : ICommandErrorSink
+    {
+        public List<Exception> Described { get; } = [];
+
+        public void Report(Exception exception) => throw new NotSupportedException();
+
+        public Pencil2.App.Common.Errors.UserError Describe(Exception exception)
+        {
+            Described.Add(exception);
+            return new Pencil2.App.Common.Errors.UserError(
+                Pencil2.App.Common.Errors.ErrorKind.Unexpected,
+                "حدث خطأ غير متوقع",
+                Pencil2.App.Services.MessageSeverity.Error,
+                "TEST8888",
+                suffix);
         }
     }
 }

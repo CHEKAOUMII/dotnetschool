@@ -68,8 +68,16 @@ public sealed class CorrespondenceViewModel : PageViewModel, IPageActivation
     public IReadOnlyList<CorrespondenceLetterDto> Letters
     {
         get => _letters;
-        private set => SetProperty(ref _letters, value);
+        private set
+        {
+            if (SetProperty(ref _letters, value))
+            {
+                OnPropertyChanged(nameof(IsEmpty));
+            }
+        }
     }
+
+    public bool IsEmpty => Letters.Count == 0;
 
     public string? StatusMessage
     {

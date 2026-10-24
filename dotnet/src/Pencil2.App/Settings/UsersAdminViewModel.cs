@@ -61,7 +61,7 @@ public sealed class UsersAdminViewModel : PageViewModel
     {
         using IDisposable busy = BeginBusy();
         try { Users = await _service.ListAsync(ct); }
-        catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
+        catch (Exception ex) { ReportError(ex); }
     }
 
     public async Task CreateAsync(CancellationToken ct = default)
@@ -76,7 +76,7 @@ public sealed class UsersAdminViewModel : PageViewModel
             NewRole = WellKnownRoles.Viewer;
             await LoadAsync(ct);
         }
-        catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
+        catch (Exception ex) { ReportError(ex); }
         finally
         {
             // M17: never keep the plaintext password after an attempt, even a
@@ -94,7 +94,7 @@ public sealed class UsersAdminViewModel : PageViewModel
             _prompts.Toast("تم تحديث الدور");
             await LoadAsync(ct);
         }
-        catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
+        catch (Exception ex) { ReportError(ex); }
     }
 
     public async Task SetDisabledAsync(long id, bool disabled, CancellationToken ct = default)
@@ -115,7 +115,7 @@ public sealed class UsersAdminViewModel : PageViewModel
             _prompts.Toast(disabled ? "تم تعطيل الحساب" : "تم تفعيل الحساب");
             await LoadAsync(ct);
         }
-        catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
+        catch (Exception ex) { ReportError(ex); }
     }
 
     public async Task SetCycleAccessAsync(long id, IReadOnlyList<string> cycles,
@@ -128,7 +128,7 @@ public sealed class UsersAdminViewModel : PageViewModel
             _prompts.Toast("تم تحديث الولوج للأسلاك");
             await LoadAsync(ct);
         }
-        catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
+        catch (Exception ex) { ReportError(ex); }
     }
 
     public async Task ResetPasswordAsync(long id, string newPassword, CancellationToken ct = default)
@@ -155,6 +155,6 @@ public sealed class UsersAdminViewModel : PageViewModel
 
             await LoadAsync(ct);
         }
-        catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
+        catch (Exception ex) { ReportError(ex); }
     }
 }

@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.App.Students;
+using Pencil2.App.Tests.TestDoubles;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
 using Pencil2.Application.Students;
@@ -157,16 +158,16 @@ public sealed class StudentsListViewModelTests
         StudentsListViewModel vm = Create(roster, out _, out _, out _, out _, out _);
         await vm.LoadAsync();
 
-        Assert.Equal(25, StudentsListViewModel.ListPageSize);
+        Assert.Equal(20, StudentsListViewModel.ListPageSize);
         Assert.Equal(2, vm.TotalPages);
         Assert.Equal([1, 2], vm.PageNumbers.Select(p => p.Number).ToList());
-        Assert.Equal("1-25 من 30", vm.RangeText);
+        Assert.Equal("1-20 من 30", vm.RangeText);
 
         vm.NextPageCommand.Execute(null);
         Assert.Equal(2, vm.Page);
-        Assert.Equal(5, vm.Rows.Count);
-        Assert.Equal(26, vm.Rows[0].Index);
-        Assert.Equal("26-30 من 30", vm.RangeText);
+        Assert.Equal(10, vm.Rows.Count);
+        Assert.Equal(21, vm.Rows[0].Index);
+        Assert.Equal("21-30 من 30", vm.RangeText);
 
         Assert.False(vm.GoToPageCommand.CanExecute(99));
         Assert.True(vm.GoToPageCommand.CanExecute(1));
@@ -342,14 +343,18 @@ public sealed class StudentsListViewModelTests
     {
         StudentDto student = Dto(1, "M1", "أحمد");
         ActorContext viewer = new(9, "C", new HashSet<string> { "viewer" });
+        RecordingErrorSink sink = new();
         StudentsListViewModel vm = Create(
-            [student], out _, out _, out _, out _, out FakePrompts? prompts, actor: viewer);
+            [student], out _, out _, out _, out _, out FakePrompts? prompts, actor: viewer, errors: sink);
         await vm.LoadAsync();
         vm.Selected = vm.Rows.Single();
 
         await vm.DeleteSelectedAsync();
 
-        Assert.Contains("This operation requires a non-viewer role.", prompts!.Toasts);
+        Assert.Single(sink.Reported);
+        var authEx = Assert.IsType<AuthorizationException>(sink.Reported[0]);
+        Assert.Equal(AuthorizationErrorCodes.Forbidden, authEx.Code);
+        Assert.Equal(string.Empty, authEx.Message);
     }
 
     [Fact]
@@ -369,14 +374,15 @@ public sealed class StudentsListViewModelTests
     public async Task DeleteSelectedAsyncWhenServiceThrowsToastsAndResetsBusy()
     {
         StudentDto student = Dto(1, "M1", "أحمد");
+        RecordingErrorSink sink = new();
         StudentsListViewModel vm = Create([student], out _, out _, out _, out _, out FakePrompts? prompts,
-            deleteThrows: true);
+            deleteThrows: true, errors: sink);
         await vm.LoadAsync();
         vm.Selected = vm.Rows.Single();
 
         await vm.DeleteSelectedAsync();
 
-        Assert.Contains("delete boom", prompts!.Toasts);
+        Assert.Single(sink.Reported);
         Assert.False(vm.IsBusy);
     }
 
@@ -384,13 +390,14 @@ public sealed class StudentsListViewModelTests
     public async Task PrintAsyncWhenPrinterThrowsToastsAndResetsBusy()
     {
         List<StudentDto> roster = [Dto(1, "M1", "أحمد")];
+        RecordingErrorSink sink = new();
         StudentsListViewModel vm = Create(roster, out _, out _, out _, out _, out FakePrompts? prompts,
-            printThrows: true);
+            printThrows: true, errors: sink);
         await vm.LoadAsync();
 
         await vm.PrintAsync();
 
-        Assert.Contains("print boom", prompts!.Toasts);
+        Assert.Single(sink.Reported);
         Assert.False(vm.IsBusy);
     }
 
@@ -398,16 +405,18 @@ public sealed class StudentsListViewModelTests
     public async Task OpenCardAsyncWhenCardQueryThrowsSetsCardErrorAndResetsLoading()
     {
         StudentDto student = Dto(1, "M1", "أحمد");
+        RecordingErrorSink sink = new();
         StudentsListViewModel vm = Create([student], out _, out _, out _, out _, out FakePrompts? prompts,
-            cardThrows: true);
+            cardThrows: true, errors: sink);
         await vm.LoadAsync();
 
         await vm.OpenCardAsync(student);
 
         Assert.True(vm.IsCardOpen);
         Assert.False(vm.IsCardLoading);
-        Assert.Equal("تعذر تحميل بطاقة التلميذ.", vm.CardError);
-        Assert.Contains("تعذر تحميل بطاقة التلميذ.", prompts!.Toasts);
+        Assert.StartsWith("تعذر تحميل بطاقة التلميذ.", vm.CardError, StringComparison.Ordinal);
+        Assert.Single(sink.Described);
+        Assert.Contains(prompts!.Toasts, t => t.StartsWith("تعذر تحميل بطاقة التلميذ.", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -524,13 +533,6 @@ public sealed class StudentsListViewModelTests
                     student, 3.5, 1, true,
                     new StudentCardGradeKpis(14.25, false, 2, 4, 16, 10),
                     [], true, null));
-    }
-
-    private sealed class RecordingErrorSink : ICommandErrorSink
-    {
-        public List<Exception> Reported { get; } = [];
-
-        public void Report(Exception exception) => Reported.Add(exception);
     }
 
     private sealed class FakeFilterStore : IStudentListFilterStore
@@ -659,7 +661,7 @@ public sealed class StudentsListViewModelTests
             throw new NotImplementedException();
         public Task<IReadOnlyList<CodeIndexEntry>> ListCodeIndexAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
             throw new NotImplementedException();
-        public Task<IReadOnlySet<string>> ListCodesAnyCycleAsync(string schoolYear, CancellationToken ct = default) =>
+        public Task<IReadOnlyDictionary<string, string>> ListCodeCyclesAsync(string schoolYear, CancellationToken ct = default) =>
             throw new NotImplementedException();
         public Task<IReadOnlyList<StudentMovementRow>> ListMovementsAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
             throw new NotImplementedException();

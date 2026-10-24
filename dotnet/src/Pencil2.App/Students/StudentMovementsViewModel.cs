@@ -36,8 +36,16 @@ public sealed class StudentMovementsViewModel : PageViewModel
     public IReadOnlyList<StudentMovementRow> Rows
     {
         get => _rows;
-        private set => SetProperty(ref _rows, value);
+        private set
+        {
+            if (SetProperty(ref _rows, value))
+            {
+                OnPropertyChanged(nameof(IsEmpty));
+            }
+        }
     }
+
+    public bool IsEmpty => Rows.Count == 0;
 
     private MovementStats? _stats;
     public MovementStats? Stats { get => _stats; private set => SetProperty(ref _stats, value); }
@@ -54,7 +62,7 @@ public sealed class StudentMovementsViewModel : PageViewModel
     private string? _toSection;
     public string? ToSection { get => _toSection; set => SetProperty(ref _toSection, value); }
 
-    private string _movementDate = DateTime.UtcNow.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    private string _movementDate = DateTime.UtcNow.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
     public string MovementDate { get => _movementDate; set => SetProperty(ref _movementDate, value); }
 
     private string? _notes;
@@ -68,7 +76,7 @@ public sealed class StudentMovementsViewModel : PageViewModel
             Rows = await _queries.ListMovementsAsync(SchoolYear, ct);
             Stats = await _queries.GetMovementStatsAsync(SchoolYear, ct);
         }
-        catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
+        catch (Exception ex) { ReportError(ex); }
     }
 
     public async Task AddAsync(CancellationToken ct = default)
@@ -83,6 +91,6 @@ public sealed class StudentMovementsViewModel : PageViewModel
             Notes = null;
             await LoadAsync(ct);
         }
-        catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
+        catch (Exception ex) { ReportError(ex); }
     }
 }

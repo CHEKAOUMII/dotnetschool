@@ -67,6 +67,8 @@ public sealed class StudentProfileViewModel : PageViewModel, IDirtyAware
     public RiskAssessment? Risk { get; private set; }
     public Dictionary<BmAxis, BmScore> BmScores { get; } = new();
 
+    public bool IsEmpty => BmScores.Count == 0;
+
     public string? StatusMessage
     {
         get => _statusMessage;
@@ -214,6 +216,7 @@ public sealed class StudentProfileViewModel : PageViewModel, IDirtyAware
             ParseTab(TabJson.GetValueOrDefault("economic")),
             ParseTab(TabJson.GetValueOrDefault("social")));
         OnPropertyChanged(nameof(BmScores));
+        OnPropertyChanged(nameof(IsEmpty));
     }
 
     public async Task SaveRiskSnapshotAsync(CancellationToken ct = default)

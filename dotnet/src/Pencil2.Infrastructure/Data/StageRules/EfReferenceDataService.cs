@@ -42,19 +42,20 @@ public sealed class EfReferenceDataService : IReferenceDataService
     private static readonly Dictionary<string, string> SeedSubjectLabels =
         LookupSeedData.Subjects.ToDictionary(subject => subject.SubjectCode, subject => subject.LabelAr);
 
-    private readonly IDbContextFactory<Pencil2DbContext> _factory;
+    private readonly AmbientDbScope _db;
     private readonly IActorProvider _actor;
     private readonly ICurrentUser _currentUser;
 
     public EfReferenceDataService(
         IDbContextFactory<Pencil2DbContext> factory,
         IActorProvider actor,
-        ICurrentUser currentUser)
+        ICurrentUser currentUser,
+        AmbientDbScope? ambient = null)
     {
         ArgumentNullException.ThrowIfNull(factory);
         ArgumentNullException.ThrowIfNull(actor);
         ArgumentNullException.ThrowIfNull(currentUser);
-        _factory = factory;
+        _db = ambient ?? new AmbientDbScope(factory);
         _actor = actor;
         _currentUser = currentUser;
     }
@@ -65,7 +66,7 @@ public sealed class EfReferenceDataService : IReferenceDataService
         {
             try
             {
-                return AccessPolicy.IsAllowed(_actor.Current, Permission.RuleEdit);
+                return AccessPolicy.IsAllowed(_actor.Current, Capability.RuleEdit);
             }
             catch (UnauthorizedAccessException)
             {
@@ -80,7 +81,8 @@ public sealed class EfReferenceDataService : IReferenceDataService
     public async Task<ReferenceDataCatalogs> GetCatalogsAsync(string cycleCode, CancellationToken ct = default)
     {
         string cycle = (cycleCode ?? string.Empty).Trim();
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
 
         List<Cycle> cycleRows = await db.Cycles.AsNoTracking()
             .Where(row => row.IsActive)
@@ -132,7 +134,8 @@ public sealed class EfReferenceDataService : IReferenceDataService
             return Array.Empty<CoefficientRuleView>();
         }
 
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         RuleSet? set = await FindActiveSetAsync(db, schoolYear, ct);
         if (set is null)
         {
@@ -192,7 +195,8 @@ public sealed class EfReferenceDataService : IReferenceDataService
             return Array.Empty<ExamCountRuleView>();
         }
 
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         RuleSet? set = await FindActiveSetAsync(db, schoolYear, ct);
         if (set is null)
         {
@@ -238,7 +242,8 @@ public sealed class EfReferenceDataService : IReferenceDataService
             return Array.Empty<SubjectWeightRuleView>();
         }
 
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         RuleSet? set = await FindActiveSetAsync(db, schoolYear, ct);
         if (set is null)
         {
@@ -297,7 +302,8 @@ public sealed class EfReferenceDataService : IReferenceDataService
             return Array.Empty<MissingRuleView>();
         }
 
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         RuleSet? set = await FindActiveSetAsync(db, schoolYear, ct);
         if (set is null)
         {
@@ -424,7 +430,8 @@ public sealed class EfReferenceDataService : IReferenceDataService
     public async Task<IReadOnlyList<LookupLabelView>> GetLabelsAsync(string cycleCode, CancellationToken ct = default)
     {
         string cycle = (cycleCode ?? string.Empty).Trim();
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
 
         List<EducationLevel> levels = await db.EducationLevels.AsNoTracking()
             .Where(row => row.CycleCode == cycle && row.IsActive && !row.IsWildcard)
@@ -474,7 +481,8 @@ public sealed class EfReferenceDataService : IReferenceDataService
             return Array.Empty<RuleChangeLogView>();
         }
 
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         List<RuleChangeLog> rows = await db.RuleChangeLogs.AsNoTracking()
             .OrderByDescending(row => row.ChangedAt)
             .ThenByDescending(row => row.Id)
@@ -522,7 +530,8 @@ public sealed class EfReferenceDataService : IReferenceDataService
             Coefficient = edit.Coefficient,
         });
 
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         RuleSet? set = await FindActiveSetAsync(db, schoolYear, ct);
         if (set is null)
         {
@@ -540,7 +549,9 @@ public sealed class EfReferenceDataService : IReferenceDataService
             return Fail(StageRuleErrorCodes.RulesInputInvalid);
         }
 
-        await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct);
+        await using IDbContextTransaction? transaction = _db.HasActiveUnit
+            ? null
+            : await db.Database.BeginTransactionAsync(ct);
         CoefficientRule? custom = await db.CoefficientRules.FirstOrDefaultAsync(
             row => row.RuleSetId == set.Id
                 && row.CycleCode == cycle
@@ -582,7 +593,10 @@ public sealed class EfReferenceDataService : IReferenceDataService
             reason,
             memoRef));
         await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(ct);
+        }
         return Ok();
     }
 
@@ -607,7 +621,8 @@ public sealed class EfReferenceDataService : IReferenceDataService
             ExamCount = edit.ExamCount,
         });
 
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         RuleSet? set = await FindActiveSetAsync(db, schoolYear, ct);
         if (set is null)
         {
@@ -625,7 +640,9 @@ public sealed class EfReferenceDataService : IReferenceDataService
             return Fail(StageRuleErrorCodes.RulesInputInvalid);
         }
 
-        await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct);
+        await using IDbContextTransaction? transaction = _db.HasActiveUnit
+            ? null
+            : await db.Database.BeginTransactionAsync(ct);
         ExamCountRule? custom = await db.ExamCountRules.FirstOrDefaultAsync(
             row => row.RuleSetId == set.Id
                 && row.CycleCode == cycle
@@ -665,7 +682,10 @@ public sealed class EfReferenceDataService : IReferenceDataService
             reason,
             memoRef));
         await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(ct);
+        }
         return Ok();
     }
 
@@ -689,7 +709,8 @@ public sealed class EfReferenceDataService : IReferenceDataService
             ActivityWeightBps = edit.ActivityWeightBps,
         });
 
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         RuleSet? set = await FindActiveSetAsync(db, schoolYear, ct);
         if (set is null)
         {
@@ -707,7 +728,9 @@ public sealed class EfReferenceDataService : IReferenceDataService
             return Fail(StageRuleErrorCodes.RulesInputInvalid);
         }
 
-        await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct);
+        await using IDbContextTransaction? transaction = _db.HasActiveUnit
+            ? null
+            : await db.Database.BeginTransactionAsync(ct);
         SubjectWeightRule? custom = await db.SubjectWeightRules.FirstOrDefaultAsync(
             row => row.RuleSetId == set.Id
                 && row.CycleCode == cycle
@@ -747,7 +770,10 @@ public sealed class EfReferenceDataService : IReferenceDataService
             reason,
             memoRef));
         await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(ct);
+        }
         return Ok();
     }
 
@@ -772,7 +798,8 @@ public sealed class EfReferenceDataService : IReferenceDataService
         string stream = NormalizeRuleCode(streamCode);
         string subject = NormalizeSubject(subjectCode);
 
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         RuleSet? set = await FindActiveSetAsync(db, schoolYear, ct);
         if (set is null)
         {
@@ -793,7 +820,9 @@ public sealed class EfReferenceDataService : IReferenceDataService
         }
 
         string oldValue = CoefficientJson(custom);
-        await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct);
+        await using IDbContextTransaction? transaction = _db.HasActiveUnit
+            ? null
+            : await db.Database.BeginTransactionAsync(ct);
         db.CoefficientRules.Remove(custom);
         db.RuleChangeLogs.Add(Log(
             db,
@@ -807,7 +836,10 @@ public sealed class EfReferenceDataService : IReferenceDataService
             memoRef));
         await db.SaveChangesAsync(ct);
 
-        await transaction.CommitAsync(ct);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(ct);
+        }
         return Ok();
     }
 
@@ -829,7 +861,8 @@ public sealed class EfReferenceDataService : IReferenceDataService
         string level = NormalizeRuleCode(levelCode);
         string subject = NormalizeSubject(subjectCode);
 
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         RuleSet? set = await FindActiveSetAsync(db, schoolYear, ct);
         if (set is null)
         {
@@ -849,7 +882,9 @@ public sealed class EfReferenceDataService : IReferenceDataService
         }
 
         string oldValue = ExamCountJson(custom);
-        await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct);
+        await using IDbContextTransaction? transaction = _db.HasActiveUnit
+            ? null
+            : await db.Database.BeginTransactionAsync(ct);
         db.ExamCountRules.Remove(custom);
         db.RuleChangeLogs.Add(Log(
             db,
@@ -863,7 +898,10 @@ public sealed class EfReferenceDataService : IReferenceDataService
             memoRef));
         await db.SaveChangesAsync(ct);
 
-        await transaction.CommitAsync(ct);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(ct);
+        }
         return Ok();
     }
 
@@ -884,7 +922,8 @@ public sealed class EfReferenceDataService : IReferenceDataService
         string cycle = (cycleCode ?? string.Empty).Trim();
         string subject = NormalizeSubject(subjectCode);
 
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         RuleSet? set = await FindActiveSetAsync(db, schoolYear, ct);
         if (set is null)
         {
@@ -903,7 +942,9 @@ public sealed class EfReferenceDataService : IReferenceDataService
         }
 
         string oldValue = WeightJson(custom);
-        await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct);
+        await using IDbContextTransaction? transaction = _db.HasActiveUnit
+            ? null
+            : await db.Database.BeginTransactionAsync(ct);
         db.SubjectWeightRules.Remove(custom);
         db.RuleChangeLogs.Add(Log(
             db,
@@ -917,7 +958,10 @@ public sealed class EfReferenceDataService : IReferenceDataService
             memoRef));
         await db.SaveChangesAsync(ct);
 
-        await transaction.CommitAsync(ct);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(ct);
+        }
         return Ok();
     }
 
@@ -945,8 +989,11 @@ public sealed class EfReferenceDataService : IReferenceDataService
             return Fail(StageRuleErrorCodes.RulesInputInvalid);
         }
 
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct);
-        await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
+        await using IDbContextTransaction? transaction = _db.HasActiveUnit
+            ? null
+            : await db.Database.BeginTransactionAsync(ct);
         RuleEditResult result;
         switch (table)
         {
@@ -963,12 +1010,19 @@ public sealed class EfReferenceDataService : IReferenceDataService
 
         if (!result.Ok)
         {
-            await transaction.RollbackAsync(ct);
+            if (transaction is not null)
+            {
+                await transaction.RollbackAsync(ct);
+            }
+
             return result;
         }
 
         await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(ct);
+        }
         return Ok();
     }
 
@@ -993,8 +1047,11 @@ public sealed class EfReferenceDataService : IReferenceDataService
             return Fail(StageRuleErrorCodes.RulesInputInvalid);
         }
 
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct);
-        await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
+        await using IDbContextTransaction? transaction = _db.HasActiveUnit
+            ? null
+            : await db.Database.BeginTransactionAsync(ct);
         RuleEditResult result;
         switch (table)
         {
@@ -1011,12 +1068,19 @@ public sealed class EfReferenceDataService : IReferenceDataService
 
         if (!result.Ok)
         {
-            await transaction.RollbackAsync(ct);
+            if (transaction is not null)
+            {
+                await transaction.RollbackAsync(ct);
+            }
+
             return result;
         }
 
         await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(ct);
+        }
         return Ok();
     }
 

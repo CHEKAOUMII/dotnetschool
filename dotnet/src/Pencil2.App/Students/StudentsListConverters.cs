@@ -1,6 +1,7 @@
-// M5 students-list — value converters: gender label, grade-band brush, avatar
-// brush + initial, option placeholders, sort glyphs, visibility helpers.
-// Brushes resolve from the ThemeManager tokens (Themes.xaml) with built-in
+// M5 students-list — page-specific value converters: grade-band brush, avatar
+// brush + initial, option placeholders, sort glyphs and the grades footnote.
+// Shared gender/visibility converters live in App/Common and Pencil2.UI.
+// Brushes resolve from the ThemeManager tokens (Pencil2.UI Colors.*.xaml) with built-in
 // fallbacks so the page also renders in unit tests and the XAML designer.
 
 using System.Globalization;
@@ -8,18 +9,9 @@ using System.Windows;
 using System.Windows.Data;
 using System.Windows.Media;
 using Pencil2.Application.Students;
+using Pencil2.UI.Theming;
 
 namespace Pencil2.App.Students;
-
-/// <summary>Gender code → Arabic label (M → ذكر, F → أنثى, unknown → -).</summary>
-public sealed class GenderLabelConverter : IValueConverter
-{
-    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        StudentGender.Label(value as string);
-
-    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        Binding.DoNothing;
-}
 
 /// <summary>Grade value → theme brush per the legacy ≥16/≥14/≥12/≥10 thresholds.</summary>
 public sealed class GradeBandBrushConverter : IValueConverter
@@ -48,7 +40,7 @@ public sealed class GradeBandBrushConverter : IValueConverter
             StudentGradeBand.Pass => "Pencil.Warning",
             _ => "Pencil.GradePoor",
         };
-        return ThemeBrushes.Find(key) ?? new SolidColorBrush(FallbackColor(band));
+        return ThemeBrushes.Get(key, FallbackColor(band));
     }
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
@@ -68,7 +60,7 @@ public sealed class GradeBandBrushConverter : IValueConverter
 public sealed class AvatarBrushConverter : IValueConverter
 {
     // Legacy --avatar-color-N palette stand-ins. These should become
-    // Pencil.Avatar1..8 theme tokens (Themes.xaml is owned by the shell slice).
+    // Pencil.Avatar1..8 theme tokens (Pencil2.UI Colors.*.xaml).
     private static readonly Color[] Palette =
     [
         Color.FromRgb(0x5B, 0x7F, 0xB9),
@@ -91,7 +83,7 @@ public sealed class AvatarBrushConverter : IValueConverter
         }
 
         int index = Math.Abs(hash) % Palette.Length;
-        return ThemeBrushes.Find("Pencil.Avatar" + (index + 1)) ?? new SolidColorBrush(Palette[index]);
+        return ThemeBrushes.Get("Pencil.Avatar" + (index + 1), Palette[index]);
     }
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
@@ -171,56 +163,4 @@ public sealed class CardGradesNoteConverter : IValueConverter
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         Binding.DoNothing;
-}
-
-public sealed class InverseBooleanToVisibilityConverter : IValueConverter
-{
-    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        value is true ? Visibility.Collapsed : Visibility.Visible;
-
-    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        Binding.DoNothing;
-}
-
-public sealed class NullOrEmptyToVisibilityConverter : IValueConverter
-{
-    public bool Invert { get; set; }
-
-    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
-    {
-        bool empty = value switch
-        {
-            null => true,
-            string s => s.Length == 0,
-            System.Collections.ICollection c => c.Count == 0,
-            _ => false,
-        };
-        bool visible = Invert ? empty : !empty;
-        return visible ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        Binding.DoNothing;
-}
-
-internal static class ThemeBrushes
-{
-    /// <summary>Application/theme brush lookup that never throws (design-time safe).</summary>
-    internal static Brush? Find(string key)
-    {
-        try
-        {
-            System.Windows.Application? app = System.Windows.Application.Current;
-            if (app?.Resources is not null && app.Resources.Contains(key))
-            {
-                return app.Resources[key] as Brush;
-            }
-        }
-        catch (Exception)
-        {
-            // No application host (unit tests, designer): fall back to built-ins.
-        }
-
-        return null;
-    }
 }

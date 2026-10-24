@@ -5,6 +5,7 @@
 // pending rows when the owner is soft-deleted (reviewed rows stay as audit).
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Pencil2.Domain.Lookups;
 using Pencil2.Infrastructure.Data;
 
@@ -39,6 +40,20 @@ public interface IUnresolvedReferenceSink
     }
 
     Task WithdrawForOwnerAsync(string entityType, long entityRowId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Withdraws pending rows for many owners at once. The EF store overrides this
+    /// with one set-based UPDATE per chunk; other sinks may keep the simple loop.
+    /// </summary>
+    async Task WithdrawForOwnersAsync(
+        string entityType, IReadOnlyCollection<long> ids, CancellationToken ct = default)
+    {
+        foreach (long id in ids)
+        {
+            await WithdrawForOwnerAsync(entityType, id, ct).ConfigureAwait(false);
+        }
+    }
+
     Task<long> CountAsync(string? status = null, CancellationToken ct = default);
     Task<IReadOnlyList<UnresolvedReferenceRow>> ListAsync(string? status = null, int take = 200, CancellationToken ct = default);
     Task<UnresolvedReferenceRow?> GetAsync(string entityType, long entityRowId, string columnName, CancellationToken ct = default);
@@ -49,19 +64,23 @@ public interface IUnresolvedReferenceSink
 
 public sealed class EfUnresolvedReferenceStore : IUnresolvedReferenceSink
 {
-    private readonly IDbContextFactory<Pencil2DbContext> _factory;
+    private readonly AmbientDbScope _db;
     private readonly TimeProvider _clock;
 
-    public EfUnresolvedReferenceStore(IDbContextFactory<Pencil2DbContext> factory, TimeProvider? clock = null)
+    public EfUnresolvedReferenceStore(
+        IDbContextFactory<Pencil2DbContext> factory,
+        AmbientDbScope? ambient = null,
+        TimeProvider? clock = null)
     {
-        _factory = factory;
+        ArgumentNullException.ThrowIfNull(factory);
+        _db = ambient ?? new AmbientDbScope(factory);
         _clock = clock ?? TimeProvider.System;
     }
 
     public async Task UpsertAsync(UnresolvedReferenceRow row, CancellationToken ct = default)
     {
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
-        await UpsertCoreAsync(db, row, ct).ConfigureAwait(false);
+        await using DbContextLease lease = _db.Lease();
+        await UpsertCoreAsync(lease.Context, row, ct).ConfigureAwait(false);
     }
 
     public async Task UpsertBatchAsync(IReadOnlyList<UnresolvedReferenceRow> rows, CancellationToken ct = default)
@@ -71,14 +90,22 @@ public sealed class EfUnresolvedReferenceStore : IUnresolvedReferenceSink
             return;
         }
 
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
-        await using var transaction = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
+        // Inside a unit the batch joins its transaction; outside it keeps its own
+        // short transaction so a partial batch can never land.
+        await using IDbContextTransaction? transaction = _db.HasActiveUnit
+            ? null
+            : await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
         foreach (UnresolvedReferenceRow row in rows)
         {
             await UpsertCoreAsync(db, row, ct).ConfigureAwait(false);
         }
 
-        await transaction.CommitAsync(ct).ConfigureAwait(false);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(ct).ConfigureAwait(false);
+        }
     }
 
     private async Task UpsertCoreAsync(Pencil2DbContext db, UnresolvedReferenceRow row, CancellationToken ct)
@@ -111,21 +138,44 @@ public sealed class EfUnresolvedReferenceStore : IUnresolvedReferenceSink
             parameters, ct).ConfigureAwait(false);
     }
 
-    public async Task WithdrawForOwnerAsync(string entityType, long entityRowId, CancellationToken ct = default)
+    public Task WithdrawForOwnerAsync(string entityType, long entityRowId, CancellationToken ct = default) =>
+        WithdrawForOwnersAsync(entityType, [entityRowId], ct);
+
+    public async Task WithdrawForOwnersAsync(
+        string entityType, IReadOnlyCollection<long> ids, CancellationToken ct = default)
     {
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         string now = UtcTextValueConverter.ToText(_clock.GetUtcNow().UtcDateTime);
-        await db.Database.ExecuteSqlRawAsync(
-            """
-            UPDATE unresolved_reference SET status = 'withdrawn', updated_at = {2}
-            WHERE entity_type = {0} AND entity_row_id = {1} AND status = 'pending';
-            """,
-            [entityType, entityRowId, now], ct).ConfigureAwait(false);
+        foreach (long[] chunk in ids.Distinct().Chunk(500))
+        {
+            object[] parameters = new object[chunk.Length + 2];
+            parameters[0] = P(entityType, SqliteType.Text);
+            parameters[1] = P(now, SqliteType.Text);
+            for (int index = 0; index < chunk.Length; index++)
+            {
+                parameters[index + 2] = P(chunk[index], SqliteType.Integer);
+            }
+
+            string idList = string.Join(
+                ", ",
+                Enumerable.Range(0, chunk.Length).Select(
+                    index => "{" + (index + 2).ToString(System.Globalization.CultureInfo.InvariantCulture) + "}"));
+            string sql = "UPDATE unresolved_reference SET status = 'withdrawn', updated_at = {1}\n"
+                + "WHERE entity_type = {0} AND status = 'pending' AND entity_row_id IN (" + idList + ");";
+            await db.Database.ExecuteSqlRawAsync(sql, parameters, ct).ConfigureAwait(false);
+        }
     }
 
     public async Task<long> CountAsync(string? status = null, CancellationToken ct = default)
     {
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         IQueryable<UnresolvedReference> query = db.UnresolvedReferences.AsNoTracking();
         if (status is not null)
         {
@@ -138,7 +188,8 @@ public sealed class EfUnresolvedReferenceStore : IUnresolvedReferenceSink
     public async Task<IReadOnlyList<UnresolvedReferenceRow>> ListAsync(
         string? status = null, int take = 200, CancellationToken ct = default)
     {
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         IQueryable<UnresolvedReference> query = db.UnresolvedReferences.AsNoTracking();
         if (status is not null)
         {
@@ -152,7 +203,8 @@ public sealed class EfUnresolvedReferenceStore : IUnresolvedReferenceSink
     public async Task<UnresolvedReferenceRow?> GetAsync(
         string entityType, long entityRowId, string columnName, CancellationToken ct = default)
     {
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         UnresolvedReference? found = await db.UnresolvedReferences.AsNoTracking().SingleOrDefaultAsync(
             e => e.EntityType == entityType && e.EntityRowId == entityRowId && e.ColumnName == columnName, ct)
             .ConfigureAwait(false);
@@ -163,7 +215,8 @@ public sealed class EfUnresolvedReferenceStore : IUnresolvedReferenceSink
         string entityType, long entityRowId, string columnName,
         string status, string? reviewedBy, DateTime reviewedAt, CancellationToken ct = default)
     {
-        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
         string now = UtcTextValueConverter.ToText(_clock.GetUtcNow().UtcDateTime);
         object[] parameters =
         [

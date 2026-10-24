@@ -6,6 +6,7 @@
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Services;
 using Pencil2.Application.Students;
 
 namespace Pencil2.App.Students;
@@ -22,20 +23,24 @@ public sealed class StudentsStatusViewModel : PageViewModel
     public StudentsStatusViewModel(
         StudentQueryService queries, StudentCommandService commands,
         IStudentStatusExcelExporter exporter, IUserPrompts prompts,
-        ICommandErrorSink errors)
+        ICommandErrorSink errors, IModuleAvailability availability)
         : base(errors)
     {
         _queries = queries;
         _commands = commands;
         _exporter = exporter;
         _prompts = prompts;
+        CanExport = availability.IsAvailable(typeof(IStudentStatusExcelExporter));
         LoadCommand = GuardedCommand(ct => LoadAsync(ct));
-        _exportCommand = GuardedCommand(ct => ExportAsync(ct), () => Rows.Count > 0);
+        _exportCommand = GuardedCommand(ct => ExportAsync(ct), () => CanExport && Rows.Count > 0);
         ExportCommand = _exportCommand;
         _applyStatusCommand = GuardedCommand(ct => ApplyStatusAsync(ct), () => SelectedIds.Count > 0);
         ApplyStatusCommand = _applyStatusCommand;
-        BrowseExportPathCommand = new RelayCommand(PickExportPath);
+        BrowseExportPathCommand = GuardedSyncCommand(PickExportPath);
     }
+
+    /// <summary>D-RF1: a partially available page stays visible but the dead action is disabled.</summary>
+    public bool CanExport { get; }
 
     public ICommand LoadCommand { get; }
     public ICommand ExportCommand { get; }
@@ -58,17 +63,20 @@ public sealed class StudentsStatusViewModel : PageViewModel
     public IReadOnlyList<StudentWithStatus> Rows
     {
         get => _rows;
-        private set
+        internal set
         {
             if (SetProperty(ref _rows, value))
             {
+                OnPropertyChanged(nameof(IsEmpty));
                 _exportCommand.NotifyCanExecuteChanged();
             }
         }
     }
 
+    public bool IsEmpty => Rows.Count == 0;
+
     private StatusSummary? _summary;
-    public StatusSummary? Summary { get => _summary; private set => SetProperty(ref _summary, value); }
+    public StatusSummary? Summary { get => _summary; internal set => SetProperty(ref _summary, value); }
 
     private IReadOnlyList<long> _selectedIds = Array.Empty<long>();
     public IReadOnlyList<long> SelectedIds
@@ -133,7 +141,7 @@ public sealed class StudentsStatusViewModel : PageViewModel
             Summary = result.Summary;
             SelectedIds = Array.Empty<long>();
         }
-        catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
+        catch (Exception ex) { ReportError(ex); }
     }
 
     public async Task ApplyStatusAsync(CancellationToken ct = default)
@@ -158,12 +166,12 @@ public sealed class StudentsStatusViewModel : PageViewModel
             _prompts.Toast($"تم تحديث وضعية {count} تلميذ");
             await LoadAsync(ct);
         }
-        catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
+        catch (Exception ex) { ReportError(ex); }
     }
 
     public async Task ExportAsync(CancellationToken ct = default)
     {
-        if (Rows.Count == 0 || Summary is null)
+        if (!CanExport || Rows.Count == 0 || Summary is null)
         {
             return;
         }
@@ -180,6 +188,6 @@ public sealed class StudentsStatusViewModel : PageViewModel
             await _exporter.ExportAsync(Rows, Summary, ExportPath, ct);
             _prompts.Toast("تم تصدير ملف Excel");
         }
-        catch (Exception ex) { _prompts.Toast(ex.Message, isError: true); }
+        catch (Exception ex) { ReportError(ex); }
     }
 }

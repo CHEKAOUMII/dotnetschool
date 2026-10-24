@@ -15,7 +15,7 @@ public static partial class StudentValidation
     [GeneratedRegex(@"^\d{4}/\d{4}$")]
     private static partial Regex SchoolYearRegex();
 
-    [GeneratedRegex(@"^\d{4}[-/]\d{1,2}[-/]\d{1,2}$")]
+    [GeneratedRegex(@"^(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{4})$")]
     private static partial Regex DateRegex();
 
     /// <summary>requireFields: every named field present and non-blank.</summary>
@@ -70,7 +70,7 @@ public static partial class StudentValidation
         string normalized = str.Replace('/', '-');
         // M3: the date is written invariantly; parse it invariantly too. Under
         // ar-SA the current-calendar overload rejects a Gregorian year.
-        if (!DateOnly.TryParseExact(normalized, "yyyy-M-d",
+        if (!DateOnly.TryParseExact(normalized, ["yyyy-M-d", "d-M-yyyy"],
                 System.Globalization.CultureInfo.InvariantCulture,
                 System.Globalization.DateTimeStyles.None, out var date))
         {

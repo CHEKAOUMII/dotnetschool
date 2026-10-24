@@ -22,8 +22,41 @@ public sealed class MvvmArchitectureTests
         @"\b_ =\s*[A-Za-z0-9_\.]*Async\s*\(",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
+    private static readonly Regex DirectToolkitCommandConstruction = new(
+        @"\bnew\s+(?:[\w.]+\.)?(?:Async)?RelayCommand\b",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly Regex RawExceptionMessageAccess = new(
+        @"\b(?:ex|exception)\.Message\b",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly Regex RawExceptionMessageInUserFacingRecord = new(
+        @"(?:new\s+[A-Za-z0-9_.]*(?:Failure|Result)\b|\bDetails\s*[:=])[^;]*?\b(?:ex|exception)\.Message\b",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.Singleline);
+
     /// <summary>Hand-written ICommand types. Empty since Task 17 removed the last kits.</summary>
     private static readonly Dictionary<string, Allowance> CommandAllowlist = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Direct CommunityToolkit RelayCommand instantiations.</summary>
+    private static readonly Dictionary<string, Allowance> DirectCommandAllowlist = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["src/Pencil2.App/Common/Mvvm/PageViewModel.cs"] =
+            new(4, "D-EH6: PageViewModel is the single guarded command factory."),
+    };
+
+    /// <summary>Raw exception message access sites.</summary>
+    private static readonly Dictionary<string, Allowance> RawExceptionMessageAllowlist = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["src/Pencil2.App/Startup/StartupCoordinator.cs"] =
+            new(1, "D-EH7: Unlock loop displays KeyUnlockException message directly."),
+    };
+
+    /// <summary>Raw exception text flowing into a user-facing failure/result record. Empty by design (D-RF11).</summary>
+    private static readonly Dictionary<string, Allowance> RawUserFacingRecordMessageAllowlist =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private static readonly string[] UiAndApplicationProjects =
+        ["Pencil2.App", "Pencil2.Application", "Pencil2.Infrastructure"];
 
     /// <summary>`async void` sites that are not WPF event handlers yet.</summary>
     private static readonly Dictionary<string, Allowance> AsyncVoidAllowlist = new(StringComparer.OrdinalIgnoreCase)
@@ -80,11 +113,64 @@ public sealed class MvvmArchitectureTests
     }
 
     [Fact]
+    public void NoDirectToolkitCommandConstruction()
+    {
+        List<string> offenders = Scan(
+            "direct command construction",
+            DirectToolkitCommandConstruction,
+            DirectCommandAllowlist,
+            _ => string.Empty);
+        Assert.True(offenders.Count == 0, Describe("direct command constructions", offenders));
+    }
+
+    [Fact]
+    public void NoRawExceptionMessagesInTheUi()
+    {
+        List<string> offenders = Scan(
+            "raw exception message access",
+            RawExceptionMessageAccess,
+            RawExceptionMessageAllowlist,
+            _ => string.Empty);
+        Assert.True(offenders.Count == 0, Describe("raw exception message accesses", offenders));
+    }
+
+    [Fact]
+    public void NoRawExceptionMessagesInUserFacingRecords()
+    {
+        List<string> offenders = Scan(
+            "raw exception message in user-facing record",
+            RawExceptionMessageInUserFacingRecord,
+            RawUserFacingRecordMessageAllowlist,
+            _ => string.Empty,
+            projects: UiAndApplicationProjects);
+        Assert.True(offenders.Count == 0, Describe("raw exception messages in user-facing records", offenders));
+    }
+
+    [Fact]
+    public void RawMessageScanFlagsAnInjectedViolation()
+    {
+        var sample = new SourceFile(
+            "src/Pencil2.Application/ImportCenter/Sample.cs",
+            "return new ImportFailure(\"X\", ImportSaveState.NoneSaved, name, details, ex.Message);");
+
+        List<string> offenders = Scan(
+            "raw exception message in user-facing record",
+            RawExceptionMessageInUserFacingRecord,
+            RawUserFacingRecordMessageAllowlist,
+            _ => string.Empty,
+            files: [sample]);
+
+        Assert.Single(offenders);
+    }
+
+    [Fact]
     public void EveryAllowanceNamesADecisionAndStillMatchesTheSource()
     {
         AssertDecisions(CommandAllowlist);
         AssertDecisions(AsyncVoidAllowlist);
         AssertDecisions(FireAndForgetAllowlist);
+        AssertDecisions(DirectCommandAllowlist);
+        AssertDecisions(RawExceptionMessageAllowlist);
         Assert.All(WpfEventHandlers, handler =>
             Assert.Contains(handler, ScanKeys(AsyncVoidMethod, match => match.Groups[1].Value, "::").Keys,
                 StringComparer.OrdinalIgnoreCase));
@@ -95,9 +181,12 @@ public sealed class MvvmArchitectureTests
         Regex pattern,
         IReadOnlyDictionary<string, Allowance> allowlist,
         Func<Match, string> keyPart,
-        string keySuffixSeparator = "")
+        string keySuffixSeparator = "",
+        IEnumerable<SourceFile>? files = null,
+        string[]? projects = null)
     {
-        Dictionary<string, int> actual = ScanKeys(pattern, keyPart, keySuffixSeparator);
+        Dictionary<string, int> actual = ScanKeys(
+            files ?? SourceFiles(projects ?? []), pattern, keyPart, keySuffixSeparator);
         var offenders = new List<string>();
 
         foreach ((string key, int count) in actual.OrderBy(entry => entry.Key, StringComparer.Ordinal))
@@ -124,10 +213,17 @@ public sealed class MvvmArchitectureTests
     }
 
     private static Dictionary<string, int> ScanKeys(
-        Regex pattern, Func<Match, string> keyPart, string keySuffixSeparator)
+        Regex pattern, Func<Match, string> keyPart, string keySuffixSeparator) =>
+        ScanKeys(SourceFiles(), pattern, keyPart, keySuffixSeparator);
+
+    private static Dictionary<string, int> ScanKeys(
+        IEnumerable<SourceFile> files,
+        Regex pattern,
+        Func<Match, string> keyPart,
+        string keySuffixSeparator)
     {
         var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        foreach (SourceFile file in SourceFiles())
+        foreach (SourceFile file in files)
         {
             foreach (Match match in pattern.Matches(file.Text).Cast<Match>())
             {
@@ -142,37 +238,44 @@ public sealed class MvvmArchitectureTests
 
     private static void AssertDecisions(IReadOnlyDictionary<string, Allowance> allowlist) =>
         Assert.All(allowlist, entry =>
-            Assert.StartsWith("D-HP", entry.Value.Decision, StringComparison.Ordinal));
+            Assert.True(
+                entry.Value.Decision.StartsWith("D-HP", StringComparison.Ordinal)
+                || entry.Value.Decision.StartsWith("D-EH", StringComparison.Ordinal),
+                $"Decision '{entry.Value.Decision}' must start with D-HP or D-EH."));
 
     private static string Describe(string label, List<string> offenders) =>
         $"Unapproved {label}. Convert them to the toolkit/guarded commands or add a D-HP allowance:"
             + Environment.NewLine + string.Join(Environment.NewLine, offenders);
 
-    private static IEnumerable<SourceFile> SourceFiles()
+    private static IEnumerable<SourceFile> SourceFiles(params string[] projects)
     {
         string solutionRoot = FindSolutionRoot();
-        string sourceRoot = Path.Combine(solutionRoot, "src", "Pencil2.App");
-        foreach (string file in Directory.EnumerateFiles(sourceRoot, "*.cs", SearchOption.AllDirectories))
+        string[] selectedProjects = projects.Length == 0 ? ["Pencil2.App"] : projects;
+        foreach (string project in selectedProjects)
         {
-            string relativeToSource = Path.GetRelativePath(sourceRoot, file);
-            if (relativeToSource.StartsWith("bin" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-                || relativeToSource.StartsWith("obj" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            string sourceRoot = Path.Combine(solutionRoot, "src", project);
+            foreach (string file in Directory.EnumerateFiles(sourceRoot, "*.cs", SearchOption.AllDirectories))
             {
-                continue;
-            }
-
-            string[] lines = File.ReadAllLines(file);
-            string text = string.Join(
-                "\n",
-                lines.Where(line =>
+                string relativeToSource = Path.GetRelativePath(sourceRoot, file);
+                if (relativeToSource.StartsWith("bin" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                    || relativeToSource.StartsWith("obj" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                 {
-                    string trimmed = line.TrimStart();
-                    return !trimmed.StartsWith("//", StringComparison.Ordinal)
-                        && !trimmed.StartsWith('*')
-                        && !trimmed.StartsWith("/*", StringComparison.Ordinal);
-                }));
-            yield return new SourceFile(
-                Path.GetRelativePath(solutionRoot, file).Replace('\\', '/'), text);
+                    continue;
+                }
+
+                string[] lines = File.ReadAllLines(file);
+                string text = string.Join(
+                    "\n",
+                    lines.Where(line =>
+                    {
+                        string trimmed = line.TrimStart();
+                        return !trimmed.StartsWith("//", StringComparison.Ordinal)
+                            && !trimmed.StartsWith('*')
+                            && !trimmed.StartsWith("/*", StringComparison.Ordinal);
+                    }));
+                yield return new SourceFile(
+                    Path.GetRelativePath(solutionRoot, file).Replace('\\', '/'), text);
+            }
         }
     }
 

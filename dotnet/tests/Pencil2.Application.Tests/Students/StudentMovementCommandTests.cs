@@ -221,7 +221,7 @@ public sealed class StudentMovementCommandTests
         public Task<IReadOnlyList<CodeIndexEntry>> ListCodeIndexAsync(
             string schoolYear, string cycleCode, CancellationToken ct = default) =>
             throw new NotImplementedException();
-        public Task<IReadOnlySet<string>> ListCodesAnyCycleAsync(
+        public Task<IReadOnlyDictionary<string, string>> ListCodeCyclesAsync(
             string schoolYear, CancellationToken ct = default) =>
             throw new NotImplementedException();
         public Task<IReadOnlyList<StudentMovementRow>> ListMovementsAsync(

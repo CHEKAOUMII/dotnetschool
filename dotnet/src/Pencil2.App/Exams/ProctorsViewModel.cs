@@ -33,8 +33,24 @@ public sealed class ProctorsViewModel : PageViewModel
     public string StatusKey
     {
         get => _statusKey;
-        private set => SetProperty(ref _statusKey, value);
+        private set
+        {
+            if (SetProperty(ref _statusKey, value))
+            {
+                OnPropertyChanged(nameof(StatusLabel));
+            }
+        }
     }
+
+    /// <summary>Arabic label of <see cref="StatusKey"/> for the page header badge.</summary>
+    public string StatusLabel => StatusKey switch
+    {
+        "Proctors_Complete" => "مكتمل",
+        "Proctors_Partial" => "ناقص",
+        _ => "لم يُحسب",
+    };
+
+    public bool IsEmpty => Rows.Count == 0 && LoadSummary.Count == 0 && Unfilled.Count == 0;
 
     public ICommand ComputeCommand { get; }
 
@@ -70,7 +86,10 @@ public sealed class ProctorsViewModel : PageViewModel
             Unfilled.Add(need);
         }
 
-        StatusKey = Unfilled.Count == 0 ? "Proctors_Complete" : "Proctors_Partial";
+        StatusKey = Needs.Count == 0
+            ? "Proctors_NotComputed"
+            : Unfilled.Count == 0 ? "Proctors_Complete" : "Proctors_Partial";
+        OnPropertyChanged(nameof(IsEmpty));
         return Task.CompletedTask;
     }
 }

@@ -7,8 +7,10 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
+using Pencil2.Domain.Common;
 
 namespace Pencil2.App.Dashboard;
 
@@ -21,6 +23,7 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
 {
     public const double MaxBarHeight = 142;
     private const double MinVisibleBarHeight = 8;
+    private const string LoadErrorMessage = "تعذر تحميل بيانات مسار الطالب. حاول مرة أخرى.";
 
     private readonly IDashboardQuery _query;
     private readonly ISchoolYearProvider _years;
@@ -135,7 +138,7 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
             CycleCode = await _cycles.GetActiveAsync(ct).ConfigureAwait(true) ?? string.Empty;
             if (SchoolYear.Length == 0 || CycleCode.Length == 0)
             {
-                throw new InvalidOperationException("الموسم الدراسي أو السلك التعليمي غير محدد.");
+                throw new BusinessRuleException("الموسم الدراسي أو السلك التعليمي غير محدد.");
             }
 
             // Microsoft.Data.Sqlite "async" calls run synchronously, so the
@@ -149,7 +152,8 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            ErrorMessage = ex.Message;
+            var error = DescribeError(ex);
+            ErrorMessage = error.Kind == ErrorKind.Expected ? error.Message : LoadErrorMessage + error.ReferenceSuffix;
         }
         finally
         {

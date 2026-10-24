@@ -72,4 +72,13 @@ public sealed class CompositionTests
         Task task = (Task)method.Invoke(store, args)!;
         await Assert.ThrowsAsync<ModuleNotAvailableException>(() => task);
     }
+
+    [Fact]
+    public void ModuleNotAvailableExceptionInheritsUserFacingException()
+    {
+        var ex = new ModuleNotAvailableException("ITestPort");
+        Assert.True(ex is Pencil2.Domain.Common.UserFacingException);
+        Assert.Equal("MODULE_NOT_AVAILABLE", ex.Code);
+        Assert.Equal("ITestPort", ex.Port);
+    }
 }

@@ -29,16 +29,18 @@ public interface IAuditReader
 
 public sealed class AuditReader : IAuditReader
 {
-    private readonly IDbContextFactory<Pencil2DbContext> _factory;
+    private readonly AmbientDbScope _db;
 
-    public AuditReader(IDbContextFactory<Pencil2DbContext> factory)
+    public AuditReader(IDbContextFactory<Pencil2DbContext> factory, AmbientDbScope? ambient = null)
     {
-        _factory = factory;
+        ArgumentNullException.ThrowIfNull(factory);
+        _db = ambient ?? new AmbientDbScope(factory);
     }
 
     public async Task<AuditLogEntry?> GetAsync(int id, CancellationToken cancellationToken = default)
     {
-        using var context = _factory.CreateDbContext();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
         return await context.AuditLog
             .AsNoTracking()
             .FirstOrDefaultAsync(e => e.Id == id, cancellationToken)
@@ -57,7 +59,8 @@ public sealed class AuditReader : IAuditReader
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 200);
 
-        using var context = _factory.CreateDbContext();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
         var query = context.AuditLog.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(entityType))
         {
@@ -104,7 +107,8 @@ public sealed class AuditReader : IAuditReader
             return false;
         }
 
-        using var context = _factory.CreateDbContext();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
         Microsoft.EntityFrameworkCore.Metadata.IEntityType? modelType = context.Model.GetEntityTypes()
             .FirstOrDefault(t => (t.Name == entityType || t.ClrType.Name == entityType
                     || t.ClrType.FullName == entityType)

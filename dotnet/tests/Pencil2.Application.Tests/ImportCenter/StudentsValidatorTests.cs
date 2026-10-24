@@ -9,11 +9,12 @@ public sealed class StudentsValidatorTests
 {
     private sealed class FakeStudentRepo : IStudentRepository
     {
-        public HashSet<string> AnyCycleCodes { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, string> CodeCycles { get; } = new(StringComparer.OrdinalIgnoreCase);
         public List<CodeIndexEntry> CurrentCycleCodes { get; } = new();
 
-        public Task<IReadOnlySet<string>> ListCodesAnyCycleAsync(string schoolYear, CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlySet<string>>(AnyCycleCodes);
+        public Task<IReadOnlyDictionary<string, string>> ListCodeCyclesAsync(
+            string schoolYear, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyDictionary<string, string>>(CodeCycles);
 
         public Task<IReadOnlyList<CodeIndexEntry>> ListCodeIndexAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<CodeIndexEntry>>(CurrentCycleCodes);
@@ -147,10 +148,9 @@ public sealed class StudentsValidatorTests
     public async Task ValidateAsyncCrossCycleConflictRejectsRow()
     {
         var repo = new FakeStudentRepo();
-        repo.AnyCycleCodes.Add("G140130899"); // exists in another cycle
-        // Not in current cycle
+        repo.CodeCycles["G140130899"] = "secondary"; // exists in another cycle
         var validator = new StudentsValidator(repo);
-        var context = new ImportContext("2025/2026", "college", "INST1", 1);
+        var context = new ImportContext(SchoolYear: "2025/2026", InstitutionCode: "college", CycleCode: "college", ActorUserId: 1);
 
         var rows = new List<ImportRow>
         {
@@ -167,5 +167,29 @@ public sealed class StudentsValidatorTests
         Assert.Equal(0, report.ValidRows);
         Assert.Single(report.Rejects);
         Assert.Equal("CYCLE_MISMATCH", report.Rejects[0].Code);
+    }
+
+    [Fact]
+    public async Task ValidateAsyncCodeInTheDestinationCycleIsNotAMismatch()
+    {
+        var repo = new FakeStudentRepo();
+        repo.CodeCycles["G140130899"] = "college";
+        var validator = new StudentsValidator(repo);
+        var context = new ImportContext(SchoolYear: "2025/2026", InstitutionCode: "INST1", CycleCode: "college", ActorUserId: 1);
+
+        var rows = new List<ImportRow>
+        {
+            new(1, new Dictionary<string, string?>
+            {
+                ["code"] = "G140130899",
+                ["full_name"] = "تلميذ في نفس السلك",
+                ["level"] = "1APIC"
+            })
+        };
+
+        var report = await validator.ValidateAsync(rows, "test.csv", context);
+
+        Assert.Equal(1, report.ValidRows);
+        Assert.Empty(report.Rejects);
     }
 }

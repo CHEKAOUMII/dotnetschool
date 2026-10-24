@@ -2,6 +2,7 @@
 // performance + M10 small domains (inspectors, events, tags, notifications).
 
 using System.Windows.Input;
+using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.Application.Teachers;
@@ -65,6 +66,10 @@ public sealed class StaffViewModel : PageViewModel, IPageActivation
     public List<StaffAttendanceDay> Attendance { get; private set; } = [];
     public List<Notification> Notifications { get; private set; } = [];
 
+    public bool IsEmptyAttendance => Attendance.Count == 0;
+
+    public bool IsEmptyNotifications => Notifications.Count == 0;
+
     public string? StatusMessage
     {
         get => _statusMessage;
@@ -80,6 +85,7 @@ public sealed class StaffViewModel : PageViewModel, IPageActivation
             var rows = await Task.Run(() => repo.ListAttendance(year, date, ct), ct).ConfigureAwait(true);
             Attendance = rows.ToList();
             OnPropertyChanged(nameof(Attendance));
+            OnPropertyChanged(nameof(IsEmptyAttendance));
         }
         catch (OperationCanceledException)
         {
@@ -88,7 +94,11 @@ public sealed class StaffViewModel : PageViewModel, IPageActivation
         catch (Exception ex)
         {
             // A failed refresh surfaces on the page instead of leaving it empty (H2/H17).
-            StatusMessage = ex.Message;
+            UserError error = DescribeError(ex);
+            if (error.Kind != ErrorKind.Cancelled)
+            {
+                StatusMessage = error.Message;
+            }
         }
     }
 
@@ -123,6 +133,7 @@ public sealed class StaffViewModel : PageViewModel, IPageActivation
             .ConfigureAwait(true);
         Notifications = rows.ToList();
         OnPropertyChanged(nameof(Notifications));
+        OnPropertyChanged(nameof(IsEmptyNotifications));
     }
 
     public async Task NotifyAsync(string title, string? body, string? mention, long? actorUserId,

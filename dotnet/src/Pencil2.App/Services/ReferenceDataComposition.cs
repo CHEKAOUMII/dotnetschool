@@ -20,7 +20,8 @@ public static class ReferenceDataComposition
         services.AddSingleton<IReferenceDataService>(sp => new EfReferenceDataService(
             sp.GetRequiredService<IDbContextFactory<Pencil2DbContext>>(),
             sp.GetRequiredService<IActorProvider>(),
-            sp.GetRequiredService<ICurrentUser>()));
+            sp.GetRequiredService<ICurrentUser>(),
+            sp.GetRequiredService<AmbientDbScope>()));
         return services;
     }
 }
@@ -45,7 +46,7 @@ public sealed class SessionRuleEditAuthorizer : IRuleEditAuthorizer
         {
             try
             {
-                return AccessPolicy.IsAllowed(_actor.Current, Permission.RuleEdit);
+                return AccessPolicy.IsAllowed(_actor.Current, Capability.RuleEdit);
             }
             catch (UnauthorizedAccessException)
             {

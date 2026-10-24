@@ -124,21 +124,34 @@ public static class RuleProvisioner
         }
 
         string year = schoolYear.Trim();
-        IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+        IDbContextTransaction? transaction = db.Database.CurrentTransaction is null
+            ? await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false)
+            : null;
         try
         {
             RuleProvisionResult result = await ProvisionAsync(db, year, snapshot, mode, ct).ConfigureAwait(false);
-            await transaction.CommitAsync(ct).ConfigureAwait(false);
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(ct).ConfigureAwait(false);
+            }
+
             return result;
         }
         catch
         {
-            await RollbackAsync(transaction).ConfigureAwait(false);
+            if (transaction is not null)
+            {
+                await RollbackAsync(transaction).ConfigureAwait(false);
+            }
+
             throw;
         }
         finally
         {
-            await transaction.DisposeAsync().ConfigureAwait(false);
+            if (transaction is not null)
+            {
+                await transaction.DisposeAsync().ConfigureAwait(false);
+            }
         }
     }
 

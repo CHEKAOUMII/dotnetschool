@@ -60,23 +60,42 @@ public sealed class AbsenceAnalyticsViewModel : PageViewModel, IPageActivation
     public AbsenceStatsDto? Stats
     {
         get => _stats;
-        private set => SetProperty(ref _stats, value);
+        private set
+        {
+            if (SetProperty(ref _stats, value))
+            {
+                OnPropertyChanged(nameof(IsEmpty));
+            }
+        }
     }
 
     public IReadOnlyList<AnalyticsBand> RatioBuckets
     {
         get => _ratioBuckets;
-        private set => SetProperty(ref _ratioBuckets, value);
+        private set
+        {
+            if (SetProperty(ref _ratioBuckets, value))
+            {
+                OnPropertyChanged(nameof(IsEmpty));
+            }
+        }
     }
+
+    // RatioBuckets always carries the six default bands, so "no data" means all
+    // bands are empty as well as the top-absentee table.
+    public bool IsEmpty => Stats is null
+        || (Stats.TopAbsentees.Count == 0 && RatioBuckets.All(b => b.Count == 0));
 
     public async Task RefreshAsync(CancellationToken ct = default)
     {
         using IDisposable busy = BeginBusy();
-        Stats = await _service.GetStatsAsync(SchoolYear, ct).ConfigureAwait(true);
+        AbsenceStatsDto stats = await _service.GetStatsAsync(SchoolYear, ct).ConfigureAwait(true);
         var summary = await _service.GetSummaryByStudentAsync(SchoolYear, ct).ConfigureAwait(true);
-        double total = Stats.TotalHours;
-        RatioBuckets = AbsenceAnalytics.BucketRatios(
+        double total = stats.TotalHours;
+        IReadOnlyList<AnalyticsBand> buckets = AbsenceAnalytics.BucketRatios(
             summary.Select(s => total > 0 ? s.TotalHours / total * 100.0 : 0));
+        Stats = stats;
+        RatioBuckets = buckets;
     }
 
     public double AttendanceRate(double expectedHours) =>

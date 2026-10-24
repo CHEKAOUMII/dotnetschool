@@ -27,6 +27,8 @@ public sealed class ExamsScheduleViewModel : PageViewModel
     public string CycleCode { get; set; } = string.Empty;
     public string SchoolYear { get; set; } = string.Empty;
 
+    public bool IsEmpty => Sessions.Count == 0;
+
     public ICommand LoadCommand { get; }
 
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
@@ -47,5 +49,7 @@ public sealed class ExamsScheduleViewModel : PageViewModel
         {
             Sessions.Add(s);
         }
+
+        OnPropertyChanged(nameof(IsEmpty));
     }
 }

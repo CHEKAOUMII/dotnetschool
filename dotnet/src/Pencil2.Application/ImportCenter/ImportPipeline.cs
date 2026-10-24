@@ -3,8 +3,10 @@
 // students/grades-import-parser, normalize) + settings-imports page. Flows:
 // Massar students, PPR teachers, FET timetable, grades. Single transaction per
 // batch; rejects are reported, never auto-fixed; idempotent re-run by legacy key.
+using System.Globalization;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
+using Pencil2.Domain.Common;
 
 namespace Pencil2.Application.ImportCenter;
 
@@ -103,6 +105,7 @@ public sealed class ImportPipeline
     private readonly Func<string, string>? _localize;
     private readonly IImportAuditSink? _auditSink;
     private readonly IUnitOfWork? _unitOfWork;
+    private readonly Func<Exception, string>? _logFailure;
 
     public ImportPipeline(
         IEnumerable<IImportReader> readers,
@@ -111,7 +114,8 @@ public sealed class ImportPipeline
         IActorProvider actor,
         Func<string, string>? localize = null,
         IImportAuditSink? auditSink = null,
-        IUnitOfWork? unitOfWork = null)
+        IUnitOfWork? unitOfWork = null,
+        Func<Exception, string>? logFailure = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
         if (auditSink is not null && unitOfWork is null)
@@ -128,6 +132,7 @@ public sealed class ImportPipeline
         _localize = localize;
         _auditSink = auditSink;
         _unitOfWork = unitOfWork;
+        _logFailure = logFailure;
     }
 
     public IReadOnlyList<IImportReader> Readers => _readers;
@@ -204,12 +209,14 @@ public sealed class ImportPipeline
         ImportContext context,
         CancellationToken ct = default)
     {
+        ImportContext effectiveContext = BindContext(context);
+
         // Fail closed if destination context is unavailable
-        if (string.IsNullOrWhiteSpace(context.SchoolYear) || string.IsNullOrWhiteSpace(context.CycleCode))
+        if (string.IsNullOrWhiteSpace(effectiveContext.SchoolYear) || string.IsNullOrWhiteSpace(effectiveContext.CycleCode))
         {
             return Failed(new ImportFailure(
                 ImportErrorCodes.DestinationContextUnavailable, ImportSaveState.NoneSaved,
-                System.IO.Path.GetFileName(path), DestinationUnavailableDetails(context, _localize)));
+                System.IO.Path.GetFileName(path), DestinationUnavailableDetails(effectiveContext, _localize)));
         }
 
         var reader = _readers.FirstOrDefault(r => r.CanRead(path));
@@ -229,11 +236,11 @@ public sealed class ImportPipeline
         {
             throw;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (IsExpectedFailure(ex))
         {
             return Failed(new ImportFailure(
                 ImportErrorCodes.FileReadError, ImportSaveState.NoneSaved,
-                System.IO.Path.GetFileName(path), Array.Empty<string>(), ex.Message));
+                System.IO.Path.GetFileName(path), FailureDetails(ex)));
         }
 
         if (rows.Count == 0)
@@ -251,7 +258,7 @@ public sealed class ImportPipeline
                 fileMtime = System.IO.File.GetLastWriteTimeUtc(path);
             }
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             // Ignore file system time errors
         }
@@ -268,7 +275,8 @@ public sealed class ImportPipeline
             fileMetadata = new SheetMetadata(schoolName ?? string.Empty, level ?? string.Empty, section ?? string.Empty, schoolYear ?? string.Empty);
         }
 
-        var preflight = ImportPreflight.Evaluate(kind, path, context, fileMetadata, rows, fileMtime, context.LastImportUtc, _localize);
+        var preflight = ImportPreflight.Evaluate(
+            kind, path, effectiveContext, fileMetadata, rows, fileMtime, effectiveContext.LastImportUtc, _localize);
         if (preflight.IsBlocked)
         {
             return Failed(new ImportFailure(
@@ -289,19 +297,19 @@ public sealed class ImportPipeline
         ImportReviewReport review;
         try
         {
-            review = await validator.ValidateAsync(rows, System.IO.Path.GetFileName(path), context, ct)
+            review = await validator.ValidateAsync(rows, System.IO.Path.GetFileName(path), effectiveContext, ct)
                 .ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
             throw;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (IsExpectedFailure(ex))
         {
             // Fail closed: a validator that cannot reach its data must never produce a committable review.
             return Failed(new ImportFailure(
                 ImportErrorCodes.StudentsUnavailable, ImportSaveState.NoneSaved,
-                System.IO.Path.GetFileName(path), Array.Empty<string>(), ex.Message));
+                System.IO.Path.GetFileName(path), FailureDetails(ex)));
         }
 
         if (preflight.WarningChecks.Count > 0)
@@ -319,6 +327,67 @@ public sealed class ImportPipeline
 
     private static ImportPreview Failed(ImportFailure failure) =>
         new(null, Array.Empty<ImportRow>(), failure);
+
+    /// <summary>
+    /// D-RF11/Task 6: the session is the source of truth for cycle and actor id.
+    /// A caller-supplied value may confirm it, never override it.
+    /// </summary>
+    private ImportContext BindContext(ImportContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ActorContext actor = _actor.Current;
+        string actorCycle = AccessPolicy.RequireCycle(actor);
+
+        if (!string.IsNullOrWhiteSpace(context.CycleCode)
+            && !string.Equals(context.CycleCode.Trim(), actorCycle, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new AuthorizationException(AuthorizationErrorCodes.Forbidden, string.Empty);
+        }
+
+        if (context.ActorUserId != 0 && context.ActorUserId != actor.UserId)
+        {
+            throw new AuthorizationException(AuthorizationErrorCodes.Forbidden, string.Empty);
+        }
+
+        return context with { CycleCode = actorCycle, ActorUserId = actor.UserId };
+    }
+
+    /// <summary>
+    /// Boundaries catch only failures that already have a user-facing contract.
+    /// Unexpected exceptions (including EF/SQLite types, which Application must
+    /// not reference) propagate to the App error presenter.
+    /// </summary>
+    private static bool IsExpectedFailure(Exception exception) =>
+        exception is UserFacingException
+            or IOException
+            or InvalidDataException
+            or UnauthorizedAccessException;
+
+    /// <summary>
+    /// Logs the failure and returns the localized reference suffix for the UI.
+    /// The exception text itself must never reach <see cref="ImportFailure.Details"/>.
+    /// </summary>
+    private string[] FailureDetails(Exception exception)
+    {
+        string? errorId = _logFailure?.Invoke(exception);
+        if (string.IsNullOrWhiteSpace(errorId))
+        {
+            return Array.Empty<string>();
+        }
+
+        if (_localize is null)
+        {
+            return [errorId];
+        }
+
+        string template = _localize("Error.Reference");
+        if (string.IsNullOrEmpty(template) || template.StartsWith('!'))
+        {
+            return [errorId];
+        }
+
+        return [string.Format(CultureInfo.CurrentCulture, template, errorId)];
+    }
 
     private async Task<ImportCommitResult> CommitWithAuditAsync(
         IImportCommitter committer,
@@ -355,7 +424,9 @@ public sealed class ImportPipeline
         ImportContext context,
         CancellationToken ct = default)
     {
-        if (!AccessPolicy.IsAllowed(_actor.Current, Permission.ImportWrite))
+        ImportContext effectiveContext = BindContext(context);
+
+        if (!AccessPolicy.IsAllowed(_actor.Current, Capability.ImportWrite))
         {
             return (null, new ImportFailure(
                 ImportErrorCodes.Forbidden, ImportSaveState.NoneSaved, review.FileName, Array.Empty<string>()));
@@ -380,7 +451,7 @@ public sealed class ImportPipeline
         try
         {
             ImportCommitResult result = await CommitWithAuditAsync(
-                committer, validRows, review, context, ct).ConfigureAwait(false);
+                committer, validRows, review, effectiveContext, ct).ConfigureAwait(false);
             return (result, null);
         }
         catch (OperationCanceledException)
@@ -388,11 +459,11 @@ public sealed class ImportPipeline
             // H11: a cancelled commit is not a rollback; keep the caller's token observable.
             throw;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (IsExpectedFailure(ex))
         {
             return (null, new ImportFailure(
                 ImportErrorCodes.ImportRollback, ImportSaveState.NoneSaved,
-                review.FileName, Array.Empty<string>(), ex.Message));
+                review.FileName, FailureDetails(ex)));
         }
     }
 }

@@ -1,12 +1,12 @@
 # Pencil2 UX rules
 
-Status: proposed, awaiting approval (Checkpoint 1).
+Status: approved at Checkpoint 1 (dates: dd/MM/yyyy everywhere, glossary approved, Arabic-first UI across all pages).
 
-## Open questions
+## Decisions (Checkpoint 1 closed)
 
-- (a) Date display format: keep `yyyy-MM-dd`, or switch to `dd/MM/yyyy` (common in Moroccan school documents)? Applied the same everywhere.
-- (b) Are the glossary words below approved by a native-speaking staff member?
-- (c) L2: Arabic only vs ar/fr. Not blocking.
+- (a) Date display format: DECIDED `dd/MM/yyyy`, applied the same everywhere (all views, inputs/hints, and print).
+- (b) Glossary: confirmed and approved for all core actions and UI strings.
+- (c) Language & layout: Arabic-first UI with RTL layout across all pages; French/bilingual support deferred and non-blocking.
 
 ## Page layout
 - Every page uses `PageScaffold`: one title, optional subtitle, actions at the end edge (visual left in RTL), filters, body, footer.
@@ -35,7 +35,7 @@ Status: proposed, awaiting approval (Checkpoint 1).
 - Row height 36 (44 with avatars). No zebra striping; hover and selection highlights.
 - Text columns align to start; numbers, dates, codes and counts are centered and LTR. Header alignment matches its column.
 - 20 rows per page with `PagerControl` at the bottom: "عرض 1–20 من N".
-- Date format per question (a).
+- Date format `dd/MM/yyyy` everywhere.
 
 ## Keyboard and accessibility
 - Everything is reachable by Tab in visual reading order with a visible focus ring.
@@ -44,7 +44,7 @@ Status: proposed, awaiting approval (Checkpoint 1).
 - Contrast per design-system.md §1. Never convey state by color alone; pair with icon or text.
 - Full WCAG conformance needs manual assistive-technology testing; these rules cover the basics only.
 
-## Glossary (to be confirmed)
+## Glossary (approved at Checkpoint 1)
 
 | Action | Arabic label | Notes |
 |---|---|---|

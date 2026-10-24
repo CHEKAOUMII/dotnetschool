@@ -13,6 +13,9 @@ public interface ILocalizer
     CultureInfo CurrentCulture { get; set; }
     string GetString(string key);
     string GetString(string key, params object?[] args);
+
+    /// <summary>Looks up a key without fabricating a placeholder when it is missing.</summary>
+    bool TryGetString(string key, out string value);
 }
 
 public sealed class ResxLocalizer : ILocalizer
@@ -37,6 +40,19 @@ public sealed class ResxLocalizer : ILocalizer
 
     public string GetString(string key, params object?[] args) =>
         string.Format(CurrentCulture, GetString(key), args);
+
+    public bool TryGetString(string key, out string value)
+    {
+        string? localized = _resources.GetString(key, CurrentCulture);
+        if (localized is null)
+        {
+            value = string.Empty;
+            return false;
+        }
+
+        value = localized;
+        return true;
+    }
 }
 
 /// <summary>Print/preview/PDF with school letterhead (QuestPDF implementation lands in Infrastructure).</summary>
@@ -84,38 +100,49 @@ public interface IShortcutService
 
 public sealed class ShortcutService : IShortcutService
 {
+    public const string SaveId = "save";
+    public const string RefreshId = "refresh";
     public const string PrintPreviewId = "print-preview";
     public const string FocusSearchId = "focus-search";
     public const string ShowShortcutsId = "show-shortcuts";
     public const string CloseDialogId = "close-dialog";
     public const string QuickNavId = "quick-nav";
 
-    private readonly Dictionary<string, (KeyGesture Gesture, Action Handler)> _shortcuts = new();
+    private sealed record ShortcutEntry(string Id, KeyGesture Gesture, Action Handler);
+
+    private readonly List<ShortcutEntry> _shortcuts = [];
 
     public ShortcutService()
     {
+        Register(SaveId, new KeyGesture(Key.S, ModifierKeys.Control), () => { });
+        Register(RefreshId, new KeyGesture(Key.F5), () => { });
         Register(PrintPreviewId, new KeyGesture(Key.P, ModifierKeys.Control), () => { });
+        Register(FocusSearchId, new KeyGesture(Key.F, ModifierKeys.Control), () => { });
         Register(FocusSearchId, new KeyGesture(Key.Oem2), () => { });
         Register(ShowShortcutsId, new KeyGesture(Key.Oem2, ModifierKeys.Shift), () => { });
         Register(CloseDialogId, new KeyGesture(Key.Escape), () => { });
         Register(QuickNavId, new KeyGesture(Key.K, ModifierKeys.Control), () => { });
     }
 
-    public void Register(string id, KeyGesture gesture, Action handler) =>
-        _shortcuts[id] = (gesture, handler);
+    public void Register(string id, KeyGesture gesture, Action handler)
+    {
+        _shortcuts.RemoveAll(s => s.Id == id && s.Gesture.Key == gesture.Key && s.Gesture.Modifiers == gesture.Modifiers);
+        _shortcuts.Add(new ShortcutEntry(id, gesture, handler));
+    }
 
-    public bool Unregister(string id) => _shortcuts.Remove(id);
+    public bool Unregister(string id) =>
+        _shortcuts.RemoveAll(s => s.Id == id) > 0;
 
     public IReadOnlyList<(string Id, KeyGesture Gesture)> List() =>
-        _shortcuts.Select(kv => (kv.Key, kv.Value.Gesture)).ToList();
+        _shortcuts.Select(kv => (kv.Id, kv.Gesture)).ToList();
 
     public bool TryHandle(KeyEventArgs e)
     {
-        foreach (var (_, (gesture, handler)) in _shortcuts)
+        foreach (var entry in _shortcuts)
         {
-            if (gesture.Matches(null, e))
+            if (entry.Gesture.Matches(null, e))
             {
-                handler();
+                entry.Handler();
                 e.Handled = true;
                 return true;
             }

@@ -3,6 +3,7 @@
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Reports;
+using Pencil2.App.Tests.TestDoubles;
 using Pencil2.Infrastructure.Reporting;
 using Xunit;
 
@@ -28,13 +29,6 @@ public sealed class ReportsViewModelTests
 
         public Task<byte[]> RenderPreviewAsync(ReportData data, int maxPages, CancellationToken ct = default) =>
             throw new NotImplementedException();
-    }
-
-    private sealed class RecordingErrorSink : ICommandErrorSink
-    {
-        public List<Exception> Reported { get; } = [];
-
-        public void Report(Exception exception) => Reported.Add(exception);
     }
 
     private static ReportsViewModel ViewModel(FakeReportRenderer renderer, RecordingErrorSink sink)

@@ -30,7 +30,7 @@ public partial class StudentsListView : UserControl
     {
         if (e.Key == Key.F && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
         {
-            SearchBox.Focus();
+            SearchBox.FocusInput();
             SearchBox.SelectAll();
             e.Handled = true;
         }

@@ -11,6 +11,8 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $root
 
+Get-Process -Name "testhost*", "Pencil2.App*" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+
 if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
   Write-Error "dotnet SDK not found. Install .NET 10 SDK (see global.json) and retry."
   exit 1

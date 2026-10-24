@@ -1,43 +1,122 @@
 ﻿<UserControl x:Class="Pencil2.App.Absences.Views.AbsenceAnalyticsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <Grid Margin="16">
-    <Grid.RowDefinitions>
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="*" />
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="*" />
-    </Grid.RowDefinitions>
-    <TextBlock Grid.Row="0" Text="تحليل الغياب" FontSize="20" FontWeight="Bold" Margin="0,0,0,8" />
-    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,8">
-      <TextBlock Text="السنة الدراسية:" VerticalAlignment="Center" Margin="0,0,6,0" />
-      <TextBox Text="{Binding SchoolYear, UpdateSourceTrigger=PropertyChanged}" Width="120" />
-    </StackPanel>
-    <TextBlock Grid.Row="2" Margin="0,0,0,8">
-      <Run Text="مجموع الساعات: " />
-      <Run Text="{Binding Stats.TotalHours, Mode=OneWay, FallbackValue=0}" />
-    </TextBlock>
-    <TextBlock Grid.Row="3" Text="فئات النسب" FontWeight="Bold" Margin="0,0,0,4" />
-    <DataGrid Grid.Row="4" ItemsSource="{Binding RatioBuckets}" AutoGenerateColumns="False" IsReadOnly="True" Margin="0,0,0,8">
-      <DataGrid.Columns>
-        <DataGridTextColumn Header="الفئة" Binding="{Binding Label}" />
-        <DataGridTextColumn Header="من" Binding="{Binding Min}" />
-        <DataGridTextColumn Header="إلى" Binding="{Binding Max}" />
-        <DataGridTextColumn Header="العدد" Binding="{Binding Count}" />
-        <DataGridTextColumn Header="النسبة" Binding="{Binding Ratio}" />
-      </DataGrid.Columns>
-    </DataGrid>
-    <TextBlock Grid.Row="5" Text="الأكثر غيابا" FontWeight="Bold" Margin="0,0,0,4" />
-    <DataGrid Grid.Row="6" ItemsSource="{Binding Stats.TopAbsentees}" AutoGenerateColumns="False" IsReadOnly="True">
-      <DataGrid.Columns>
-        <DataGridTextColumn Header="رمز التلميذ" Binding="{Binding StudentCode}" />
-        <DataGridTextColumn Header="الاسم الكامل" Binding="{Binding FullName}" />
-        <DataGridTextColumn Header="القسم" Binding="{Binding Section}" />
-        <DataGridTextColumn Header="مجموع الساعات" Binding="{Binding TotalHours}" />
-      </DataGrid.Columns>
-    </DataGrid>
-  </Grid>
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="urn:pencil2-ui"
+             FlowDirection="RightToLeft"
+             FontFamily="{DynamicResource Pencil.FontMain}">
+  <ui:PageScaffold Title="تحليل الغياب"
+                   Subtitle="توزيع نسب الغياب وأكثر التلاميذ غيابًا خلال السنة الدراسية">
+    <ui:PageScaffold.Actions>
+      <Button Style="{StaticResource Ui.Button.Toolbar}"
+              Command="{Binding RefreshCommand}"
+              AutomationProperties.Name="تحديث تحليل الغياب">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Text="{x:Static ui:Icons.Refresh}"
+                     Style="{StaticResource Ui.Icon}"
+                     Margin="0,0,8,0" />
+          <TextBlock Text="تحديث" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+    </ui:PageScaffold.Actions>
+
+    <ui:PageScaffold.Filters>
+      <ui:FormField Label="السنة الدراسية" Width="160">
+        <TextBox Text="{Binding SchoolYear, UpdateSourceTrigger=PropertyChanged}"
+                 FlowDirection="LeftToRight"
+                 AutomationProperties.Name="السنة الدراسية" />
+      </ui:FormField>
+    </ui:PageScaffold.Filters>
+
+    <ui:StateView IsBusy="{Binding IsBusy}"
+                  BusyText="جارٍ تحليل بيانات الغياب…"
+                  IsEmpty="{Binding IsEmpty}"
+                  EmptyIcon="{x:Static ui:Icons.Calendar}"
+                  EmptyTitle="لا توجد بيانات للتحليل"
+                  EmptyText="لم تُسجَّل غيابات لهذه السنة الدراسية بعد."
+                  RetryCommand="{Binding RefreshCommand}">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Compact KPI card instead of a pill chip so the label and the numeric
+             value stay readable when the window is narrow. -->
+        <Border Grid.Row="0"
+                Style="{StaticResource Ui.Card.Tile}"
+                Margin="0,0,0,12">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0"
+                       Text="مجموع الساعات"
+                       Style="{StaticResource Ui.Text.Caption}"
+                       VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis"
+                       Margin="0,0,12,0" />
+            <TextBlock Grid.Column="1"
+                       Text="{Binding Stats.TotalHours, Mode=OneWay, StringFormat={}{0:0.##}, FallbackValue=0}"
+                       Style="{StaticResource Ui.Cell.Number}"
+                       FontWeight="Bold" />
+          </Grid>
+        </Border>
+
+        <TextBlock Grid.Row="1"
+                   Text="فئات النسب"
+                   Style="{StaticResource Ui.Text.Subtitle}"
+                   Margin="0,0,0,8" />
+
+        <DataGrid Grid.Row="2"
+                  ItemsSource="{Binding RatioBuckets}"
+                  AutoGenerateColumns="False"
+                  CanUserAddRows="False"
+                  IsReadOnly="True"
+                  SelectionMode="Single"
+                  AutomationProperties.Name="جدول فئات النسب"
+                  Margin="0,0,0,12">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="الفئة" Binding="{Binding Label}"
+                                ElementStyle="{StaticResource Ui.Text.Body}" />
+            <DataGridTextColumn Header="من" Binding="{Binding Min}"
+                                ElementStyle="{StaticResource Ui.Cell.Number}" />
+            <DataGridTextColumn Header="إلى" Binding="{Binding Max}"
+                                ElementStyle="{StaticResource Ui.Cell.Number}" />
+            <DataGridTextColumn Header="العدد" Binding="{Binding Count}"
+                                ElementStyle="{StaticResource Ui.Cell.Number}" />
+            <DataGridTextColumn Header="النسبة" Binding="{Binding Ratio}"
+                                ElementStyle="{StaticResource Ui.Cell.Number}" />
+          </DataGrid.Columns>
+        </DataGrid>
+
+        <TextBlock Grid.Row="3"
+                   Text="الأكثر غيابًا"
+                   Style="{StaticResource Ui.Text.Subtitle}"
+                   Margin="0,12,0,8" />
+
+        <DataGrid Grid.Row="4"
+                  ItemsSource="{Binding Stats.TopAbsentees}"
+                  AutoGenerateColumns="False"
+                  CanUserAddRows="False"
+                  IsReadOnly="True"
+                  SelectionMode="Single"
+                  AutomationProperties.Name="جدول الأكثر غيابًا">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="رمز التلميذ" Binding="{Binding StudentCode}"
+                                ElementStyle="{StaticResource Ui.Cell.Number}" />
+            <DataGridTextColumn Header="الاسم الكامل" Binding="{Binding FullName}"
+                                ElementStyle="{StaticResource Ui.Text.Body}" />
+            <DataGridTextColumn Header="القسم" Binding="{Binding Section}"
+                                ElementStyle="{StaticResource Ui.Text.Body}" />
+            <DataGridTextColumn Header="مجموع الساعات" Binding="{Binding TotalHours}"
+                                ElementStyle="{StaticResource Ui.Cell.Number}" />
+          </DataGrid.Columns>
+        </DataGrid>
+      </Grid>
+    </ui:StateView>
+  </ui:PageScaffold>
 </UserControl>

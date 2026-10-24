@@ -2,6 +2,7 @@
 // guarded command with failure-to-sink and busy reset.
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Tests.TestDoubles;
 using Pencil2.App.Timetable;
 using Pencil2.Application.Timetable;
 using Xunit;
@@ -20,13 +21,6 @@ public sealed class TimetableViewModelTests
             ThrowOnRead
                 ? throw new InvalidOperationException("timetable store down")
                 : Task.FromResult<IReadOnlyList<LessonCell>>(Lessons);
-    }
-
-    private sealed class RecordingErrorSink : ICommandErrorSink
-    {
-        public List<Exception> Reported { get; } = [];
-
-        public void Report(Exception exception) => Reported.Add(exception);
     }
 
     [Fact]

@@ -83,10 +83,12 @@ public interface IStudentRepository
         string schoolYear, string cycleCode, CancellationToken ct = default);
 
     /// <summary>
-    /// Codes for a year in ANY cycle — codes only, never rows — used to tell
+    /// Live codes for a year mapped to their owning cycle, used to tell
     /// "belongs to another cycle" apart from "does not exist" during imports.
+    /// Soft-deleted rows are excluded so a cleared year can be re-imported.
     /// </summary>
-    Task<IReadOnlySet<string>> ListCodesAnyCycleAsync(string schoolYear, CancellationToken ct = default);
+    Task<IReadOnlyDictionary<string, string>> ListCodeCyclesAsync(
+        string schoolYear, CancellationToken ct = default);
 
     /// <summary>
     /// True when the code exists in the year under any cycle. Used to distinguish

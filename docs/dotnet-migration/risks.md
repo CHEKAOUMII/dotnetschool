@@ -31,3 +31,8 @@ blocked shutdown with no UI). `ShutdownCoordinator` (Task 18, D-HP15) awaits it
 off the UI thread behind a busy overlay while the shell stays visible; `OnExit`
 keeps only the no-window fallback, and a backup failure is logged but never
 blocks the close.
+
+## Error-handling pass (2026-10-24)
+
+- Unexpected failures now hide exception text from users; support relies on reference IDs in `<DataDir>\logs` (for example `X:\a\logs\pencil2-.log`). Mitigated by including the 8-character uppercase hex reference ID in both the user-facing message and the Serilog Error log event.
+
