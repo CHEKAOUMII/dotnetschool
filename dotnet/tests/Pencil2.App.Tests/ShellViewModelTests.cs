@@ -315,8 +315,8 @@ public sealed class ShellViewModelTests
         AppSession session = new(
             sessionContext,
             _ => Task.FromResult<IReadOnlyList<string>>([]),
-            store,
-            studentRepo: null);
+            () => store,
+            studentRepoFactory: null);
         await session.InitializeAfterLoginAsync();
         ActivationCounter activation = new();
         session.AddActivationHandler((_, _) =>
@@ -469,6 +469,89 @@ public sealed class ShellViewModelTests
         Assert.NotNull(navigation.CurrentViewModel);
         Assert.Same(navigation.CurrentViewModel, vm.CurrentContent);
         Assert.Equal("students-list", vm.CurrentPageId);
+    }
+
+    [Fact]
+    public async Task NavigatingAwayCancelsThePreviousActivationAndSuppressesItsLateFailure()
+    {
+        ResxLocalizer localizer = new();
+        WpfMessageService messages = new(localizer);
+        NavigationService navigation = new(messages, localizer);
+        GatedActivationPage first = new();
+        navigation.RegisterFactory("first", () => first);
+        navigation.RegisterFactory("second", () => new ImmediateActivationPage());
+        using ShellViewModel vm = NewShell(new PageRegistry(), navigation, messages, localizer);
+
+        List<(string Message, MessageSeverity Severity)> toasts = [];
+        messages.ToastRaised += (_, toast) => toasts.Add(toast);
+
+        await vm.NavigateCommand.ExecuteAsync("first");
+        Assert.False(first.Token.IsCancellationRequested);
+        Task idle = WaitUntilIdleAsync(vm);
+
+        await vm.NavigateCommand.ExecuteAsync("second");
+        Assert.True(first.Token.IsCancellationRequested);
+        Assert.Equal("second", vm.CurrentPageId);
+
+        // The superseded page ignores cancellation and fails late: the shell
+        // must not toast a failure for a page it already left.
+        first.Release();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => first.Completion);
+        await idle;
+
+        Assert.Empty(toasts);
+        Assert.Empty(vm.Toasts);
+    }
+
+    private static async Task WaitUntilIdleAsync(ShellViewModel vm)
+    {
+        var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(ShellViewModel.IsBusy) && !vm.IsBusy)
+            {
+                vm.PropertyChanged -= OnChanged;
+                idle.TrySetResult();
+            }
+        }
+
+        vm.PropertyChanged += OnChanged;
+        if (!vm.IsBusy)
+        {
+            vm.PropertyChanged -= OnChanged;
+            return;
+        }
+
+        await idle.Task.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    private sealed class GatedActivationPage : IPageActivation
+    {
+        private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public CancellationToken Token { get; private set; }
+
+        public Task Completion { get; private set; } = Task.CompletedTask;
+
+        public void Release() => _release.TrySetResult();
+
+        public Task ActivateAsync(CancellationToken ct = default)
+        {
+            Token = ct;
+            Completion = RunAsync();
+            return Completion;
+        }
+
+        private async Task RunAsync()
+        {
+            await _release.Task.ConfigureAwait(true);
+            throw new InvalidOperationException("late activation failure");
+        }
+    }
+
+    private sealed class ImmediateActivationPage : IPageActivation
+    {
+        public Task ActivateAsync(CancellationToken ct = default) => Task.CompletedTask;
     }
 
     [Fact]

@@ -1,7 +1,25 @@
 using Pencil2.App.Services;
+using Pencil2.App.Tests.TestSupport;
 using Xunit;
 
 namespace Pencil2.App.Tests.Services;
+
+[Collection(WpfUiCollectionDefinition.Name)]
+public sealed class MessagingUiThreadTests
+{
+    [Fact]
+    public async Task ToastFromThreadPoolAddsTheItemOnTheDispatcherThread()
+    {
+        int uiThreadId = WpfTestApp.Run(() => Environment.CurrentManagedThreadId);
+        WpfMessageService messages = new(new ResxLocalizer());
+        int? handlerThreadId = null;
+        messages.ToastRaised += (_, _) => handlerThreadId = Environment.CurrentManagedThreadId;
+
+        await Task.Run(() => messages.Toast("from the pool", MessageSeverity.Warning));
+
+        Assert.Equal(uiThreadId, handlerThreadId);
+    }
+}
 
 public sealed class MessagingTests
 {

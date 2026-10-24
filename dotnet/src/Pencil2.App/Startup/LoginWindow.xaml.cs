@@ -6,9 +6,10 @@ namespace Pencil2.App.Startup;
 
 /// <summary>Thin login form: the flow lives in LoginViewModel, this window only
 /// moves the unbindable PasswordBox values into the commands.</summary>
-public partial class LoginWindow : Window
+public partial class LoginWindow : Window, IDisposable
 {
     private readonly LoginViewModel _viewModel;
+    private bool _disposed;
 
     public LoginWindow(LoginService login, ICommandErrorSink errors, RememberedLogin? remembered = null)
     {
@@ -28,6 +29,20 @@ public partial class LoginWindow : Window
                 PasswordBox.Focus();
             }
         };
+        Closed += (_, _) => Dispose();
+    }
+
+    /// <summary>Releases the page token and subscriptions owned by the view-model.</summary>
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _viewModel.Dispose();
+        GC.SuppressFinalize(this);
     }
 
     private async void Login_Click(object sender, RoutedEventArgs e)

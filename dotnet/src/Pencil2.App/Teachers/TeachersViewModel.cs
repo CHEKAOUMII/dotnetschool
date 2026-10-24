@@ -132,7 +132,11 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
     }
 
     /// <summary>Cancels a pending debounced search. The shell disposes pages on navigation.</summary>
-    public void Dispose() => _searchDebouncer.Dispose();
+    public override void Dispose()
+    {
+        _searchDebouncer.Dispose();
+        base.Dispose();
+    }
 
     /// <summary>Filtered (unpaged) list; the grid binds <see cref="PagedRows"/>.</summary>
     public List<TeacherListItem> Items { get; private set; } = [];

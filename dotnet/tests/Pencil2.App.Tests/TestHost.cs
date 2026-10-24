@@ -26,7 +26,9 @@ internal sealed class TestHost : IDisposable
         Restart = new RecordingAppRestart();
         services.AddSingleton<IAppRestart>(Restart);
         Registrations = services;
-        Services = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = false });
+        // Match the production host (AppHostFactory): a page graph that cannot be
+        // built must fail in tests, not only when the shell first navigates to it.
+        Services = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
     }
 
     private readonly bool _keepFiles;

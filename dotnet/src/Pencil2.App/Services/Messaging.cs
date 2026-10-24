@@ -87,7 +87,12 @@ public sealed class WpfMessageService : IMessageService
     public event EventHandler<(string Message, MessageSeverity Severity)>? ToastRaised;
     public event EventHandler<IReadOnlyList<FieldValidation>>? ValidationReported;
 
-    public void Toast(string message, MessageSeverity severity = MessageSeverity.Info)
+    public void Toast(string message, MessageSeverity severity = MessageSeverity.Info) =>
+        // The shell mutates its ObservableCollection of toasts; a background
+        // failure must not touch it from a thread-pool thread.
+        RunOnUi(() => ToastCore(message, severity));
+
+    private void ToastCore(string message, MessageSeverity severity)
     {
         var handler = ToastRaised;
         if (handler != null)

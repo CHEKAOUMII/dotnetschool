@@ -29,8 +29,10 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
 
     private readonly SessionContext _session;
     private readonly Func<long, Task<IReadOnlyList<string>>> _loadCycleAccess;
-    private readonly ISchoolIdentityStore? _identityStore;
-    private readonly IStudentRepository? _studentRepo;
+    // This type is a singleton; repositories are transient and must not be
+    // captured for the process lifetime. The factories resolve one per use.
+    private readonly Func<ISchoolIdentityStore>? _identityStoreFactory;
+    private readonly Func<IStudentRepository>? _studentRepoFactory;
     private readonly TimeProvider _clock;
 
     private IReadOnlyList<string> _allowed = [];
@@ -47,16 +49,20 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
     public AppSession(
         SessionContext session,
         Func<long, Task<IReadOnlyList<string>>> loadCycleAccess,
-        ISchoolIdentityStore? identityStore = null,
-        IStudentRepository? studentRepo = null,
+        Func<ISchoolIdentityStore>? identityStoreFactory = null,
+        Func<IStudentRepository>? studentRepoFactory = null,
         TimeProvider? clock = null)
     {
         _session = session;
         _loadCycleAccess = loadCycleAccess;
-        _identityStore = identityStore;
-        _studentRepo = studentRepo;
+        _identityStoreFactory = identityStoreFactory;
+        _studentRepoFactory = studentRepoFactory;
         _clock = clock ?? TimeProvider.System;
     }
+
+    private ISchoolIdentityStore? IdentityStore => _identityStoreFactory?.Invoke();
+
+    private IStudentRepository? StudentRepo => _studentRepoFactory?.Invoke();
 
     public SessionUser? User => _session.Current;
 
@@ -74,9 +80,10 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
             : rows.Where(CycleCodes.IsKnown).ToList();
         _active = _allowed.FirstOrDefault(c => Catalog.Any(k => k.Code == c && k.Capability == "supported"));
 
-        if (_identityStore is not null)
+        ISchoolIdentityStore? identityStore = IdentityStore;
+        if (identityStore is not null)
         {
-            SchoolIdentity identity = await _identityStore.GetAsync(ct).ConfigureAwait(true);
+            SchoolIdentity identity = await identityStore.GetAsync(ct).ConfigureAwait(true);
             string candidate = identity.SchoolYear?.Trim() ?? string.Empty;
             if (IsValidSchoolYear(candidate))
             {
@@ -87,7 +94,7 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
             {
                 string computed = ComputeCurrentAcademicYear(_clock);
                 _activeSchoolYear = computed;
-                await _identityStore.SaveAsync(identity with { SchoolYear = computed }, ct).ConfigureAwait(true);
+                await identityStore.SaveAsync(identity with { SchoolYear = computed }, ct).ConfigureAwait(true);
                 _lastStoreSchoolYear = computed;
             }
         }
@@ -163,11 +170,12 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
 
     async Task<string?> ISchoolYearProvider.GetActiveAsync(CancellationToken ct)
     {
-        if (_identityStore is not null)
+        ISchoolIdentityStore? identityStore = IdentityStore;
+        if (identityStore is not null)
         {
             try
             {
-                SchoolIdentity identity = await _identityStore.GetAsync(ct).ConfigureAwait(false);
+                SchoolIdentity identity = await identityStore.GetAsync(ct).ConfigureAwait(true);
                 bool storeChanged = !string.Equals(identity.SchoolYear, _lastStoreSchoolYear, StringComparison.OrdinalIgnoreCase);
                 _lastStoreSchoolYear = identity.SchoolYear;
                 if (storeChanged &&
@@ -203,10 +211,11 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
         _activeSchoolYear = validated;
 
         bool isAdmin = _session.Current?.Role.Equals("admin", StringComparison.OrdinalIgnoreCase) == true;
-        if (isAdmin && _identityStore is not null)
+        ISchoolIdentityStore? identityStore = IdentityStore;
+        if (isAdmin && identityStore is not null)
         {
-            SchoolIdentity identity = await _identityStore.GetAsync(ct).ConfigureAwait(true);
-            await _identityStore.SaveAsync(identity with { SchoolYear = validated }, ct).ConfigureAwait(true);
+            SchoolIdentity identity = await identityStore.GetAsync(ct).ConfigureAwait(true);
+            await identityStore.SaveAsync(identity with { SchoolYear = validated }, ct).ConfigureAwait(true);
             _lastStoreSchoolYear = validated;
         }
 
@@ -249,9 +258,10 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
             years.Add(_activeSchoolYear.Trim());
         }
 
-        if (_studentRepo is not null)
+        IStudentRepository? studentRepo = StudentRepo;
+        if (studentRepo is not null)
         {
-            IReadOnlyList<string> dbYears = await _studentRepo.ListSchoolYearsAsync(ct).ConfigureAwait(true);
+            IReadOnlyList<string> dbYears = await studentRepo.ListSchoolYearsAsync(ct).ConfigureAwait(true);
             foreach (string y in dbYears)
             {
                 if (!string.IsNullOrWhiteSpace(y))
@@ -279,15 +289,16 @@ public sealed class SessionCurrentUser : ICurrentUser
 
 public sealed class RepositoryPageAccessStore : IPageAccessStore
 {
-    private readonly EfPageRoleAccessRepository _repo;
+    private readonly Func<EfPageRoleAccessRepository> _repoFactory;
 
-    public RepositoryPageAccessStore(EfPageRoleAccessRepository repo) => _repo = repo;
+    public RepositoryPageAccessStore(Func<EfPageRoleAccessRepository> repoFactory) =>
+        _repoFactory = repoFactory ?? throw new ArgumentNullException(nameof(repoFactory));
 
     public Task<IReadOnlyList<string>?> GetPageRolesAsync(string pageId, CancellationToken ct = default) =>
-        _repo.GetPageRolesAsync(pageId, ct);
+        _repoFactory().GetPageRolesAsync(pageId, ct);
 
     public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetAllAsync(CancellationToken ct = default) =>
-        _repo.GetAllAsync(ct);
+        _repoFactory().GetAllAsync(ct);
 }
 
 public sealed class WpfUserPrompts : IUserPrompts
