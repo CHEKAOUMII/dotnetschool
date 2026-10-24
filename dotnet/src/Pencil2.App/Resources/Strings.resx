@@ -164,6 +164,9 @@
   <data name="Import_Error_DATABASE_ERROR" xml:space="preserve"><value>تعذر حفظ البيانات في قاعدة البيانات المحلية.</value></data>
   <data name="Import_Error_IMPORT_ROLLBACK" xml:space="preserve"><value>تم التراجع عن العملية؛ لم تُحفظ أية بيانات من هذه الدفعة.</value></data>
   <data name="Import_Error_IMPORT_UNAVAILABLE" xml:space="preserve"><value>واجهة الاستيراد غير متاحة لهذا النوع.</value></data>
+  <data name="Import_Error_ALREADY_COMMITTED" xml:space="preserve"><value>تم اعتماد هذا الملف مسبقاً. أعد المعاينة لبدء عملية جديدة.</value></data>
+  <data name="Import_Error_SOURCE_CHANGED" xml:space="preserve"><value>تم تعديل الملف بعد المعاينة! يرجى إعادة المعاينة قبل الاعتماد.</value></data>
+  <data name="Import_Error_STAGE_EXPIRED" xml:space="preserve"><value>انتهت صلاحية المعاينة. يرجى إعادة معاينة الملف قبل الاعتماد.</value></data>
   <data name="Import_Error_FORBIDDEN" xml:space="preserve"><value>ليست لديك صلاحية تعديل البيانات. هذه العملية تتطلب دوراً غير «مشاهد».</value></data>
   <data name="Import_Error_UNKNOWN" xml:space="preserve"><value>تعذر إتمام الاستيراد لسبب غير متوقع.</value></data>
   <data name="Import_Error_STALE_FILE" xml:space="preserve"><value>الملف قديم مقارنة بآخر عملية استيراد مسجلة.</value></data>

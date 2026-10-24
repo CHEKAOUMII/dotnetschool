@@ -50,7 +50,8 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
     private string _filePath = string.Empty;
     private ImportReviewReport? _review;
     private IReadOnlyList<ImportRow> _keptRows = Array.Empty<ImportRow>();
-    private DateTime? _previewedFileMtime;
+    private ImportStageToken? _stageToken;
+    private bool _presetForTesting;
 
     private string _statusKey = "Import_Idle";
     private string? _failureMessage;
@@ -161,6 +162,8 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
                 }
                 Review = null;
                 _keptRows = Array.Empty<ImportRow>();
+                _stageToken = null;
+                _presetForTesting = false;
                 Rejects.Clear();
                 FilteredRejects.Clear();
                 UnmappableCodes.Clear();
@@ -197,6 +200,8 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
     {
         Review = review;
         _keptRows = rows ?? Array.Empty<ImportRow>();
+        _stageToken = null;
+        _presetForTesting = true;
         OnPropertyChanged(nameof(CanCommit));
     }
 
@@ -528,19 +533,17 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
         IsStaleFileWarningVisible = false;
         AcknowledgeStaleFile = false;
         FailureMessage = null;
+        _stageToken = null;
+        _presetForTesting = false;
 
         try
         {
-            if (File.Exists(FilePath))
-            {
-                _previewedFileMtime = File.GetLastWriteTimeUtc(FilePath);
-            }
-
             ImportPreview preview = await _pipeline.PreviewWithRowsAsync(SelectedCard.Kind, FilePath, Context, ct)
                 .ConfigureAwait(true);
             var review = preview.Review;
             var failure = preview.Failure;
             _keptRows = preview.Rows;
+            _stageToken = preview.Token;
             Review = review;
             Rejects.Clear();
             FilteredRejects.Clear();
@@ -605,27 +608,15 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
             return;
         }
 
-        // Verify file unchanged since preview (D3)
-        if (File.Exists(FilePath) && _previewedFileMtime.HasValue)
-        {
-            DateTime currentMtime = File.GetLastWriteTimeUtc(FilePath);
-            if (currentMtime != _previewedFileMtime.Value)
-            {
-                FailureMessage = "تم تعديل الملف بعد المعاينة! يرجى إعادة المعاينة قبل الاعتماد.";
-                StatusKey = "Import_Failed";
-                return;
-            }
-        }
-
         using IDisposable busy = BeginBusy();
         try
         {
-            // Filter valid rows from kept rows
-            var invalidRowNumbers = new HashSet<int>(Review.Rejects.Where(r => r.RowNumber > 0).Select(r => r.RowNumber));
-            var validRowsToCommit = _keptRows.Where(r => !invalidRowNumbers.Contains(r.RowNumber)).ToList();
+            _stageToken ??= _presetForTesting
+                ? _pipeline.RegisterStageForTesting(
+                    Review.Kind, Review.FileName, _keptRows, Review, Context)
+                : null;
 
-            var (result, failure) = await _pipeline.CommitAsync(
-                SelectedCard.Kind, validRowsToCommit, Review, Context, ct).ConfigureAwait(true);
+            var (result, failure) = await _pipeline.CommitAsync(_stageToken!, ct).ConfigureAwait(true);
 
             if (result is not null)
             {

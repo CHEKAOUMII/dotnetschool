@@ -31,6 +31,9 @@ public static class ImportErrorCodes
     public const string DatabaseError = "DATABASE_ERROR";
     public const string ImportRollback = "IMPORT_ROLLBACK";
     public const string ImportUnavailable = "IMPORT_UNAVAILABLE";
+    public const string AlreadyCommitted = "ALREADY_COMMITTED";
+    public const string SourceChanged = "SOURCE_CHANGED";
+    public const string StageExpired = "STAGE_EXPIRED";
     public const string Unknown = "UNKNOWN";
     public const string Forbidden = "FORBIDDEN";
 

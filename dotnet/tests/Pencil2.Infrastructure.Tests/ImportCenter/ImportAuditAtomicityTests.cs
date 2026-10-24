@@ -39,6 +39,16 @@ public sealed class ImportAuditAtomicityTests
         }
     }
 
+    private sealed class PassingValidator : IImportValidator
+    {
+        public ImportKind Kind => ImportKind.MassarStudents;
+
+        public Task<ImportReviewReport> ValidateAsync(
+            IReadOnlyList<ImportRow> rows, string fileName, ImportContext context, CancellationToken ct = default) =>
+            Task.FromResult(new ImportReviewReport(
+                Kind, fileName, rows.Count, rows.Count, Array.Empty<RowReject>(), Array.Empty<string>(), true));
+    }
+
     private sealed class ThrowingAuditSink : IImportAuditSink
     {
         public Task RecordCommittedAsync(
@@ -65,7 +75,7 @@ public sealed class ImportAuditAtomicityTests
                 1, "qualifiant", new HashSet<string> { Roles.Admin }));
             var pipeline = new ImportPipeline(
                 Array.Empty<IImportReader>(),
-                Array.Empty<IImportValidator>(),
+                [new PassingValidator()],
                 [new AmbientCycleCommitter(scope)],
                 actor,
                 auditSink: new ThrowingAuditSink(),
@@ -86,8 +96,8 @@ public sealed class ImportAuditAtomicityTests
                 CanCommit: true);
 
             InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(
-                () => pipeline.CommitAsync(
-                    ImportKind.MassarStudents, Array.Empty<ImportRow>(), review, context));
+                () => pipeline.CommitAsync(pipeline.RegisterStageForTesting(
+                    ImportKind.MassarStudents, "students.xlsx", Array.Empty<ImportRow>(), review, context)));
             Assert.Contains("audit insert failed", error.Message);
 
             await using Pencil2DbContext verify = factory.CreateDbContext();
