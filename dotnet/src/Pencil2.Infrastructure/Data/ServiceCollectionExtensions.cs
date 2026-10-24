@@ -75,8 +75,9 @@ public static class Pencil2ServiceCollectionExtensions
             reResolve: null,
             clock: sp.GetService<TimeProvider>(),
             entityWriter: sp.GetRequiredService<IUnresolvedEntityWriter>()));
+        // The importer creates and fully owns the transient target per run
+        // (Task 16); the root container must not hand out a disposable writer.
         services.AddTransient<IElectronDbImporter, ElectronDbImporter>();
-        services.AddTransient<SqliteImportTarget>();
         return services;
     }
 }

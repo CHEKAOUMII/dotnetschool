@@ -1,5 +1,6 @@
 // Ports main/auth/permissions.js (page registry + access checks) and the
 // top-bar stage switcher contract from js/sidebar.js (buildCycleSwitcherOptions).
+using System.Collections.Concurrent;
 using Pencil2.Application.Auth;
 
 namespace Pencil2.App.Navigation;
@@ -61,7 +62,9 @@ public sealed class PageRegistry
 
     private readonly Dictionary<string, PageDescriptor> _pages;
     private readonly IPageAccessStore? _store;
-    private readonly Dictionary<string, IReadOnlyList<string>> _overrideCache = new(StringComparer.OrdinalIgnoreCase);
+    // Async access checks may finish on a worker thread while the UI reads the
+    // cache through CanAccess/GetAllowedPages; the cache itself is thread-safe.
+    private readonly ConcurrentDictionary<string, IReadOnlyList<string>> _overrideCache = new(StringComparer.OrdinalIgnoreCase);
 
     public PageRegistry(IPageAccessStore? store = null)
     {
@@ -152,7 +155,7 @@ public sealed class PageRegistry
     {
         if (_store is not null && !_overrideCache.ContainsKey(pageId))
         {
-            var rows = await _store.GetPageRolesAsync(pageId, ct).ConfigureAwait(false);
+            var rows = await _store.GetPageRolesAsync(pageId, ct).ConfigureAwait(true);
             if (rows is not null)
             {
                 _overrideCache[pageId] = rows;

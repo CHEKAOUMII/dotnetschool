@@ -50,8 +50,8 @@ public static class AppComposition
                     return await db.UserCycleAccess.AsNoTracking().Where(a => a.UserId == userId)
                         .Select(a => a.CycleCode).ToListAsync().ConfigureAwait(false);
                 },
-                sp.GetRequiredService<ISchoolIdentityStore>(),
-                sp.GetRequiredService<IStudentRepository>(),
+                () => sp.GetRequiredService<ISchoolIdentityStore>(),
+                () => sp.GetRequiredService<IStudentRepository>(),
                 sp.GetService<TimeProvider>() ?? TimeProvider.System);
         });
         services.AddSingleton<IActorProvider>(sp => sp.GetRequiredService<AppSession>());
@@ -67,7 +67,8 @@ public static class AppComposition
         services.AddSingleton<IModuleAvailability, ModuleAvailability>();
         services.AddSingleton<StartupCoordinator>();
         services.AddSingleton<IFirstRunSetup, FirstRunSetupService>();
-        services.AddSingleton<IPageAccessStore, RepositoryPageAccessStore>();
+        services.AddSingleton<IPageAccessStore>(sp =>
+            new RepositoryPageAccessStore(() => sp.GetRequiredService<EfPageRoleAccessRepository>()));
 
         // Real, persistence-backed application services.
         services.AddTransient<StudentQueryService>();

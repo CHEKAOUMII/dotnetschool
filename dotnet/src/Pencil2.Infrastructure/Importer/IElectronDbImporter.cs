@@ -107,4 +107,11 @@ public interface IImportTarget
 public interface IElectronDbImporter
 {
     Task<ImportReport> ImportAsync(ImportOptions options, IImportTarget target, CancellationToken ct = default);
+
+    /// <summary>
+    /// Runs the import against a target created and owned by the importer. The
+    /// target is resolved from the service provider and disposed with the run,
+    /// so a transient target never lives in the root container.
+    /// </summary>
+    Task<ImportReport> ImportAsync(ImportOptions options, CancellationToken ct = default);
 }

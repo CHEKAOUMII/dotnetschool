@@ -86,7 +86,7 @@ public sealed class AppSessionTests
 
         // Date in October 2026 -> 2026/2027
         SettableTimeProvider clock = new(new DateTimeOffset(2026, 10, 10, 12, 0, 0, TimeSpan.Zero));
-        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), store, null, clock);
+        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), () => store, null, clock);
 
         await appSession.InitializeAfterLoginAsync();
 
@@ -108,7 +108,7 @@ public sealed class AppSessionTests
 
         // Date in March 2026 -> 2025/2026
         SettableTimeProvider clock = new(new DateTimeOffset(2026, 3, 15, 12, 0, 0, TimeSpan.Zero));
-        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), store, null, clock);
+        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), () => store, null, clock);
 
         await appSession.InitializeAfterLoginAsync();
 
@@ -129,7 +129,7 @@ public sealed class AppSessionTests
         };
 
         SettableTimeProvider clock = new(new DateTimeOffset(2026, 10, 10, 12, 0, 0, TimeSpan.Zero));
-        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), store, null, clock);
+        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), () => store, null, clock);
 
         await appSession.InitializeAfterLoginAsync();
 
@@ -149,7 +149,7 @@ public sealed class AppSessionTests
         };
 
         SettableTimeProvider clock = new(new DateTimeOffset(2026, 10, 10, 12, 0, 0, TimeSpan.Zero));
-        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), store, null, clock);
+        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), () => store, null, clock);
 
         await appSession.InitializeAfterLoginAsync();
 
@@ -169,7 +169,7 @@ public sealed class AppSessionTests
             Current = SchoolIdentity.Defaults with { SchoolYear = "2025/2026" }
         };
 
-        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), store);
+        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), () => store);
         ISchoolYearProvider provider = appSession;
 
         await provider.SetActiveAsync("2024/2025");
@@ -195,7 +195,7 @@ public sealed class AppSessionTests
             Current = SchoolIdentity.Defaults with { SchoolYear = "2025/2026" }
         };
 
-        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), store);
+        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), () => store);
         ISchoolYearProvider provider = appSession;
 
         await provider.SetActiveAsync("2024/2025");
@@ -285,7 +285,7 @@ public sealed class AppSessionTests
             Current = SchoolIdentity.Defaults with { SchoolYear = "2024/2025" }
         };
 
-        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), store);
+        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), () => store);
         await appSession.InitializeAfterLoginAsync();
         Assert.Equal("2024/2025", appSession.ActiveSchoolYear);
 
@@ -332,7 +332,7 @@ public sealed class AppSessionTests
 
         // Clock in 2026/2027: relative years ± 1 are 2025/2026, 2026/2027, 2027/2028
         SettableTimeProvider clock = new(new DateTimeOffset(2026, 10, 10, 12, 0, 0, TimeSpan.Zero));
-        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), store, repo, clock);
+        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), () => store, () => repo, clock);
 
         await appSession.InitializeAfterLoginAsync();
         ISchoolYearProvider provider = appSession;

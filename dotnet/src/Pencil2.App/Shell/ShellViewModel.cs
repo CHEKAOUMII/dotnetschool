@@ -18,6 +18,13 @@ public sealed class ToastItem(string message, MessageSeverity severity)
     public MessageSeverity Severity { get; } = severity;
 }
 
+/// <summary>
+/// One page activation, paired with the shell-owned token for that navigation.
+/// Starting the next navigation cancels the token, so a superseded page can stop
+/// its work and its late failure is not reported against the new page.
+/// </summary>
+public sealed record PageActivationRequest(IPageActivation Page, CancellationToken Token);
+
 public sealed class SidebarItem : ObservableObject
 {
     private bool _isActive;
@@ -101,6 +108,7 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
     private readonly IModuleAvailability _availability;
     private readonly DatabaseLifecycle? _databaseLifecycle;
     private readonly Dictionary<ToastItem, ITimer> _toastTimers = [];
+    private CancellationTokenSource? _activationCts;
     private string _role;
     private object? _currentContent;
     private string? _currentPageId;
@@ -146,9 +154,10 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         NavigateCommand = GuardedCommand<string>((pageId, ct) => NavigateAsync(pageId, ct));
         SwitchCycleCommand = GuardedCommand<string>((cycle, ct) => SwitchCycleAsync(cycle, ct));
         SwitchSchoolYearCommand = GuardedCommand<string>((year, ct) => SwitchSchoolYearAsync(year, ct));
-        ActivatePageCommand = GuardedCommand<IPageActivation>(
-            (page, ct) => ActivatePageAsync(page, ct),
-            options: AsyncRelayCommandOptions.AllowConcurrentExecutions);
+        // No AllowConcurrentExecutions: the next activation supersedes the
+        // previous one through its navigation token instead of queueing.
+        ActivatePageCommand = GuardedCommand<PageActivationRequest>(
+            (request, _) => ActivatePageAsync(request));
         RefreshSchoolYearsCommand = GuardedCommand(ct => LoadSchoolYearsAsync(ct));
         ToggleThemeCommand = GuardedSyncCommand(() =>
         {
@@ -231,7 +240,7 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
 
     public IAsyncRelayCommand<string> SwitchSchoolYearCommand { get; }
 
-    public IAsyncRelayCommand<IPageActivation> ActivatePageCommand { get; }
+    public IAsyncRelayCommand<PageActivationRequest> ActivatePageCommand { get; }
 
     public IAsyncRelayCommand RefreshSchoolYearsCommand { get; }
 
@@ -424,7 +433,7 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         }
     }
 
-    public void Dispose()
+    public override void Dispose()
     {
         _navigation.Navigated -= OnNavigated;
         _messages.ToastRaised -= OnToastRaised;
@@ -439,6 +448,10 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         }
 
         _toastTimers.Clear();
+        _activationCts?.Cancel();
+        _activationCts?.Dispose();
+        _activationCts = null;
+        base.Dispose();
     }
 
     private void OnActiveSchoolYearChanged(string newYear)
@@ -451,11 +464,30 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         RefreshSchoolYearsCommand.Execute(null);
     }
 
-    /// <summary>D-RF8: page loading is normal database work and takes the shared side.</summary>
-    private Task ActivatePageAsync(IPageActivation page, CancellationToken ct) =>
-        _databaseLifecycle is null
-            ? page.ActivateAsync(ct)
-            : _databaseLifecycle.RunSharedAsync(token => page.ActivateAsync(token), ct);
+    /// <summary>
+    /// D-RF8: page loading is normal database work and takes the shared side.
+    /// A failure of a page that navigation already superseded is dropped: the
+    /// user has moved on, so an error toast about the old page would be wrong.
+    /// </summary>
+    private async Task ActivatePageAsync(PageActivationRequest request)
+    {
+        try
+        {
+            if (_databaseLifecycle is null)
+            {
+                await request.Page.ActivateAsync(request.Token).ConfigureAwait(true);
+            }
+            else
+            {
+                await _databaseLifecycle.RunSharedAsync(
+                    token => request.Page.ActivateAsync(token), request.Token).ConfigureAwait(true);
+            }
+        }
+        catch (Exception) when (request.Token.IsCancellationRequested)
+        {
+            // Superseded navigation: the page is no longer on screen.
+        }
+    }
 
     private async Task NavigateAsync(string? pageId, CancellationToken ct = default)
     {
@@ -487,12 +519,17 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
 
     private void OnNavigated(object? sender, string pageId)
     {
+        // Cancel before starting the next page so exactly one activation at a
+        // time owns the shell's navigation token.
+        _activationCts?.Cancel();
+        _activationCts?.Dispose();
+        _activationCts = new CancellationTokenSource();
         CurrentPageId = pageId;
         UpdateActiveItem();
         CurrentContent = _navigation.CurrentViewModel;
         if (CurrentContent is IPageActivation page)
         {
-            ActivatePageCommand.Execute(page);
+            ActivatePageCommand.Execute(new PageActivationRequest(page, _activationCts.Token));
         }
     }
 

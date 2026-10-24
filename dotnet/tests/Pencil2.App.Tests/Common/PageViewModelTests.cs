@@ -55,6 +55,20 @@ public sealed class PageViewModelTests
     }
 
     [Fact]
+    public void DisposeCancelsThePageToken()
+    {
+        TestPageViewModel vm = new(new RecordingErrorSink());
+        CancellationToken token = vm.TestPageToken;
+        Assert.False(token.IsCancellationRequested);
+
+        vm.Dispose();
+        Assert.True(token.IsCancellationRequested);
+
+        // Navigation may dispose a page more than once; the second call is a no-op.
+        vm.Dispose();
+    }
+
+    [Fact]
     public void ReportErrorDelegatesToSink()
     {
         RecordingErrorSink sink = new();
@@ -125,8 +139,10 @@ public sealed class PageViewModelTests
         Assert.False(vm.IsBusy);
     }
 
-    private sealed class TestPageViewModel(ICommandErrorSink sink) : PageViewModel(sink)
+    private sealed class TestPageViewModel(ICommandErrorSink sink) : PageViewModel(sink), IDisposable
     {
+        public CancellationToken TestPageToken => PageToken;
+
         public IAsyncRelayCommand Run(Func<CancellationToken, Task> body) => GuardedCommand(body);
         public IRelayCommand RunSync(Action body, Func<bool>? canExecute = null) => GuardedSyncCommand(body, canExecute);
         public IRelayCommand<T> RunSync<T>(Action<T?> body, Predicate<T?>? canExecute = null) => GuardedSyncCommand<T>(body, canExecute);

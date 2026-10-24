@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
 using Pencil2.Infrastructure.Encryption;
 
 namespace Pencil2.Infrastructure.Importer;
@@ -16,13 +17,18 @@ public sealed class ElectronDbImporter : IElectronDbImporter
     private static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
 
     private readonly TimeProvider _clock;
+    private readonly IServiceProvider? _services;
 
     public ElectronDbImporter(TimeProvider clock) : this(clock, null) { }
 
-    public ElectronDbImporter(TimeProvider clock, LookupResolve.ILookupResolveStage? resolveStage)
+    public ElectronDbImporter(
+        TimeProvider clock,
+        LookupResolve.ILookupResolveStage? resolveStage = null,
+        IServiceProvider? services = null)
     {
         _clock = clock;
         ResolveStage = resolveStage;
+        _services = services;
     }
 
     // RESOLVE-2B-START (step 2b owns this block: C5 resolve-stage hook)
@@ -50,6 +56,15 @@ public sealed class ElectronDbImporter : IElectronDbImporter
             await target.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
             throw;
         }
+    }
+
+    public async Task<ImportReport> ImportAsync(ImportOptions options, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        IServiceProvider services = _services
+            ?? throw new InvalidOperationException("This importer has no service provider to create an import target.");
+        await using SqliteImportTarget target = ActivatorUtilities.CreateInstance<SqliteImportTarget>(services);
+        return await ImportAsync(options, target, ct).ConfigureAwait(false);
     }
 
     private async Task<ImportReport> ImportCoreAsync(

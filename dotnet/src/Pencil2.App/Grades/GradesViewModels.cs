@@ -157,7 +157,11 @@ public sealed class GradesSheetsViewModel : PageViewModel, IDisposable
         }
     }
 
-    public void Dispose() => loadCts?.Cancel();
+    public override void Dispose()
+    {
+        loadCts?.Cancel();
+        base.Dispose();
+    }
 }
 
 public sealed class StudentResultRow

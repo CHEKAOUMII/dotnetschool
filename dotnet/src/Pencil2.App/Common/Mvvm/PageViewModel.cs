@@ -14,16 +14,35 @@ namespace Pencil2.App.Common.Mvvm;
 /// exceptions to <see cref="ICommandErrorSink"/> and always releases the busy
 /// state, so a failed command is executable again.
 /// </summary>
-public abstract class PageViewModel : ObservableObject, IDirtyAware
+public abstract class PageViewModel : ObservableObject, IDirtyAware, IDisposable
 {
     private readonly ICommandErrorSink _errorSink;
+    private readonly CancellationTokenSource _pageCts = new();
     private int _busyCount;
     private bool _isDirty;
+    private bool _disposed;
 
     protected PageViewModel(ICommandErrorSink errorSink) =>
         _errorSink = errorSink ?? throw new ArgumentNullException(nameof(errorSink));
 
+    /// <summary>Cancelled when the shell discards this page; long-running page work can observe it.</summary>
+    protected CancellationToken PageToken => _pageCts.Token;
+
     public bool IsBusy => _busyCount > 0;
+
+    /// <summary>Cancels <see cref="PageToken"/> and releases it. Safe to call more than once.</summary>
+    public virtual void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _pageCts.Cancel();
+        _pageCts.Dispose();
+        GC.SuppressFinalize(this);
+    }
 
     public bool IsDirty
     {

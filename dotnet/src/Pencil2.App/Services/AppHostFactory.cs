@@ -51,6 +51,9 @@ public static class AppHostFactory
 
         var host = Host.CreateDefaultBuilder(args)
             .ConfigureAppConfiguration(config => config.AddJsonFile("appsettings.json", optional: true, reloadOnChange: true))
+            // N16: fail at startup, in every environment, when the graph is
+            // incomplete or a singleton captures a scoped service.
+            .UseDefaultServiceProvider((_, options) => ConfigureProviderValidation(options))
             .UseSerilog((context, services, logger) =>
             {
                 // M8: the log folder follows the configured DbPath instead of
@@ -71,6 +74,14 @@ public static class AppHostFactory
             .Build();
 
         return host;
+    }
+
+    /// <summary>Provider validation is mandatory, so a broken graph never waits for the first navigation.</summary>
+    internal static void ConfigureProviderValidation(ServiceProviderOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        options.ValidateOnBuild = true;
+        options.ValidateScopes = true;
     }
 
     /// <summary>

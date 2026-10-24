@@ -1121,7 +1121,7 @@ public sealed class StageRulesViewModel : PageViewModel, IDisposable, IPageActiv
         return scope.Length == 0 ? subject : $"{subject} — {scope}";
     }
 
-    public void Dispose()
+    public override void Dispose()
     {
         if (ActiveEdit is not null)
         {
@@ -1131,5 +1131,6 @@ public sealed class StageRulesViewModel : PageViewModel, IDisposable, IPageActiv
         loadCts?.Cancel();
         loadCts?.Dispose();
         loadCts = null;
+        base.Dispose();
     }
 }

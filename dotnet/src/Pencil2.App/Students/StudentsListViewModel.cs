@@ -348,7 +348,11 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
         IsBusy ? Task.CompletedTask : LoadAsync(ct);
 
     /// <summary>Cancels a pending debounced search. The shell disposes pages on navigation.</summary>
-    public void Dispose() => _searchDebouncer.Dispose();
+    public override void Dispose()
+    {
+        _searchDebouncer.Dispose();
+        base.Dispose();
+    }
 
     /// <summary>Initial load: restores persisted filters, loads the roster, renders page 1.</summary>
     public async Task LoadAsync(CancellationToken ct = default)
