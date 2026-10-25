@@ -91,8 +91,16 @@ public sealed class DatabaseLifecycleTests
         }, CancellationToken.None);
 
         await entered.Task;
-        Task<IAsyncDisposable> writer = Task.Run(() => lifecycle.EnterExclusiveAsync(CancellationToken.None));
-        await Task.Delay(50);
+        // Task 22: a signal replaces the sleep; the nested shared work below is
+        // re-entrant, so it runs inline regardless of when the writer parks.
+        var writerStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<IAsyncDisposable> writer = Task.Run(async () =>
+        {
+            writerStarted.SetResult();
+            return await lifecycle.EnterExclusiveAsync(CancellationToken.None);
+        });
+        await writerStarted.Task;
+        await Task.Yield();
 
         release.SetResult();
         await flow.WaitAsync(TimeSpan.FromSeconds(5));

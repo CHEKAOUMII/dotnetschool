@@ -1,13 +1,14 @@
 // M6 teacher + cycle-affiliation entities.
 // Spec: main/repos/teacher-affiliations.js, main/teachers/identity.js, main/ipc/staff.js.
-// NOTE: should derive from the shared AuditableEntity (data-security-core package)
-// once that package lands; timestamps are declared explicitly until then.
+// Teachers are core records: soft delete + audit go through AuditableEntity/IAudited
+// (global filter + AuditSaveChangesInterceptor), never an explicit IsDeleted column.
+
+using Pencil2.Domain.Common;
 
 namespace Pencil2.Domain.Teachers;
 
-public sealed class Teacher
+public sealed class Teacher : AuditableEntity, IAudited
 {
-    public int Id { get; set; }
     public string SchoolYear { get; set; } = string.Empty;
     public string FullName { get; set; } = string.Empty;
     public string? Ppr { get; set; }
@@ -15,9 +16,6 @@ public sealed class Teacher
     public string? FunctionCode { get; set; }
     public string? Phone { get; set; }
     public string? Email { get; set; }
-    public DateTime CreatedAt { get; set; }
-    public DateTime UpdatedAt { get; set; }
-    public DateTime? DeletedAt { get; set; }
 
     // Staff-list columns (§5.2, schema.final.sql `teachers` L926-968).
     // Dates stay TEXT-shaped strings for legacy parity; display only.

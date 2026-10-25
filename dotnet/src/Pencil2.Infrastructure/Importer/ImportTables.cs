@@ -72,6 +72,7 @@ public static class ImportTables
         "inspectors",
         "staff_attendance",
         "compensation_tracking",
+        "support_sessions",
         "school_events",
         "system_tags",
         "system_tags_v3",
@@ -80,14 +81,15 @@ public static class ImportTables
         "system_logs",
     };
 
-    /// <summary>Source tables that must never be imported (§7 DROP set).</summary>
+    /// <summary>Source tables that must never be imported (§7 DROP set). support_sessions
+    /// left the set (Q7): the performance page reads it from the imported copy.</summary>
     public static readonly IReadOnlySet<string> DropTables = new HashSet<string>(StringComparer.Ordinal)
     {
         "sync_outbox", "sync_id_map", "sync_config", "sync_pull_state",
         "sync_quarantine", "sync_snapshots", "sync_conflicts",
         "owner_sync_outbox", "owner_sync_state",
         "licenses", "license_activations", "linked_devices", "device_otp",
-        "support_sessions", "schema_migrations",
+        "schema_migrations",
         "students_new", "student_movements_quarantine",
         "login_attempts",
     };
@@ -103,12 +105,15 @@ public static class ImportTables
     /// Source-to-target table renames (step-2a cycles decision: ADOPT rows, new
     /// name). The legacy institution_cycles rows migrate into the cycles master;
     /// seed_profile_version_hint and the surrogate id do not carry over (profile
-    /// bindings live in cycle_profile_assignments).
+    /// bindings live in cycle_profile_assignments). system_tags_v3 is the transient
+    /// name the legacy 2026-04 tags migration uses before renaming the table back
+    /// to system_tags; older sources carrying it write the same v3-shaped columns.
     /// </summary>
     public static readonly IReadOnlyDictionary<string, string> TargetTableOverrides =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["institution_cycles"] = "cycles",
+            ["system_tags_v3"] = "system_tags",
         };
 
     /// <summary>Source-to-target column renames, keyed by (source table, source column).</summary>

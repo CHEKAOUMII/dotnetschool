@@ -400,8 +400,120 @@ Dated entries; G0 approval pending. Numbers D-001… are discovery-local.
   implements with 500-key chunked `IN` queries), and `WithOwner` returns a copy instead of mutating the caller's rows, so
   a failed replace leaves both the stored year and the submitted objects untouched. `CorrespondenceService.SaveAsync`
   binds its letter the same way, and the id fallback now filters the student by the letter's school year.
+- D-RF23 (Task 15, backfilled): Navigation cancellation and UI-thread affinity. The shell owns one
+  `CancellationTokenSource` per navigation; `OnNavigated` cancels the superseded page's activation before the next one
+  starts and passes the token into `ActivateAsync`, and a superseded page's late failure is swallowed instead of toasting.
+  `ActivatePageCommand` is cancel-then-run instead of `AllowConcurrentExecutions`, `PageViewModel.PageToken` is cancelled
+  on `Dispose`, `WpfMessageService.Toast` marshals through the dispatcher, and `PageRegistry._overrideCache` is a
+  `ConcurrentDictionary` with `ConfigureAwait(true)` on the async lazy path (N12/N13).
+- D-RF24 (Task 16, backfilled): DI validation is mandatory in every environment.
+  `UseDefaultServiceProvider(ValidateOnBuild + ValidateScopes)` has no Debug/Release branch; singletons that need
+  transient stores (`AppSession`, `RepositoryPageAccessStore`) take `Func<T>` factories, and the Electron importer creates
+  its `SqliteImportTarget` through `ActivatorUtilities` and owns it with `await using` instead of a root registration.
+  `CompositionTests` builds the production host with validation on and resolves every registered page view-model (N16).
+- D-RF25 (Task 19, backfilled): Preview staging is server-side and one commit is allowed per token. `ImportStageStore`
+  (singleton) holds the opaque `ImportStageToken`, source path plus SHA-256, rows, review, bound context, 30-minute
+  expiry and status; the token never carries rows. `Claim` is atomic; a committed or committing token returns
+  `ALREADY_COMMITTED`, an unknown/expired one `STAGE_EXPIRED`, a changed source `SOURCE_CHANGED`, and a failed commit
+  releases the claim so the caller may retry. `CommitAsync(token)` re-checks the hash, re-runs the validator inside the
+  commit unit and passes only rows the fresh review accepts. Readers stay `IReadOnlyList<ImportRow>` for now (plan
+  follow-up note); the store's `MarkCommitted` was renamed `Complete` because the authorization architecture test
+  classifies public `Mark*` methods as write services (N18).
+- D-RF26 (Task 20, backfilled): Importer durability and throughput. Unresolved-reference rows are flushed on the target's
+  own connection and transaction before `CommitAsync` (`IImportTarget.WriteUnresolvedAsync`), so a failed worklist flush
+  rolls back the whole import. `BeginTableAsync` builds and `Prepare()`s one upsert plus one probe per natural key and
+  per-row work only assigns parameters; timestamp rejects read the legacy key from the reader ordinal, and the source
+  connection no longer uses `SqliteCacheMode.Shared`. The benchmark asserts on prepared-command counts, never elapsed
+  time (N20).
+- D-RF27 (Task 6, backfilled): The import pipeline boundary is explicit. `ImportPipeline` builds the effective context
+  from `IActorProvider` (`RequireCycle` and `actor.UserId`) and refuses a caller-supplied value that differs with
+  `AuthorizationException(Forbidden)`. Only expected failures are caught (`UserFacingException`, IO/format errors the
+  readers normalize to `InvalidDataException`); `OperationCanceledException` and everything else propagate — database
+  failures are classified in App through `DbFailureClassifier` on the presenter path. `StudentsCommitter` rejects a code
+  that normalizes to empty with `CODE_REQUIRED` at the real `RowNumber`, which now flows through `StudentBulkUpsert`
+  (P1.5/P2.8).
+- D-RF28 (Task 7, backfilled): Error contract, phase 1. `AuthorizationException` messages are empty; the resx keys
+  `Errors.AUTH_REQUIRED`, `Errors.FORBIDDEN` and `Errors.CYCLE_REQUIRED` (Arabic and French) resolve through
+  `ErrorPresenter` via `ILocalizer.TryGetString`, falling back to `Message` only when no key exists.
+  `ImportFailure.Details` carries a localized reference to a logged error id and never exception text, and
+  `NoRawExceptionMessagesInUserFacingRecords` scans App, Application and Infrastructure for `.Message` flowing into
+  user-facing records (P1.6/D-RF11).
+- D-RF29: The SQLCipher rekey runs inside the lifecycle gate. The promote path (pre-rotation backup, rekey, key-source
+  provision) is wrapped by `GatedDatabaseKeySlot` on the exclusive side of `DatabaseLifecycle`, and
+  `FirstRunSetupService.ConfirmRecoveryKeySavedAsync` holds one exclusive section across its backup and
+  `ConfirmRecoveryKey`; the gated backup inside re-enters the held exclusive side inline. A concurrent page load can no
+  longer race the rekey during an admin password reset or recovery-key confirmation (extends D-RF16/D-RF19).
+- D-RF30 (Task 21): Audit retention and diff-only rows. `Modified` audit rows (including soft deletes and restores)
+  store only the changed columns plus every key column in Before/After; `Created`/hard-`Deleted` rows keep the full
+  snapshot. `AuditRetentionService` deletes `audit_log` rows older than the `systemLogsRetentionDays` cutoff (default
+  730 days, unset or invalid falls back to 730) in 500-row chunks inside one transaction and records itself as exactly
+  one `Purged` row carrying the deleted count — the one allowlisted bulk delete (`BulkWriteAllowlistTests`, D-RF9).
+  App starts the purge once after startup on the shared side of the gate; a failure is logged and never blocks the app.
+- D-RF31 (Task 22): Deterministic timing tests. `Debouncer` and `ShutdownCoordinator` take a `TimeProvider` (default
+  `TimeProvider.System`; the shutdown timeout runs on `AwaitBoundedAsync` over `Task.Delay(timeout, provider)`), the
+  two list view-models pass it to their debouncers and expose the pending debounce task, and
+  `Microsoft.Extensions.TimeProvider.Testing` is pinned in `Directory.Packages.props` (10.0.0, the only 10.0-band
+  release, matching the other `Microsoft.Extensions.*` pins). The real-time sleeps in the debounce, shutdown, lifecycle,
+  dashboard and shell tests were replaced with `FakeTimeProvider.Advance`, exposed command tasks or start signals, and
+  `TaskDelayAllowlistTests` bans literal-argument `Task.Delay(` in every test project (allowlist empty; P2.5).
 
+## Staff/students reconstruction decisions (D-A…D-E)
 
+- D-A: Phase 1a adds `0003_TeachersStaff` instead of regenerating `0001_Baseline` as the plan's default M1
+  suggested. `0002` already exists and dev databases are on it, so a regenerated baseline would force a reset for
+  no benefit; the plan explicitly allows the additive variant (`0002_MasterData`/`0003_StaffTransactions`). `0003`
+  creates only `teachers` and the additive chain stays open for the Phase 1b staff-transaction tables.
+- D-B: Whether the staff module keeps a check-in/out view or models daily absence/late ownership (plan Q1) is an
+  owner decision. It gates only the Milestone 2 `staff-attendance` rebuild; Phase 1a does not ship
+  `staff_attendance`, `compensation_tracking`, `system_tags`, `support_sessions` or grades teacher identity.
+- D-C: Affiliation cycle rules are asymmetric. `IsKnownCycle` accepts a soft-deleted cycle row
+  (`IgnoreQueryFilters`), so historical affiliations whose cycle was retired stay addressable; `IsInstitutionCycle`
+  requires an existing, active, non-deleted cycle row, so a new manual affiliation cannot target a deleted or
+  inactive cycle. Imported ministry affiliations still pass through the same service contract.
+- D-D: `Teacher` is audited and soft-deleted through the shared machinery: it derives from `AuditableEntity` and
+  implements `IAudited`, the duplicate `Id`/`CreatedAt`/`UpdatedAt`/`DeletedAt` declarations are removed, the
+  global filter excludes deleted rows and the interceptor stamps the `Deleted` audit row. Mapping:
+  `FunctionCode` -> legacy `source_function_code`, `school_year` indexed, and a partial unique index on
+  `(ppr, school_year)` filtered by `ppr IS NOT NULL AND ppr <> '' AND deleted_at IS NULL` so a re-added PPR does
+  not collide with a soft-deleted teacher. Unmapped legacy columns (`diploma_*`, `seniority_*`,
+  `echelon_date`, `titularization_date`, `total_hours`, `overtime_hours`, `num_classes`,
+  `source_assignment_mode`, `source_cycle_code`, `source_updated_at`, `source_activity_json`) are reported as
+  `DroppedColumns`; `is_assigned` is target-only. `TeacherCycleAffiliation` is intentionally not
+  `ISoftDeletable`/`IAudited`: a manual removal is a real DELETE and `IAffiliationRepository.AuditAsync` writes one
+  explicit `AuditLogEntry` (`EntityType = "TeacherCycleAffiliation"`, `Reason` = operation kind, both cycles in
+  `AfterJson`, `Action = Updated`) inside the same unit. The affiliation port/service are async and take
+  `IUnitOfWork`.
+- D-E: A `0002` database can already hold `teacher_teaching_assignments`, `teacher_cycle_affiliations` and
+  `teacher_aliases` rows whose `teacher_id` has no `teachers` row, because those FKs were deferred and not yet
+  enforced. `0003` repairs them before adding the three Restrict FKs by inserting one placeholder teacher per
+  orphan id (`full_name = 'أستاذ مستورد #<id>'`, newest available `school_year`); a later Electron import upserts
+  the placeholder with real data. Without the repair SQLite's `foreign_key_check`/table rebuild would fail the
+  migration on an existing database.
 
+## Staff-section rebuild decisions (2026-10-25)
 
+Recorded for `staff-section-rebuild-plan.md` (the six «تدبير الموظفين» pages). Defaults follow the governing
+principle: preserve legacy behavior so counts match legacy/imported databases; fixes ship behind settings, off
+by default, tested in both modes.
 
+- **D-P (Q4 print):** the four printable pages (teachers grouped by specialty, compensation list, daily report with
+  signature block, performance report) print through the existing FlowDocument `PrintPreviewService` path — native
+  RTL, no new package. `IReportRenderer`/QuestPDF stays out of scope for this section.
+- **Q1:** the old check-in/check-out `StaffView`/`StaffViewModel` is retired (deleted with its tests); the
+  `staff-attendance` key is repointed to the new absence/late-records `StaffAttendanceView`.
+- **Q2:** `teachers-absence` stays out of the sidebar (matches legacy).
+- **Q3:** the interim read-only `timetable_data` store (one JSON copy per school year) feeds
+  `JsonStaffTimetableReader` for pages 4–6 until the timetable module lands; the shared no-timetable banner
+  (`Staff.NoTimetable`) makes the reduced output explicit.
+- **Q5:** inspector and staff-attendance deletes are soft delete + audit (PF-1/PF-6), not legacy hard delete.
+- **Q6:** teacher identity on grades = nullable `teacher_id`/`teacher_name` columns on `grades`, populated from the
+  Electron import (legacy-faithful); deriving from teaching assignments was rejected as ambiguous.
+- **Q7:** `support_sessions` is imported (removed from the drop list) as a read-only copy for the performance page.
+- **Q8 (D1 charts):** custom chart controls in `Pencil2.UI` (bar, grouped bar, doughnut, radar) — no new NuGet
+  dependency, full RTL/theme control.
+- **Q9:** the performance page keeps legacy "no cycle filter" on teachers/tags/compensation (grades ARE
+  cycle-scoped); revisit behind a setting if the owner asks.
+
+Migration shape follows D-A (additive): `0004_Inspectors`, `0005_StaffOperations`, `0006_TimetableData`,
+`0007_PerformanceInputs`; column lists verified against `schema.final.sql` (inspectors L236, staff_attendance
+L471, compensation_tracking L33, system_tags_v3 L844, support_sessions L705, timetable_data L986).

@@ -23,6 +23,10 @@ public sealed class GradesResultsViewModelTests
             string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<GradeRecord>>(Array.Empty<GradeRecord>());
 
+        public Task<IReadOnlyList<GradeRecord>> ListByYearAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<GradeRecord>>(Array.Empty<GradeRecord>());
+
         public Task<IReadOnlyList<GradeRecord>> ListZeroGradesAsync(
             GradeFilter filter, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<GradeRecord>>(Array.Empty<GradeRecord>());

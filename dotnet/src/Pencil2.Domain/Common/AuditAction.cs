@@ -9,4 +9,7 @@ public enum AuditAction
     Deleted = 2,
     Restored = 3,
     Imported = 4,
+
+    /// <summary>Task 21 / D-RF9: one row per retention purge, recording the deleted count.</summary>
+    Purged = 5,
 }

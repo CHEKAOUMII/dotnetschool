@@ -33,6 +33,14 @@ public interface IGradeStore
     Task<GradePage> ListAsync(GradeFilter filter, CancellationToken ct = default);
     Task<IReadOnlyList<GradeRecord>> ListByStudentAsync(
         string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default);
+
+    /// <summary>
+    /// Unpaged live rows for one (schoolYear, cycleCode) in the legacy
+    /// <c>listByYear</c> order (section, student_code, subject, semester) — the
+    /// teacher-performance page's input (plan §5.7 step 0; Q6).
+    /// </summary>
+    Task<IReadOnlyList<GradeRecord>> ListByYearAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default);
     Task<IReadOnlyList<GradeRecord>> ListZeroGradesAsync(GradeFilter filter, CancellationToken ct = default);
     Task SaveAsync(GradeRecord record, string? actor, CancellationToken ct = default);
 

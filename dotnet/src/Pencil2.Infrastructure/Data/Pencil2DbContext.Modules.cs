@@ -5,6 +5,7 @@ using Pencil2.Domain.Absences;
 using Pencil2.Domain.Identity;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Students;
+using Pencil2.Domain.Teachers;
 
 namespace Pencil2.Infrastructure.Data;
 
@@ -45,6 +46,21 @@ public sealed partial class Pencil2DbContext
     #endregion
     #endregion
 
+    #region MODEL3 (step 3 owns this region)
+    public DbSet<Teacher> Teachers => Set<Teacher>();
+    public DbSet<TeacherCycleAffiliation> TeacherCycleAffiliations => Set<TeacherCycleAffiliation>();
+    #endregion
+
+    #region STAFF-REBUILD (staff-section rebuild plan §4.1: inspectors, staff operations,
+    // timetable copy, performance inputs)
+    public DbSet<Inspector> Inspectors => Set<Inspector>();
+    public DbSet<StaffAttendanceRecord> StaffAttendanceRecords => Set<StaffAttendanceRecord>();
+    public DbSet<CompensationSession> CompensationSessions => Set<CompensationSession>();
+    public DbSet<SystemTag> SystemTags => Set<SystemTag>();
+    public DbSet<TimetableDataRow> TimetableData => Set<TimetableDataRow>();
+    public DbSet<SupportSession> SupportSessions => Set<SupportSession>();
+    #endregion
+
     static partial void ConfigureModuleEntities(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfiguration(new StudentEntityConfiguration());
@@ -81,6 +97,7 @@ public sealed partial class Pencil2DbContext
         #endregion
         #endregion
         #region MODEL3 (step 3 owns this region)
+        modelBuilder.ApplyConfiguration(new TeacherEntityConfiguration());
         modelBuilder.ApplyConfiguration(new StudentLookupIndexConfiguration());
         modelBuilder.ApplyConfiguration(new AbsenceLookupIndexConfiguration());
         modelBuilder.ApplyConfiguration(new CorrespondenceLookupIndexConfiguration());
@@ -88,6 +105,7 @@ public sealed partial class Pencil2DbContext
         modelBuilder.ApplyConfiguration(new GradeLookupConfiguration());
         modelBuilder.ApplyConfiguration(new TeacherAssignmentLookupConfiguration());
         modelBuilder.ApplyConfiguration(new TeacherAffiliationLookupConfiguration());
+        modelBuilder.ApplyConfiguration(new TeacherAliasLookupConfiguration());
         modelBuilder.ApplyConfiguration(new CoefficientRuleLookupConfiguration());
         modelBuilder.ApplyConfiguration(new ExamCountRuleLookupConfiguration());
         modelBuilder.ApplyConfiguration(new SubjectWeightRuleLookupConfiguration());
@@ -96,6 +114,15 @@ public sealed partial class Pencil2DbContext
         modelBuilder.ApplyConfiguration(new SubjectAliasLookupConfiguration());
         modelBuilder.ApplyConfiguration(new UserCycleAccessLookupConfiguration());
         modelBuilder.ApplyConfiguration(new CycleProfileAssignmentLookupConfiguration());
+        #endregion
+        #region STAFF-REBUILD (staff-section rebuild plan §4.1)
+        modelBuilder.ApplyConfiguration(new InspectorEntityConfiguration());
+        modelBuilder.ApplyConfiguration(new StaffAttendanceRecordEntityConfiguration());
+        modelBuilder.ApplyConfiguration(new CompensationSessionEntityConfiguration());
+        modelBuilder.ApplyConfiguration(new SystemTagEntityConfiguration());
+        modelBuilder.ApplyConfiguration(new TimetableDataRowEntityConfiguration());
+        modelBuilder.ApplyConfiguration(new SupportSessionEntityConfiguration());
+        modelBuilder.ApplyConfiguration(new GradeTeacherIdentityConfiguration());
         #endregion
         modelBuilder.ApplyUtcTextConventions();
     }

@@ -5,6 +5,7 @@ using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Services;
 using Pencil2.App.Teachers;
 using Pencil2.App.Tests.TestDoubles;
+using Pencil2.Application.Data;
 using Pencil2.Application.Teachers;
 using Pencil2.Domain.Teachers;
 using Xunit;
@@ -41,6 +42,15 @@ public sealed class TeacherDetailEditTests
         public int SoftDeleteByYear(string schoolYear, CancellationToken ct = default) => 0;
     }
 
+    private sealed class StubUnitOfWork : IUnitOfWork
+    {
+        public Task ExecuteAsync(Func<CancellationToken, Task> work, CancellationToken ct = default) =>
+            work(ct);
+
+        public Task<T> ExecuteAsync<T>(
+            Func<CancellationToken, Task<T>> work, CancellationToken ct = default) => work(ct);
+    }
+
     private sealed class FakeAffiliationRepository : IAffiliationRepository
     {
         private readonly FakeTeacherRepository _teachers;
@@ -50,24 +60,31 @@ public sealed class TeacherDetailEditTests
 
         public void Seed(TeacherCycleAffiliation row) => _rows.Add(row);
 
-        public TeacherCycleAffiliation? Find(int teacherId, string schoolYear, string cycleCode,
-            CancellationToken ct = default) => _rows.FirstOrDefault(a =>
-            a.TeacherId == teacherId && a.SchoolYear == schoolYear && a.CycleCode == cycleCode);
+        private TeacherCycleAffiliation? FindRow(int teacherId, string schoolYear, string cycleCode) =>
+            _rows.FirstOrDefault(a =>
+                a.TeacherId == teacherId && a.SchoolYear == schoolYear && a.CycleCode == cycleCode);
 
-        public IReadOnlyList<TeacherCycleAffiliation> ListForTeacher(int teacherId, string schoolYear,
-            CancellationToken ct = default) => _rows
-            .Where(a => a.TeacherId == teacherId && a.SchoolYear == schoolYear).ToList();
+        public Task<TeacherCycleAffiliation?> FindAsync(int teacherId, string schoolYear,
+            string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult(FindRow(teacherId, schoolYear, cycleCode));
 
-        public Teacher? FindTeacher(int teacherId, CancellationToken ct = default) =>
-            _teachers.Find(teacherId, ct);
+        public Task<IReadOnlyList<TeacherCycleAffiliation>> ListForTeacherAsync(
+            int teacherId, string schoolYear, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<TeacherCycleAffiliation>>(_rows
+                .Where(a => a.TeacherId == teacherId && a.SchoolYear == schoolYear).ToList());
 
-        public bool IsKnownCycle(string cycleCode) => cycleCode is "C1" or "C2";
+        public Task<Teacher?> FindTeacherAsync(int teacherId, CancellationToken ct = default) =>
+            Task.FromResult(_teachers.Find(teacherId, ct));
 
-        public bool IsInstitutionCycle(string cycleCode) => cycleCode is "C1" or "C2";
+        public Task<bool> IsKnownCycleAsync(string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult(cycleCode is "C1" or "C2");
 
-        public void Upsert(TeacherCycleAffiliation affiliation, CancellationToken ct = default)
+        public Task<bool> IsInstitutionCycleAsync(string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult(cycleCode is "C1" or "C2");
+
+        public Task UpsertAsync(TeacherCycleAffiliation affiliation, CancellationToken ct = default)
         {
-            var existing = Find(affiliation.TeacherId, affiliation.SchoolYear, affiliation.CycleCode, ct);
+            var existing = FindRow(affiliation.TeacherId, affiliation.SchoolYear, affiliation.CycleCode);
             if (existing is null)
             {
                 _rows.Add(affiliation);
@@ -79,22 +96,24 @@ public sealed class TeacherDetailEditTests
                 existing.Note = affiliation.Note;
                 existing.Reason = affiliation.Reason;
             }
+
+            return Task.CompletedTask;
         }
 
-        public void DeleteManual(int teacherId, string schoolYear, string cycleCode,
+        public Task DeleteManualAsync(int teacherId, string schoolYear, string cycleCode,
             CancellationToken ct = default)
         {
-            var existing = Find(teacherId, schoolYear, cycleCode, ct);
+            var existing = FindRow(teacherId, schoolYear, cycleCode);
             if (existing is not null)
             {
                 _rows.Remove(existing);
             }
+
+            return Task.CompletedTask;
         }
 
-        public void Audit(string kind, int teacherId, string schoolYear, string source,
-            IReadOnlyList<string> cycles, CancellationToken ct = default)
-        {
-        }
+        public Task AuditAsync(string kind, int teacherId, string schoolYear, string source,
+            IReadOnlyList<string> cycles, CancellationToken ct = default) => Task.CompletedTask;
     }
 
     private sealed class FakeMessages : IMessageService
@@ -148,7 +167,8 @@ public sealed class TeacherDetailEditTests
         FakeTeacherRepository teachers, FakeAffiliationRepository affiliations,
         IMessageService? messages = null) =>
         new(new TeacherService(teachers, TestActorProvider.Admin()), teachers, affiliations,
-            new AffiliationService(affiliations, TestActorProvider.Admin()), new RecordingErrorSink(), messages);
+            new AffiliationService(affiliations, TestActorProvider.Admin(), new StubUnitOfWork()),
+            new RecordingErrorSink(), messages);
 
     private static int SeedTeacher(FakeTeacherRepository repo, string name = "أحمد العلوي",
         string? functionCode = "E001") => repo.Add(new Teacher
@@ -352,7 +372,7 @@ public sealed class TeacherDetailEditTests
 
         Assert.False(removed);
         Assert.Empty(messages.Confirms);
-        Assert.NotNull(affiliations.Find(id, Year, "C1"));
+        Assert.NotNull(await affiliations.FindAsync(id, Year, "C1"));
         Assert.Contains("وزاري", vm.StatusMessage);
     }
 
@@ -376,7 +396,7 @@ public sealed class TeacherDetailEditTests
         Assert.True(removed);
         var confirm = Assert.Single(messages.Confirms);
         Assert.Equal(ConfirmType.Warning, confirm.Type);
-        Assert.Null(affiliations.Find(id, Year, "C2"));
+        Assert.Null(await affiliations.FindAsync(id, Year, "C2"));
         Assert.Empty(vm.AffiliationRows);
     }
 

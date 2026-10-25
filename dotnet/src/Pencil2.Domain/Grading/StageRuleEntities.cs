@@ -82,7 +82,10 @@ public sealed class CycleProfileAssignment
     public int? RuleSetId { get; set; }
 }
 
-/// <summary>Grade record (grades). 0–20 scale; soft-delete + audit per P0.18 policy.</summary>
+/// <summary>Grade record (grades). 0–20 scale; soft-delete + audit per P0.18 policy.
+/// Teacher identity (Q6 decision, plan §5.7 step 0): teacher_id/teacher_name columns on
+/// `grades`, populated from the Electron import; NULL for rows whose source DB predates
+/// the columns. The performance page reads the teacher from grade rows, legacy-faithful.</summary>
 public sealed class GradeRecord
 {
     public int Id { get; set; }
@@ -94,4 +97,6 @@ public sealed class GradeRecord
     public string Subject { get; set; } = string.Empty;
     public double? Grade { get; set; }
     public string? Semester { get; set; }
+    public int? TeacherId { get; set; }
+    public string? TeacherName { get; set; }
 }

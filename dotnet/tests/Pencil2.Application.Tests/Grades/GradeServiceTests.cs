@@ -94,6 +94,10 @@ public sealed class GradeServiceTests
             return Task.FromResult(new GradePage());
         }
 
+        public Task<IReadOnlyList<GradeRecord>> ListByYearAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<GradeRecord>>([]);
+
         public Task<IReadOnlyList<GradeRecord>> ListByStudentAsync(
             string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default)
         {

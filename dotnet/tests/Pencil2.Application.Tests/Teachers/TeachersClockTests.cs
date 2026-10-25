@@ -46,15 +46,9 @@ public sealed class TeachersClockTests
     {
         public Notification? Added { get; private set; }
 
-        public IReadOnlyList<Inspector> ListInspectors(string schoolYear, CancellationToken ct = default) => [];
-        public void UpsertInspector(Inspector inspector, CancellationToken ct = default) { }
-        public void DeleteInspector(int id, CancellationToken ct = default) { }
         public IReadOnlyList<SchoolEvent> ListEvents(string schoolYear, CancellationToken ct = default) => [];
         public void UpsertEvent(SchoolEvent schoolEvent, CancellationToken ct = default) { }
         public void DeleteEvent(int id, CancellationToken ct = default) { }
-        public IReadOnlyList<SystemTag> ListTags(CancellationToken ct = default) => [];
-        public void UpsertTag(SystemTag tag, CancellationToken ct = default) { }
-        public void DeleteTag(int id, CancellationToken ct = default) { }
         public IReadOnlyList<Notification> ListNotifications(bool unreadOnly, CancellationToken ct = default) => [];
 
         public void AddNotification(Notification notification, CancellationToken ct = default) =>

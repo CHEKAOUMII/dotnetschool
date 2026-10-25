@@ -12,11 +12,9 @@
 // Skipped matrix rows (deliberate — see the FK matrix in
 // docs/database-lookups-analysis.md): *.school_year (LAST with a no-go: the
 // school_years master stays unbuilt) and grades.(section, level) (open row,
-// recommendation: drop). teacher_aliases.teacher_id /
-// teacher_teaching_assignments.teacher_id -> teachers(id) are deferred: the
-// teachers module is unmapped, so no EF principal exists yet (scratch-tested
-// via FkMatrixTests scaffolding; TeacherAlias.TeacherId is int to match
-// Teachers.Teacher.Id when the FK lands).
+// recommendation: drop). The teacher-owned child rows now carry their
+// teachers(id) FK in production (Phase 1a): teacher_aliases,
+// teacher_cycle_affiliations and teacher_teaching_assignments all use Restrict.
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -109,6 +107,10 @@ public sealed class TeacherAssignmentLookupConfiguration : IEntityTypeConfigurat
         builder.HasIndex(e => new { e.TeacherId, e.SchoolYear });
 
         // --- STEP3-FK-BEGIN (owned by Step 3; keep at merge) ---
+        builder.HasOne<Teacher>().WithMany()
+            .HasForeignKey(e => e.TeacherId)
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<EducationLevel>().WithMany()
             .HasForeignKey(e => new { e.LevelCode, e.CycleCode })
             .HasPrincipalKey(l => new { l.LevelCode, l.CycleCode })
@@ -161,6 +163,10 @@ public sealed class TeacherAffiliationLookupConfiguration : IEntityTypeConfigura
         builder.HasIndex(e => new { e.TeacherId, e.SchoolYear, e.CycleCode }).IsUnique();
 
         // --- STEP3-FK-BEGIN (owned by Step 3; keep at merge) ---
+        builder.HasOne<Teacher>().WithMany()
+            .HasForeignKey(e => e.TeacherId)
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Cycle>().WithMany()
             .HasForeignKey(e => e.CycleCode)
             .HasPrincipalKey(c => c.Code)
@@ -168,6 +174,19 @@ public sealed class TeacherAffiliationLookupConfiguration : IEntityTypeConfigura
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(e => e.CycleCode);
         // --- STEP3-FK-END ---
+    }
+}
+
+public sealed class TeacherAliasLookupConfiguration : IEntityTypeConfiguration<TeacherAlias>
+{
+    public void Configure(EntityTypeBuilder<TeacherAlias> builder)
+    {
+        // Base table mapping is the step-2a TeacherAliasEntityConfiguration; this
+        // adds the deferred teacher FK now that the teachers module is mapped.
+        builder.HasOne<Teacher>().WithMany()
+            .HasForeignKey(e => e.TeacherId)
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
 

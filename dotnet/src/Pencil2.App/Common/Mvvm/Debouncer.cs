@@ -7,15 +7,17 @@ public sealed class Debouncer : IDisposable
 {
     private readonly TimeSpan _delay;
     private readonly Action<Exception> _onError;
+    private readonly TimeProvider _timeProvider;
     private CancellationTokenSource? _cts;
     private Task _pending = Task.CompletedTask;
     private bool _disposed;
 
-    public Debouncer(TimeSpan delay, Action<Exception>? onError = null)
+    public Debouncer(TimeSpan delay, Action<Exception>? onError = null, TimeProvider? timeProvider = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(delay, TimeSpan.Zero);
         _delay = delay;
         _onError = onError ?? (_ => { });
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     /// <summary>The most recent debounced operation (observable for tests/shutdown).</summary>
@@ -46,7 +48,7 @@ public sealed class Debouncer : IDisposable
     {
         try
         {
-            await Task.Delay(_delay, cts.Token).ConfigureAwait(true);
+            await Task.Delay(_delay, _timeProvider, cts.Token).ConfigureAwait(true);
             await action(cts.Token).ConfigureAwait(true);
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)

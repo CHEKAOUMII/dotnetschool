@@ -509,3 +509,18 @@ One commit per bullet:
 - Task 13 (`DatabaseKeyManager.cs:425`): a fault after the "promoted" step throws to a caller that is still running
   after the DB has been rekeyed, leaving its in-memory `DatabaseKeySource` stale. A real process crash restarts and
   unlocks normally; this only affects fault-injection/edge handling.
+- Review pass (2026-10-25, five-agent review): two singletons still capture transient stores —
+  `StartupCoordinator` holds `ISchoolIdentityStore` (`StartupCoordinator.cs:47`) and `FirstRunSetupService` holds
+  `IUserAdminStore` (`StartupCoordinator.cs:269`). Benign today (both stores lease per call); convert to `Func<T>`
+  alongside the Task 16 pattern when either is next touched.
+- Review pass: the login dummy hash hard-codes PBKDF2 600000 iterations independently of
+  `PasswordHasher.Pbkdf2Iterations` (`LoginService.cs:93`). Add a drift test or share the constant, so raising the
+  real iteration count cannot silently degrade the unknown-user timing equalization.
+- Review pass (Task 19): `ImportStageStore` purges expired stages only inside `Register`, so a *committed* stage's row
+  set stays in memory until the next preview; `PurgeExpired` also runs without the store gate, so it can race a claim
+  (a later claim would see `STAGE_EXPIRED` instead of `ALREADY_COMMITTED`). Cap or purge committed stages on a timer
+  if long sessions with large previews show memory pressure.
+- Review pass (Task 1): the converted stores take an optional `AmbientDbScope?` constructor parameter. DI always
+  injects the shared singleton, but a future manual construction that omits the argument silently gets an isolated
+  scope (a second connection inside a unit). Consider making the argument required, or asserting
+  `ReferenceEquals` with the DI scope in a composition test.

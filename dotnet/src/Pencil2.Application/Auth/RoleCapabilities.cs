@@ -202,6 +202,7 @@ public static class RoleCapabilities
         Capability.TeachersWrite,
         Capability.TeachersDelete,
         Capability.StaffWrite,
+        Capability.InspectorsWrite,
         Capability.ProfileWrite,
         Capability.OrientationWrite,
         Capability.ImportWrite,
@@ -307,6 +308,19 @@ public static class RoleCapabilities
             if (role != Roles.Viewer)
             {
                 Grant(role, Capability.StaffWrite);
+            }
+        }
+
+        // InspectorsWrite (rebuild plan §4.3): granted to the roles that can open the
+        // `inspectors` page (PageDefaults["inspectors"]) minus viewer — legacy write
+        // rule was "everyone but viewer" on a page only these roles can open, so the
+        // intersection is principal/supervisor/external-guardian. Mirrors the
+        // StaffWrite grant; admin/developer keep the bypass via EveryCapability.
+        foreach (string role in PageDefaults["inspectors"])
+        {
+            if (role != Roles.Viewer)
+            {
+                Grant(role, Capability.InspectorsWrite);
             }
         }
 

@@ -21,6 +21,8 @@ public sealed class DbContextLeaseAllowlistTests
             "The Electron importer target owns its context and transaction by design.",
         ["src/Pencil2.Infrastructure/Migrations/Pencil2DesignTimeDbContextFactory.cs"] =
             "Design-time factory used by EF tooling outside the app's scope.",
+        ["src/Pencil2.Infrastructure/Repositories/JsonStaffTimetableReader.cs"] =
+            "The interim timetable_data reader loads one read-only JSON copy outside a unit (staff pages 4-6); it never writes.",
     };
 
     private static readonly Regex ContextCreation = new(

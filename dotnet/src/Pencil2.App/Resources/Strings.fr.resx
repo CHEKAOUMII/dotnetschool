@@ -40,7 +40,7 @@
   <data name="Nav.grades-sheets" xml:space="preserve"><value>Saisie des notes</value></data>
   <data name="Nav.grades-results" xml:space="preserve"><value>Résultats</value></data>
   <data name="Nav.results-hub" xml:space="preserve"><value>Centre des résultats</value></data>
-  <data name="Nav.teachers-list" xml:space="preserve"><value>Enseignants</value></data>
+  <data name="Nav.teachers-list" xml:space="preserve"><value>Liste des enseignants</value></data>
   <data name="Nav.timetable" xml:space="preserve"><value>Emploi du temps</value></data>
   <data name="Nav.settings-school" xml:space="preserve"><value>Établissement</value></data>
   <data name="Nav.settings-users" xml:space="preserve"><value>Utilisateurs</value></data>
@@ -162,7 +162,7 @@
   <data name="Nav.teachers-schedule" xml:space="preserve"><value>Emploi du temps des enseignants</value></data>
   <data name="Nav.teachers-performance" xml:space="preserve"><value>Performance des enseignants</value></data>
   <data name="Nav.teachers-absence" xml:space="preserve"><value>Absences des enseignants</value></data>
-  <data name="Nav.staff-attendance" xml:space="preserve"><value>Présence du personnel</value></data>
+  <data name="Nav.staff-attendance" xml:space="preserve"><value>Absences et retards du personnel</value></data>
   <data name="Nav.staff-daily-report" xml:space="preserve"><value>Rapport quotidien du personnel</value></data>
   <data name="Nav.timetable-teachers" xml:space="preserve"><value>Emploi du temps – enseignants</value></data>
   <data name="Nav.timetable-students" xml:space="preserve"><value>Emploi du temps – élèves</value></data>
@@ -197,4 +197,5 @@
   <data name="Backup.RecoveryKeyLabel" xml:space="preserve"><value>Clé de récupération</value></data>
   <data name="Dialog.ErrorTitle" xml:space="preserve"><value>Erreur</value></data>
   <data name="Dialog.WarningTitle" xml:space="preserve"><value>Avertissement</value></data>
+  <data name="Staff.NoTimetable" xml:space="preserve"><value>Aucune donnée d’emploi du temps — la règle « sans emploi du temps » s’applique (toutes les dates sont conservées, aucune classe affectée).</value></data>
 </root>

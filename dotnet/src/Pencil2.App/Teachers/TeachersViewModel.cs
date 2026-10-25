@@ -23,7 +23,7 @@ public sealed record TeacherFilterOption(string Value, string Label);
 
 public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IPageActivation, IDisposable
 {
-    private const int SearchDebounceMs = 150;
+    internal const int SearchDebounceMs = 150;
     private const string LoadErrorMessage = "تعذر تحميل قائمة الأساتذة. حاول مرة أخرى.";
 
     private readonly TeacherService _teachers;
@@ -31,6 +31,9 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
     private readonly IMessageService? _messages;
     private readonly ISchoolYearProvider? _schoolYears;
     private readonly Debouncer _searchDebouncer;
+
+    /// <summary>Task 22: the pending debounce run, so tests await it instead of sleeping.</summary>
+    internal Task SearchDebouncePending => _searchDebouncer.Pending;
     private readonly IAsyncRelayCommand _refreshCommand;
     private readonly IAsyncRelayCommand _deleteSelectedCommand;
     private readonly IAsyncRelayCommand _addAffiliationCommand;
@@ -67,14 +70,15 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
     public TeachersViewModel(
         TeacherService teachers, AffiliationService affiliations,
         ICommandErrorSink errors,
-        IMessageService? messages = null, ISchoolYearProvider? schoolYears = null)
+        IMessageService? messages = null, ISchoolYearProvider? schoolYears = null,
+        TimeProvider? timeProvider = null)
         : base(errors)
     {
         _teachers = teachers;
         _affiliations = affiliations;
         _messages = messages;
         _schoolYears = schoolYears;
-        _searchDebouncer = new Debouncer(TimeSpan.FromMilliseconds(SearchDebounceMs), errors.Report);
+        _searchDebouncer = new Debouncer(TimeSpan.FromMilliseconds(SearchDebounceMs), errors.Report, timeProvider);
         _refreshCommand = GuardedCommand(ct => RefreshAsync(ct), () => !IsBusy);
         RefreshCommand = _refreshCommand;
         _deleteSelectedCommand = GuardedCommand(
@@ -629,8 +633,8 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
     {
         using IDisposable busy = BeginBusy();
         string year = SchoolYear;
-        var failure = await Task.Run(
-            () => _affiliations.AddManual(teacherId, year, cycleCode, note, ct), ct).ConfigureAwait(true);
+        var failure = await _affiliations.AddManualAsync(teacherId, year, cycleCode, note, ct)
+            .ConfigureAwait(true);
         StatusMessage = failure?.Message ?? "تمت إضافة الانتماء";
         return failure is null;
     }
@@ -640,8 +644,8 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
     {
         using IDisposable busy = BeginBusy();
         string year = SchoolYear;
-        var failure = await Task.Run(
-            () => _affiliations.RemoveManual(teacherId, year, cycleCode, ct), ct).ConfigureAwait(true);
+        var failure = await _affiliations.RemoveManualAsync(teacherId, year, cycleCode, ct)
+            .ConfigureAwait(true);
         StatusMessage = failure?.Message ?? "تم حذف الانتماء";
         return failure is null;
     }

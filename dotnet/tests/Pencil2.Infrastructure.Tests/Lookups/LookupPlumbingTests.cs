@@ -8,6 +8,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Pencil2.Domain.Grading;
 using Pencil2.Domain.Lookups;
+using Pencil2.Domain.Teachers;
 using Pencil2.Infrastructure.Data;
 using LookupCycleProfile = Pencil2.Domain.Lookups.CycleProfile;
 using LookupCycleProfileAssignment = Pencil2.Domain.Lookups.CycleProfileAssignment;
@@ -52,6 +53,10 @@ public sealed class LookupPlumbingTests
                 db.SubjectAliases.Add(new SubjectAlias
                 {
                     CycleCode = "primary", RawAlias = "r", NormalizedAlias = "n", SubjectCode = "MATH",
+                });
+                db.Teachers.Add(new Teacher
+                {
+                    Id = 7, SchoolYear = "2025-2026", FullName = "Teacher 7",
                 });
                 db.TeacherAliases.Add(new TeacherAlias
                 {
@@ -346,6 +351,11 @@ public sealed class LookupPlumbingTests
             await using (Pencil2DbContext db = factory.CreateDbContext())
             {
                 await db.Database.EnsureCreatedAsync();
+                db.Teachers.Add(new Teacher
+                {
+                    Id = 9, SchoolYear = "2025-2026", FullName = "Teacher 9",
+                });
+                await db.SaveChangesAsync();
             }
 
             string[] columns = ["id", "teacher_id", "alias_name", "alias_normalized", "source", "school_year", "created_at"];

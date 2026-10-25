@@ -336,6 +336,8 @@ public sealed class StudentCardQueryTests
 
         public Task<IReadOnlyList<GradeRecord>> ListByStudentAsync(string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) =>
             Task.FromResult(_rows);
+        public Task<IReadOnlyList<GradeRecord>> ListByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult(_rows);
 
         public Task<GradePage> ListAsync(GradeFilter filter, CancellationToken ct = default) =>
             throw new NotImplementedException();
@@ -353,6 +355,8 @@ public sealed class StudentCardQueryTests
     {
         public Task<IReadOnlyList<GradeRecord>> ListByStudentAsync(string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) =>
             throw new InvalidOperationException("store down");
+        public Task<IReadOnlyList<GradeRecord>> ListByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
         public Task<GradePage> ListAsync(GradeFilter filter, CancellationToken ct = default) =>
             throw new NotImplementedException();
         public Task<IReadOnlyList<GradeRecord>> ListZeroGradesAsync(GradeFilter filter, CancellationToken ct = default) =>

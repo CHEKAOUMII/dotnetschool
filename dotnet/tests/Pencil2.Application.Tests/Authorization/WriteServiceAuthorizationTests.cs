@@ -2,6 +2,7 @@
 // port, so an authorization failure surfaces ahead of UnavailablePort/storage errors.
 // One test per service keeps the rule visible next to the converted code.
 using Pencil2.Application.Auth;
+using Pencil2.Application.Data;
 using Pencil2.Application.Grades;
 using Pencil2.Application.Profile;
 using Pencil2.Application.SettingsMin;
@@ -93,47 +94,74 @@ public sealed class WriteServiceAuthorizationTests
 
     // ------------------------------------------------------------ affiliations
 
+    private sealed class StubUnitOfWork : IUnitOfWork
+    {
+        public Task ExecuteAsync(Func<CancellationToken, Task> work, CancellationToken ct = default) =>
+            work(ct);
+
+        public Task<T> ExecuteAsync<T>(
+            Func<CancellationToken, Task<T>> work, CancellationToken ct = default) => work(ct);
+    }
+
     private sealed class CountingAffiliationRepository : IAffiliationRepository
     {
         public int Writes { get; private set; }
 
-        public TeacherCycleAffiliation? Find(
-            int teacherId, string schoolYear, string cycleCode, CancellationToken ct = default) => null;
-
-        public IReadOnlyList<TeacherCycleAffiliation> ListForTeacher(
-            int teacherId, string schoolYear, CancellationToken ct = default) => [];
-
-        public Teacher? FindTeacher(int teacherId, CancellationToken ct = default) => new()
-        {
-            Id = teacherId,
-            SchoolYear = "2025/2026",
-        };
-
-        public bool IsKnownCycle(string cycleCode) => true;
-
-        public bool IsInstitutionCycle(string cycleCode) => true;
-
-        public void Upsert(TeacherCycleAffiliation affiliation, CancellationToken ct = default) =>
-            Writes++;
-
-        public void DeleteManual(
+        public Task<TeacherCycleAffiliation?> FindAsync(
             int teacherId, string schoolYear, string cycleCode, CancellationToken ct = default) =>
-            Writes++;
+            Task.FromResult<TeacherCycleAffiliation?>(null);
 
-        public void Audit(
+        public Task<IReadOnlyList<TeacherCycleAffiliation>> ListForTeacherAsync(
+            int teacherId, string schoolYear, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<TeacherCycleAffiliation>>([]);
+
+        public Task<Teacher?> FindTeacherAsync(int teacherId, CancellationToken ct = default) =>
+            Task.FromResult<Teacher?>(new Teacher
+            {
+                Id = teacherId,
+                SchoolYear = "2025/2026",
+            });
+
+        public Task<bool> IsKnownCycleAsync(string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult(true);
+
+        public Task<bool> IsInstitutionCycleAsync(string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult(true);
+
+        public Task UpsertAsync(TeacherCycleAffiliation affiliation, CancellationToken ct = default)
+        {
+            Writes++;
+            return Task.CompletedTask;
+        }
+
+        public Task DeleteManualAsync(
+            int teacherId, string schoolYear, string cycleCode, CancellationToken ct = default)
+        {
+            Writes++;
+            return Task.CompletedTask;
+        }
+
+        public Task AuditAsync(
             string kind, int teacherId, string schoolYear, string source,
-            IReadOnlyList<string> cycles, CancellationToken ct = default) => Writes++;
+            IReadOnlyList<string> cycles, CancellationToken ct = default)
+        {
+            Writes++;
+            return Task.CompletedTask;
+        }
     }
 
     [Fact]
-    public void AffiliationWritesAreForbiddenForViewer()
+    public async Task AffiliationWritesAreForbiddenForViewer()
     {
         var repo = new CountingAffiliationRepository();
-        var service = new AffiliationService(repo, new StubActorProvider(Viewer));
+        var service = new AffiliationService(
+            repo, new StubActorProvider(Viewer), new StubUnitOfWork());
 
-        Forbidden(() => service.AddManual(1, "2025/2026", CycleCodes.Collegial, null));
-        Forbidden(() => service.RemoveManual(1, "2025/2026", CycleCodes.Collegial));
-        Forbidden(() => service.ApplyMinistryImport(new MinistryAffiliationImport(
+        await ForbiddenAsync(() => service.AddManualAsync(
+            1, "2025/2026", CycleCodes.Collegial, null));
+        await ForbiddenAsync(() => service.RemoveManualAsync(
+            1, "2025/2026", CycleCodes.Collegial));
+        await ForbiddenAsync(() => service.ApplyMinistryImportAsync(new MinistryAffiliationImport(
             1, "2025/2026", [CycleCodes.Collegial], "import")));
 
         Assert.Equal(0, repo.Writes);
@@ -151,25 +179,6 @@ public sealed class WriteServiceAuthorizationTests
         public void AddAbsence(TeacherAbsence absence, CancellationToken ct = default) => Writes++;
 
         public void DeleteAbsence(int id, CancellationToken ct = default) => Writes++;
-
-        public IReadOnlyList<StaffAttendanceDay> ListAttendance(
-            string schoolYear, DateOnly day, CancellationToken ct = default) => [];
-
-        public void UpsertAttendance(StaffAttendanceDay day, CancellationToken ct = default) => Writes++;
-
-        public IReadOnlyList<CompensationEntry> ListCompensation(
-            int teacherId, string schoolYear, CancellationToken ct = default) => [];
-
-        public void AddCompensation(CompensationEntry entry, CancellationToken ct = default) => Writes++;
-
-        public void SetCompensationStatus(int id, string status, CancellationToken ct = default) =>
-            Writes++;
-
-        public IReadOnlyList<TeacherPerformance> ListPerformance(
-            int teacherId, string schoolYear, CancellationToken ct = default) => [];
-
-        public void UpsertPerformance(TeacherPerformance performance, CancellationToken ct = default) =>
-            Writes++;
     }
 
     [Fact]
@@ -185,24 +194,6 @@ public sealed class WriteServiceAuthorizationTests
             Hours = 1,
         }));
         Forbidden(() => service.DeleteAbsence(1));
-        Forbidden(() => service.UpsertAttendance(new StaffAttendanceDay
-        {
-            TeacherId = 1,
-            SchoolYear = "2025/2026",
-        }));
-        Forbidden(() => service.AddCompensation(new CompensationEntry
-        {
-            TeacherId = 1,
-            SchoolYear = "2025/2026",
-            Hours = 1,
-            Kind = "overtime",
-        }));
-        Forbidden(() => service.SetCompensationStatus(1, "approved"));
-        Forbidden(() => service.UpsertPerformance(new TeacherPerformance
-        {
-            TeacherId = 1,
-            SchoolYear = "2025/2026",
-        }));
 
         Assert.Equal(0, repo.Writes);
     }
@@ -213,25 +204,12 @@ public sealed class WriteServiceAuthorizationTests
     {
         public int Writes { get; private set; }
 
-        public IReadOnlyList<Inspector> ListInspectors(
-            string schoolYear, CancellationToken ct = default) => [];
-
-        public void UpsertInspector(Inspector inspector, CancellationToken ct = default) => Writes++;
-
-        public void DeleteInspector(int id, CancellationToken ct = default) => Writes++;
-
         public IReadOnlyList<SchoolEvent> ListEvents(
             string schoolYear, CancellationToken ct = default) => [];
 
         public void UpsertEvent(SchoolEvent schoolEvent, CancellationToken ct = default) => Writes++;
 
         public void DeleteEvent(int id, CancellationToken ct = default) => Writes++;
-
-        public IReadOnlyList<SystemTag> ListTags(CancellationToken ct = default) => [];
-
-        public void UpsertTag(SystemTag tag, CancellationToken ct = default) => Writes++;
-
-        public void DeleteTag(int id, CancellationToken ct = default) => Writes++;
 
         public IReadOnlyList<Notification> ListNotifications(
             bool unreadOnly, CancellationToken ct = default) => [];
@@ -248,8 +226,6 @@ public sealed class WriteServiceAuthorizationTests
         var repo = new CountingSmallDomainRepository();
         var service = new SmallDomainService(repo, new StubActorProvider(Viewer));
 
-        Forbidden(() => service.UpsertInspector(new Inspector { FullName = "Inspector" }));
-        Forbidden(() => service.UpsertTag(new SystemTag { Name = "tag" }));
         Forbidden(() => service.Notify("title", null, null, null));
         Forbidden(() => service.MarkRead(1));
 
@@ -438,6 +414,10 @@ public sealed class WriteServiceAuthorizationTests
 
         public Task<IReadOnlyList<GradeRecord>> ListZeroGradesAsync(
             GradeFilter filter, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<GradeRecord>>([]);
+
+        public Task<IReadOnlyList<GradeRecord>> ListByYearAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<GradeRecord>>([]);
 
         public Task SaveAsync(GradeRecord record, string? actor, CancellationToken ct = default)

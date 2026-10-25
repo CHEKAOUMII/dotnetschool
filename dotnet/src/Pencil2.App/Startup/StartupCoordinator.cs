@@ -268,6 +268,7 @@ public sealed class FirstRunSetupService : IFirstRunSetup
     private readonly DatabaseKeySource _keySource;
     private readonly IUserAdminStore _users;
     private readonly IBackupService _backup;
+    private readonly DatabaseLifecycle _lifecycle;
     private string? _recoveryKey;
     private bool _recoveryKeyStaged;
 
@@ -276,13 +277,15 @@ public sealed class FirstRunSetupService : IFirstRunSetup
         DatabaseKeyManager keys,
         DatabaseKeySource keySource,
         IUserAdminStore users,
-        IBackupService backup)
+        IBackupService backup,
+        DatabaseLifecycle lifecycle)
     {
         _startup = startup;
         _keys = keys;
         _keySource = keySource;
         _users = users;
         _backup = backup;
+        _lifecycle = lifecycle;
     }
 
     public async Task<bool> IsSetupRequiredAsync(CancellationToken ct = default)
@@ -390,19 +393,23 @@ public sealed class FirstRunSetupService : IFirstRunSetup
         byte[] dbKey = _keySource.Key ?? throw new InvalidOperationException("قاعدة البيانات غير مفتوحة");
         try
         {
-            // Pre-rotation restore point. The IBackupService call is the seam for
-            // the Task 9 DatabaseLifecycle gate; do not call Confirm if it fails.
-            await _backup.CreateBackupAsync(ct).ConfigureAwait(false);
+            // D-RF8: backup and rekey share one exclusive section, so the rekey
+            // cannot race a concurrent reader. The gated backup call re-enters
+            // the already-held exclusive side inline. Do not Confirm if it fails.
+            await _lifecycle.RunExclusiveAsync(async gate =>
+            {
+                await _backup.CreateBackupAsync(gate).ConfigureAwait(false);
 
-            byte[] rotatedDbKey = _keys.ConfirmRecoveryKey(dbKey);
-            try
-            {
-                _keySource.Provision(rotatedDbKey);
-            }
-            finally
-            {
-                CryptographicOperations.ZeroMemory(rotatedDbKey);
-            }
+                byte[] rotatedDbKey = _keys.ConfirmRecoveryKey(dbKey);
+                try
+                {
+                    _keySource.Provision(rotatedDbKey);
+                }
+                finally
+                {
+                    CryptographicOperations.ZeroMemory(rotatedDbKey);
+                }
+            }, ct).ConfigureAwait(false);
 
             // Only after the rotation is committed does the in-memory key go away.
             _recoveryKey = null;

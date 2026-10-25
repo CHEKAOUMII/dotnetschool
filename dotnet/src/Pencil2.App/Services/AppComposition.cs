@@ -103,8 +103,6 @@ public static class AppComposition
         // Services over ports with no adapter yet (fail closed).
         services.AddTransient<TeacherService>();
         services.AddTransient<AffiliationService>();
-        services.AddTransient<StaffRecordsService>();
-        services.AddTransient<SmallDomainService>();
         services.AddTransient<ProfileTabService>();
         services.AddTransient<GradeService>();
         services.AddTransient<OrientationService>();
@@ -147,14 +145,10 @@ public static class AppComposition
         });
         services.AddTransient<Pencil2.App.ImportCenter.ImportCenterViewModel>();
 
-        AddUnavailable<ITeacherRepository>(services);
-        AddUnavailable<IAffiliationRepository>(services);
-        AddUnavailable<IStaffRecordsRepository>(services);
-        AddUnavailable<ISmallDomainRepository>(services);
         AddUnavailable<IProfileRepository>(services);
         AddUnavailable<IOrientationRepository>(services);
         AddUnavailable<IStageTransitionRepository>(services);
-        AddUnavailable<IGradeStore>(services);
+        // IGradeStore is real now (EfGradeStore, registered by the Infrastructure layer).
         services.AddSingleton<IStageRuleSetStore, Pencil2.Infrastructure.Data.StageRules.EfStageRuleSetStore>();
         AddUnavailable<ITimetableQuery>(services);
         AddUnavailable<IExamScheduleService>(services);

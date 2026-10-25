@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Time.Testing;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.App.Students;
@@ -43,7 +44,8 @@ public sealed class StudentsListViewModelTests
         bool deleteThrows = false,
         bool printThrows = false,
         bool cardThrows = false,
-        bool navigationThrows = false)
+        bool navigationThrows = false,
+        TimeProvider? timeProvider = null)
     {
         queries = new FakeListQueries(roster, listThrows, derivedLevels);
         store = new FakeFilterStore(saved ?? new StudentListFilterState());
@@ -63,7 +65,8 @@ public sealed class StudentsListViewModelTests
             filterStore: store,
             printer: printer,
             navigation: navigation,
-            yearProvider: yearProvider)
+            yearProvider: yearProvider,
+            timeProvider: timeProvider)
         {
             SchoolYear = schoolYear,
         };
@@ -158,16 +161,16 @@ public sealed class StudentsListViewModelTests
         StudentsListViewModel vm = Create(roster, out _, out _, out _, out _, out _);
         await vm.LoadAsync();
 
-        Assert.Equal(20, StudentsListViewModel.ListPageSize);
+        Assert.Equal(25, StudentsListViewModel.ListPageSize);
         Assert.Equal(2, vm.TotalPages);
         Assert.Equal([1, 2], vm.PageNumbers.Select(p => p.Number).ToList());
-        Assert.Equal("1-20 من 30", vm.RangeText);
+        Assert.Equal("1-25 من 30", vm.RangeText);
 
         vm.NextPageCommand.Execute(null);
         Assert.Equal(2, vm.Page);
-        Assert.Equal(10, vm.Rows.Count);
-        Assert.Equal(21, vm.Rows[0].Index);
-        Assert.Equal("21-30 من 30", vm.RangeText);
+        Assert.Equal(5, vm.Rows.Count);
+        Assert.Equal(26, vm.Rows[0].Index);
+        Assert.Equal("26-30 من 30", vm.RangeText);
 
         Assert.False(vm.GoToPageCommand.CanExecute(99));
         Assert.True(vm.GoToPageCommand.CanExecute(1));
@@ -190,10 +193,9 @@ public sealed class StudentsListViewModelTests
         await vm.LoadAsync();
 
         Assert.True(vm.PrintCommand.CanExecute(null));
-        vm.PrintCommand.Execute(null);
-
         // PrintDialog is UI-only; the fake records the request instead.
-        await Task.Delay(50);
+        await ((IAsyncRelayCommand)vm.PrintCommand).ExecuteAsync(null);
+
         Assert.NotNull(printer!.LastRequest);
         Assert.Equal(30, printer.LastRequest.Rows.Count);
         Assert.Equal("كل الأقسام", printer.LastRequest.ClassLabel);
@@ -444,17 +446,16 @@ public sealed class StudentsListViewModelTests
             Dto(1, "M1", "أحمد", "m", "S1", "الأولى"),
             Dto(2, "M2", "بدر", "f", "S2", "الثانية"),
         ];
-        StudentsListViewModel vm = Create(roster, out _, out _, out _, out _, out _);
+        var time = new FakeTimeProvider();
+        StudentsListViewModel vm = Create(roster, out _, out _, out _, out _, out _, timeProvider: time);
         await vm.LoadAsync();
         Assert.Equal(2, vm.Total);
 
         vm.SearchText = "أحمد";
         Assert.Equal(2, vm.Total); // debounce pending: not applied synchronously.
 
-        for (int attempt = 0; attempt < 100 && vm.Total != 1; attempt++)
-        {
-            await Task.Delay(50);
-        }
+        time.Advance(TimeSpan.FromMilliseconds(StudentsListViewModel.SearchDebounceMs));
+        await vm.SearchDebouncePending;
 
         Assert.Equal(1, vm.Total);
         Assert.Equal("أحمد", vm.Rows.Single().Student.FullName);

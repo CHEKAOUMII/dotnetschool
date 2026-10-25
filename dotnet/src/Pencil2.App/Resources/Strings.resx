@@ -46,20 +46,20 @@
   <data name="Nav.exams-rooms" xml:space="preserve"><value>قاعات الامتحان</value></data>
   <data name="Nav.exams-proctors" xml:space="preserve"><value>حراسة الامتحانات</value></data>
   <data name="Nav.exams-tests" xml:space="preserve"><value>الروائز</value></data>
-  <data name="Nav.teachers-list" xml:space="preserve"><value>لائحة الأساتذة</value></data>
+  <data name="Nav.teachers-list" xml:space="preserve"><value>قائمة الأساتذة</value></data>
   <data name="Nav.inspectors" xml:space="preserve"><value>المفتشون</value></data>
   <data name="Nav.teachers-schedule" xml:space="preserve"><value>جداول الأساتذة</value></data>
   <data name="Nav.teachers-performance" xml:space="preserve"><value>مردودية الأساتذة</value></data>
   <data name="Nav.teachers-absence" xml:space="preserve"><value>غياب الأساتذة</value></data>
-  <data name="Nav.staff-attendance" xml:space="preserve"><value>حضور الموظفين</value></data>
+  <data name="Nav.staff-attendance" xml:space="preserve"><value>الحضور والغياب</value></data>
   <data name="Nav.staff-daily-report" xml:space="preserve"><value>التقرير اليومي</value></data>
   <data name="Nav.timetable" xml:space="preserve"><value>استعمال الزمن</value></data>
   <data name="Nav.timetable-teachers" xml:space="preserve"><value>استعمال زمن الأساتذة</value></data>
   <data name="Nav.timetable-students" xml:space="preserve"><value>استعمال زمن الأقسام</value></data>
   <data name="Nav.timetable-rooms" xml:space="preserve"><value>استعمال زمن القاعات</value></data>
   <data name="Nav.timetable-redistribution" xml:space="preserve"><value>إعادة توزيع الحصص</value></data>
-  <data name="Nav.compensation-tracking" xml:space="preserve"><value>تتبع التعويضات</value></data>
-  <data name="Nav.tracking-teachers-performance" xml:space="preserve"><value>تتبع المردودية</value></data>
+  <data name="Nav.compensation-tracking" xml:space="preserve"><value>الحصص التعويضية</value></data>
+  <data name="Nav.tracking-teachers-performance" xml:space="preserve"><value>متابعة الأداء</value></data>
   <data name="Nav.analytics" xml:space="preserve"><value>الإحصائيات</value></data>
   <data name="Nav.reports-forms" xml:space="preserve"><value>الاستمارات الإدارية</value></data>
   <data name="Nav.reports-certificates" xml:space="preserve"><value>الشواهد المدرسية</value></data>
@@ -197,4 +197,5 @@
   <data name="Backup.RecoveryKeyLabel" xml:space="preserve"><value>مفتاح الاستعادة</value></data>
   <data name="Dialog.ErrorTitle" xml:space="preserve"><value>خطأ</value></data>
   <data name="Dialog.WarningTitle" xml:space="preserve"><value>تنبيه</value></data>
+  <data name="Staff.NoTimetable" xml:space="preserve"><value>لا توجد بيانات لجدول الحصص — ستُطبق قاعدة عدم الجدولة (كل التواريخ محفوظة، لا أقسام متضررة).</value></data>
 </root>

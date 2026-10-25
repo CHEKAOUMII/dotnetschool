@@ -3,9 +3,12 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
+using Pencil2.Application.Grades;
+using Pencil2.Application.Staff;
 using Pencil2.Application.ImportCenter;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
+using Pencil2.Application.Teachers;
 using Pencil2.Domain.Common;
 using Pencil2.Infrastructure.Audit;
 using Pencil2.Infrastructure.Auth;
@@ -50,6 +53,17 @@ public static class Pencil2ServiceCollectionExtensions
         // a short-lived DbContext per operation, or the unit's context inside a unit;
         // the WPF host has no request scope.
         services.AddTransient<IStudentRepository, EfStudentRepository>();
+        services.AddTransient<ITeacherRepository, EfTeacherRepository>();
+        services.AddTransient<IAffiliationRepository, EfAffiliationRepository>();
+
+        // Staff-section rebuild plan §4.2 adapters (async ports over the ambient unit).
+        services.AddTransient<IStaffTimetableReader, Pencil2.Infrastructure.Repositories.JsonStaffTimetableReader>();
+        services.AddTransient<IInspectorRepository, Pencil2.Infrastructure.Repositories.EfInspectorRepository>();
+        services.AddTransient<IStaffAttendanceRepository, Pencil2.Infrastructure.Repositories.EfStaffAttendanceRepository>();
+        services.AddTransient<ICompensationRepository, Pencil2.Infrastructure.Repositories.EfCompensationRepository>();
+        services.AddTransient<ITagNoteRepository, Pencil2.Infrastructure.Repositories.EfTagNoteRepository>();
+        services.AddTransient<ISupportSessionReader, Pencil2.Infrastructure.Repositories.EfSupportSessionReader>();
+        services.AddTransient<IGradeStore, Pencil2.Infrastructure.Repositories.EfGradeStore>();
         services.AddTransient<IUnresolvedReferenceSink, EfUnresolvedReferenceStore>();
         services.AddTransient<IAliasWriter, EfAliasWriter>();
         services.AddTransient<IUnresolvedEntityWriter, EfUnresolvedEntityWriter>();
@@ -65,6 +79,9 @@ public static class Pencil2ServiceCollectionExtensions
         services.AddTransient<EfPageRoleAccessRepository>();
         services.AddTransient<IAuditReader, AuditReader>();
         services.AddTransient<IImportAuditSink, EfImportAuditSink>();
+        // Task 21 / D-RF9: audit retention purge, started once from App after
+        // startup under the database lifecycle gate.
+        services.AddTransient<AuditRetentionService>();
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.TryAddSingleton(LookupResolvePolicy.Default);
         services.AddTransient<ILookupResolveStage, LookupResolveStage>();

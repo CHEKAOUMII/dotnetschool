@@ -3,7 +3,7 @@
 
 using Microsoft.Extensions.DependencyInjection;
 using Pencil2.App.Services;
-using Pencil2.Application.Grades;
+using Pencil2.Application.Exams;
 using Pencil2.Application.Students;
 using Xunit;
 
@@ -19,7 +19,7 @@ public sealed class ModuleAvailabilityTests
         using TestHost host = new();
         IModuleAvailability availability = host.Services.GetRequiredService<IModuleAvailability>();
 
-        Assert.False(availability.IsAvailable(typeof(IGradeStore)));
+        Assert.False(availability.IsAvailable(typeof(IExamScheduleService)));
         Assert.True(availability.IsAvailable(typeof(IStudentRepository)));
         Assert.False(availability.IsAvailable(typeof(IMissingPort)));
     }

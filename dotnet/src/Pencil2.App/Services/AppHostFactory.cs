@@ -118,7 +118,13 @@ public static class AppHostFactory
         services.AddSingleton(encryptionOptions);
         services.AddSingleton(new DatabaseKeyManager(options.DataDir, encryptionOptions, options.DbPath));
         // D3: the first-run admin's login password owns the DB-key password slot.
-        services.AddSingleton<Pencil2.Application.SettingsMin.IDatabaseKeyPasswordSlot, DatabaseKeySlotPasswordSync>();
+        // D-RF8: the App-level decorator puts the promote rekey on the exclusive
+        // side of the gate; Infrastructure stays unaware of the gate.
+        services.AddSingleton<DatabaseKeySlotPasswordSync>();
+        services.AddSingleton<Pencil2.Application.SettingsMin.IDatabaseKeyPasswordSlot>(provider =>
+            new GatedDatabaseKeySlot(
+                provider.GetRequiredService<DatabaseKeySlotPasswordSync>(),
+                provider.GetRequiredService<DatabaseLifecycle>()));
         services.AddSingleton<IRecoveryKeyPrompt, WpfRecoveryKeyPrompt>();
         services.AddSingleton(provider => new EncryptedBackupService(
             options.DbPath,

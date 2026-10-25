@@ -1,7 +1,7 @@
 // Step 3 (Enforcement): FK-matrix tests. Every matrix FK is exercised against a
-// scratch model (production Step 2a base + Step 3 FK configs + throwaway
-// teacher-row scaffolding for the unmapped teachers table) with PRAGMA
-// foreign_key_check expecting empty; Restrict, UNIQUE scopes, CHECKs, NOT NULL,
+// scratch model (production Step 2a base + Step 3 FK configs + the production
+// teachers mapping) with PRAGMA foreign_key_check expecting empty; Restrict,
+// UNIQUE scopes, CHECKs, NOT NULL,
 // index registration, cycle-in-WHERE, level derivation, and the level write
 // freeze are covered in the same file.
 
@@ -10,7 +10,6 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Metadata;
-using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
 using Pencil2.Application.Students;
@@ -43,9 +42,8 @@ public sealed class FkMatrixTests
         public ActorContext Current { get; } = actor;
     }
 
-    // --- Scratch model: production Step 3 configs plus test-only scaffolding
-    // for the legacy [exists] matrix rows (teachers / rule-sets / profiles).
-    // Scaffolding is NOT production scope; the parent may promote it (MERGE file).
+    // --- Scratch model: production Step 3 configs plus the production teacher
+    // and rule-set/profile mappings exercised by the matrix.
 
     private sealed class LookupMatrixTestContext : DbContext
     {
@@ -86,62 +84,9 @@ public sealed class FkMatrixTests
             modelBuilder.ApplyConfiguration(new UserAccountConfiguration());
             modelBuilder.ApplyConfiguration(new UserCycleAccessConfiguration());
             modelBuilder.ApplyConfiguration(new UserCycleAccessLookupConfiguration());
-            modelBuilder.ApplyConfiguration(new TeacherScaffoldingConfiguration());
-            modelBuilder.ApplyConfiguration(new TeacherAssignmentTeacherScaffoldingConfiguration());
-            modelBuilder.ApplyConfiguration(new TeacherAffiliationTeacherScaffoldingConfiguration());
-            modelBuilder.ApplyConfiguration(new TeacherAliasScaffoldingConfiguration());
+            modelBuilder.ApplyConfiguration(new TeacherEntityConfiguration());
+            modelBuilder.ApplyConfiguration(new TeacherAliasLookupConfiguration());
             modelBuilder.ApplyRestrictDeleteBehavior();
-        }
-    }
-
-    private sealed class TeacherScaffoldingConfiguration : IEntityTypeConfiguration<Teacher>
-    {
-        public void Configure(EntityTypeBuilder<Teacher> builder)
-        {
-            builder.ToTable("teachers");
-            builder.HasKey(e => e.Id);
-            builder.Property(e => e.Id).HasColumnName("id").ValueGeneratedOnAdd();
-            builder.Property(e => e.SchoolYear).HasColumnName("school_year").IsRequired();
-            builder.Property(e => e.FullName).HasColumnName("full_name").IsRequired();
-        }
-    }
-
-    private sealed class TeacherAssignmentTeacherScaffoldingConfiguration
-        : IEntityTypeConfiguration<TeacherTeachingAssignment>
-    {
-        public void Configure(EntityTypeBuilder<TeacherTeachingAssignment> builder)
-        {
-            builder.HasOne<Teacher>().WithMany()
-                .HasForeignKey(e => e.TeacherId)
-                .IsRequired()
-                .OnDelete(DeleteBehavior.Restrict);
-            builder.HasIndex(e => e.TeacherId);
-        }
-    }
-
-    private sealed class TeacherAffiliationTeacherScaffoldingConfiguration
-        : IEntityTypeConfiguration<TeacherCycleAffiliation>
-    {
-        public void Configure(EntityTypeBuilder<TeacherCycleAffiliation> builder)
-        {
-            builder.HasOne<Teacher>().WithMany()
-                .HasForeignKey(e => e.TeacherId)
-                .IsRequired()
-                .OnDelete(DeleteBehavior.Restrict);
-        }
-    }
-
-    private sealed class TeacherAliasScaffoldingConfiguration : IEntityTypeConfiguration<TeacherAlias>
-    {
-        public void Configure(EntityTypeBuilder<TeacherAlias> builder)
-        {
-            // Scratch-only: the teachers table is unmapped in production, so the
-            // teacher_aliases -> teachers FK lives here until it is mapped.
-            // (Base table mapping is the step-2a TeacherAliasEntityConfiguration.)
-            builder.HasOne<Teacher>().WithMany()
-                .HasForeignKey(e => e.TeacherId)
-                .IsRequired()
-                .OnDelete(DeleteBehavior.Restrict);
         }
     }
 

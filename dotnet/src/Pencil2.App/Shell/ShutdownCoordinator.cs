@@ -19,7 +19,8 @@ public sealed class ShutdownCoordinator(
     IBackupService backup,
     Action<bool> setOverlayVisible,
     Action<Exception> logBackupFailure,
-    DatabaseLifecycle? lifecycle = null)
+    DatabaseLifecycle? lifecycle = null,
+    TimeProvider? timeProvider = null)
 {
     /// <summary>Bound for waits from OnExit and Windows session ending.</summary>
     public static readonly TimeSpan ExitBackupTimeout = TimeSpan.FromSeconds(30);
@@ -34,6 +35,7 @@ public sealed class ShutdownCoordinator(
     private readonly Action<Exception> _logBackupFailure =
         logBackupFailure ?? throw new ArgumentNullException(nameof(logBackupFailure));
     private readonly DatabaseLifecycle? _lifecycle = lifecycle;
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
     private int _state;
     private Task? _backupTask;
 
@@ -79,7 +81,7 @@ public sealed class ShutdownCoordinator(
         BackupAttempted = true;
         try
         {
-            await backupTask.WaitAsync(timeout).ConfigureAwait(true);
+            await AwaitBoundedAsync(backupTask, timeout, continueOnCapturedContext: true);
         }
         catch (TimeoutException) when (!backupTask.IsCompleted)
         {
@@ -115,7 +117,7 @@ public sealed class ShutdownCoordinator(
 
         try
         {
-            await backupTask.WaitAsync(timeout).ConfigureAwait(false);
+            await AwaitBoundedAsync(backupTask, timeout, continueOnCapturedContext: false);
             return true;
         }
         catch (TimeoutException) when (!backupTask.IsCompleted)
@@ -126,5 +128,28 @@ public sealed class ShutdownCoordinator(
         {
             return false;
         }
+    }
+
+    /// <summary>
+    /// Task 22 / P2.5: the timeout runs on the coordinator's <see cref="TimeProvider"/>,
+    /// so tests advance a fake clock instead of sleeping. Throws like
+    /// <c>Task.WaitAsync(TimeSpan)</c>: the task's own failure on success, a
+    /// <see cref="TimeoutException"/> when the bound elapses first.
+    /// </summary>
+    private async Task AwaitBoundedAsync(Task task, TimeSpan timeout, bool continueOnCapturedContext)
+    {
+        if (timeout == Timeout.InfiniteTimeSpan)
+        {
+            await task.ConfigureAwait(continueOnCapturedContext);
+            return;
+        }
+
+        Task delay = Task.Delay(timeout, _timeProvider, CancellationToken.None);
+        if (await Task.WhenAny(task, delay).ConfigureAwait(continueOnCapturedContext) != task)
+        {
+            throw new TimeoutException();
+        }
+
+        await task.ConfigureAwait(continueOnCapturedContext);
     }
 }

@@ -51,7 +51,7 @@ public sealed class ModuleAvailabilityDriftTests
             "RequiredPorts must match the unavailable ports reachable from each page view-model:"
                 + Environment.NewLine + string.Join(Environment.NewLine, offenders));
         Assert.True(
-            PageRegistrations.All.Sum(page => page.RequiredPorts.Count) >= 9,
+            PageRegistrations.All.Sum(page => page.RequiredPorts.Count) >= 5,
             "The drift walk found fewer required ports than the shipped dead pages; it may be vacuous.");
     }
 
@@ -81,7 +81,7 @@ public sealed class ModuleAvailabilityDriftTests
             "Remove these allowlist entries (the port is now available or no longer registered): "
                 + string.Join(", ", staleAllowlist));
         Assert.True(
-            unavailable.Count >= 12,
+            unavailable.Count >= 7,
             $"Expected the composition to expose every dead port; found {unavailable.Count}.");
     }
 

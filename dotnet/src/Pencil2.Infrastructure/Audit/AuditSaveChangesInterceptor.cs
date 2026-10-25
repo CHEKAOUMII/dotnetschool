@@ -367,9 +367,41 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
             return null;
         }
 
+        // Task 21 / D-RF9: Modified rows (including soft deletes and restores)
+        // store only the changed columns plus every key column, so an edit does
+        // not duplicate the whole entity into the audit log twice.
+        if (entry.State == EntityState.Modified)
+        {
+            return DiffSnapshot(entry, original);
+        }
+
         var values = new SortedDictionary<string, object?>(StringComparer.Ordinal);
         foreach (var prop in entry.Properties)
         {
+            values[prop.Metadata.Name] = prop.Metadata.IsAuditRedacted()
+                ? AuditRedaction.Mask
+                : original ? prop.OriginalValue : prop.CurrentValue;
+        }
+
+        return JsonSerializer.Serialize(values);
+    }
+
+    private static string DiffSnapshot(EntityEntry entry, bool original)
+    {
+        var primaryKey = entry.Metadata.FindPrimaryKey();
+        var keyNames = primaryKey is null
+            ? new HashSet<string>(StringComparer.Ordinal)
+            : primaryKey.Properties.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+
+        var values = new SortedDictionary<string, object?>(StringComparer.Ordinal);
+        foreach (var prop in entry.Properties)
+        {
+            if (!keyNames.Contains(prop.Metadata.Name)
+                && Equals(prop.OriginalValue, prop.CurrentValue))
+            {
+                continue;
+            }
+
             values[prop.Metadata.Name] = prop.Metadata.IsAuditRedacted()
                 ? AuditRedaction.Mask
                 : original ? prop.OriginalValue : prop.CurrentValue;

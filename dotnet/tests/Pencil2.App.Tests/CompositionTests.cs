@@ -2,7 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
-using Pencil2.Application.Grades;
+using Pencil2.Application.Exams;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Common;
@@ -137,8 +137,8 @@ public sealed class CompositionTests
     public async Task PortsWithoutAdapterFailClosedInsteadOfReturningFakeData()
     {
         using TestHost host = new();
-        IGradeStore store = host.Services.GetRequiredService<IGradeStore>();
-        System.Reflection.MethodInfo method = typeof(IGradeStore).GetMethods()
+        IExamScheduleService store = host.Services.GetRequiredService<IExamScheduleService>();
+        System.Reflection.MethodInfo method = typeof(IExamScheduleService).GetMethods()
             .First(m => typeof(Task).IsAssignableFrom(m.ReturnType));
         object?[] args = method.GetParameters().Select(p =>
             p.ParameterType.IsValueType ? Activator.CreateInstance(p.ParameterType) : null).ToArray();

@@ -3,6 +3,7 @@
 // main/repos/teacher-affiliations.js §3.3 (ministry vs manual ownership).
 
 using Pencil2.Application.Auth;
+using Pencil2.Application.Data;
 using Pencil2.Domain.Teachers;
 
 namespace Pencil2.Application.Teachers;
@@ -40,17 +41,17 @@ public sealed record MinistryAffiliationImport(
 
 public interface IAffiliationRepository
 {
-    TeacherCycleAffiliation? Find(int teacherId, string schoolYear, string cycleCode,
+    Task<TeacherCycleAffiliation?> FindAsync(int teacherId, string schoolYear, string cycleCode,
         CancellationToken ct = default);
-    IReadOnlyList<TeacherCycleAffiliation> ListForTeacher(int teacherId, string schoolYear,
+    Task<IReadOnlyList<TeacherCycleAffiliation>> ListForTeacherAsync(
+        int teacherId, string schoolYear, CancellationToken ct = default);
+    Task<Teacher?> FindTeacherAsync(int teacherId, CancellationToken ct = default);
+    Task<bool> IsKnownCycleAsync(string cycleCode, CancellationToken ct = default);
+    Task<bool> IsInstitutionCycleAsync(string cycleCode, CancellationToken ct = default);
+    Task UpsertAsync(TeacherCycleAffiliation affiliation, CancellationToken ct = default);
+    Task DeleteManualAsync(int teacherId, string schoolYear, string cycleCode,
         CancellationToken ct = default);
-    Teacher? FindTeacher(int teacherId, CancellationToken ct = default);
-    bool IsKnownCycle(string cycleCode);
-    bool IsInstitutionCycle(string cycleCode);
-    void Upsert(TeacherCycleAffiliation affiliation, CancellationToken ct = default);
-    void DeleteManual(int teacherId, string schoolYear, string cycleCode,
-        CancellationToken ct = default);
-    void Audit(string kind, int teacherId, string schoolYear, string source,
+    Task AuditAsync(string kind, int teacherId, string schoolYear, string source,
         IReadOnlyList<string> cycles, CancellationToken ct = default);
 }
 
@@ -58,76 +59,94 @@ public sealed class AffiliationService
 {
     private readonly IAffiliationRepository _repo;
     private readonly IActorProvider _actor;
+    private readonly IUnitOfWork _unitOfWork;
 
-    public AffiliationService(IAffiliationRepository repo, IActorProvider actor)
+    public AffiliationService(IAffiliationRepository repo, IActorProvider actor, IUnitOfWork unitOfWork)
     {
         ArgumentNullException.ThrowIfNull(repo);
         ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(unitOfWork);
         _repo = repo;
         _actor = actor;
+        _unitOfWork = unitOfWork;
     }
 
     /// <summary>
     /// Director-owned manual row. Imports never touch manual rows; manual wins on
-    /// the same key (blocks the ministry upsert).
+    /// the same key (blocks the ministry upsert). The row write and its audit row
+    /// share one unit of work.
     /// </summary>
-    public AffiliationFailure? AddManual(int teacherId, string schoolYear, string cycleCode,
-        string? note, CancellationToken ct = default)
+    public async Task<AffiliationFailure?> AddManualAsync(int teacherId, string schoolYear,
+        string cycleCode, string? note, CancellationToken ct = default)
     {
         AccessPolicy.Require(_actor.Current, Capability.TeachersWrite);
-        var failure = RequireTeacherInYear(teacherId, schoolYear, ct)
-            ?? RequireInstitutionCycle(cycleCode);
-        if (failure is not null)
-        {
-            return failure;
-        }
-
         if (note is not null && note.Length > AffiliationErrors.ManualNoteMaxLength)
         {
             return new AffiliationFailure("INVALID_TRANSITION", "سبب الانتماء اليدوي يتجاوز الحد الأقصى");
         }
 
-        var existing = _repo.Find(teacherId, schoolYear, cycleCode, ct);
-        _repo.Upsert(new TeacherCycleAffiliation
+        string year = (schoolYear ?? string.Empty).Trim();
+        string cycle = (cycleCode ?? string.Empty).Trim();
+        return await _unitOfWork.ExecuteAsync(async token =>
         {
-            Id = existing?.Id ?? 0,
-            TeacherId = teacherId,
-            SchoolYear = schoolYear,
-            CycleCode = cycleCode,
-            Source = AffiliationSource.Manual,
-            IsActive = true,
-            Note = note
-        }, ct);
-        _repo.Audit("manual_upsert", teacherId, schoolYear, "manual", [cycleCode], ct);
-        return null;
+            var failure = await RequireTeacherInYearAsync(teacherId, year, token)
+                .ConfigureAwait(false)
+                ?? await RequireInstitutionCycleAsync(cycle, token).ConfigureAwait(false);
+            if (failure is not null)
+            {
+                return failure;
+            }
+
+            var existing = await _repo.FindAsync(teacherId, year, cycle, token).ConfigureAwait(false);
+            await _repo.UpsertAsync(new TeacherCycleAffiliation
+            {
+                Id = existing?.Id ?? 0,
+                TeacherId = teacherId,
+                SchoolYear = year,
+                CycleCode = cycle,
+                Source = AffiliationSource.Manual,
+                IsActive = true,
+                Note = note
+            }, token).ConfigureAwait(false);
+            await _repo.AuditAsync("manual_upsert", teacherId, year, "manual", [cycle], token)
+                .ConfigureAwait(false);
+            return null;
+        }, ct).ConfigureAwait(false);
     }
 
-    public AffiliationFailure? RemoveManual(int teacherId, string schoolYear, string cycleCode,
-        CancellationToken ct = default)
+    public async Task<AffiliationFailure?> RemoveManualAsync(int teacherId, string schoolYear,
+        string cycleCode, CancellationToken ct = default)
     {
         AccessPolicy.Require(_actor.Current, Capability.TeachersWrite);
-        var failure = RequireTeacherInYear(teacherId, schoolYear, ct)
-            ?? RequireInstitutionCycle(cycleCode);
-        if (failure is not null)
+        string year = (schoolYear ?? string.Empty).Trim();
+        string cycle = (cycleCode ?? string.Empty).Trim();
+        return await _unitOfWork.ExecuteAsync(async token =>
         {
-            return failure;
-        }
+            var failure = await RequireTeacherInYearAsync(teacherId, year, token)
+                .ConfigureAwait(false)
+                ?? await RequireInstitutionCycleAsync(cycle, token).ConfigureAwait(false);
+            if (failure is not null)
+            {
+                return failure;
+            }
 
-        var existing = _repo.Find(teacherId, schoolYear, cycleCode, ct);
-        if (existing is null)
-        {
-            return new AffiliationFailure(AffiliationErrors.AffiliationNotFound, "الانتماء غير موجود");
-        }
+            var existing = await _repo.FindAsync(teacherId, year, cycle, token).ConfigureAwait(false);
+            if (existing is null)
+            {
+                return new AffiliationFailure(AffiliationErrors.AffiliationNotFound, "الانتماء غير موجود");
+            }
 
-        if (existing.Source != AffiliationSource.Manual)
-        {
-            return new AffiliationFailure(AffiliationErrors.AffiliationNotManual,
-                "لا يمكن حذف انتماء وزاري يدويا");
-        }
+            if (existing.Source != AffiliationSource.Manual)
+            {
+                return new AffiliationFailure(AffiliationErrors.AffiliationNotManual,
+                    "لا يمكن حذف انتماء وزاري يدويا");
+            }
 
-        _repo.DeleteManual(teacherId, schoolYear, cycleCode, ct);
-        _repo.Audit("manual_delete", teacherId, schoolYear, "manual", [cycleCode], ct);
-        return null;
+            await _repo.DeleteManualAsync(teacherId, year, cycle, token).ConfigureAwait(false);
+            await _repo.AuditAsync("manual_delete", teacherId, year, "manual", [cycle], token)
+                .ConfigureAwait(false);
+            return null;
+        }, ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -135,61 +154,70 @@ public sealed class AffiliationService
     /// cycles are disabled (is_active = 0), never deleted; a manual row on the
     /// same key blocks the ministry upsert.
     /// </summary>
-    public AffiliationFailure? ApplyMinistryImport(MinistryAffiliationImport import,
+    public async Task<AffiliationFailure?> ApplyMinistryImportAsync(MinistryAffiliationImport import,
         CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(import);
         AccessPolicy.Require(_actor.Current, Capability.TeachersWrite);
-        var failure = RequireTeacherInYear(import.TeacherId, import.SchoolYear, ct);
-        if (failure is not null)
+        string year = (import.SchoolYear ?? string.Empty).Trim();
+        return await _unitOfWork.ExecuteAsync(async token =>
         {
-            return failure;
-        }
-
-        foreach (string cycle in import.CycleCodes)
-        {
-            var cycleFailure = RequireInstitutionCycle(cycle);
-            if (cycleFailure is not null)
+            var failure = await RequireTeacherInYearAsync(import.TeacherId, year, token)
+                .ConfigureAwait(false);
+            if (failure is not null)
             {
-                return cycleFailure;
-            }
-        }
-
-        var current = _repo.ListForTeacher(import.TeacherId, import.SchoolYear, ct);
-        var wanted = new HashSet<string>(import.CycleCodes, StringComparer.Ordinal);
-
-        foreach (string cycle in import.CycleCodes)
-        {
-            var existing = current.FirstOrDefault(a => a.CycleCode == cycle);
-            if (existing?.Source == AffiliationSource.Manual)
-            {
-                continue; // manual wins
+                return failure;
             }
 
-            _repo.Upsert(new TeacherCycleAffiliation
+            foreach (string requested in import.CycleCodes)
             {
-                Id = existing?.Id ?? 0,
-                TeacherId = import.TeacherId,
-                SchoolYear = import.SchoolYear,
-                CycleCode = cycle,
-                Source = AffiliationSource.Ministry,
-                IsActive = true,
-                Reason = import.Reason
-            }, ct);
-        }
+                string cycle = (requested ?? string.Empty).Trim();
+                var cycleFailure = await RequireInstitutionCycleAsync(cycle, token).ConfigureAwait(false);
+                if (cycleFailure is not null)
+                {
+                    return cycleFailure;
+                }
+            }
 
-        foreach (var row in current.Where(a =>
-                     a.Source == AffiliationSource.Ministry && a.IsActive && !wanted.Contains(a.CycleCode)))
-        {
-            row.IsActive = false;
-            _repo.Upsert(row, ct);
-        }
+            var current = await _repo.ListForTeacherAsync(import.TeacherId, year, token)
+                .ConfigureAwait(false);
+            var wanted = new HashSet<string>(
+                import.CycleCodes.Select(c => (c ?? string.Empty).Trim()), StringComparer.Ordinal);
 
-        _repo.Audit("ministry_import", import.TeacherId, import.SchoolYear, "ministry",
-            import.CycleCodes, ct);
-        return null;
+            foreach (string cycle in wanted)
+            {
+                var existing = current.FirstOrDefault(a => a.CycleCode == cycle);
+                if (existing?.Source == AffiliationSource.Manual)
+                {
+                    continue; // manual wins
+                }
+
+                await _repo.UpsertAsync(new TeacherCycleAffiliation
+                {
+                    Id = existing?.Id ?? 0,
+                    TeacherId = import.TeacherId,
+                    SchoolYear = year,
+                    CycleCode = cycle,
+                    Source = AffiliationSource.Ministry,
+                    IsActive = true,
+                    Reason = import.Reason
+                }, token).ConfigureAwait(false);
+            }
+
+            foreach (var row in current.Where(a =>
+                         a.Source == AffiliationSource.Ministry && a.IsActive && !wanted.Contains(a.CycleCode)))
+            {
+                row.IsActive = false;
+                await _repo.UpsertAsync(row, token).ConfigureAwait(false);
+            }
+
+            await _repo.AuditAsync("ministry_import", import.TeacherId, year, "ministry",
+                import.CycleCodes, token).ConfigureAwait(false);
+            return null;
+        }, ct).ConfigureAwait(false);
     }
 
-    private AffiliationFailure? RequireTeacherInYear(int teacherId, string schoolYear,
+    private async Task<AffiliationFailure?> RequireTeacherInYearAsync(int teacherId, string schoolYear,
         CancellationToken ct)
     {
         if (teacherId <= 0)
@@ -197,7 +225,7 @@ public sealed class AffiliationService
             return new AffiliationFailure(AffiliationErrors.TeacherNotFound, "الأستاذ غير موجود");
         }
 
-        var teacher = _repo.FindTeacher(teacherId, ct);
+        var teacher = await _repo.FindTeacherAsync(teacherId, ct).ConfigureAwait(false);
         if (teacher is null)
         {
             return new AffiliationFailure(AffiliationErrors.TeacherNotFound, "الأستاذ غير موجود");
@@ -212,15 +240,16 @@ public sealed class AffiliationService
         return null;
     }
 
-    private AffiliationFailure? RequireInstitutionCycle(string cycleCode)
+    private async Task<AffiliationFailure?> RequireInstitutionCycleAsync(string cycleCode,
+        CancellationToken ct)
     {
         string code = (cycleCode ?? string.Empty).Trim();
-        if (!_repo.IsKnownCycle(code))
+        if (!await _repo.IsKnownCycleAsync(code, ct).ConfigureAwait(false))
         {
             return new AffiliationFailure(AffiliationErrors.UnknownCycle, "السلك التعليمي غير معروف");
         }
 
-        if (!_repo.IsInstitutionCycle(code))
+        if (!await _repo.IsInstitutionCycleAsync(code, ct).ConfigureAwait(false))
         {
             return new AffiliationFailure(AffiliationErrors.CycleNotInInstitution, "السلك غير مضاف إلى المؤسسة");
         }

@@ -75,7 +75,7 @@ public sealed class SidebarTests
         string[] hidden = [.. registry.GetAllowedPages("admin")
             .Where(id => !reachable.Contains(id, StringComparer.OrdinalIgnoreCase))];
 
-        Assert.Equal(32, hidden.Length);
+        Assert.Equal(29, hidden.Length);
         Assert.Contains("students-orientation", hidden);
         Assert.Contains("app-admin", hidden);
         Assert.Contains("settings-sync", hidden);
@@ -92,17 +92,27 @@ public sealed class SidebarTests
         string[] pages = [.. shell.Groups.SelectMany(g => g.Items).Select(i => i.PageId)];
 
         Assert.DoesNotContain("student-profile-prototype", pages);
-        Assert.DoesNotContain("grades-sheets", pages);
-        Assert.DoesNotContain("grades-results", pages);
         Assert.DoesNotContain("exams-schedule", pages);
         Assert.DoesNotContain("exams-rooms", pages);
-        Assert.DoesNotContain("teachers-list", pages);
         Assert.DoesNotContain("staff-attendance", pages);
         Assert.DoesNotContain("timetable", pages);
         Assert.DoesNotContain("reports-forms", pages);
 
         Assert.Contains("students-list", pages);
         Assert.Contains("students-status", pages);
+        Assert.Contains("teachers-list", pages);
+        // IGradeStore is real now (EfGradeStore), so the grades pages are visible.
+        Assert.Contains("grades-sheets", pages);
+        Assert.Contains("grades-results", pages);
+    }
+
+    [Fact]
+    public void TeachersListRestoresTheStaffSection()
+    {
+        ShellViewModel shell = NewShell("admin", out _);
+
+        SidebarGroup staff = Assert.Single(shell.Groups, group => group.Id == "staff");
+        Assert.Contains(staff.Items, item => item.PageId == "teachers-list");
     }
 
     [Fact]

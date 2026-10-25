@@ -1,6 +1,6 @@
 # Implementation status (what is real vs. not yet built)
 
-Last updated with the "review fixes" pass. Source of truth for gate reviews; keep it honest.
+Last updated with the staff/students Phase 1a pass. Source of truth for gate reviews; keep it honest.
 Baseline before the hardening pass (2026-10-21): `pwsh dotnet/build.ps1` green, 1,235 tests (Domain 14, Application 685,
 Infrastructure 299, App 237).
 
@@ -11,7 +11,7 @@ Infrastructure 299, App 237).
 | Startup | unlock (DPAPI -> password/recovery fallback) -> `Migrate` -> first-run wizard -> login -> shell; encrypted backup on exit | `App.xaml.cs`, `Startup/*`, `StartupFlowTests` |
 | First run | key hierarchy + recovery key + initial admin; second admin refused; short password refused before key material is written | `StartupFlowTests` |
 | Login | scrypt (legacy) / PBKDF2 verify, lockout, rehash-on-login, last-login stamp | `EfUserCredentialStore`, `ElectronImportEndToEndTests` |
-| Persistence (EF) | students, files, movements, absences, correspondence, users, cycle access, settings, school identity, page-role overrides, login attempts, audit log (`0001_Baseline`, 32 tables) | migration, `RepositoryRoundTripTests` |
+| Persistence (EF) | students, files, movements, absences, correspondence, users, cycle access, settings, school identity, page-role overrides, login attempts, audit log, teachers, teacher assignments/affiliations/aliases (`0001_Baseline` + `0003_TeachersStaff`, 33 tables) | migrations, `RepositoryRoundTripTests`, `TeacherPersistenceTests`, `TeachersStaffMigrationTests` |
 | Audit | soft delete -> audit row with actor; identity/access/settings changes audited with the password hash redacted; one `Imported` row per committed import run | `AuditAndBackupTests`, `IdentityAuditTests` |
 | Backup | atomic `.partial` -> `.db` `VACUUM INTO`, fsynced manifest, read-only hash/integrity validation, portable DPAPI+recovery sidecar, staged rekey restore with last three pre-restore copies | `AuditAndBackupTests`, `EncryptedBackupServiceAtomicityTests`, `EncryptedBackupServicePortabilityTests` |
 | Database lifecycle | one App-owned writer-preferring gate (D-RF8/D-RF16): shared for units and page activation, exclusive for backup/restore; exit waits for the recorded backup, restore relaunches | `DatabaseLifecycleTests`, `ShutdownCoordinatorTests`, `AuditAndBackupTests` |
@@ -19,23 +19,53 @@ Infrastructure 299, App 237).
 | DI | every registered page view-model resolves from the production container | `CompositionTests` |
 | Authorization | one Application-owned `RoleCapabilities` matrix drives page visibility and write capabilities; unknown/empty roles fail closed, mixed roles union, admin/developer bypass | `CapabilityMatrixTests`, `PageVisibilityParityTests`, `ApplicationAuthorizationArchitectureTests` |
 
+## Staff-section rebuild (2026-10-25) — `staff-section-rebuild-plan.md`
+
+In flight on this branch; see `decisions.md` ("Staff-section rebuild decisions (2026-10-25)") and
+`dotnet/docs/dotnet-migration/parity/staff-section.md`.
+
+- **Data (done):** additive migrations `0004_Inspectors`, `0005_StaffOperations` (staff_attendance,
+  compensation_tracking, system_tags v3), `0006_TimetableData`, `0007_PerformanceInputs`
+  (grades.teacher_id/teacher_name, support_sessions); column lists verified against `schema.final.sql`;
+  speculative types (`StaffAttendanceDay`, `CompensationEntry`, `TeacherPerformance`) retired with their
+  sync ports trimmed (`IStaffRecordsRepository` keeps TeacherAbsence; `ISmallDomainRepository` keeps
+  events/notifications); importer mappings added for the new tables.
+- **Ports/adapters (done):** `IInspectorRepository`, `IStaffAttendanceRepository` (legacy conflict check
+  in-repo), `ICompensationRepository` (idempotent seed + 60-day cap), `ITagNoteRepository`,
+  `ISupportSessionReader`, `JsonStaffTimetableReader` (over `timetable_data`), `EfGradeStore` (full
+  `IGradeStore` incl. `ListByYearAsync`) — all registered in DI, round-trip tests on real SQLCipher files.
+- **Application services (done):** `StaffAttendanceService`, `CompensationService` (+ `CompensationMerge`),
+  `InspectorService` (+ new `InspectorsWrite` capability), `TeacherPerformanceService` +
+  `TeacherNameSanitizer`; contracts in `Application/Staff/StaffServiceContracts.cs`. Legacy parity settings
+  live in `StaffOptions` (`CompensationOptions.HonorAbsencePeriod`, `DailyReportOptions.DedupeSessions`,
+  both default off = preserve legacy).
+- **Retired:** the old check-in/check-out `StaffView`/`StaffViewModel` (Q1) and the `staff-attendance`
+  registration that pointed at it; `teachers-absence` left out of the sidebar (Q2); sidebar staff section
+  reordered to the legacy menu order with `teachers-performance` moved to reports.
+- **In progress:** page trios for staff-attendance, inspectors, compensation-tracking; daily-report and
+  tracking-teachers-performance pages; teachers-list gap close (print, import shortcut, assignment review);
+  students-list is complete (count badge, client sort, card, print, filter persistence, page size 25).
+
 ## Fail-closed placeholders (`UnavailablePort<T>` -> `ModuleNotAvailableException`)
 
-No persistence adapter yet for these twelve ports: `ITeacherRepository`, `IAffiliationRepository`,
-`IStaffRecordsRepository`, `ISmallDomainRepository`, `IProfileRepository`, `IOrientationRepository`,
-`IStageTransitionRepository`, `IGradeStore`, `ITimetableQuery`, `IExamScheduleService`, `IReportRenderer`,
-`IStudentStatusExcelExporter`. `IStageRuleSetStore` and `IDashboardQuery` are wired and no longer placeholders.
-Since D-RF1, a page whose required ports are all unavailable is hidden from the sidebar and refused by navigation
-(student-profile, grades, exams schedule/rooms, teachers, staff, timetable, reports); a partially available page
-stays visible with the dead action disabled (students-status export). `ImportPipeline` only has
-readers/validators/committers for Massar students and student status.
+No persistence adapter yet for these eight ports: `IProfileRepository`, `IOrientationRepository`,
+`IStageTransitionRepository`, `ITimetableQuery`, `IExamScheduleService`, `IReportRenderer`,
+`IStudentStatusExcelExporter` (and `IStaffRecordsRepository`/`ISmallDomainRepository` were retired with the
+old StaffView — their remaining members have no page). `ITeacherRepository` and `IAffiliationRepository`
+are wired (`EfTeacherRepository` / `EfAffiliationRepository`), and `IStageRuleSetStore` and `IDashboardQuery`
+were already wired. Since D-RF1, a page whose required ports are all unavailable is hidden
+from the sidebar and refused by navigation (student-profile, grades, exams schedule/rooms, staff attendance,
+timetable, reports); a partially available page stays visible with the dead action disabled (students-status
+export). `teachers-list` now has no required ports and the `تدبير الموظفين` sidebar group is visible again.
+`ImportPipeline` only has readers/validators/committers for Massar students and student status.
 Remove an entry in `AppComposition.AddPencil2Application` as each adapter lands.
 
 ## Known gaps vs. the plan
 
-- Baseline migration covers 32 tables of ~55; `ImportTables.OrderedTables` names tables the target does not have
-  yet (reported via `SqliteImportTarget.SkippedTables`, never silent). Regenerate `0001_Baseline` as modules land
-  (nothing is deployed yet).
+- `0001_Baseline` + `0003_TeachersStaff` cover 33 tables of ~55; `ImportTables.OrderedTables` names tables the
+  target does not have yet (reported via `SqliteImportTarget.SkippedTables`, never silent). New module tables land
+  as additive migrations (D-A, `decisions.md`) instead of regenerating the baseline, because `0002` and dev
+  databases already exist.
 - Electron -> target NULL handling: target string columns are NOT NULL, Electron's are nullable. The importer coerces
   to a neutral value and counts it (`NullCoercions`); the entity model should be relaxed per field (decision needed).
 - Golden fixtures missing: stage-rule resolver, subject weights, exam counts, absence ranges, affiliations.
@@ -226,3 +256,59 @@ Baseline measured before starting the error-handling pass (2026-10-23): `pwsh do
   the DPAPI slot plus the confirmed recovery slot (never the password slot or an unconfirmed staged slot), so another
   PC/profile can restore with the recovery key that was valid at backup time. Restore stages one temp copy, rekeys it
   to the current live key, swaps atomically and keeps the last three pre-restore copies.
+- Tasks 1-3 (D-RF12/D-RF13/D-RF14): every Infrastructure store leases through `AmbientDbScope` (one connection per
+  unit, `DbContextLeaseAllowlistTests` guards the source), single-student delete shares the year-clear cascade, LIKE
+  searches escape wildcards literally, and worklist suggestion applies run audited in one unit with `MarkReviewed`
+  (`UnresolvedWorklistTests`, `StudentCommandAtomicityTests`, `RepositoryRoundTripTests`).
+- Tasks 4-5 (D-RF2*, D-RF1): the Application-owned `RoleCapabilities` matrix drives page visibility and every write
+  service; `settings-users` is admin-only. Pages whose required ports resolve to `UnavailablePort` are hidden from the
+  sidebar and refused by navigation; partially available pages keep the dead action disabled.
+- Tasks 6-7 (D-RF27/D-RF28, landed in the pre-pass checkpoint): the import pipeline binds its context from
+  `IActorProvider`, catches only expected failures, and rejects empty-normalizing codes at the real row number;
+  authorization failures resolve to localized `Errors.*` keys and `ImportFailure.Details` never carries exception text.
+- Tasks 15-16 (D-RF23/D-RF24): superseded page activations are cancelled and their late failures produce no toast,
+  toasts marshal to the dispatcher, and provider validation (`ValidateOnBuild`/`ValidateScopes`) is on in every
+  environment with a composition test resolving every page VM.
+- Tasks 17-18 (D-RF21/D-RF22): typed `AuthorizationException` codes replace BCL `UnauthorizedAccessException`, grades
+  bind their cycle/actor from `IActorProvider`, and the absence year replace resolves and writes atomically.
+- Tasks 19-20 (D-RF25/D-RF26): previews stage behind opaque one-commit tokens (`ALREADY_COMMITTED`/`SOURCE_CHANGED`/
+  `STAGE_EXPIRED`), and the Electron importer flushes the worklist on its own transaction with prepared per-table
+  commands (benchmark asserts command counts, not time).
+- Rekey under the gate (D-RF29): the password-slot promote and the recovery-key confirm hold the lifecycle gate's
+  exclusive side across backup + rekey, so a concurrent page load can no longer race the SQLCipher rekey.
+- Task 21 (D-RF9, D-RF30): audit `Modified` rows store only changed columns plus the key; `AuditRetentionService`
+  purges rows older than `systemLogsRetentionDays` (default 730) chunked under the gate after startup and records one
+  `Purged` row.
+- Task 22 (P2.5, D-RF31): `Debouncer`/`ShutdownCoordinator` and the two list view-models take a `TimeProvider`;
+  real-time sleeps were replaced by `FakeTimeProvider.Advance`, exposed command tasks or start signals; the source
+  scan `TaskDelayAllowlistTests` bans literal `Task.Delay(` in test projects.
+
+**Not yet implemented from the review-fixes plan:** Task 10 (lock/logout/idle auto-lock; nothing half-landed except
+the inert `DatabaseLifecycle.MarkLocked` stub) and Phase 3 (Tasks 23-27: typed student patch, long ids, page
+catalog, Arabic ratchet, hygiene sweep). Task 26's phase-2 error-contract ratchet is likewise pending.
+
+## Staff/students Phase 1a (2026-10-25)
+
+Plan: `staff-students-pages-reconstruction-plan.md` Phase 1a, master-data layer only; Milestone 2 (the seven
+rebuilt pages) is not started.
+
+- `teachers` is real: `Teacher` derives from `AuditableEntity`/`IAudited`, maps `FunctionCode` to the legacy
+  `source_function_code`, indexes `school_year`, and has a partial unique PPR index per year filtered by
+  `ppr IS NOT NULL AND ppr <> '' AND deleted_at IS NULL`. Soft delete and audit use the shared global filter and
+  interceptor (D-D).
+- Additive `0003_TeachersStaff` (D-A) creates `teachers` and adds three Restrict FKs from
+  `teacher_teaching_assignments`, `teacher_cycle_affiliations` and `teacher_aliases` (SQLite table rebuilds).
+  Orphan child `teacher_id` rows inherited from a `0002` database get one placeholder teacher each before the FKs
+  (D-E). The target is 33 tables; `0001_Baseline` is unchanged.
+- `EfTeacherRepository` and `EfAffiliationRepository` replace the two `UnavailablePort` registrations.
+  `IAffiliationRepository`/`AffiliationService` are async and take `IUnitOfWork`; manual add/remove writes an
+  explicit `TeacherCycleAffiliation` audit row, and cycle checks follow D-C (known cycles include soft-deleted,
+  institution cycles must be live and active).
+- `teachers-list` declares no required ports and is visible; the `تدبير الموظفين` sidebar group is restored.
+  `staff-attendance` remains hidden behind `IStaffRecordsRepository`/`ISmallDomainRepository`.
+- Tests: `TeacherPersistenceTests` covers a real-SQLCipher teacher round-trip, soft delete + audit, the partial
+  PPR index, manual affiliation audit/removal, ministry ownership and cycle rules; `TeachersStaffMigrationTests`
+  covers `0002` -> `0003`, child-row preservation/placeholder repair, index/FK SQL and an empty `foreign_key_check`.
+  Sidebar, drift, FK-matrix and lookup-plumbing tests were updated for the restored page and enforced FKs.
+- Full suite: `pwsh dotnet/build.ps1` green, 1,810 tests (Domain 32, Application 814, Infrastructure 430,
+  App 534), 0 warnings/0 errors.

@@ -224,8 +224,7 @@ public sealed class TeacherDetailViewModel : PageViewModel
             return false;
         }
 
-        var rows = await Task.Run(
-            () => _affiliations.ListForTeacher(teacher.Id, teacher.SchoolYear, ct), ct)
+        var rows = await _affiliations.ListForTeacherAsync(teacher.Id, teacher.SchoolYear, ct)
             .ConfigureAwait(true);
 
         var scope = MinistryFunctionClassifier.Classify(teacher.FunctionCode);
@@ -308,8 +307,7 @@ public sealed class TeacherDetailViewModel : PageViewModel
 
         using IDisposable busy = BeginBusy();
         var (id, year, cycle, note) = (TeacherId, SchoolYear, AffiliationCycleCode.Trim(), AffiliationNote);
-        var failure = await Task.Run(
-            () => _affiliationService.AddManual(id, year, cycle, note, ct), ct)
+        var failure = await _affiliationService.AddManualAsync(id, year, cycle, note, ct)
             .ConfigureAwait(true);
         StatusMessage = failure?.Message ?? "تمت إضافة الانتماء";
         if (failure is null)
@@ -356,8 +354,7 @@ public sealed class TeacherDetailViewModel : PageViewModel
 
         using IDisposable busy = BeginBusy();
         var (id, year) = (TeacherId, SchoolYear);
-        var failure = await Task.Run(
-            () => _affiliationService.RemoveManual(id, year, cycle, ct), ct)
+        var failure = await _affiliationService.RemoveManualAsync(id, year, cycle, ct)
             .ConfigureAwait(true);
         StatusMessage = failure?.Message ?? "تم حذف الانتماء";
         if (failure is null)
@@ -375,7 +372,7 @@ public sealed class TeacherDetailViewModel : PageViewModel
     private async Task RefreshAffiliationsAsync(CancellationToken ct)
     {
         var (id, year) = (TeacherId, SchoolYear);
-        var rows = await Task.Run(() => _affiliations.ListForTeacher(id, year, ct), ct)
+        var rows = await _affiliations.ListForTeacherAsync(id, year, ct)
             .ConfigureAwait(true);
         AffiliationRows = rows
             .OrderBy(a => a.CycleCode, StringComparer.Ordinal)

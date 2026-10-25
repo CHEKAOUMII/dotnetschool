@@ -2,6 +2,11 @@
 // mapped onto the pages that exist in PageRegistry. Sections whose pages are not
 // built yet (councils, mail, canteen, boarding, finance, Riyada, support) are not
 // listed; they appear automatically once their page ids are added below.
+// Staff-section rebuild (staff-section-rebuild-plan.md §2): the staff section lists
+// the six legacy pages in legacy order (js\sidebar.js L37-46); "teachers-absence"
+// is not in the legacy sidebar (removed, Q2) and "teachers-performance" moved to
+// the reports section at its legacy position (sidebar.js L94, between
+// reports-forms and reports-semester).
 namespace Pencil2.App.Shell;
 
 /// <summary>One accordion section: icon (Segoe MDL2 glyph) and its ordered page ids.</summary>
@@ -28,10 +33,10 @@ public static class SidebarMenu
         new("results", "\uE8A5",
             ["grades-sheets", "grades-results", "results-hub"]),
         new("staff", "\uE716",
-            ["teachers-list", "staff-attendance", "staff-daily-report", "teachers-absence",
-             "teachers-performance", "tracking-teachers-performance", "compensation-tracking", "inspectors"]),
+            ["teachers-list", "inspectors", "tracking-teachers-performance", "staff-attendance",
+             "staff-daily-report", "compensation-tracking"]),
         new("reports", "\uE8F1",
-            ["analytics", "reports-forms", "reports-certificates", "reports-semester"]),
+            ["analytics", "reports-forms", "reports-certificates", "teachers-performance", "reports-semester"]),
         new("settings", "\uE713",
             ["settings-school", "settings-imports", "settings-users", "settings-defaults",
              "settings-sync", "settings-license", "settings-logs", "app-admin"]),

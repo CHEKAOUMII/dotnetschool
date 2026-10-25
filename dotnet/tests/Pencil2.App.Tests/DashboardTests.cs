@@ -1,3 +1,4 @@
+using CommunityToolkit.Mvvm.Input;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pencil2.App.Common.Mvvm;
@@ -73,16 +74,6 @@ public sealed class DashboardTests
         Status = status,
     };
 
-    private static async Task WaitLoadedAsync(DashboardViewModel vm)
-    {
-        for (int i = 0; i < 200 && !vm.IsLoaded; i++)
-        {
-            await Task.Delay(25);
-        }
-
-        Assert.True(vm.IsLoaded);
-    }
-
     [Fact]
     public async Task HomePageAggregatesAgesSummaryAndRiskCohortsFromStudents()
     {
@@ -126,8 +117,8 @@ public sealed class DashboardTests
 
             var vm = (DashboardViewModel)PageViewModelFactory.Create(host.Services, typeof(DashboardViewModel));
             Assert.False(vm.IsLoaded);
-            vm.RefreshCommand.Execute(null);
-            await WaitLoadedAsync(vm);
+            // Task 22: awaiting the command's own task replaces the loaded-poll.
+            await ((IAsyncRelayCommand)vm.RefreshCommand).ExecuteAsync(null);
 
             Assert.Equal(year, vm.SchoolYear);
             Assert.Equal(cycle, vm.CycleCode);
@@ -154,8 +145,8 @@ public sealed class DashboardTests
                 host.Services.GetRequiredService<AppSession>(),
                 host.Services.GetRequiredService<AppSession>(),
                 sink);
-            vm.RefreshCommand.Execute(null);
-            await WaitLoadedAsync(vm);
+            // Task 22: awaiting the command's own task replaces the loaded-poll.
+            await ((IAsyncRelayCommand)vm.RefreshCommand).ExecuteAsync(null);
 
             Assert.True(vm.HasError);
             Assert.Single(sink.Described);
@@ -177,8 +168,8 @@ public sealed class DashboardTests
                 host.Services.GetRequiredService<AppSession>(),
                 host.Services.GetRequiredService<AppSession>(),
                 sink);
-            vm.RefreshCommand.Execute(null);
-            await WaitLoadedAsync(vm);
+            // Task 22: awaiting the command's own task replaces the loaded-poll.
+            await ((IAsyncRelayCommand)vm.RefreshCommand).ExecuteAsync(null);
 
             Assert.True(vm.HasError);
             Assert.Single(sink.Described);

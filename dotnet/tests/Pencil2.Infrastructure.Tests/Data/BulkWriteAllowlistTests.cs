@@ -35,6 +35,11 @@ public sealed class BulkWriteAllowlistTests
                 1,
                 "D-RF14: the raw fallback only runs for bound tables with no EF mapping (and therefore no "
                     + "IAudited entity); EF-mapped tables go through the tracked, audited path."),
+        ["src/Pencil2.Infrastructure/Audit/AuditRetentionService.cs"] =
+            new(
+                1,
+                "D-RF9: the retention purge is the one allowlisted audit_log bulk delete; it runs chunked "
+                    + "in one transaction and records itself as a single Purged audit row."),
     };
 
     private static readonly Regex BulkWrite = new(

@@ -192,6 +192,14 @@ namespace Pencil2.Infrastructure.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("subject");
 
+                    b.Property<int?>("TeacherId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("teacher_id");
+
+                    b.Property<string>("TeacherName")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("teacher_name");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CycleCode");
@@ -199,6 +207,8 @@ namespace Pencil2.Infrastructure.Migrations
                     b.HasIndex("Subject");
 
                     b.HasIndex("SchoolYear", "CycleCode");
+
+                    b.HasIndex("SchoolYear", "TeacherId");
 
                     b.ToTable("grades", (string)null);
                 });
@@ -1746,6 +1756,525 @@ namespace Pencil2.Infrastructure.Migrations
                     b.ToTable("student_movements", (string)null);
                 });
 
+            modelBuilder.Entity("Pencil2.Domain.Teachers.CompensationSession", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly>("AbsenceDate")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("absence_date");
+
+                    b.Property<bool>("Compensated")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false)
+                        .HasColumnName("compensated");
+
+                    b.Property<DateOnly?>("CompensatedDate")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("compensated_date");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CycleCode")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cycle_code");
+
+                    b.Property<string>("DeletedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("notes");
+
+                    b.Property<string>("PeriodSlot")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("period_slot");
+
+                    b.Property<string>("PeriodTime")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("period_time");
+
+                    b.Property<string>("Reason")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("SchoolYear")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("school_year");
+
+                    b.Property<string>("Section")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("section");
+
+                    b.Property<string>("Subject")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("subject");
+
+                    b.Property<int?>("TeacherId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("teacher_id");
+
+                    b.Property<string>("TeacherName")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("teacher_name");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SchoolYear", "TeacherId");
+
+                    b.HasIndex("AbsenceDate", "TeacherName", "Section", "PeriodSlot", "SchoolYear")
+                        .IsUnique()
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("compensation_tracking", (string)null);
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Teachers.Inspector", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DeletedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("Email")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("email");
+
+                    b.Property<string>("FirstName")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("first_name");
+
+                    b.Property<string>("LastName")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("last_name");
+
+                    b.Property<string>("LastVisitDate")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("last_visit_date");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("notes");
+
+                    b.Property<string>("Phone")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("phone");
+
+                    b.Property<string>("SchoolYear")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("school_year");
+
+                    b.Property<string>("Specialty")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("specialty");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("status");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SchoolYear");
+
+                    b.ToTable("inspectors", (string)null);
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Teachers.StaffAttendanceRecord", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AbsencePeriod")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("absence_period");
+
+                    b.Property<string>("ArrivalTime")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("arrival_time");
+
+                    b.Property<DateOnly>("AttendanceDate")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("attendance_date");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DeletedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<int?>("LateDuration")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("late_duration");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("notes");
+
+                    b.Property<string>("Reason")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("SchoolYear")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("school_year");
+
+                    b.Property<string>("Subject")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("subject");
+
+                    b.Property<int?>("TeacherId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("teacher_id");
+
+                    b.Property<string>("TeacherName")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("teacher_name");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("type");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SchoolYear", "AttendanceDate");
+
+                    b.ToTable("staff_attendance", (string)null);
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Teachers.SupportSession", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AttendanceStatus")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("attendance_status");
+
+                    b.Property<double?>("DurationHours")
+                        .HasColumnType("REAL")
+                        .HasColumnName("duration_hours");
+
+                    b.Property<string>("Room")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("room");
+
+                    b.Property<string>("SchoolYear")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("school_year");
+
+                    b.Property<string>("Section")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("section");
+
+                    b.Property<DateOnly>("SessionDate")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("session_date");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("subject");
+
+                    b.Property<int?>("TeacherId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("teacher_id");
+
+                    b.Property<string>("TeacherName")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("teacher_name");
+
+                    b.Property<string>("TimeFrom")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("time_from");
+
+                    b.Property<string>("TimeTo")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("time_to");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("support_sessions", (string)null);
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Teachers.SystemTag", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DeletedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("Details")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("details");
+
+                    b.Property<int?>("EntityId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("entity_id");
+
+                    b.Property<string>("EntityName")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("entity_name");
+
+                    b.Property<string>("EntityType")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("entity_type");
+
+                    b.Property<string>("NoteGroup")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("note_group");
+
+                    b.Property<string>("NoteText")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("note_text");
+
+                    b.Property<string>("SchoolYear")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("school_year");
+
+                    b.Property<DateOnly>("TagDate")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("tag_date");
+
+                    b.Property<string>("TagKey")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("tag_key");
+
+                    b.Property<string>("TagLabel")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("tag_label");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NoteGroup");
+
+                    b.HasIndex("SchoolYear", "TagDate");
+
+                    b.ToTable("system_tags", (string)null);
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Teachers.Teacher", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Active")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true)
+                        .HasColumnName("active");
+
+                    b.Property<string>("Address")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("address");
+
+                    b.Property<string>("BirthDate")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("birth_date");
+
+                    b.Property<string>("BirthPlace")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("birth_place");
+
+                    b.Property<string>("Cadre")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cadre");
+
+                    b.Property<string>("Cin")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cin");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DeletedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<int?>("Echelon")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("echelon");
+
+                    b.Property<string>("Email")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("email");
+
+                    b.Property<string>("FullName")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("full_name");
+
+                    b.Property<string>("FullNameFr")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("full_name_fr");
+
+                    b.Property<string>("FunctionCode")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("source_function_code");
+
+                    b.Property<string>("FunctionTitle")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("function_title");
+
+                    b.Property<string>("Gender")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("gender");
+
+                    b.Property<string>("Grade")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("grade");
+
+                    b.Property<string>("HireDate")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("hire_date");
+
+                    b.Property<bool>("IsAssigned")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_assigned");
+
+                    b.Property<bool>("IsSurplus")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_surplus");
+
+                    b.Property<string>("MaritalStatus")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("marital_status");
+
+                    b.Property<string>("Phone")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("phone");
+
+                    b.Property<string>("Position")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("position");
+
+                    b.Property<string>("Ppr")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("ppr");
+
+                    b.Property<string>("SchoolYear")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("school_year");
+
+                    b.Property<string>("ScopeType")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("scope_type");
+
+                    b.Property<string>("Source")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("source");
+
+                    b.Property<string>("SpecialtySubject")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("specialty_subject");
+
+                    b.Property<string>("Statut")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("statut");
+
+                    b.Property<string>("Subject")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("subject");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SchoolYear");
+
+                    b.HasIndex("Ppr", "SchoolYear")
+                        .IsUnique()
+                        .HasFilter("ppr IS NOT NULL AND ppr <> '' AND deleted_at IS NULL");
+
+                    b.ToTable("teachers", (string)null);
+                });
+
             modelBuilder.Entity("Pencil2.Domain.Teachers.TeacherCycleAffiliation", b =>
                 {
                     b.Property<int>("Id")
@@ -1792,6 +2321,36 @@ namespace Pencil2.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("teacher_cycle_affiliations", (string)null);
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Teachers.TimetableDataRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("DataJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("data_json");
+
+                    b.Property<string>("SchoolYear")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("school_year");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SchoolYear")
+                        .IsUnique();
+
+                    b.ToTable("timetable_data", (string)null);
                 });
 
             modelBuilder.Entity("Pencil2.Infrastructure.Audit.AuditLogEntry", b =>
@@ -2027,6 +2586,15 @@ namespace Pencil2.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Pencil2.Domain.Lookups.TeacherAlias", b =>
+                {
+                    b.HasOne("Pencil2.Domain.Teachers.Teacher", null)
+                        .WithMany()
+                        .HasForeignKey("TeacherId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Pencil2.Domain.Lookups.TeacherTeachingAssignment", b =>
                 {
                     b.HasOne("Pencil2.Domain.Lookups.Cycle", null)
@@ -2039,6 +2607,12 @@ namespace Pencil2.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("SubjectCode")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Pencil2.Domain.Teachers.Teacher", null)
+                        .WithMany()
+                        .HasForeignKey("TeacherId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
 
                     b.HasOne("Pencil2.Domain.Lookups.EducationLevel", null)
                         .WithMany()
@@ -2090,6 +2664,12 @@ namespace Pencil2.Infrastructure.Migrations
                     b.HasOne("Pencil2.Domain.Lookups.Cycle", null)
                         .WithMany()
                         .HasForeignKey("CycleCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Pencil2.Domain.Teachers.Teacher", null)
+                        .WithMany()
+                        .HasForeignKey("TeacherId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

@@ -28,7 +28,9 @@ public sealed class ShutdownCoordinatorTests
         ShutdownCoordinator coordinator = new(backup, overlay.Add, _ => Assert.Fail("no failure expected"));
 
         Task<bool> pending = coordinator.RequestCloseAsync(() => closes++);
-        await Task.Delay(50);
+        // Task 22: the backup start is observable, so no sleep is needed to know
+        // the close path is parked on the backup.
+        await backup.Started.Task;
 
         Assert.False(pending.IsCompleted);
         Assert.Equal([true], overlay);
@@ -83,7 +85,7 @@ public sealed class ShutdownCoordinatorTests
         ShutdownCoordinator coordinator = new(backup, _ => { }, _ => Assert.Fail("no failure expected"));
 
         Task<bool> first = coordinator.RequestCloseAsync(() => closes++);
-        await Task.Delay(50);
+        await backup.Started.Task;
         Task<bool> second = coordinator.RequestCloseAsync(() => closes++);
 
         Assert.False(await second);
@@ -160,15 +162,12 @@ public sealed class ShutdownCoordinatorTests
         var overlay = new List<bool>();
         bool closed = false;
         bool overlayVisibleDuringBackup = false;
+        var backupGate = new TaskCompletionSource<BackupManifest>(TaskCreationOptions.RunContinuationsAsynchronously);
         WpfTestApp.Run(() =>
         {
             // Runs on the shared WPF test dispatcher: windows need the Pencil2.UI resources (Ui.Window).
             ShellViewModel shell = NewShell();
-            var backup = new FakeBackupService(async ct =>
-            {
-                await Task.Delay(200, ct);
-                return Manifest;
-            });
+            var backup = new FakeBackupService(_ => backupGate.Task);
             ShutdownCoordinator coordinator = new(
                 backup,
                 visible =>
@@ -188,6 +187,8 @@ public sealed class ShutdownCoordinatorTests
             overlayVisibleDuringBackup = shutdownOverlay.Visibility == Visibility.Visible;
             Assert.True(shell.IsShutdownBusy);
 
+            // The backup completes only now (Task 22: gated on a task, not a sleep).
+            backupGate.SetResult(Manifest);
             PumpUntil(() => closed, TimeSpan.FromSeconds(15));
             Assert.True(closed);
         });

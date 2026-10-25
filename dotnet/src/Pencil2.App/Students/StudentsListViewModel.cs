@@ -25,9 +25,10 @@ namespace Pencil2.App.Students;
 /// </summary>
 public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDisposable
 {
-    public const int ListPageSize = StudentListQueryService.DefaultListPageSize;
+    /// <summary>Legacy students-list page size (students-list.js PAGE_SIZE = 25; PQ §5.1).</summary>
+    public const int ListPageSize = 25;
 
-    private const int SearchDebounceMs = 300;
+    internal const int SearchDebounceMs = 300;
 
     private readonly StudentQueryService _queries;
     private readonly StudentCommandService _commands;
@@ -40,6 +41,9 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
     private readonly INavigationService? _navigation;
     private readonly ISchoolYearProvider? _yearProvider;
     private readonly Debouncer _searchDebouncer;
+
+    /// <summary>Task 22: the pending debounce run, so tests await it instead of sleeping.</summary>
+    internal Task SearchDebouncePending => _searchDebouncer.Pending;
 
     private readonly IAsyncRelayCommand _loadCommand;
     private readonly IAsyncRelayCommand _firstPageCommand;
@@ -67,7 +71,8 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
         IStudentListFilterStore filterStore,
         IStudentListPrintService printer,
         INavigationService? navigation = null,
-        ISchoolYearProvider? yearProvider = null)
+        ISchoolYearProvider? yearProvider = null,
+        TimeProvider? timeProvider = null)
         : base(errors)
     {
         _queries = queries;
@@ -80,7 +85,7 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
         _printer = printer;
         _navigation = navigation;
         _yearProvider = yearProvider;
-        _searchDebouncer = new Debouncer(TimeSpan.FromMilliseconds(SearchDebounceMs), errors.Report);
+        _searchDebouncer = new Debouncer(TimeSpan.FromMilliseconds(SearchDebounceMs), errors.Report, timeProvider);
 
         _loadCommand = GuardedCommand(ct => LoadAsync(ct));
         LoadCommand = _loadCommand;

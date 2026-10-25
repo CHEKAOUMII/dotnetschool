@@ -427,10 +427,11 @@ public sealed class ShellViewModelTests
         await vm.LoadSchoolYearsAsync();
         Assert.Equal("2025/2026", vm.SelectedSchoolYear);
 
-        // External update fires ActiveYearChanged
+        // External update fires ActiveYearChanged; the handler runs the reload
+        // command, so awaiting that command's task is deterministic (Task 22).
         await yearProvider.SetActiveAsync("2026/2027");
+        await vm.RefreshSchoolYearsCommand.ExecutionTask!.WaitAsync(TimeSpan.FromSeconds(5));
 
-        await WaitUntilAsync(() => vm.SelectedSchoolYear == "2026/2027");
         Assert.Equal("2026/2027", vm.SelectedSchoolYear);
     }
 
@@ -656,16 +657,6 @@ public sealed class ShellViewModelTests
         Assert.Contains(list, s => s.Id == ShortcutService.FocusSearchId && s.Gesture.Key == System.Windows.Input.Key.F && s.Gesture.Modifiers == System.Windows.Input.ModifierKeys.Control);
         Assert.Contains(list, s => s.Id == ShortcutService.FocusSearchId && s.Gesture.Key == System.Windows.Input.Key.Oem2 && s.Gesture.Modifiers == System.Windows.Input.ModifierKeys.None);
         Assert.Contains(list, s => s.Id == ShortcutService.CloseDialogId && s.Gesture.Key == System.Windows.Input.Key.Escape && s.Gesture.Modifiers == System.Windows.Input.ModifierKeys.None);
-    }
-
-    private static async Task WaitUntilAsync(Func<bool> condition)
-    {
-        for (int attempt = 0; attempt < 100 && !condition(); attempt++)
-        {
-            await Task.Delay(10);
-        }
-
-        Assert.True(condition(), "condition was not met in time");
     }
 
     private sealed class ManualTimeProvider : TimeProvider

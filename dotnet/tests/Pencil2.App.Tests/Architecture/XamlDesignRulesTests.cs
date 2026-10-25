@@ -112,7 +112,7 @@ public sealed partial class XamlDesignRulesTests
     public void AppContainsExpectedNumberOfXamlFiles()
     {
         List<string> files = [.. XamlFiles(Path.Combine(SolutionPaths.Root, "src", "Pencil2.App"))];
-        Assert.True(files.Count >= 34, $"Expected at least 34 App XAML files to be scanned, but found {files.Count}");
+        Assert.True(files.Count >= 33, $"Expected at least 33 App XAML files to be scanned, but found {files.Count}");
     }
 
     [Fact]
@@ -190,7 +190,7 @@ public sealed partial class XamlDesignRulesTests
     {
         Dictionary<string, Dictionary<string, int>> result = Rules.ToDictionary(r => r.Id, _ => new Dictionary<string, int>(StringComparer.Ordinal));
         List<string> files = [.. XamlFiles(Path.Combine(SolutionPaths.Root, "src", "Pencil2.App"))];
-        Assert.True(files.Count >= 34, $"Expected at least 34 App XAML files to be scanned, but found {files.Count}");
+        Assert.True(files.Count >= 33, $"Expected at least 33 App XAML files to be scanned, but found {files.Count}");
         foreach (string file in files)
         {
             string relative = Path.GetRelativePath(SolutionPaths.Root, file).Replace('\\', '/');

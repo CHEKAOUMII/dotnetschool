@@ -1,5 +1,8 @@
 # Reconstruction plan — 7 legacy pages → Pencil2 (.NET / WPF)
 
+> For the 6 staff pages, `staff-section-rebuild-plan.md` (2026-10-25) supersedes §1, §3, §4 (print/charts) and §6 of
+> this plan. The legacy-behavior checklists in §5 stay valid.
+
 Source (read-only): `D:\Projects\gestionScholaire3\*.html` + `js\pages\*.js` (Electron, Arabic RTL).
 Target: `dotnet\src\Pencil2.{Domain,Application,Infrastructure,App}` (net10.0-windows, WPF, EF Core + SQLCipher, xUnit).
 Conventions to follow: `docs\dotnet-migration\{mapping,status,decisions}.md`, parity doc per module

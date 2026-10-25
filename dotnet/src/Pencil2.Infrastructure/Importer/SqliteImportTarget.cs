@@ -916,6 +916,20 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
             notNullDefaults.Remove("school_year");
         }
 
+        // Staff-rebuild tables (§4.4): the generic TEXT neutral '' would fail the
+        // enum-domain validation (or produce a meaningless status). NULL there
+        // means "legacy column default", so coerce to the legacy default and let
+        // the NullCoercions count report it like any other fill.
+        if (string.Equals(table, "staff_attendance", StringComparison.Ordinal))
+        {
+            notNullDefaults["type"] = Domain.Staff.AttendanceTypeCodes.Absence;
+            notNullDefaults["absence_period"] = Domain.Staff.AbsencePeriodCodes.FullDay;
+        }
+        else if (string.Equals(table, "inspectors", StringComparison.Ordinal))
+        {
+            notNullDefaults["status"] = "نشط";
+        }
+
         IEntityType? entity = FindEntityType(table);
         List<NaturalKey> naturalKeys = ReadNaturalKeys(entity, pk);
         Dictionary<string, EnumDomain> enumDomains = ReadEnumDomains(entity);

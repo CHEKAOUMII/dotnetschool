@@ -12,6 +12,7 @@ using Pencil2.App.Shell;
 using Pencil2.App.Startup;
 using Pencil2.UI.Theming;
 using Pencil2.Application.Auth;
+using Pencil2.Infrastructure.Audit;
 using Pencil2.Infrastructure.Backup;
 using Pencil2.Infrastructure.Encryption;
 using Serilog;
@@ -113,6 +114,10 @@ public partial class App : System.Windows.Application
             // Open the home page once the year/cycle context exists; without
             // this the content area stays empty until a sidebar click.
             await shellViewModel.NavigateHomeAsync().ConfigureAwait(true);
+
+            // Task 21 / D-RF9: purge aged audit rows once per run, in the
+            // background, on the shared side of the lifecycle gate.
+            StartAuditRetention(services);
         }
         catch (Exception ex)
         {
@@ -128,6 +133,32 @@ public partial class App : System.Windows.Application
                 MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
             Shutdown(1);
         }
+    }
+
+    /// <summary>
+    /// Task 21 / D-RF9: one background retention purge per run. It runs on the
+    /// shared side of the database gate; a failure is logged and never blocks
+    /// or crashes the app.
+    /// </summary>
+    private static void StartAuditRetention(IServiceProvider services)
+    {
+        DatabaseLifecycle lifecycle = services.GetRequiredService<DatabaseLifecycle>();
+        AuditRetentionService retention = services.GetRequiredService<AuditRetentionService>();
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                int purged = await lifecycle.RunSharedAsync(retention.PurgeAsync).ConfigureAwait(false);
+                if (purged > 0)
+                {
+                    Log.Information("Audit retention purged {PurgedRows} rows", purged);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Log.Error(ex, "Audit retention purge failed");
+            }
+        });
     }
 
     /// <summary>Unlock -> migrate -> first-run -> login. Returns false when the user cancels.</summary>

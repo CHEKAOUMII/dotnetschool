@@ -43,6 +43,10 @@ public sealed class StudentCardViewModelTests
             string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) =>
             Task.FromResult(rows);
 
+        public Task<IReadOnlyList<GradeRecord>> ListByYearAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult(rows);
+
         public Task<IReadOnlyList<GradeRecord>> ListZeroGradesAsync(GradeFilter filter, CancellationToken ct = default) =>
             throw new NotImplementedException();
 

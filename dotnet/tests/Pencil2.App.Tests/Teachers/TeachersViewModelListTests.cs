@@ -1,6 +1,8 @@
+using Microsoft.Extensions.Time.Testing;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Teachers;
 using Pencil2.App.Tests.TestDoubles;
+using Pencil2.Application.Data;
 using Pencil2.Application.Teachers;
 using Pencil2.Domain.Teachers;
 using Xunit;
@@ -33,33 +35,42 @@ public sealed class TeachersViewModelListTests
             throw new NotSupportedException();
     }
 
+    private sealed class StubUnitOfWork : IUnitOfWork
+    {
+        public Task ExecuteAsync(Func<CancellationToken, Task> work, CancellationToken ct = default) =>
+            work(ct);
+
+        public Task<T> ExecuteAsync<T>(
+            Func<CancellationToken, Task<T>> work, CancellationToken ct = default) => work(ct);
+    }
+
     private sealed class FakeAffiliationRepository : IAffiliationRepository
     {
-        public TeacherCycleAffiliation? Find(int teacherId, string schoolYear, string cycleCode,
-            CancellationToken ct = default) => null;
+        public Task<TeacherCycleAffiliation?> FindAsync(int teacherId, string schoolYear,
+            string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<TeacherCycleAffiliation?>(null);
 
-        public IReadOnlyList<TeacherCycleAffiliation> ListForTeacher(int teacherId, string schoolYear,
-            CancellationToken ct = default) => [];
+        public Task<IReadOnlyList<TeacherCycleAffiliation>> ListForTeacherAsync(
+            int teacherId, string schoolYear, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<TeacherCycleAffiliation>>([]);
 
-        public Teacher? FindTeacher(int teacherId, CancellationToken ct = default) => null;
+        public Task<Teacher?> FindTeacherAsync(int teacherId, CancellationToken ct = default) =>
+            Task.FromResult<Teacher?>(null);
 
-        public bool IsKnownCycle(string cycleCode) => false;
+        public Task<bool> IsKnownCycleAsync(string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult(false);
 
-        public bool IsInstitutionCycle(string cycleCode) => false;
+        public Task<bool> IsInstitutionCycleAsync(string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult(false);
 
-        public void Upsert(TeacherCycleAffiliation affiliation, CancellationToken ct = default)
-        {
-        }
+        public Task UpsertAsync(TeacherCycleAffiliation affiliation, CancellationToken ct = default) =>
+            Task.CompletedTask;
 
-        public void DeleteManual(int teacherId, string schoolYear, string cycleCode,
-            CancellationToken ct = default)
-        {
-        }
+        public Task DeleteManualAsync(int teacherId, string schoolYear, string cycleCode,
+            CancellationToken ct = default) => Task.CompletedTask;
 
-        public void Audit(string kind, int teacherId, string schoolYear, string source,
-            IReadOnlyList<string> cycles, CancellationToken ct = default)
-        {
-        }
+        public Task AuditAsync(string kind, int teacherId, string schoolYear, string source,
+            IReadOnlyList<string> cycles, CancellationToken ct = default) => Task.CompletedTask;
     }
 
     private static Teacher MakeTeacher(int id, string name, string? gender = null,
@@ -78,13 +89,19 @@ public sealed class TeachersViewModelListTests
             IsSurplus = surplus
         };
 
-    private static TeachersViewModel CreateViewModel(IReadOnlyList<Teacher> teachers)
+    private static TeachersViewModel CreateViewModel(
+        IReadOnlyList<Teacher> teachers,
+        TimeProvider? timeProvider = null)
     {
         var service = new TeacherService(
             new FakeTeacherRepository(teachers), TestActorProvider.Admin());
         var affiliations = new AffiliationService(
-            new FakeAffiliationRepository(), TestActorProvider.Admin());
-        return new TeachersViewModel(service, affiliations, new RecordingErrorSink()) { SchoolYear = "2025/2026" };
+            new FakeAffiliationRepository(), TestActorProvider.Admin(), new StubUnitOfWork());
+        return new TeachersViewModel(
+            service, affiliations, new RecordingErrorSink(), timeProvider: timeProvider)
+        {
+            SchoolYear = "2025/2026",
+        };
     }
 
     private static List<Teacher> ManyTeachers(int count)
@@ -161,11 +178,13 @@ public sealed class TeachersViewModelListTests
     {
         var teachers = ManyTeachers(10);
         teachers.Add(MakeTeacher(99, "خديجة بنعيسى", gender: "أنثى"));
-        var vm = CreateViewModel(teachers);
+        var time = new FakeTimeProvider();
+        var vm = CreateViewModel(teachers, time);
         await vm.RefreshAsync();
 
         vm.SearchText = "خديجة";
-        await Task.Delay(400);
+        time.Advance(TimeSpan.FromMilliseconds(TeachersViewModel.SearchDebounceMs));
+        await vm.SearchDebouncePending;
 
         Assert.Equal(11, vm.TotalCount);
         Assert.Single(vm.PagedRows);
@@ -256,7 +275,7 @@ public sealed class TeachersViewModelListTests
         var service = new TeacherService(
             new FakeTeacherRepository(ManyTeachers(3)), TestActorProvider.Admin());
         var affiliations = new AffiliationService(
-            new FakeAffiliationRepository(), TestActorProvider.Admin());
+            new FakeAffiliationRepository(), TestActorProvider.Admin(), new StubUnitOfWork());
         var vm = new TeachersViewModel(service, affiliations, new RecordingErrorSink(), null, new FakeYearProvider());
 
         await vm.ActivateAsync();
@@ -273,7 +292,7 @@ public sealed class TeachersViewModelListTests
         var service = new TeacherService(
             new ThrowingTeacherRepository(), TestActorProvider.Admin());
         var affiliations = new AffiliationService(
-            new FakeAffiliationRepository(), TestActorProvider.Admin());
+            new FakeAffiliationRepository(), TestActorProvider.Admin(), new StubUnitOfWork());
         var vm = new TeachersViewModel(service, affiliations, new RecordingErrorSink(), null, new FakeYearProvider());
 
         await vm.ActivateAsync();
