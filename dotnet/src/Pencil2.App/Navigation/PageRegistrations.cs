@@ -54,6 +54,7 @@ public static class PageRegistrations
             [typeof(IExamScheduleService)]),
         new("exams-proctors", typeof(Exams.ProctorsViewModel), typeof(Exams.Views.ProctorsView)),
         new("teachers-list", typeof(Teachers.TeachersViewModel), typeof(Teachers.Views.TeachersView)),
+        new("inspectors", typeof(Staff.InspectorsViewModel), typeof(Staff.Views.InspectorsView)),
         new("timetable", typeof(Timetable.TimetableViewModel), typeof(Timetable.Views.TimetableView),
             [typeof(ITimetableQuery)]),
         new("reports-forms", typeof(Reports.ReportsViewModel), typeof(Reports.Views.ReportsView),

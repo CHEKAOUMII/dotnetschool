@@ -75,7 +75,7 @@ public sealed class SidebarTests
         string[] hidden = [.. registry.GetAllowedPages("admin")
             .Where(id => !reachable.Contains(id, StringComparer.OrdinalIgnoreCase))];
 
-        Assert.Equal(29, hidden.Length);
+        Assert.Equal(28, hidden.Length);
         Assert.Contains("students-orientation", hidden);
         Assert.Contains("app-admin", hidden);
         Assert.Contains("settings-sync", hidden);
@@ -101,6 +101,7 @@ public sealed class SidebarTests
         Assert.Contains("students-list", pages);
         Assert.Contains("students-status", pages);
         Assert.Contains("teachers-list", pages);
+        Assert.Contains("inspectors", pages);
         // IGradeStore is real now (EfGradeStore), so the grades pages are visible.
         Assert.Contains("grades-sheets", pages);
         Assert.Contains("grades-results", pages);

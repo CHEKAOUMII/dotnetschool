@@ -15,7 +15,7 @@ Legacy sources: `gestionScholaire3\js\pages\{teachers-list,inspectors,tracking-t
 |---|---|
 | `teachers.getScoped/getAll/add/update/remove` | `TeacherService` (+ async Add/Update/Delete) |
 | `teacher-assignments` review confirm/reject/move | `AssignmentReviewService` (managers only) |
-| `inspectors.getAll/add/update/remove/stats` | `InspectorService` + `IInspectorRepository` stats |
+| `inspectors.getAll/add/update/remove/stats` | `InspectorService` + `IInspectorRepository` stats + `InspectorsViewModel` + `InspectorsView` |
 | `staff-attendance.save/edit/remove/list/stats` | `StaffAttendanceService` + `IStaffAttendanceRepository` (conflict check in-repo) |
 | `compensation.seed/list/toggle/stats/tops` | `CompensationService` + `ICompensationRepository` (insert-ignore unique key) |
 | `daily-report.getData` | `DailyReportService.BuildAsync` |
@@ -57,7 +57,7 @@ Legacy sources: `gestionScholaire3\js\pages\{teachers-list,inspectors,tracking-t
 
 - teachers-list: print grouped by specialty + signature column; import shortcut (`agent-xml`); assignment
   review service (confirm/reject/move/resolve, managers only); drawer legacy sections; async service.
-- inspectors: new page (stats backend-computed, specialty junk-name filter, soft delete, InspectorsWrite).
+- inspectors (shipped): new page (`InspectorsView`, `InspectorsViewModel`, `InspectorService`); backend stats, specialty junk-name filter, soft delete + audit (PF-1), `InspectorsWrite` capability gate, accent/spacing-sensitive substring search (PQ-6).
 - staff-attendance: new page replaces the retired check-in `StaffView`; one record per schedulable date;
   duplicates reported; no-timetable banner; month stat cards.
 - compensation-tracking: new page; seed-on-activate/refresh (idempotent), merged consecutive slots,

@@ -101,6 +101,13 @@ public sealed class InspectorService : IInspectorService
     public Task<IReadOnlyList<string>> GetSpecialtyOptionsAsync(CancellationToken ct = default) =>
         Task.FromResult(SanitizeSpecialties(SubjectCatalog.CodeToLabel.Values));
 
+    /// <summary>Distinct specialties of live rows for the active school year (legacy populateSpecialtyFilter).</summary>
+    public async Task<IReadOnlyList<string>> GetFilterSpecialtiesAsync(CancellationToken ct = default)
+    {
+        string year = await RequireSchoolYearAsync(ct).ConfigureAwait(false);
+        return await _repo.GetSpecialtiesAsync(year, ct).ConfigureAwait(false);
+    }
+
     /// <summary>Ports the legacy subject sanitation: trim, drop empties and the junk
     /// spreadsheet names (case-insensitive), dedupe, sort with <c>compareSubjects</c>'s
     /// Arabic tail (<c>localeCompare('ar')</c>). Exposed pure for tests.</summary>

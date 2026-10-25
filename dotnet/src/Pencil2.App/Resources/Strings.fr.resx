@@ -198,4 +198,16 @@
   <data name="Dialog.ErrorTitle" xml:space="preserve"><value>Erreur</value></data>
   <data name="Dialog.WarningTitle" xml:space="preserve"><value>Avertissement</value></data>
   <data name="Staff.NoTimetable" xml:space="preserve"><value>Aucune donnée d’emploi du temps — la règle « sans emploi du temps » s’applique (toutes les dates sont conservées, aucune classe affectée).</value></data>
+  <!-- Staff: Inspectors -->
+  <data name="Inspectors.LoadError" xml:space="preserve"><value>Impossible de charger la liste des inspecteurs.</value></data>
+  <data name="Inspectors.NoYear" xml:space="preserve"><value>Année scolaire non définie.</value></data>
+  <data name="Inspectors.RequiredField" xml:space="preserve"><value>Ce champ est obligatoire.</value></data>
+  <data name="Inspectors.AddTitle" xml:space="preserve"><value>Ajouter un inspecteur</value></data>
+  <data name="Inspectors.EditTitle" xml:space="preserve"><value>Modifier : {0}</value></data>
+  <data name="Inspectors.DeleteTitle" xml:space="preserve"><value>Supprimer l'inspecteur</value></data>
+  <data name="Inspectors.DeleteMessage" xml:space="preserve"><value>Voulez-vous supprimer l'inspecteur « {0} » ?</value></data>
+  <data name="Inspectors.Added" xml:space="preserve"><value>Inspecteur ajouté.</value></data>
+  <data name="Inspectors.Updated" xml:space="preserve"><value>Modifications enregistrées.</value></data>
+  <data name="Inspectors.Deleted" xml:space="preserve"><value>Inspecteur supprimé.</value></data>
+  <data name="Inspectors.Counter" xml:space="preserve"><value>Inspecteurs : {0}</value></data>
 </root>

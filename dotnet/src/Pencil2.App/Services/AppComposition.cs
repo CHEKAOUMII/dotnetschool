@@ -57,6 +57,8 @@ public static class AppComposition
         services.AddSingleton<IActorProvider>(sp => sp.GetRequiredService<AppSession>());
         services.AddSingleton<ICycleProvider>(sp => sp.GetRequiredService<AppSession>());
         services.AddSingleton<ISchoolYearProvider>(sp => sp.GetRequiredService<AppSession>());
+        services.AddSingleton<Pencil2.Application.Staff.ISchoolYearProvider>(sp =>
+            new StaffSchoolYearAdapter(sp.GetRequiredService<ISchoolYearProvider>()));
         services.AddSingleton<ISchoolYearActivationHooks>(sp => sp.GetRequiredService<AppSession>());
         return services;
     }
@@ -96,6 +98,7 @@ public static class AppComposition
         services.AddTransient<UserAdminService>();
         services.AddTransient<LoginService>();
         services.AddTransient<IDashboardQuery, StudentDashboardQuery>();
+        services.AddTransient<Pencil2.Application.Staff.IInspectorService, Pencil2.Application.Staff.InspectorService>();
 
         // Reference-data reads/writes + the admin/principal edit gate (Tasks 6/7).
         services.AddReferenceDataServices();
@@ -162,4 +165,9 @@ public static class AppComposition
     private static void AddUnavailable<T>(IServiceCollection services)
         where T : class =>
         services.AddSingleton<T>(_ => UnavailablePort.Create<T>());
+}
+
+file sealed class StaffSchoolYearAdapter(ISchoolYearProvider inner) : Pencil2.Application.Staff.ISchoolYearProvider
+{
+    public Task<string?> GetActiveAsync(CancellationToken ct = default) => inner.GetActiveAsync(ct);
 }

@@ -39,6 +39,9 @@ public interface IInspectorService
     /// (sheet, sheet1, feuil1, notes, notescc, note, ورقة1, ورقة), trimmed/deduped/sorted.</summary>
     Task<IReadOnlyList<string>> GetSpecialtyOptionsAsync(CancellationToken ct = default);
 
+    /// <summary>Distinct specialties of live rows for the active school year (legacy populateSpecialtyFilter).</summary>
+    Task<IReadOnlyList<string>> GetFilterSpecialtiesAsync(CancellationToken ct = default);
+
     Task<InspectorSaveResult> AddAsync(Inspector inspector, CancellationToken ct = default);
 
     /// <summary>Update whitelist: names, specialty, phone, email, status, last_visit_date, notes.</summary>

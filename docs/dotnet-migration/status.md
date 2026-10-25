@@ -42,8 +42,10 @@ In flight on this branch; see `decisions.md` ("Staff-section rebuild decisions (
 - **Retired:** the old check-in/check-out `StaffView`/`StaffViewModel` (Q1) and the `staff-attendance`
   registration that pointed at it; `teachers-absence` left out of the sidebar (Q2); sidebar staff section
   reordered to the legacy menu order with `teachers-performance` moved to reports.
-- **In progress:** page trios for staff-attendance, inspectors, compensation-tracking; daily-report and
+- **In progress:** page trios for staff-attendance, compensation-tracking; daily-report and
   tracking-teachers-performance pages; teachers-list gap close (print, import shortcut, assignment review);
+  inspectors is complete (`InspectorsViewModel` + `InspectorsView`, `InspectorService`, backend stats,
+  specialty junk filter, soft delete + audit PF-1, `InspectorsWrite` role capability, PQ-6 search);
   students-list is complete (count badge, client sort, card, print, filter persistence, page size 25).
 
 ## Fail-closed placeholders (`UnavailablePort<T>` -> `ModuleNotAvailableException`)

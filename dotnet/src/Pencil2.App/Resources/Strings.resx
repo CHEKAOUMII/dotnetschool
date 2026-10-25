@@ -198,4 +198,16 @@
   <data name="Dialog.ErrorTitle" xml:space="preserve"><value>خطأ</value></data>
   <data name="Dialog.WarningTitle" xml:space="preserve"><value>تنبيه</value></data>
   <data name="Staff.NoTimetable" xml:space="preserve"><value>لا توجد بيانات لجدول الحصص — ستُطبق قاعدة عدم الجدولة (كل التواريخ محفوظة، لا أقسام متضررة).</value></data>
+  <!-- Staff: Inspectors -->
+  <data name="Inspectors.LoadError" xml:space="preserve"><value>تعذر تحميل قائمة المفتشين. حاول مرة أخرى.</value></data>
+  <data name="Inspectors.NoYear" xml:space="preserve"><value>لم يتم تحديد السنة الدراسية.</value></data>
+  <data name="Inspectors.RequiredField" xml:space="preserve"><value>هذا الحقل مطلوب.</value></data>
+  <data name="Inspectors.AddTitle" xml:space="preserve"><value>إضافة مفتش</value></data>
+  <data name="Inspectors.EditTitle" xml:space="preserve"><value>تعديل: {0}</value></data>
+  <data name="Inspectors.DeleteTitle" xml:space="preserve"><value>حذف المفتش</value></data>
+  <data name="Inspectors.DeleteMessage" xml:space="preserve"><value>هل تريد حذف المفتش "{0}"؟</value></data>
+  <data name="Inspectors.Added" xml:space="preserve"><value>تم إضافة المفتش بنجاح</value></data>
+  <data name="Inspectors.Updated" xml:space="preserve"><value>تم التعديل بنجاح</value></data>
+  <data name="Inspectors.Deleted" xml:space="preserve"><value>تم حذف المفتش</value></data>
+  <data name="Inspectors.Counter" xml:space="preserve"><value>عدد المفتشين: {0}</value></data>
 </root>
