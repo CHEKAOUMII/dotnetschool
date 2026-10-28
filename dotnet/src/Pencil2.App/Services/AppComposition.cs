@@ -57,7 +57,8 @@ public static class AppComposition
                 },
                 () => sp.GetRequiredService<ISchoolIdentityStore>(),
                 () => sp.GetRequiredService<IStudentRepository>(),
-                sp.GetService<TimeProvider>() ?? TimeProvider.System);
+                sp.GetService<TimeProvider>() ?? TimeProvider.System,
+                sp.GetService<Pencil2.Application.Calendar.ISchoolCalendar>());
         });
         services.AddSingleton<IActorProvider>(sp => sp.GetRequiredService<AppSession>());
         services.AddSingleton<ICycleProvider>(sp => sp.GetRequiredService<AppSession>());

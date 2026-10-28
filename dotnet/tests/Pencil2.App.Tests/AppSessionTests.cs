@@ -2,6 +2,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.Application.Auth;
+using Pencil2.Application.Calendar;
+using Pencil2.Domain.Calendar;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Common;
@@ -63,6 +65,18 @@ public sealed class AppSessionTests
         public Task<IReadOnlyList<(string? Gender, int Count)>> CountByGenderAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<IReadOnlyList<(string? Section, int Count)>> CountBySectionAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<IReadOnlyList<(string Section, string? Level)>> ListSectionLevelsAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+    }
+
+    private sealed class FakeSchoolCalendar : ISchoolCalendar
+    {
+        public ISchoolYearCalendarSnapshot Snapshot { get; set; } = new SchoolYearCalendarSnapshot([]);
+        public int RefreshCalls { get; private set; }
+
+        public Task RefreshAsync(CancellationToken ct = default)
+        {
+            RefreshCalls++;
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class SettableTimeProvider : TimeProvider
@@ -341,5 +355,101 @@ public sealed class AppSessionTests
 
         // Expected union: 2027/2028, 2026/2027, 2025/2026, 2022/2023, 2020/2021
         Assert.Equal(["2027/2028", "2026/2027", "2025/2026", "2022/2023", "2020/2021"], options);
+    }
+    [Fact]
+    public async Task InitializeAfterLoginSelectsFollowingPreparingYearWhenStoredYearIsClosedInAugust()
+    {
+        SessionContext session = new();
+        session.SignIn(new SessionUser(1, "admin", "admin@school.test", "admin"));
+
+        FakeSchoolIdentityStore store = new()
+        {
+            Current = SchoolIdentity.Defaults with { SchoolYear = "2026/2027" }
+        };
+
+        var year2026 = SchoolYearCalendar.CreateDefault("2026/2027") with
+        {
+            ClosedAt = new DateTime(2027, 8, 1, 0, 0, 0, DateTimeKind.Utc),
+        };
+        var year2027 = SchoolYearCalendar.CreateDefault("2027/2028");
+
+        SettableTimeProvider clock = new(new DateTimeOffset(2027, 8, 1, 10, 0, 0, TimeSpan.Zero));
+        FakeSchoolCalendar calendar = new()
+        {
+            Snapshot = new SchoolYearCalendarSnapshot([year2026, year2027], clock),
+        };
+
+        AppSession appSession = new(
+            session,
+            _ => Task.FromResult<IReadOnlyList<string>>([]),
+            () => store,
+            null,
+            clock,
+            calendar);
+
+        await appSession.InitializeAfterLoginAsync();
+
+        Assert.Equal("2027/2028", appSession.ActiveSchoolYear);
+        Assert.Equal("2027/2028", store.Current.SchoolYear);
+        Assert.Equal(1, store.SaveCalls);
+    }
+
+    [Fact]
+    public async Task InitializeAfterLoginFallsBackToComputedYearWhenCalendarIsEmpty()
+    {
+        SessionContext session = new();
+        session.SignIn(new SessionUser(1, "admin", "admin@school.test", "admin"));
+
+        FakeSchoolIdentityStore store = new()
+        {
+            Current = SchoolIdentity.Defaults with { SchoolYear = "" }
+        };
+
+        SettableTimeProvider clock = new(new DateTimeOffset(2026, 10, 10, 12, 0, 0, TimeSpan.Zero));
+        FakeSchoolCalendar calendar = new()
+        {
+            Snapshot = new SchoolYearCalendarSnapshot([], clock),
+        };
+
+        AppSession appSession = new(
+            session,
+            _ => Task.FromResult<IReadOnlyList<string>>([]),
+            () => store,
+            null,
+            clock,
+            calendar);
+
+        await appSession.InitializeAfterLoginAsync();
+
+        Assert.Equal("2026/2027", appSession.ActiveSchoolYear);
+        Assert.Equal("2026/2027", store.Current.SchoolYear);
+    }
+
+    [Fact]
+    public async Task SetActiveSchoolYearRefreshesCalendarSnapshot()
+    {
+        SessionContext session = new();
+        session.SignIn(new SessionUser(1, "admin", "admin@school.test", "admin"));
+
+        FakeSchoolIdentityStore store = new()
+        {
+            Current = SchoolIdentity.Defaults with { SchoolYear = "2026/2027" }
+        };
+
+        SettableTimeProvider clock = new(new DateTimeOffset(2026, 10, 10, 12, 0, 0, TimeSpan.Zero));
+        FakeSchoolCalendar calendar = new();
+
+        AppSession appSession = new(
+            session,
+            _ => Task.FromResult<IReadOnlyList<string>>([]),
+            () => store,
+            null,
+            clock,
+            calendar);
+
+        await appSession.SetActiveSchoolYearAsync("2027/2028");
+
+        Assert.Equal(1, calendar.RefreshCalls);
+        Assert.Equal("2027/2028", appSession.ActiveSchoolYear);
     }
 }

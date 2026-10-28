@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
+using Pencil2.Application.Calendar;
 using Pencil2.Application.Data;
 using Pencil2.Application.Grades;
 using Pencil2.Application.Staff;
@@ -79,6 +80,11 @@ public static class Pencil2ServiceCollectionExtensions
         services.AddTransient<IAbsenceStudentResolver>(sp => sp.GetRequiredService<EfAbsenceStudentResolver>());
         services.AddTransient<ISettingsStore, EfSettingsStore>();
         services.AddTransient<ISchoolIdentityStore, EfSchoolIdentityStore>();
+        services.AddTransient<ISchoolYearCalendarRepository, EfSchoolYearCalendarRepository>();
+        services.AddSingleton<ISchoolCalendar>(sp =>
+            new SchoolCalendar(
+                () => sp.GetRequiredService<ISchoolYearCalendarRepository>(),
+                sp.GetService<TimeProvider>()));
         services.AddTransient<EfUserCredentialStore>();
         services.AddTransient<IUserCredentialStore>(sp => sp.GetRequiredService<EfUserCredentialStore>());
         services.AddTransient<IUserAdminStore, EfUserAdminStore>();

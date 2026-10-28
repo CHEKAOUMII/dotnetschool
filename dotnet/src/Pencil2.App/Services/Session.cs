@@ -9,6 +9,7 @@ using Pencil2.Domain.Grading;
 using Pencil2.Domain.Students;
 using Pencil2.Infrastructure.Repositories;
 
+using Pencil2.Application.Calendar;
 using Pencil2.Application.SettingsMin;
 using Serilog;
 
@@ -34,6 +35,7 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
     private readonly Func<ISchoolIdentityStore>? _identityStoreFactory;
     private readonly Func<IStudentRepository>? _studentRepoFactory;
     private readonly TimeProvider _clock;
+    private readonly ISchoolCalendar? _calendar;
 
     private IReadOnlyList<string> _allowed = [];
     private string? _active;
@@ -51,13 +53,15 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
         Func<long, Task<IReadOnlyList<string>>> loadCycleAccess,
         Func<ISchoolIdentityStore>? identityStoreFactory = null,
         Func<IStudentRepository>? studentRepoFactory = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        ISchoolCalendar? calendar = null)
     {
         _session = session;
         _loadCycleAccess = loadCycleAccess;
         _identityStoreFactory = identityStoreFactory;
         _studentRepoFactory = studentRepoFactory;
         _clock = clock ?? TimeProvider.System;
+        _calendar = calendar;
     }
 
     private ISchoolIdentityStore? IdentityStore => _identityStoreFactory?.Invoke();
@@ -81,27 +85,35 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
         _active = _allowed.FirstOrDefault(c => Catalog.Any(k => k.Code == c && k.Capability == "supported"));
 
         ISchoolIdentityStore? identityStore = IdentityStore;
+        string? storedYear = null;
+        SchoolIdentity? identity = null;
         if (identityStore is not null)
         {
-            SchoolIdentity identity = await identityStore.GetAsync(ct).ConfigureAwait(true);
+            identity = await identityStore.GetAsync(ct).ConfigureAwait(true);
             string candidate = identity.SchoolYear?.Trim() ?? string.Empty;
             if (IsValidSchoolYear(candidate))
             {
-                _activeSchoolYear = candidate;
-                _lastStoreSchoolYear = identity.SchoolYear;
-            }
-            else
-            {
-                string computed = ComputeCurrentAcademicYear(_clock);
-                _activeSchoolYear = computed;
-                await identityStore.SaveAsync(identity with { SchoolYear = computed }, ct).ConfigureAwait(true);
-                _lastStoreSchoolYear = computed;
+                storedYear = candidate;
             }
         }
-        else
+
+        string fallback = ComputeCurrentAcademicYear(_clock);
+        string defaultYear = fallback;
+        if (_calendar is not null)
         {
-            _activeSchoolYear = ComputeCurrentAcademicYear(_clock);
+            defaultYear = _calendar.Snapshot.ResolveDefaultYear(storedYear, _clock.GetLocalNow(), fallback);
         }
+        else if (!string.IsNullOrEmpty(storedYear))
+        {
+            defaultYear = storedYear;
+        }
+
+        _activeSchoolYear = defaultYear;
+        if (identityStore is not null && identity is not null && !string.Equals(identity.SchoolYear?.Trim(), defaultYear, StringComparison.Ordinal))
+        {
+            await identityStore.SaveAsync(identity with { SchoolYear = defaultYear }, ct).ConfigureAwait(true);
+        }
+        _lastStoreSchoolYear = defaultYear;
     }
 
     public static string ComputeCurrentAcademicYear(TimeProvider clock)
@@ -217,6 +229,18 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
             SchoolIdentity identity = await identityStore.GetAsync(ct).ConfigureAwait(true);
             await identityStore.SaveAsync(identity with { SchoolYear = validated }, ct).ConfigureAwait(true);
             _lastStoreSchoolYear = validated;
+        }
+
+        if (_calendar is not null)
+        {
+            try
+            {
+                await _calendar.RefreshAsync(ct).ConfigureAwait(true);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Log.Warning(ex, "School-year calendar refresh failed on year switch to {SchoolYear}", validated);
+            }
         }
 
         // Awaited (not fire-and-forget) so the shell's page refresh that follows

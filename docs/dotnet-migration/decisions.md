@@ -564,3 +564,10 @@ support_sessions L705, timetable_data L986, teacher_teaching_assignments L902).
   < $1M gross annual revenue). Correct Arabic letter joining, Lam-Alef ligatures, diacritics/tashkeel, RTL tables, and
   Unicode isolates (\u2066 / \u2069) verified on A4 PDF and 300 DPI rasterized PNG. License basis recorded in legal.md;
   ready for Phase 4 adoption pending owner visual sign-off.
+- D-SA1: School-year calendar and closing (owner decision 1). Additive migration 0013_SchoolYears introduces the
+  `school_years` table (`id`, `school_year` unique filtered on active, `state`, `start_date`, `end_date`, `closed_at`,
+  `reopened_by_user_id`, `reopened_at`, `reopen_until`, `reopen_reason`, audit columns). Default dates derived from name
+  run from 1 September of start year through 31 July of end year. Pure `SchoolYearStateEvaluator` evaluates state
+  (Preparing, Active, Closed, Reopened); clock rollback protection prevents reopening once `closed_at` is set; active
+  reopen windows expire to Closed when `reopen_until` passes; August rollover rule defaults session to following year
+  once the previous year closes. Writable states are Preparing, Active, and Reopened; Closed refuses writes with YEAR_CLOSED.

@@ -2,6 +2,7 @@
 
 using Microsoft.EntityFrameworkCore;
 using Pencil2.Domain.Absences;
+using Pencil2.Domain.Calendar;
 using Pencil2.Domain.Identity;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Students;
@@ -28,6 +29,7 @@ public sealed partial class Pencil2DbContext
     public DbSet<SchoolIdentityRow> SchoolIdentity => Set<SchoolIdentityRow>();
     public DbSet<PageRoleAccessRow> PageRoleAccess => Set<PageRoleAccessRow>();
     public DbSet<LoginAttemptRow> LoginAttempts => Set<LoginAttemptRow>();
+    public DbSet<SchoolYearRow> SchoolYears => Set<SchoolYearRow>();
 
     #region LOOKUPS-2A (step 2a owns this region)
     public DbSet<Cycle> Cycles => Set<Cycle>();
@@ -84,6 +86,7 @@ public sealed partial class Pencil2DbContext
         modelBuilder.ApplyConfiguration(new SchoolIdentityRowConfiguration());
         modelBuilder.ApplyConfiguration(new PageRoleAccessConfiguration());
         modelBuilder.ApplyConfiguration(new LoginAttemptConfiguration());
+        modelBuilder.ApplyConfiguration(new SchoolYearEntityConfiguration());
 
         #region LOOKUPS-2A (step 2a owns this region)
         modelBuilder.ApplyConfiguration(new Lookups.CycleEntityConfiguration());

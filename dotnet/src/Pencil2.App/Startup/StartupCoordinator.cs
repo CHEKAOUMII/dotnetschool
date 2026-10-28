@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Settings;
+using Pencil2.Application.Calendar;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
@@ -37,6 +38,7 @@ public sealed class StartupCoordinator
     private readonly ISchoolIdentityStore _identityStore;
     private readonly IBackupService _backup;
     private readonly DatabaseLifecycle _lifecycle;
+    private readonly ISchoolCalendar? _calendar;
 
     public StartupCoordinator(
         Pencil2Options options,
@@ -47,7 +49,8 @@ public sealed class StartupCoordinator
         ISchoolYearActivationHooks activationHooks,
         ISchoolIdentityStore identityStore,
         IBackupService backup,
-        DatabaseLifecycle lifecycle)
+        DatabaseLifecycle lifecycle,
+        ISchoolCalendar? calendar = null)
     {
         ArgumentNullException.ThrowIfNull(activationHooks);
         _options = options;
@@ -58,6 +61,7 @@ public sealed class StartupCoordinator
         _identityStore = identityStore;
         _backup = backup;
         _lifecycle = lifecycle;
+        _calendar = calendar;
 
         // Awaited inside the year switch (before ActiveYearChanged and before the
         // shell re-opens the page), so the new year's rules exist when it loads.
@@ -138,6 +142,10 @@ public sealed class StartupCoordinator
 
         await EnsurePreMigrationBackupAsync(db, ct).ConfigureAwait(false);
         await db.Database.MigrateAsync(ct).ConfigureAwait(false);
+        if (_calendar is not null)
+        {
+            await _calendar.RefreshAsync(ct).ConfigureAwait(false);
+        }
     }
 
     private async Task EnsurePreMigrationBackupAsync(Pencil2DbContext db, CancellationToken ct)
