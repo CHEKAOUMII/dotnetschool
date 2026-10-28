@@ -369,3 +369,6 @@ year mismatch is advisory.
 - Task 2: added a shared compiled-migration catalog; startup refuses unknown applied ids before backup/migration,
   and restore refuses unknown ids while retaining its newer-schema check. Focused migration/restore tests passed;
   full solution: 2,577 tests (Domain 32, Application 1,266, Infrastructure 579, App 700), 0 warnings/errors.
+- Task 3: single-instance mutex scoped to SHA-256 hash of normalized data folder path (Global\\Pencil2_SingleInstance_v2_{hash});
+  treats UnauthorizedAccessException as a second instance. App tests updated and passing (703 tests).
+- Task 5: Arabic PDF spike and license record completed. QuestPDF 2026.9.1 verified under Community License v3.0 (owner CHEKAOUMI). Spike tool at `dotnet/tools/PdfSpike` generated A4 PDF (71 KB) and 300 DPI PNG (740 KB) demonstrating correct Arabic text shaping, Lam-Alef ligatures, diacritics/tashkeel, RTL tables, and Unicode isolates (`\u2066` / `\u2069`). License basis recorded in `legal.md` (D-SA10); ready for Phase 4 adoption pending owner visual sign-off.

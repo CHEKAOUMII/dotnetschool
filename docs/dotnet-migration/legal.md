@@ -54,3 +54,19 @@ behavior reference only.
 | Date | Person | Source consulted | Purpose | Output |
 |---|---|---|---|---|
 | 2026-10-08 | migration worker | `dotnet-migration-plan.md` §14 only | scaffold legal/legacy docs | this file + `legacy-behavior/` templates |
+| 2026-10-28 | Subagent 1 | QuestPDF Community License v3.0 | Arabic PDF spike & licensing record (Task 5) | `dotnet/tools/PdfSpike`, output PDF/PNG, license recorded |
+
+## QuestPDF license record (Task 5 / D-SA10)
+
+| Field | Value |
+|---|---|
+| Owner | CHEKAOUMI |
+| Package | QuestPDF |
+| Version tested | 2026.9.1 |
+| License | QuestPDF Community License version 3.0 |
+| Effective date | 6 July 2026 |
+| Eligibility | Individual / organization with < $1M gross annual revenue |
+| Date checked | 2026-10-28 |
+| Permitted scope | PDF generation and 300+ DPI rasterization for Moroccan school management |
+| Gate status | PASSED spike verification (Task 5); visual review pending owner sign-off |
+

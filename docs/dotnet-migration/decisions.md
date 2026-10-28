@@ -560,3 +560,7 @@ support_sessions L705, timetable_data L986, teacher_teaching_assignments L902).
 - D-SA12: Startup refuses any applied migration id not compiled into the current build before backup or migration,
   regardless of its timestamp. Backup restore retains the newer-schema refusal and also rejects unknown applied ids
   older than the newest known migration.
+- D-SA10: QuestPDF 2026.9.1 passed the Arabic PDF spike (Task 5) under the Community License version 3.0 (owner CHEKAOUMI,
+  < $1M gross annual revenue). Correct Arabic letter joining, Lam-Alef ligatures, diacritics/tashkeel, RTL tables, and
+  Unicode isolates (\u2066 / \u2069) verified on A4 PDF and 300 DPI rasterized PNG. License basis recorded in legal.md;
+  ready for Phase 4 adoption pending owner visual sign-off.

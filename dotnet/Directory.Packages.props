@@ -21,6 +21,7 @@
     <!-- Reporting / Excel (F6/F11, owned by later packages) -->
     <PackageVersion Include="ClosedXML" Version="0.105.1" />
     <PackageVersion Include="ExcelDataReader" Version="3.9.0" />
+    <PackageVersion Include="QuestPDF" Version="2026.9.1" />
     <!-- Transitive pins: CVE fixes (NU1903 is an error via TreatWarningsAsErrors) -->
     <!-- lib.e_sqlite3 held at 2.1.x: 3.x is a new major incompatible with the 2.1.x bundle line. -->
     <PackageVersion Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.13" />
