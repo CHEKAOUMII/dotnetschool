@@ -135,6 +135,9 @@ public interface IGradeStore
     }
 
     Task DeleteAsync(int id, string? actor, string? reason, CancellationToken ct = default);
+
+    Task<GradeRecord?> FindByIdAsync(int id, CancellationToken ct = default) =>
+        Task.FromResult<GradeRecord?>(null);
 }
 
 /// <summary>
@@ -147,13 +150,18 @@ public sealed class GradeService
 {
     private readonly IGradeStore _store;
     private readonly IActorProvider _actor;
+    private readonly IAcademicWriteGuard _guard;
 
-    public GradeService(IGradeStore store, IActorProvider actor)
+    public GradeService(
+        IGradeStore store,
+        IActorProvider actor,
+        IAcademicWriteGuard? guard = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(actor);
         _store = store;
         _actor = actor;
+        _guard = guard ?? new AcademicWriteGuard(actor, () => new PermissiveCalendarSnapshot());
     }
 
     public Task<GradePage> ListAsync(GradeFilter filter, CancellationToken ct = default)
@@ -187,50 +195,67 @@ public sealed class GradeService
 
     public Task SaveAsync(GradeRecord record, CancellationToken ct = default)
     {
-        ActorContext actor = _actor.Current;
-        AccessPolicy.Require(actor, Capability.GradesWrite);
-        BindCycle(record, actor);
-        return _store.SaveAsync(record, ActorId(actor), ct);
+        ArgumentNullException.ThrowIfNull(record);
+        string cycle = _guard.Require(AcademicWriteIntent.ForGrade(
+            record.SchoolYear,
+            section: record.Section,
+            subjectCode: record.Subject,
+            termCode: record.Semester));
+        BindCycle(record, cycle);
+        return _store.SaveAsync(record, ActorId(_actor.Current), ct);
     }
 
     public Task SaveManyAsync(
         IReadOnlyList<GradeRecord> records, CancellationToken ct = default)
     {
-        ActorContext actor = BindRecords(records);
-        return _store.SaveManyAsync(records, ActorId(actor), ct);
+        BindRecords(records);
+        return _store.SaveManyAsync(records, ActorId(_actor.Current), ct);
     }
 
     public Task<IReadOnlyList<GradeWriteResult>> SaveManyWithResultsAsync(
         IReadOnlyList<GradeRecord> records, CancellationToken ct = default)
     {
-        ActorContext actor = BindRecords(records);
-        return _store.SaveManyWithResultsAsync(records, ActorId(actor), ct);
+        BindRecords(records);
+        return _store.SaveManyWithResultsAsync(records, ActorId(_actor.Current), ct);
     }
 
-    public Task DeleteAsync(int id, string? reason, CancellationToken ct = default)
+    public async Task DeleteAsync(int id, string? reason, CancellationToken ct = default)
     {
-        ActorContext actor = _actor.Current;
-        AccessPolicy.Require(actor, Capability.GradesWrite);
-        return _store.DeleteAsync(id, ActorId(actor), reason, ct);
-    }
-
-    private ActorContext BindRecords(IReadOnlyList<GradeRecord> records)
-    {
-        ArgumentNullException.ThrowIfNull(records);
-        ActorContext actor = _actor.Current;
-        AccessPolicy.Require(actor, Capability.GradesWrite);
-        foreach (GradeRecord record in records)
+        GradeRecord? record = await _store.FindByIdAsync(id, ct).ConfigureAwait(false);
+        if (record is null)
         {
-            BindCycle(record, actor);
+            ActorContext actor = _actor.Current;
+            AccessPolicy.Require(actor, Capability.GradesWrite);
+            AccessPolicy.RequireCycle(actor);
+            return;
         }
 
-        return actor;
+        _guard.Require(AcademicWriteIntent.ForGrade(
+            record.SchoolYear,
+            section: record.Section,
+            subjectCode: record.Subject,
+            termCode: record.Semester));
+
+        await _store.DeleteAsync(id, ActorId(_actor.Current), reason, ct).ConfigureAwait(false);
     }
 
-    private static void BindCycle(GradeRecord record, ActorContext actor)
+    private void BindRecords(IReadOnlyList<GradeRecord> records)
+    {
+        ArgumentNullException.ThrowIfNull(records);
+        foreach (GradeRecord record in records)
+        {
+            string cycle = _guard.Require(AcademicWriteIntent.ForGrade(
+                record.SchoolYear,
+                section: record.Section,
+                subjectCode: record.Subject,
+                termCode: record.Semester));
+            BindCycle(record, cycle);
+        }
+    }
+
+    private static void BindCycle(GradeRecord record, string cycle)
     {
         ArgumentNullException.ThrowIfNull(record);
-        string cycle = AccessPolicy.RequireCycle(actor);
         if (!string.IsNullOrWhiteSpace(record.CycleCode)
             && !string.Equals(record.CycleCode.Trim(), cycle, StringComparison.OrdinalIgnoreCase))
         {
@@ -242,6 +267,11 @@ public sealed class GradeService
 
     private static string ActorId(ActorContext actor) =>
         actor.UserId.ToString(CultureInfo.InvariantCulture);
+}
+
+file sealed class PermissiveCalendarSnapshot : Pencil2.Application.Calendar.ISchoolYearCalendarSnapshot
+{
+    public bool IsClosed(string schoolYear) => false;
 }
 
 public static class GradeEntryValidation

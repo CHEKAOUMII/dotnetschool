@@ -45,12 +45,14 @@ public sealed class GradeImportUndoService : IGradeImportUndo
     private readonly IActorProvider _actor;
     private readonly IUnitOfWork _unitOfWork;
     private readonly TimeProvider _clock;
+    private readonly IAcademicWriteGuard _guard;
 
     public GradeImportUndoService(
         IGradeImportStore store,
         IActorProvider actor,
         IUnitOfWork unitOfWork,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        IAcademicWriteGuard? guard = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(actor);
@@ -59,6 +61,7 @@ public sealed class GradeImportUndoService : IGradeImportUndo
         _actor = actor;
         _unitOfWork = unitOfWork;
         _clock = clock ?? TimeProvider.System;
+        _guard = guard ?? new AcademicWriteGuard(actor, () => new PermissiveUndoCalendarSnapshot());
     }
 
     /// <summary>
@@ -68,9 +71,7 @@ public sealed class GradeImportUndoService : IGradeImportUndo
     public async Task<GradeUndoResult> UndoLatestAsync(
         string schoolYear, int batchId, CancellationToken ct = default)
     {
-        ActorContext actor = _actor.Current;
-        AccessPolicy.Require(actor, Capability.GradesWrite);
-        string cycle = AccessPolicy.RequireCycle(actor);
+        string cycle = _guard.Require(AcademicWriteIntent.ForYear(Capability.GradesWrite, schoolYear));
 
         return await _unitOfWork.ExecuteAsync(
             token => UndoCoreAsync(schoolYear, batchId, cycle, token), ct).ConfigureAwait(false);
@@ -207,4 +208,9 @@ public sealed class GradeImportUndoService : IGradeImportUndo
             UpdatedRestored: 0,
             ErrorCode: code,
             ConflictingGradeIds: conflicts);
+}
+
+file sealed class PermissiveUndoCalendarSnapshot : Pencil2.Application.Calendar.ISchoolYearCalendarSnapshot
+{
+    public bool IsClosed(string schoolYear) => false;
 }

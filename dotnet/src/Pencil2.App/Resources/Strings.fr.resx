@@ -14,6 +14,7 @@
   <data name="Errors.AUTH_REQUIRED" xml:space="preserve"><value>Vous devez vous connecter pour effectuer cette opération.</value></data>
   <data name="Errors.FORBIDDEN" xml:space="preserve"><value>Vous n'avez pas la permission d'effectuer cette opération.</value></data>
   <data name="Errors.CYCLE_REQUIRED" xml:space="preserve"><value>Le cycle d'enseignement n'est pas défini pour cette opération.</value></data>
+  <data name="Errors.YEAR_CLOSED" xml:space="preserve"><value>L'année scolaire est clôturée et ne peut plus être modifiée.</value></data>
   <data name="Nav.AccessDenied" xml:space="preserve"><value>Vous n’avez pas accès à cette page.</value></data>
   <data name="Nav.PageUnavailable" xml:space="preserve"><value>Cette page n’est pas encore disponible dans cette version.</value></data>
   <data name="Nav.UnsavedTitle" xml:space="preserve"><value>Modifications non enregistrées</value></data>

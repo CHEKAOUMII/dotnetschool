@@ -1503,7 +1503,7 @@ public sealed class ImportCenterViewModelTests
     public async Task AbsencesBatchCommandsReEnableAndCancelIsEnabledWhileBatchRuns()
     {
         using TestHost host = await CreateSignedInHostAsync();
-        await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2024/2025");
+        await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2026/2027");
         var vm = (ImportCenterViewModel)PageViewModelFactory.Create(host.Services, typeof(ImportCenterViewModel));
         await vm.ActivateAsync();
 

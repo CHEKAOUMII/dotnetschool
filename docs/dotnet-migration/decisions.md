@@ -571,3 +571,11 @@ support_sessions L705, timetable_data L986, teacher_teaching_assignments L902).
   (Preparing, Active, Closed, Reopened); clock rollback protection prevents reopening once `closed_at` is set; active
   reopen windows expire to Closed when `reopen_until` passes; August rollover rule defaults session to following year
   once the previous year closes. Writable states are Preparing, Active, and Reopened; Closed refuses writes with YEAR_CLOSED.
+- D-SA11: AcademicWriteGuard is the single gate for all school-data modifications (owner decision 11). Capability checks,
+  actor cycle requirements, and calendar closed-year checks evaluate through `AcademicWriteGuard.Require` (throwing
+  `BusinessRuleException` with `YEAR_CLOSED`) and `AcademicWriteGuard.Evaluate` (returning a read-only decision and localized
+  reason for view models and import row previews).
+- D-SA2: Academic data writes to a closed school year are refused. GradeService writes, GradeImportUndoService undo, and
+  AbsenceService writes route through AcademicWriteGuard. In-flight import validators reject rows for closed years with
+  `YEAR_CLOSED` in preview. GradesSheetsViewModel and DailyAbsencesViewModel surface read-only state and disable save commands
+  when the year is closed.

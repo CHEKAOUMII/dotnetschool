@@ -61,6 +61,9 @@ public interface IAbsenceRepository
         return applied;
     }
 
+    Task<AbsenceDto?> FindByIdAsync(long id, CancellationToken ct = default) =>
+        Task.FromResult<AbsenceDto?>(null);
+
     Task<int> DeleteByIdAsync(long id, string cycleCode, CancellationToken ct = default);
     Task<int> DeleteByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default);
     Task<AbsenceStatsDto> GetStatsAsync(

@@ -268,6 +268,13 @@ public sealed class EfGradeStore : IGradeStore
         return SaveCoreAsync(records, ct);
     }
 
+    public async Task<GradeRecord?> FindByIdAsync(int id, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        return await lease.Context.Set<GradeRecord>().AsNoTracking()
+            .FirstOrDefaultAsync(g => g.Id == id, ct).ConfigureAwait(false);
+    }
+
     public async Task DeleteAsync(int id, string? actor, string? reason, CancellationToken ct = default)
     {
         await using DbContextLease lease = _db.Lease();

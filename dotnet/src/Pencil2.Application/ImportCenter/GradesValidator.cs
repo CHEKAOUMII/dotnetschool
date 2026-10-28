@@ -1,6 +1,7 @@
 // Pencil2 — NotesCC grade validation (design §5). The validator turns a parsed
 // sheet into a per-cell diff; it never writes. A row-scope reject (unknown code)
 // drops that student, while a cell-scope reject keeps the student's other marks.
+using Pencil2.Application.Auth;
 using Pencil2.Application.Grades;
 using Pencil2.Application.ImportCenter.NotesCc;
 using Pencil2.Application.Students;
@@ -17,11 +18,16 @@ public sealed class GradesValidator : IKindImportValidator
 
     private readonly IStudentRepository _students;
     private readonly IGradeStore _grades;
+    private readonly IAcademicWriteGuard? _guard;
 
-    public GradesValidator(IStudentRepository students, IGradeStore grades)
+    public GradesValidator(
+        IStudentRepository students,
+        IGradeStore grades,
+        IAcademicWriteGuard? guard = null)
     {
         _students = students;
         _grades = grades;
+        _guard = guard;
     }
 
     public ImportKind Kind => ImportKind.Grades;
@@ -118,6 +124,23 @@ public sealed class GradesValidator : IKindImportValidator
                 continue;
             }
 
+            if (_guard is not null)
+            {
+                AcademicWriteDecision decision = _guard.Evaluate(AcademicWriteIntent.ForGrade(
+                    context.SchoolYear,
+                    section: student?.Section,
+                    subjectCode: subject.Code,
+                    termCode: semester));
+                if (decision.IsRefused)
+                {
+                    rejects.Add(new RowReject(
+                        row.RowNumber,
+                        decision.Code ?? AcademicWriteGuardErrorCodes.YearClosed,
+                        decision.Reason ?? AcademicWriteGuard.DefaultYearClosedReason));
+                    continue;
+                }
+            }
+
             if (seen.TryGetValue(code, out _))
             {
                 warnings.Add(new RowReject(
@@ -130,7 +153,7 @@ public sealed class GradesValidator : IKindImportValidator
             lastRowByCode[code] = row;
 
             row.Values.TryGetValue("full_name", out string? fileNameValue);
-            if (!NamesMatch(fileNameValue, student.FullName))
+            if (!NamesMatch(fileNameValue, student!.FullName))
             {
                 warnings.Add(new RowReject(
                     row.RowNumber,

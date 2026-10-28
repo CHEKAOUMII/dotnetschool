@@ -288,6 +288,28 @@ public sealed class EfAbsenceRepository : IAbsenceRepository
     private static AbsenceKey KeyOf(Absence row) =>
         new(row.StudentCode, AbsenceMonth.Canonicalize(row.Month), row.SchoolYear, row.AbsenceType);
 
+    public async Task<AbsenceDto?> FindByIdAsync(long id, CancellationToken ct = default)
+    {
+        if (id <= 0)
+        {
+            return null;
+        }
+
+        await using DbContextLease lease = _db.Lease();
+        Absence? row = await lease.Context.Absences.AsNoTracking()
+            .FirstOrDefaultAsync(a => a.Id == id, ct)
+            .ConfigureAwait(false);
+        if (row is null)
+        {
+            return null;
+        }
+
+        return new AbsenceDto(
+            row.Id, row.StudentId, row.StudentCode, null, null,
+            row.AbsenceDate, row.Month, row.AbsenceType, row.Hours, row.Days, row.Reason,
+            row.SchoolYear, row.CycleCode ?? string.Empty);
+    }
+
     public async Task<int> DeleteByIdAsync(long id, string cycleCode, CancellationToken ct = default)
     {
         if (id <= 0)

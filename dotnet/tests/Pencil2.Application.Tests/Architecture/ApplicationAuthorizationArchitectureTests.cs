@@ -42,6 +42,9 @@ public sealed class ApplicationAuthorizationArchitectureTests
         "AccessPolicy.Require",
         "AcademicWriteGuard.Require",
         "AccessPolicy.IsAllowed",
+        "_guard.Require",
+        "_writeGuard.Require",
+        "guard.Require",
     ];
 
     /// <summary>

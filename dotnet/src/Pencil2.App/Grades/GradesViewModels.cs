@@ -32,18 +32,37 @@ public sealed class GradeRowViewModel : ObservableObject
 public sealed class GradesSheetsViewModel : PageViewModel, IDisposable
 {
     private readonly GradeService grades;
+    private readonly Pencil2.Application.Auth.IAcademicWriteGuard? guard;
     private CancellationTokenSource? loadCts;
     private int total;
     private int page = 1;
     private string? statusMessage;
+    private bool isReadOnly;
+    private string? readOnlyReason;
 
-    public GradesSheetsViewModel(GradeService grades, ICommandErrorSink errors)
+    public GradesSheetsViewModel(
+        GradeService grades,
+        ICommandErrorSink errors,
+        Pencil2.Application.Auth.IAcademicWriteGuard? guard = null)
         : base(errors)
     {
         this.grades = grades;
+        this.guard = guard;
         Rows = new ObservableCollection<GradeRowViewModel>();
         LoadCommand = GuardedCommand(ct => LoadAsync(ct));
         SaveCommand = GuardedCommand(ct => SaveAsync(ct));
+    }
+
+    public bool IsReadOnly
+    {
+        get => isReadOnly;
+        private set => SetProperty(ref isReadOnly, value);
+    }
+
+    public string? ReadOnlyReason
+    {
+        get => readOnlyReason;
+        private set => SetProperty(ref readOnlyReason, value);
     }
 
     public ObservableCollection<GradeRowViewModel> Rows { get; }
@@ -97,7 +116,28 @@ public sealed class GradesSheetsViewModel : PageViewModel, IDisposable
             }
 
             Total = result.Total;
-            StatusMessage = Total == 0 ? "لا توجد نتائج" : $"{Total} نتيجة";
+            if (guard is not null)
+            {
+                var decision = guard.Evaluate(Pencil2.Application.Auth.AcademicWriteIntent.ForGrade(
+                    Filter.SchoolYear,
+                    section: Filter.ClassName,
+                    subjectCode: Filter.Subject,
+                    termCode: Filter.Semester));
+                IsReadOnly = decision.IsRefused;
+                ReadOnlyReason = decision.Reason;
+                if (IsReadOnly)
+                {
+                    StatusMessage = ReadOnlyReason;
+                }
+                else
+                {
+                    StatusMessage = Total == 0 ? "لا توجد نتائج" : $"{Total} نتيجة";
+                }
+            }
+            else
+            {
+                StatusMessage = Total == 0 ? "لا توجد نتائج" : $"{Total} نتيجة";
+            }
         }
         catch (OperationCanceledException)
         {
@@ -110,6 +150,11 @@ public sealed class GradesSheetsViewModel : PageViewModel, IDisposable
 
     public async Task SaveAsync(CancellationToken ct = default)
     {
+        if (IsReadOnly)
+        {
+            StatusMessage = ReadOnlyReason ?? "الموسم الدراسي مغلق ولا يقبل التعديل.";
+            return;
+        }
         // M14: validate the whole sheet before writing. One invalid row must not
         // leave the rows before it persisted.
         var records = new List<GradeRecord>(Rows.Count);

@@ -1,5 +1,6 @@
 using System.Globalization;
 using Pencil2.Application.Absences;
+using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Absences;
 using Pencil2.Domain.Students;
@@ -13,13 +14,18 @@ public sealed class AbsencesValidator : IKindImportValidator
 
     private readonly IStudentRepository _students;
     private readonly IAbsenceRepository _absences;
+    private readonly IAcademicWriteGuard? _guard;
 
-    public AbsencesValidator(IStudentRepository students, IAbsenceRepository absences)
+    public AbsencesValidator(
+        IStudentRepository students,
+        IAbsenceRepository absences,
+        IAcademicWriteGuard? guard = null)
     {
         ArgumentNullException.ThrowIfNull(students);
         ArgumentNullException.ThrowIfNull(absences);
         _students = students;
         _absences = absences;
+        _guard = guard;
     }
 
     public ImportKind Kind => ImportKind.Absences;
@@ -157,6 +163,33 @@ public sealed class AbsencesValidator : IKindImportValidator
             {
                 rejects.Add(new RowReject(rowNum, ImportErrorCodes.UnknownStudent, "رمز التلميذ غير محدد في هذا الصف."));
                 continue;
+            }
+
+            if (_guard is not null)
+            {
+                string rowMonth = Value(row.Values, "month") ?? defaultMonth;
+                DateOnly? rowDate = null;
+                string? rawDate = Value(row.Values, "absence_date") ?? Value(row.Values, "date");
+                if (!string.IsNullOrWhiteSpace(rawDate) && DateOnly.TryParse(rawDate, out DateOnly parsedDate))
+                {
+                    rowDate = parsedDate;
+                }
+
+                AcademicWriteIntent intent = rowDate.HasValue
+                    ? AcademicWriteIntent.ForAbsenceDate(context.SchoolYear, rowDate.Value, studentByCode.TryGetValue(code, out Student? st) ? st.Section : null)
+                    : !string.IsNullOrWhiteSpace(rowMonth)
+                        ? AcademicWriteIntent.ForAbsenceMonth(context.SchoolYear, rowMonth, studentByCode.TryGetValue(code, out Student? st2) ? st2.Section : null)
+                        : AcademicWriteIntent.ForYear(Capability.AbsencesWrite, context.SchoolYear);
+
+                AcademicWriteDecision decision = _guard.Evaluate(intent);
+                if (decision.IsRefused)
+                {
+                    rejects.Add(new RowReject(
+                        rowNum,
+                        decision.Code ?? AcademicWriteGuardErrorCodes.YearClosed,
+                        decision.Reason ?? AcademicWriteGuard.DefaultYearClosedReason));
+                    continue;
+                }
             }
 
             if (!studentByCode.TryGetValue(code, out Student? student))

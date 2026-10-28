@@ -79,6 +79,7 @@ public static class AppComposition
     {
         services.AddSingleton<IUserPrompts, WpfUserPrompts>();
         services.AddSingleton<IModuleAvailability, ModuleAvailability>();
+        services.AddTransient<Pencil2.Application.Auth.IAcademicWriteGuard, Pencil2.Application.Auth.AcademicWriteGuard>();
         services.AddSingleton<StartupCoordinator>();
         services.AddSingleton<IFirstRunSetup, FirstRunSetupService>();
         services.AddSingleton<IPageAccessStore>(sp =>

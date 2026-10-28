@@ -14,6 +14,7 @@
   <data name="Errors.AUTH_REQUIRED" xml:space="preserve"><value>يجب تسجيل الدخول لتنفيذ هذه العملية.</value></data>
   <data name="Errors.FORBIDDEN" xml:space="preserve"><value>ليست لديك صلاحية لتنفيذ هذه العملية.</value></data>
   <data name="Errors.CYCLE_REQUIRED" xml:space="preserve"><value>السلك التعليمي غير محدد لهذه العملية.</value></data>
+  <data name="Errors.YEAR_CLOSED" xml:space="preserve"><value>الموسم الدراسي مغلق ولا يقبل التعديل.</value></data>
   <data name="Nav.AccessDenied" xml:space="preserve"><value>ليس لديك صلاحية الوصول إلى هذه الصفحة.</value></data>
   <data name="Nav.PageUnavailable" xml:space="preserve"><value>هذه الصفحة غير متوفرة بعد في هذا الإصدار.</value></data>
   <data name="Nav.UnsavedTitle" xml:space="preserve"><value>تغييرات غير محفوظة</value></data>

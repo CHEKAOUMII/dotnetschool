@@ -326,10 +326,10 @@ public sealed class FkMatrixTests
     }
 
     [Fact]
-    public void ProductionModelHasNoSchoolYearMasterTable()
+    public void ProductionModelContainsSchoolYearMasterTable()
     {
         IModel model = ProductionModel();
-        Assert.DoesNotContain(model.GetEntityTypes(), e => e.GetTableName() == "school_years");
+        Assert.Contains(model.GetEntityTypes(), e => e.GetTableName() == "school_years");
     }
 
     [Fact]

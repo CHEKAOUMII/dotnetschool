@@ -44,6 +44,7 @@ public sealed class AbsenceService
     private readonly IActorProvider _actor;
     private readonly TimeProvider _timeProvider;
     private readonly IHolidayProvider _holidays;
+    private readonly IAcademicWriteGuard _guard;
 
     public AbsenceService(
         IAbsenceRepository repo,
@@ -51,7 +52,8 @@ public sealed class AbsenceService
         IUnitOfWork unit,
         IActorProvider actor,
         TimeProvider? timeProvider = null,
-        IHolidayProvider? holidays = null)
+        IHolidayProvider? holidays = null,
+        IAcademicWriteGuard? guard = null)
     {
         ArgumentNullException.ThrowIfNull(repo);
         ArgumentNullException.ThrowIfNull(students);
@@ -63,6 +65,7 @@ public sealed class AbsenceService
         _actor = actor;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _holidays = holidays ?? new ConfiguredHolidayProvider(AbsenceRanges.Holidays);
+        _guard = guard ?? new AcademicWriteGuard(actor, () => new PermissiveAbsenceCalendarSnapshot());
     }
 
     public async Task<MonthlyAbsenceImportResult> ImportMonthlyAsync(
@@ -71,8 +74,8 @@ public sealed class AbsenceService
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(writes);
-        string cycle = RequireWriteCycle();
         string year = RequireSchoolYear(schoolYear);
+        string cycle = _guard.Require(AcademicWriteIntent.ForYear(Capability.AbsencesWrite, year));
         if (writes.Count == 0)
         {
             return new MonthlyAbsenceImportResult(0, 0, 0);
@@ -137,15 +140,24 @@ public sealed class AbsenceService
 
     public async Task<int> DeleteByIdAsync(long id, CancellationToken ct = default)
     {
-        string cycle = RequireWriteCycle();
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Capability.AbsencesWrite);
+        string cycle = AccessPolicy.RequireCycle(actor);
+
+        AbsenceDto? row = await _repo.FindByIdAsync(id, ct).ConfigureAwait(false);
+        if (row is not null)
+        {
+            _guard.Require(AcademicWriteIntent.ForYear(Capability.AbsencesWrite, row.SchoolYear));
+        }
+
         return await _unit.ExecuteAsync(
             unitCt => _repo.DeleteByIdAsync(id, cycle, unitCt), ct).ConfigureAwait(false);
     }
 
     public async Task<int> DeleteByYearAsync(string schoolYear, CancellationToken ct = default)
     {
-        string cycle = RequireWriteCycle();
         string year = RequireSchoolYear(schoolYear);
+        string cycle = _guard.Require(AcademicWriteIntent.ForYear(Capability.AbsencesWrite, year));
         return await _unit.ExecuteAsync(
             unitCt => _repo.DeleteByYearAsync(year, cycle, unitCt), ct).ConfigureAwait(false);
     }
@@ -205,8 +217,8 @@ public sealed class AbsenceService
     {
         ArgumentNullException.ThrowIfNull(dayRows);
         ArgumentNullException.ThrowIfNull(deleteStudentCodes);
-        string cycle = RequireWriteCycle();
         string year = RequireSchoolYear(schoolYear);
+        string cycle = _guard.Require(AcademicWriteIntent.ForAbsenceDate(year, absenceDate, section));
 
         ValidateDailyDate(absenceDate);
 
@@ -388,8 +400,8 @@ public sealed class AbsenceService
         string schoolYear, string section, DateOnly sessionDate, IReadOnlyList<ClassSessionStatus> statuses, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(statuses);
-        string cycle = RequireWriteCycle();
         string year = RequireSchoolYear(schoolYear);
+        string cycle = _guard.Require(AcademicWriteIntent.ForAbsenceDate(year, sessionDate, section));
 
         await _unit.ExecuteAsync(
             unitCt => _repo.SaveSessionStatusesAsync(year, cycle, section, sessionDate, statuses, unitCt), ct)
@@ -400,9 +412,14 @@ public sealed class AbsenceService
         Absence row, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(row);
-        string cycle = RequireWriteCycle();
+        string year = RequireSchoolYear(row.SchoolYear);
+        AcademicWriteIntent intent = row.AbsenceDate.HasValue
+            ? AcademicWriteIntent.ForAbsenceDate(year, row.AbsenceDate.Value)
+            : !string.IsNullOrWhiteSpace(row.Month)
+                ? AcademicWriteIntent.ForAbsenceMonth(year, row.Month)
+                : AcademicWriteIntent.ForYear(Capability.AbsencesWrite, year);
+        string cycle = _guard.Require(intent);
         RequireFields(row);
-        RequireSchoolYear(row.SchoolYear);
         if (row.AbsenceDate is null)
         {
             throw new AbsenceValidationException("absence_date: تاريخ الغياب مطلوب");
@@ -421,8 +438,24 @@ public sealed class AbsenceService
         IEnumerable<Absence> rows, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(rows);
-        string cycle = RequireWriteCycle();
         var items = rows.ToList();
+        if (items.Count == 0)
+        {
+            RequireWriteCycle();
+            return new BulkAbsenceResultDto(true, 0, 0, 0, []);
+        }
+
+        string cycle = string.Empty;
+        foreach (Absence r in items)
+        {
+            string rowYear = RequireSchoolYear(r.SchoolYear);
+            AcademicWriteIntent intent = r.AbsenceDate.HasValue
+                ? AcademicWriteIntent.ForAbsenceDate(rowYear, r.AbsenceDate.Value)
+                : !string.IsNullOrWhiteSpace(r.Month)
+                    ? AcademicWriteIntent.ForAbsenceMonth(rowYear, r.Month)
+                    : AcademicWriteIntent.ForYear(Capability.AbsencesWrite, rowYear);
+            cycle = _guard.Require(intent);
+        }
         if (items.Count > MaxBatchSize)
         {
             return new BulkAbsenceResultDto(false, 0, 0, 0, [], Error: "Batch size exceeds maximum of 5000");
@@ -502,8 +535,8 @@ public sealed class AbsenceService
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(rows);
-        string cycle = RequireWriteCycle();
         string year = RequireSchoolYear(schoolYear);
+        string cycle = _guard.Require(AcademicWriteIntent.ForYear(Capability.AbsencesWrite, year));
         var items = rows.ToList();
         if (items.Count > MaxBatchSize)
         {
@@ -737,4 +770,10 @@ public sealed class AbsenceValidationException : UserFacingException
 
     public AbsenceValidationException(string message, string? code = null)
         : base(message) => Code = code;
+}
+
+
+file sealed class PermissiveAbsenceCalendarSnapshot : Pencil2.Application.Calendar.ISchoolYearCalendarSnapshot
+{
+    public bool IsClosed(string schoolYear) => false;
 }

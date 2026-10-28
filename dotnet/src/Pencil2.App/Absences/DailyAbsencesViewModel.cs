@@ -237,6 +237,7 @@ public sealed class DailyAbsencesViewModel : PageViewModel, IPageActivation
     private readonly ITimetableQuery? _timetableQuery;
     private readonly string _cycleCode;
     private readonly TimeProvider _timeProvider;
+    private readonly Pencil2.Application.Auth.IAcademicWriteGuard? _guard;
 
     private string _schoolYear = string.Empty;
     private string? _selectedLevel;
@@ -256,7 +257,8 @@ public sealed class DailyAbsencesViewModel : PageViewModel, IPageActivation
         ISchoolYearProvider? schoolYears = null,
         ITimetableQuery? timetableQuery = null,
         [CycleCode] string cycleCode = "",
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        Pencil2.Application.Auth.IAcademicWriteGuard? guard = null)
         : base(errors)
     {
         ArgumentNullException.ThrowIfNull(service);
@@ -266,6 +268,7 @@ public sealed class DailyAbsencesViewModel : PageViewModel, IPageActivation
         _timetableQuery = timetableQuery;
         _cycleCode = cycleCode;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _guard = guard;
         _date = DateOnly.FromDateTime(_timeProvider.GetLocalNow().DateTime);
 
         _saveCommand = GuardedCommand(SaveAsync, () => !IsBusy && CanSave);
@@ -274,6 +277,7 @@ public sealed class DailyAbsencesViewModel : PageViewModel, IPageActivation
 
         InitializeSessionSlots();
         ValidateDate();
+        UpdateReadOnlyState();
     }
 
     public IAsyncRelayCommand SaveCommand { get; }
@@ -291,6 +295,7 @@ public sealed class DailyAbsencesViewModel : PageViewModel, IPageActivation
         {
             if (SetProperty(ref _schoolYear, value))
             {
+                UpdateReadOnlyState();
                 OnPropertyChanged(nameof(CanSave));
             }
         }
@@ -316,6 +321,7 @@ public sealed class DailyAbsencesViewModel : PageViewModel, IPageActivation
             if (SetProperty(ref _selectedSection, value))
             {
                 OnSectionChanged(value);
+                UpdateReadOnlyState();
                 OnPropertyChanged(nameof(CanSave));
             }
         }
@@ -330,6 +336,7 @@ public sealed class DailyAbsencesViewModel : PageViewModel, IPageActivation
             {
                 OnPropertyChanged(nameof(SelectedDate));
                 ValidateDate();
+                UpdateReadOnlyState();
                 if (IsDateValid && !string.IsNullOrWhiteSpace(SelectedSection))
                 {
                     RefreshCommand.Execute(null);
@@ -365,9 +372,49 @@ public sealed class DailyAbsencesViewModel : PageViewModel, IPageActivation
 
     public bool IsDateValid => DateValidationError == null;
 
-    public bool CanSave => IsDateValid &&
+    private bool _isReadOnly;
+    public bool IsReadOnly
+    {
+        get => _isReadOnly;
+        private set
+        {
+            if (SetProperty(ref _isReadOnly, value))
+            {
+                OnPropertyChanged(nameof(CanSave));
+            }
+        }
+    }
+
+    private string? _readOnlyReason;
+    public string? ReadOnlyReason
+    {
+        get => _readOnlyReason;
+        private set => SetProperty(ref _readOnlyReason, value);
+    }
+
+    public bool CanSave => !IsReadOnly &&
+                           IsDateValid &&
                            !string.IsNullOrWhiteSpace(SchoolYear) &&
                            !string.IsNullOrWhiteSpace(SelectedSection);
+
+    private void UpdateReadOnlyState()
+    {
+        if (_guard is null || string.IsNullOrWhiteSpace(SchoolYear))
+        {
+            IsReadOnly = false;
+            ReadOnlyReason = null;
+            return;
+        }
+
+        var decision = _guard.Evaluate(
+            Pencil2.Application.Auth.AcademicWriteIntent.ForAbsenceDate(SchoolYear, Date, SelectedSection));
+        IsReadOnly = decision.IsRefused;
+        ReadOnlyReason = decision.Reason;
+        if (IsReadOnly)
+        {
+            StatusMessage = ReadOnlyReason;
+        }
+    }
 
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
     {
