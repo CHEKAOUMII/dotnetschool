@@ -556,3 +556,7 @@ support_sessions L705, timetable_data L986, teacher_teaching_assignments L902).
   - `absence_type` = unjustified if any source row is unjustified, otherwise justified.
   - `reason` and `student_id` come from the lowest `id`.
   - Migration 0012 has not been released, so edit it in place. Dev DBs that already applied it will not re-run it; the backfill SQL is idempotent (`WHERE NOT EXISTS`) and reused by the Electron DB importer and startup seeder.
+
+- D-SA12: Startup refuses any applied migration id not compiled into the current build before backup or migration,
+  regardless of its timestamp. Backup restore retains the newer-schema refusal and also rejects unknown applied ids
+  older than the newest known migration.

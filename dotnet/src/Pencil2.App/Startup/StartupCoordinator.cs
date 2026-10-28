@@ -125,6 +125,17 @@ public sealed class StartupCoordinator
         // backup takes the exclusive side of the lifecycle gate.
         _lifecycle.MarkOpen();
         await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        List<string> applied =
+            (await db.Database.GetAppliedMigrationsAsync(ct).ConfigureAwait(false)).ToList();
+        string? unknownMigration = applied
+            .FirstOrDefault(id => !MigrationCatalog.CompiledMigrationIds.Contains(id));
+        if (unknownMigration is not null)
+        {
+            throw new BusinessRuleException(
+                "إصدار قاعدة البيانات غير معروف لهذا الإصدار من البرنامج؛ شغّل إصداراً متوافقاً",
+                "SCHEMA_UNKNOWN_MIGRATION");
+        }
+
         await EnsurePreMigrationBackupAsync(db, ct).ConfigureAwait(false);
         await db.Database.MigrateAsync(ct).ConfigureAwait(false);
     }

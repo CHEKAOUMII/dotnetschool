@@ -366,3 +366,6 @@ year mismatch is advisory.
 
 - Task 1: clean `school-architecture` branch baseline recorded. `pwsh dotnet/build.ps1` passed with
   2,574 tests (Domain 32, Application 1,266, Infrastructure 578, App 698), 0 warnings and 0 errors.
+- Task 2: added a shared compiled-migration catalog; startup refuses unknown applied ids before backup/migration,
+  and restore refuses unknown ids while retaining its newer-schema check. Focused migration/restore tests passed;
+  full solution: 2,577 tests (Domain 32, Application 1,266, Infrastructure 579, App 700), 0 warnings/errors.

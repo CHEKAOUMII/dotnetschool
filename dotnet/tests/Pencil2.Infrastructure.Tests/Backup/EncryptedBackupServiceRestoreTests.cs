@@ -124,6 +124,32 @@ public sealed class EncryptedBackupServiceRestoreTests
     }
 
     [Fact]
+    public async Task RestoreRefusesABackupWithAnUnknownOlderDatedMigration()
+    {
+        string dir = NewDataDir();
+        string dbPath = Path.Combine(dir, "pencil2.db");
+        try
+        {
+            byte[] key = RandomNumberGenerator.GetBytes(32);
+            CreateDatabase(dbPath, key, schemaMigration: "20000101000000_Unknown");
+            var service = new EncryptedBackupService(dbPath, dir, () => (byte[])key.Clone());
+            BackupManifest backup = await service.CreateBackupAsync();
+            string backupPath = Path.Combine(dir, "backups", backup.FileName);
+
+            BackupValidationResult validation = await service.ValidateBackupAsync(backupPath);
+
+            Assert.False(validation.IsValid);
+            Assert.Contains("unknown", validation.Error, StringComparison.OrdinalIgnoreCase);
+            await Assert.ThrowsAsync<InvalidOperationException>(
+                () => service.RestoreBackupAsync(backupPath));
+        }
+        finally
+        {
+            Cleanup(dir);
+        }
+    }
+
+    [Fact]
     public async Task TamperedSidecarIsRefusedCleanly()
     {
         string dir = NewDataDir();

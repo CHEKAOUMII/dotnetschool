@@ -6,11 +6,9 @@
 // source), rekeys it to the live key, then swaps. The sidecar carries DPAPI plus
 // the confirmed recovery slot (D-RF3); the password slot never leaves the machine.
 
-using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Infrastructure.Encryption;
 
@@ -51,7 +49,7 @@ public sealed class EncryptedBackupService : IBackupService
         // H8: the wrapped DB key (keys.json) is required to read a backup; copy it
         // beside every backup so a restore does not depend on the live key file.
         _keyFilePath = keyFilePath ?? Path.Combine(dataDirectory, new EncryptionOptions().KeyFileName);
-        _latestSchemaVersion = latestSchemaVersion ?? FindLatestKnownMigration();
+        _latestSchemaVersion = latestSchemaVersion ?? MigrationCatalog.LatestMigrationId;
         _recoveryPrompt = recoveryPrompt;
     }
 
@@ -397,7 +395,10 @@ public sealed class EncryptedBackupService : IBackupService
                 return BackupProbe.Invalid($"integrity_check failed: {integrity}", manifest);
             }
 
-            string? schema = ReadSchemaVersion(tempPath, openKey);
+            List<string> appliedMigrations = ReadAppliedMigrations(tempPath, openKey);
+            string? schema = appliedMigrations
+                .OrderByDescending(id => id, StringComparer.Ordinal)
+                .FirstOrDefault();
             if (IsNewerSchema(schema))
             {
                 return BackupProbe.Invalid(
@@ -405,6 +406,16 @@ public sealed class EncryptedBackupService : IBackupService
                     "update the app before restoring.",
                     manifest,
                     schema);
+            }
+
+            string? unknownMigration = appliedMigrations
+                .FirstOrDefault(id => !MigrationCatalog.CompiledMigrationIds.Contains(id));
+            if (unknownMigration is not null)
+            {
+                return BackupProbe.Invalid(
+                    $"Backup contains unknown migration '{unknownMigration}'; use a build that recognizes it.",
+                    manifest,
+                    unknownMigration);
             }
 
             transferred = true;
@@ -560,25 +571,6 @@ public sealed class EncryptedBackupService : IBackupService
         && _latestSchemaVersion is not null
         && string.CompareOrdinal(schema, _latestSchemaVersion) > 0;
 
-    /// <summary>
-    /// The newest migration compiled into this build. Migration ids sort
-    /// chronologically, so an ordinal comparison detects a newer backup.
-    /// </summary>
-    private static string? FindLatestKnownMigration()
-    {
-        string? latest = null;
-        foreach (Type type in typeof(Pencil2DbContext).Assembly.GetTypes())
-        {
-            string? id = type.GetCustomAttribute<MigrationAttribute>(inherit: false)?.Id;
-            if (id is not null && (latest is null || string.CompareOrdinal(id, latest) > 0))
-            {
-                latest = id;
-            }
-        }
-
-        return latest;
-    }
-
     private void CopyKeyFileBesideBackup(string backupPath)
     {
         if (_keyFilePath is null || !File.Exists(_keyFilePath))
@@ -598,21 +590,38 @@ public sealed class EncryptedBackupService : IBackupService
         return Convert.ToHexString(SHA256.HashData(stream));
     }
 
-    private static string? ReadSchemaVersion(string dbPath, byte[]? key)
+    private static List<string> ReadAppliedMigrations(string dbPath, byte[]? key)
     {
         try
         {
             using SqliteConnection connection = SqliteConnectionFactory.OpenReadOnly(dbPath);
             SqliteConnectionFactory.ApplyKeyOnly(connection, key);
             using SqliteCommand cmd = connection.CreateCommand();
-            cmd.CommandText = "SELECT MigrationId FROM __EFMigrationsHistory ORDER BY MigrationId DESC LIMIT 1;";
-            return Convert.ToString(cmd.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
+            cmd.CommandText = "SELECT MigrationId FROM __EFMigrationsHistory;";
+            using SqliteDataReader reader = cmd.ExecuteReader();
+            List<string> migrations = [];
+            while (reader.Read())
+            {
+                string? migration = Convert.ToString(
+                    reader["MigrationId"], System.Globalization.CultureInfo.InvariantCulture);
+                if (!string.IsNullOrEmpty(migration))
+                {
+                    migrations.Add(migration);
+                }
+            }
+
+            return migrations;
         }
         catch (SqliteException)
         {
-            return null;
+            return [];
         }
     }
+
+    private static string? ReadSchemaVersion(string dbPath, byte[]? key) =>
+        ReadAppliedMigrations(dbPath, key)
+            .OrderByDescending(id => id, StringComparer.Ordinal)
+            .FirstOrDefault();
 
     private static async Task WriteManifestTempAsync(
         string manifestPath,

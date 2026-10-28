@@ -16,15 +16,16 @@ public sealed class PreMigrationBackupTests
 {
     private const string AdminPassword = "AdminPassword123!";
 
-    /// <summary>Makes the current baseline look pending: an unknown row is applied, the real one is not.</summary>
-    private static async Task MakeBaselinePendingAsync(string dbPath, byte[] key)
+    /// <summary>Leaves a known applied migration behind so the current migrations are pending.</summary>
+    private static async Task MakeKnownMigrationPendingAsync(string dbPath, byte[] key)
     {
         await using SqliteConnection connection = SqliteConnectionFactory.Create(dbPath);
         await SqliteConnectionFactory.ApplyKeyAndPragmasAsync(connection, key);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText =
             "DELETE FROM __EFMigrationsHistory; " +
-            "INSERT INTO __EFMigrationsHistory (MigrationId, ProductVersion) VALUES ('20990101000000_Fake_Old', '10.0.0');";
+            "INSERT INTO __EFMigrationsHistory (MigrationId, ProductVersion) " +
+            "VALUES ('20261021034657_0001_Baseline', '10.0.0');";
         await command.ExecuteNonQueryAsync();
     }
 
@@ -37,10 +38,10 @@ public sealed class PreMigrationBackupTests
             .CreateInitialAdminAsync("admin", string.Empty, AdminPassword);
 
         byte[] key = host.Services.GetRequiredService<DatabaseKeySource>().Key!;
-        await MakeBaselinePendingAsync(host.DbPath, key);
+        await MakeKnownMigrationPendingAsync(host.DbPath, key);
 
-        // Re-applying the baseline over existing tables must fail; the backup has
-        // to be on disk anyway, proving it ran before the migration.
+        // Re-applying migrations over the existing schema must fail; the backup
+        // has to be on disk anyway, proving it ran before the migration.
         await Assert.ThrowsAnyAsync<Exception>(() => startup.MigrateAsync());
 
         string backupDir = Path.Combine(host.DataDir, "backups");
@@ -87,7 +88,7 @@ public sealed class PreMigrationBackupTests
             await provider.GetRequiredService<IFirstRunSetup>()
                 .CreateInitialAdminAsync("admin", string.Empty, AdminPassword);
             byte[] key = provider.GetRequiredService<DatabaseKeySource>().Key!;
-            await MakeBaselinePendingAsync(Path.Combine(dir, "pencil2.db"), key);
+            await MakeKnownMigrationPendingAsync(Path.Combine(dir, "pencil2.db"), key);
 
             BusinessRuleException failure = await Assert.ThrowsAsync<BusinessRuleException>(
                 () => startup.MigrateAsync());
@@ -106,6 +107,53 @@ public sealed class PreMigrationBackupTests
                 // best effort: SQLite may still hold a handle briefly
             }
         }
+    }
+
+    [Theory]
+    [InlineData("20990101000000_Fake_Future")]
+    [InlineData("20000101000000_Fake_Older")]
+    public async Task UnknownAppliedMigrationIsRefusedBeforeBackupOrMigration(string migrationId)
+    {
+        using TestHost host = new();
+        StartupCoordinator startup = host.Services.GetRequiredService<StartupCoordinator>();
+        await host.Services.GetRequiredService<IFirstRunSetup>()
+            .CreateInitialAdminAsync("admin", string.Empty, AdminPassword);
+
+        byte[] key = host.Services.GetRequiredService<DatabaseKeySource>().Key!;
+        await using (SqliteConnection connection = SqliteConnectionFactory.Create(host.DbPath))
+        {
+            await SqliteConnectionFactory.ApplyKeyAndPragmasAsync(connection, key);
+            await using SqliteCommand command = connection.CreateCommand();
+            command.CommandText =
+                "INSERT INTO __EFMigrationsHistory (MigrationId, ProductVersion) VALUES ($migrationId, '10.0.0');";
+            command.Parameters.AddWithValue("$migrationId", migrationId);
+            await command.ExecuteNonQueryAsync();
+        }
+
+        List<string> before = await GetAppliedMigrationsAsync(host.DbPath, key);
+
+        BusinessRuleException failure = await Assert.ThrowsAsync<BusinessRuleException>(
+            () => startup.MigrateAsync());
+
+        Assert.Equal("SCHEMA_UNKNOWN_MIGRATION", failure.Code);
+        Assert.Equal(before, await GetAppliedMigrationsAsync(host.DbPath, key));
+        Assert.False(Directory.Exists(Path.Combine(host.DataDir, "backups")));
+    }
+
+    private static async Task<List<string>> GetAppliedMigrationsAsync(string dbPath, byte[] key)
+    {
+        await using SqliteConnection connection = SqliteConnectionFactory.Create(dbPath);
+        await SqliteConnectionFactory.ApplyKeyAndPragmasAsync(connection, key);
+        await using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = "SELECT MigrationId FROM __EFMigrationsHistory ORDER BY MigrationId;";
+        await using SqliteDataReader reader = await command.ExecuteReaderAsync();
+        List<string> migrations = [];
+        while (await reader.ReadAsync())
+        {
+            migrations.Add(reader.GetString(0));
+        }
+
+        return migrations;
     }
 
     private sealed class ThrowingBackupService : IBackupService
