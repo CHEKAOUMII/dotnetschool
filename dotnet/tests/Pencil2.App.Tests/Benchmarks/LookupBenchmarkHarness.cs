@@ -39,7 +39,7 @@ internal sealed record BenchmarkSeedResult(
 
 internal static class LookupBenchmarkHarness
 {
-    public const string SchoolYear = "2025-2026";
+    public const string SchoolYear = "2026/2027";
 
     public const int StudentsPerScale = 2000;
 

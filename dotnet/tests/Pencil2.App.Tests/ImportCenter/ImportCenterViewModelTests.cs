@@ -749,13 +749,13 @@ public sealed class ImportCenterViewModelTests
     public async Task ActivateAsyncConsumesTheResumeSlotSelectsGradesAndPreviews()
     {
         using TestHost host = await CreateSignedInHostWithStudentAsync();
-        await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2024/2025");
+        await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2026/2027");
         ImportResumeSlot slot = new();
         string path = Path.Combine(host.DataDir, "NotesCC_20261002.xlsx");
         slot.Put(ImportKind.Grades, [path]);
         ImportCenterViewModel vm = CreateGradesImportVm(
             host,
-            CreateGradesPipeline(host, NotesMetadata()),
+            CreateGradesPipeline(host, NotesMetadata(year: "2026/2027")),
             slot,
             new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")),
             new FakeDestinationSwitcher(result: true));
@@ -892,7 +892,7 @@ public sealed class ImportCenterViewModelTests
     public async Task GradesCardRequiresStudentsAndThenShowsMarkCountAndStatus()
     {
         using TestHost host = await CreateSignedInHostAsync();
-        await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2024/2025");
+        await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2026/2027");
         ImportCenterViewModel vm = (ImportCenterViewModel)PageViewModelFactory.Create(host.Services, typeof(ImportCenterViewModel));
 
         await vm.ActivateAsync();
@@ -908,7 +908,7 @@ public sealed class ImportCenterViewModelTests
         {
             Code = "SYN-001",
             FullName = "Synthetic Student",
-            SchoolYear = "2024/2025",
+            SchoolYear = "2026/2027",
             CycleCode = CycleCodes.Collegial,
             Level = "1",
             SchoolName = "Synthetic School",
@@ -919,7 +919,7 @@ public sealed class ImportCenterViewModelTests
         [
             new GradeRecord
             {
-                SchoolYear = "2024/2025",
+                SchoolYear = "2026/2027",
                 CycleCode = CycleCodes.Collegial,
                 StudentCode = "SYN-001",
                 Section = "1APIC-1",
@@ -1093,7 +1093,7 @@ public sealed class ImportCenterViewModelTests
         {
             Code = "SYN-001",
             FullName = "Synthetic Student",
-            SchoolYear = "2024/2025",
+            SchoolYear = "2026/2027",
             CycleCode = CycleCodes.Collegial,
             Level = "1",
             SchoolName = "Synthetic School",
@@ -1393,7 +1393,7 @@ public sealed class ImportCenterViewModelTests
     public async Task AbsencesCardPrerequisitesAndCounterRefresh()
     {
         using TestHost host = await CreateSignedInHostAsync();
-        await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2024/2025");
+        await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2026/2027");
         var dbFactory = host.Services.GetRequiredService<IDbContextFactory<Pencil2.Infrastructure.Data.Pencil2DbContext>>();
         await using (var db = await dbFactory.CreateDbContextAsync())
         {

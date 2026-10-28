@@ -31,7 +31,33 @@ public sealed class SchoolCalendar : ISchoolCalendar
     public async Task RefreshAsync(CancellationToken ct = default)
     {
         ISchoolYearCalendarRepository repo = _repoFactory();
-        IReadOnlyList<SchoolYearCalendar> years = await repo.ListAsync(ct).ConfigureAwait(false);
+        List<SchoolYearCalendar> years = (await repo.ListAsync(ct).ConfigureAwait(false)).ToList();
+        DateTime now = _clock.GetUtcNow().UtcDateTime;
+        for (int i = 0; i < years.Count; i++)
+        {
+            SchoolYearCalendar year = years[i];
+            if (SchoolYearStateEvaluator.EvaluateState(year, now) != SchoolYearState.Closed)
+            {
+                continue;
+            }
+
+            if (!year.ReopenUntil.HasValue && year.ClosedAt.HasValue)
+            {
+                continue;
+            }
+
+            SchoolYearCalendar settled = year with
+            {
+                ClosedAt = year.ClosedAt ?? now,
+                ReopenUntil = null,
+                ReopenReason = null,
+                ReopenedByUserId = null,
+                ReopenedAt = null,
+                PersistedState = SchoolYearState.Closed,
+            };
+            years[i] = await repo.SaveAsync(settled, ct).ConfigureAwait(false);
+        }
+
         _snapshot = new SchoolYearCalendarSnapshot(years, _clock);
     }
 }

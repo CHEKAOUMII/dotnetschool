@@ -16,7 +16,7 @@ namespace Pencil2.App.Tests;
 public sealed class AuditAndBackupTests
 {
     private const string Password = "Adm1n-passw0rd!";
-    private const string Year = "2025/2026";
+    private const string Year = "2026/2027";
 
     private static async Task<(TestHost Host, long StudentId)> SignedInHostWithStudentAsync()
     {

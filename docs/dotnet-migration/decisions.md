@@ -571,6 +571,11 @@ support_sessions L705, timetable_data L986, teacher_teaching_assignments L902).
   (Preparing, Active, Closed, Reopened); clock rollback protection prevents reopening once `closed_at` is set; active
   reopen windows expire to Closed when `reopen_until` passes; August rollover rule defaults session to following year
   once the previous year closes. Writable states are Preparing, Active, and Reopened; Closed refuses writes with YEAR_CLOSED.
+  Task 9 adds `SchoolCalendarService`: `ReopenYearAsync(year, reason, until)` and `CloseYearAsync(year)` under the new
+  `YearReopen` capability (granted to principal; admin and developer hold it via `CapabilitiesFor`), plus
+  `UpdateYearDatesAsync` under `SchoolSettingsWrite`. Reopen requires a reason, defaults `until` to 7 days, clamps it at
+  30 days, and refuses a past `until`; close is idempotent and clears reopen fields; editing dates of a closed year is
+  refused with `YEAR_DATES_LOCKED`. Expiry and natural close persist on every snapshot load and at sign-in.
 - D-SA11: AcademicWriteGuard is the single gate for all school-data modifications (owner decision 11). Capability checks,
   actor cycle requirements, and calendar closed-year checks evaluate through `AcademicWriteGuard.Require` (throwing
   `BusinessRuleException` with `YEAR_CLOSED`) and `AcademicWriteGuard.Evaluate` (returning a read-only decision and localized
@@ -583,4 +588,9 @@ support_sessions L705, timetable_data L986, teacher_teaching_assignments L902).
   StaffAttendanceService route their year-scoped writes through the guard; ImportPipeline previews report `YEAR_CLOSED` as a
   blocking reject and commits refuse; BulkWriteAllowlistTests also covers direct ADO.NET `CommandText` writes. Id-only writes
   that cannot resolve a year (correspondence MarkPrintedAsync, compensation SetDoneAsync, staff attendance DeleteAsync, student
-  status bulk) keep direct capability checks until the Task 9 backstop.
+  status bulk) keep direct capability checks until the Task 9 backstop. Task 9 adds that backstop: both `SaveChanges`
+  overrides call `ClosedYearBackstop`, which refuses Added, Modified (original and current year), and Deleted entries of
+  every entity with a `SchoolYear` property when that year is closed, using the shared snapshot the DI factory wires in.
+  A context without an accessor skips the check (tests, design-time); a wired accessor with no snapshot fails closed.
+  Only `school_years` rows are type-allowlisted; audit rows carry no year, restore swaps files, the Electron importer
+  uses direct ADO.NET, and setup seeds no year-scoped rows. The backstop is defense in depth, not a security boundary.

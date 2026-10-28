@@ -44,7 +44,7 @@ public sealed class ImportCenterBatchTests : IDisposable
     public async Task GroupsFilesByYearAndCycleAndPreviewsOnlyTheActiveGroup()
     {
         using TestHost host = await CreateSignedInHostWithStudentAsync();
-        await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2024/2025");
+        await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2026/2027");
         ILocalizer localizer = host.Services.GetRequiredService<ILocalizer>();
 
         string current1 = CreateFile("current-1.xlsx");
@@ -53,12 +53,12 @@ public sealed class ImportCenterBatchTests : IDisposable
 
         var probe = new FakeIdentityProbe(new Dictionary<string, NotesCcIdentity>
         {
-            [current1] = Identity("1APIC-1", "0019", "2AC", "2024/2025", "17"),
-            [current2] = Identity("1APIC-2", "0019", "2AC", "2024/2025", "17"),
-            [other] = Identity("1APIC-1", "0019", "2AC", "2025/2026", "18"),
+            [current1] = Identity("1APIC-1", "0019", "2AC", "2026/2027", "17"),
+            [current2] = Identity("1APIC-2", "0019", "2AC", "2026/2027", "17"),
+            [other] = Identity("1APIC-1", "0019", "2AC", "2027/2028", "18"),
         });
         var pipeline = CreatePipeline(host, path => Metadata(
-            year: path == other ? "2025/2026" : "2024/2025",
+            year: path == other ? "2027/2028" : "2026/2027",
             yearId: path == other ? "18" : "17",
             section: path == current2 ? "1APIC-2" : "1APIC-1"));
         ImportCenterViewModel vm = CreateVm(
@@ -72,10 +72,10 @@ public sealed class ImportCenterBatchTests : IDisposable
 
         Assert.Equal(3, vm.BatchFiles.Count);
         Assert.NotNull(vm.ActiveBatchGroup);
-        Assert.Equal("2024/2025", vm.ActiveBatchGroup!.SchoolYear);
+        Assert.Equal("2026/2027", vm.ActiveBatchGroup!.SchoolYear);
         Assert.Equal(2, vm.ActiveBatchGroup.FileCount);
         BatchGroupItem group = Assert.Single(vm.OtherBatchGroups);
-        Assert.Equal("2025/2026", group.SchoolYear);
+        Assert.Equal("2027/2028", group.SchoolYear);
         Assert.Equal(CycleCodes.Collegial, group.CycleCode);
         Assert.True(group.CanSwitch);
         Assert.True(group.HasStudentsNote);
@@ -89,17 +89,17 @@ public sealed class ImportCenterBatchTests : IDisposable
     public async Task SwitchingToAnotherGroupResumesTheWholeBatchThroughTheSlot()
     {
         using TestHost host = await CreateSignedInHostWithStudentAsync();
-        await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2024/2025");
+        await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2026/2027");
 
         string current = CreateFile("current.xlsx");
         string other = CreateFile("other.xlsx");
         var probe = new FakeIdentityProbe(new Dictionary<string, NotesCcIdentity>
         {
-            [current] = Identity("1APIC-1", "0019", "2AC", "2024/2025", "17"),
-            [other] = Identity("1APIC-2", "0019", "2AC", "2025/2026", "18"),
+            [current] = Identity("1APIC-1", "0019", "2AC", "2026/2027", "17"),
+            [other] = Identity("1APIC-2", "0019", "2AC", "2027/2028", "18"),
         });
         var pipeline = CreatePipeline(host, path => Metadata(
-            year: path == other ? "2025/2026" : "2024/2025",
+            year: path == other ? "2027/2028" : "2026/2027",
             yearId: path == other ? "18" : "17",
             section: path == other ? "1APIC-2" : "1APIC-1"));
         var slot = new ImportResumeSlot();
@@ -121,7 +121,7 @@ public sealed class ImportCenterBatchTests : IDisposable
         Assert.Equal(ImportKind.Grades, pending.Value.Kind);
         Assert.Equal([current, other], pending.Value.Paths);
         (string? Year, string? Cycle) call = Assert.Single(switcher.Calls);
-        Assert.Equal("2025/2026", call.Year);
+        Assert.Equal("2027/2028", call.Year);
         Assert.Equal(CycleCodes.Collegial, call.Cycle);
     }
 
@@ -129,20 +129,20 @@ public sealed class ImportCenterBatchTests : IDisposable
     public async Task NewestFileWinsAndOlderCopiesAreMarkedDuplicate()
     {
         using TestHost host = await CreateSignedInHostWithStudentAsync();
-        await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2024/2025");
+        await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2026/2027");
 
         string older = CreateFile("notes_1APIC-1_0019_01102024120000.xlsx");
         string oldest = CreateFile("notes_1APIC-1_0019_01092024120000.xlsx");
         string newest = CreateFile("notes_1APIC-1_0019_02102024120000.xlsx");
 
-        NotesCcIdentity identity = Identity("1APIC-1", "0019", "2AC", "2024/2025", "17");
+        NotesCcIdentity identity = Identity("1APIC-1", "0019", "2AC", "2026/2027", "17");
         var probe = new FakeIdentityProbe(new Dictionary<string, NotesCcIdentity>
         {
             [older] = identity,
             [oldest] = identity,
             [newest] = identity,
         });
-        var pipeline = CreatePipeline(host, _ => Metadata(year: "2024/2025", yearId: "17"));
+        var pipeline = CreatePipeline(host, _ => Metadata(year: "2026/2027", yearId: "17"));
         ImportCenterViewModel vm = CreateVm(
             host, pipeline, probe,
             new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")),
@@ -170,20 +170,20 @@ public sealed class ImportCenterBatchTests : IDisposable
     public async Task CommitAllRequiresOneConfirmationAndCommitsEveryReadyFile()
     {
         using TestHost host = await CreateSignedInHostWithStudentAsync();
-        await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2024/2025");
+        await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2026/2027");
 
         string first = CreateFile("first.xlsx");
         string second = CreateFile("second.xlsx");
         var probe = new FakeIdentityProbe(new Dictionary<string, NotesCcIdentity>
         {
-            [first] = Identity("1APIC-1", "0019", "2AC", "2024/2025", "17"),
-            [second] = Identity("1APIC-2", "0019", "2AC", "2024/2025", "17"),
+            [first] = Identity("1APIC-1", "0019", "2AC", "2026/2027", "17"),
+            [second] = Identity("1APIC-2", "0019", "2AC", "2026/2027", "17"),
         });
         var committer = new RecordingGradesCommitter();
         var pipeline = CreatePipeline(
             host,
             path => Metadata(
-                year: "2024/2025",
+                year: "2026/2027",
                 yearId: "17",
                 section: path == second ? "1APIC-2" : "1APIC-1"),
             committer);
@@ -219,20 +219,20 @@ public sealed class ImportCenterBatchTests : IDisposable
     public async Task CancellingDuringCommitStopsBeforeTheNextFileAndKeepsResults()
     {
         using TestHost host = await CreateSignedInHostWithStudentAsync();
-        await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2024/2025");
+        await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2026/2027");
 
         string first = CreateFile("first.xlsx");
         string second = CreateFile("second.xlsx");
         var probe = new FakeIdentityProbe(new Dictionary<string, NotesCcIdentity>
         {
-            [first] = Identity("1APIC-1", "0019", "2AC", "2024/2025", "17"),
-            [second] = Identity("1APIC-2", "0019", "2AC", "2024/2025", "17"),
+            [first] = Identity("1APIC-1", "0019", "2AC", "2026/2027", "17"),
+            [second] = Identity("1APIC-2", "0019", "2AC", "2026/2027", "17"),
         });
         var committer = new RecordingGradesCommitter();
         var pipeline = CreatePipeline(
             host,
             path => Metadata(
-                year: "2024/2025",
+                year: "2026/2027",
                 yearId: "17",
                 section: path == second ? "1APIC-2" : "1APIC-1"),
             committer);
@@ -260,7 +260,7 @@ public sealed class ImportCenterBatchTests : IDisposable
     public async Task CancellingTheProbeLeavesTheBatchStoppedWithoutStartingPreviews()
     {
         using TestHost host = await CreateSignedInHostWithStudentAsync();
-        await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2024/2025");
+        await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2026/2027");
         ILocalizer localizer = host.Services.GetRequiredService<ILocalizer>();
 
         string first = CreateFile("first.xlsx");
@@ -268,8 +268,8 @@ public sealed class ImportCenterBatchTests : IDisposable
         var cts = new CancellationTokenSource();
         var probe = new FakeIdentityProbe(new Dictionary<string, NotesCcIdentity>
         {
-            [first] = Identity("1APIC-1", "0019", "2AC", "2024/2025", "17"),
-            [second] = Identity("1APIC-2", "0019", "2AC", "2024/2025", "17"),
+            [first] = Identity("1APIC-1", "0019", "2AC", "2026/2027", "17"),
+            [second] = Identity("1APIC-2", "0019", "2AC", "2026/2027", "17"),
         })
         {
             OnRead = calls =>
@@ -280,7 +280,7 @@ public sealed class ImportCenterBatchTests : IDisposable
                 }
             },
         };
-        var pipeline = CreatePipeline(host, _ => Metadata(year: "2024/2025", yearId: "17"));
+        var pipeline = CreatePipeline(host, _ => Metadata(year: "2026/2027", yearId: "17"));
         ImportCenterViewModel vm = CreateVm(
             host, pipeline, probe,
             new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")),
@@ -395,7 +395,7 @@ public sealed class ImportCenterBatchTests : IDisposable
         {
             Code = "SYN-001",
             FullName = "Synthetic Student",
-            SchoolYear = "2024/2025",
+            SchoolYear = "2026/2027",
             CycleCode = CycleCodes.Collegial,
             Level = "1",
             SchoolName = "Synthetic School",

@@ -7,6 +7,7 @@ using System.Data.Common;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Pencil2.Application.Calendar;
 using Pencil2.Domain.Common;
 using Pencil2.Infrastructure.Audit;
 using Pencil2.Infrastructure.Encryption;
@@ -88,6 +89,7 @@ public sealed class Pencil2DbContextFactory : IDbContextFactory<Pencil2DbContext
     private readonly ICurrentUser _currentUser;
     private readonly AuditSaveChangesInterceptor _auditInterceptor;
     private readonly Lazy<bool> _cipherProviderVerified;
+    private readonly Func<ISchoolYearCalendarSnapshot?>? _snapshotAccessor;
 
     public Pencil2DbContextFactory(
         string dbPath,
@@ -95,13 +97,15 @@ public sealed class Pencil2DbContextFactory : IDbContextFactory<Pencil2DbContext
         bool encryptionEnabled,
         TimeProvider? clock = null,
         ICurrentUser? currentUser = null,
-        Func<string?>? cipherVersionProbe = null)
+        Func<string?>? cipherVersionProbe = null,
+        Func<ISchoolYearCalendarSnapshot?>? snapshotAccessor = null)
     {
         _dbPath = dbPath;
         _keyProvider = keyProvider;
         _encryptionEnabled = encryptionEnabled;
         _clock = clock ?? TimeProvider.System;
         _currentUser = currentUser ?? SystemCurrentUser.Instance;
+        _snapshotAccessor = snapshotAccessor;
         _auditInterceptor = new AuditSaveChangesInterceptor(_clock, _currentUser);
         _cipherProviderVerified = new Lazy<bool>(() =>
         {
@@ -130,6 +134,6 @@ public sealed class Pencil2DbContextFactory : IDbContextFactory<Pencil2DbContext
                 _auditInterceptor)
             .Options;
 
-        return new Pencil2DbContext(options, _clock, _currentUser);
+        return new Pencil2DbContext(options, _clock, _currentUser, _snapshotAccessor);
     }
 }

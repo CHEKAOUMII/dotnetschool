@@ -42,12 +42,16 @@ public static class Pencil2ServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<ICurrentUser>(SystemCurrentUser.Instance);
         services.AddSingleton<IDbContextFactory<Pencil2DbContext>>(sp =>
-            new Pencil2DbContextFactory(
+        {
+            ISchoolCalendar? calendar = sp.GetService<ISchoolCalendar>();
+            return new Pencil2DbContextFactory(
                 dbPath,
                 keyProvider,
                 encryptionEnabled,
                 sp.GetService<TimeProvider>(),
-                sp.GetService<ICurrentUser>()));
+                sp.GetService<ICurrentUser>(),
+                snapshotAccessor: calendar is null ? null : () => calendar.Snapshot);
+        });
         services.AddSingleton(sp =>
             new AmbientDbScope(sp.GetRequiredService<IDbContextFactory<Pencil2DbContext>>()));
         services.AddTransient<IUnitOfWork, EfUnitOfWork>();

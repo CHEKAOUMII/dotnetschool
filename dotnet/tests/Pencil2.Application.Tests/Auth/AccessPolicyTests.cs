@@ -100,6 +100,20 @@ public sealed class AccessPolicyTests
         Assert.Equal(expected, AccessPolicy.IsAllowed(Actor(role), Capability.RuleEdit));
     }
 
+    [Theory]
+    [InlineData("admin", true)]
+    [InlineData("ADMIN", true)]
+    [InlineData("principal", true)]
+    [InlineData("developer", true)]
+    [InlineData("supervisor", false)]
+    [InlineData("teacher", false)]
+    [InlineData("viewer", false)]
+    [InlineData("", false)]
+    public void YearReopenIsGrantedToPrincipal(string role, bool expected)
+    {
+        Assert.Equal(expected, AccessPolicy.IsAllowed(Actor(role), Capability.YearReopen));
+    }
+
     [Fact]
     public void CapabilityChecksIgnoreRoleCasing()
     {

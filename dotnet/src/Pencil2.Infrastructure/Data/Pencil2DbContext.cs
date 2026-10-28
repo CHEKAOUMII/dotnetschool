@@ -7,6 +7,7 @@
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Pencil2.Application.Calendar;
 using Pencil2.Domain.Common;
 using Pencil2.Infrastructure.Audit;
 
@@ -15,15 +16,18 @@ namespace Pencil2.Infrastructure.Data;
 public partial class Pencil2DbContext : DbContext
 {
     private readonly TimeProvider _clock;
+    private readonly Func<ISchoolYearCalendarSnapshot?>? _snapshotAccessor;
 
     public Pencil2DbContext(
         DbContextOptions<Pencil2DbContext> options,
         TimeProvider? clock = null,
-        ICurrentUser? currentUser = null)
+        ICurrentUser? currentUser = null,
+        Func<ISchoolYearCalendarSnapshot?>? snapshotAccessor = null)
         : base(options)
     {
         _clock = clock ?? TimeProvider.System;
         CurrentUser = currentUser ?? SystemCurrentUser.Instance;
+        _snapshotAccessor = snapshotAccessor;
     }
 
     public ICurrentUser CurrentUser { get; }
@@ -53,12 +57,14 @@ public partial class Pencil2DbContext : DbContext
 
     public override int SaveChanges()
     {
+        ClosedYearBackstop.ThrowIfBlocked(this, _snapshotAccessor);
         StampTimestamps();
         return base.SaveChanges();
     }
 
     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
+        ClosedYearBackstop.ThrowIfBlocked(this, _snapshotAccessor);
         StampTimestamps();
         return base.SaveChangesAsync(cancellationToken);
     }

@@ -101,6 +101,7 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
         string defaultYear = fallback;
         if (_calendar is not null)
         {
+            await _calendar.RefreshAsync(ct).ConfigureAwait(true);
             defaultYear = _calendar.Snapshot.ResolveDefaultYear(storedYear, _clock.GetLocalNow(), fallback);
         }
         else if (!string.IsNullOrEmpty(storedYear))

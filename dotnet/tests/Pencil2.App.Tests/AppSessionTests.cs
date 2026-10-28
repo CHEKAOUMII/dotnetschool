@@ -452,4 +452,31 @@ public sealed class AppSessionTests
         Assert.Equal(1, calendar.RefreshCalls);
         Assert.Equal("2027/2028", appSession.ActiveSchoolYear);
     }
+
+    [Fact]
+    public async Task InitializeAfterLoginRefreshesCalendarSnapshot()
+    {
+        SessionContext session = new();
+        session.SignIn(new SessionUser(1, "admin", "admin@school.test", "admin"));
+
+        FakeSchoolIdentityStore store = new()
+        {
+            Current = SchoolIdentity.Defaults with { SchoolYear = "2026/2027" }
+        };
+
+        SettableTimeProvider clock = new(new DateTimeOffset(2026, 10, 10, 12, 0, 0, TimeSpan.Zero));
+        FakeSchoolCalendar calendar = new();
+
+        AppSession appSession = new(
+            session,
+            _ => Task.FromResult<IReadOnlyList<string>>([]),
+            () => store,
+            null,
+            clock,
+            calendar);
+
+        await appSession.InitializeAfterLoginAsync();
+
+        Assert.Equal(1, calendar.RefreshCalls);
+    }
 }

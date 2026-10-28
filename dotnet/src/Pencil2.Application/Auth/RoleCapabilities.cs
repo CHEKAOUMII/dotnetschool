@@ -210,6 +210,7 @@ public static class RoleCapabilities
         Capability.SchoolSettingsWrite,
         Capability.UserAdmin,
         Capability.RuleEdit,
+        Capability.YearReopen,
     }.ToFrozenSet();
 
     private static readonly FrozenDictionary<string, FrozenSet<Capability>> Grants =
@@ -340,6 +341,7 @@ public static class RoleCapabilities
 
         Grant(Roles.Admin, Capability.SchoolSettingsWrite, Capability.UserAdmin, Capability.TeachersDelete);
         Grant(Roles.Principal, Capability.SchoolSettingsWrite, Capability.RuleEdit);
+        Grant(Roles.Principal, Capability.YearReopen);
         Grant(Roles.Admin, Capability.RuleEdit);
 
         return grants.ToFrozenDictionary(

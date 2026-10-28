@@ -55,6 +55,10 @@ public readonly record struct Capability
 
     public static Capability RuleEdit { get; } = new(nameof(RuleEdit), null);
 
+    /// <summary>School-year close and reopen (D-SA1). Granted to the principal; admin and
+    /// developer hold every capability through <c>CapabilitiesFor</c>.</summary>
+    public static Capability YearReopen { get; } = new(nameof(YearReopen), null);
+
     /// <summary>Visibility of one page. The id is trimmed, lower-cased and .html is stripped.</summary>
     public static Capability PageView(string pageId)
     {
