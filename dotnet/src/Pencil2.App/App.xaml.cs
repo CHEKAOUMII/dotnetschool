@@ -46,17 +46,21 @@ public partial class App : System.Windows.Application
             SqliteConnectionFactory.EnsureInitialized();
             SqliteConnectionFactory.AssertCipherProvider();
 
+            _host = AppHostFactory.Create(e.Args);
+            Pencil2Options options = _host.Services.GetRequiredService<Pencil2Options>();
+
             // M13: refuse a second copy before it can open the same database.
-            _singleInstance = new SingleInstanceService();
+            _singleInstance = new SingleInstanceService(options);
             if (!_singleInstance.TryAcquire(e.Args))
             {
                 _singleInstance.Dispose();
                 _singleInstance = null;
+                _host.Dispose();
+                _host = null;
                 Shutdown();
                 return;
             }
 
-            _host = AppHostFactory.Create(e.Args);
             IServiceProvider services = _host.Services;
             if (services.GetRequiredService<IAppRestart>() is ProcessAppRestart restart)
             {
