@@ -1,4 +1,5 @@
 using Pencil2.Application.Auth;
+using Pencil2.Application.Calendar;
 using Pencil2.Application.Data;
 using Pencil2.Domain.Absences;
 
@@ -17,12 +18,14 @@ public sealed class CorrespondenceService
     private readonly IAbsenceStudentResolver _students;
     private readonly IUnitOfWork _unit;
     private readonly IActorProvider _actor;
+    private readonly IAcademicWriteGuard _guard;
 
     public CorrespondenceService(
         ICorrespondenceRepository repo,
         IAbsenceStudentResolver students,
         IUnitOfWork unit,
-        IActorProvider actor)
+        IActorProvider actor,
+        IAcademicWriteGuard? guard = null)
     {
         ArgumentNullException.ThrowIfNull(repo);
         ArgumentNullException.ThrowIfNull(students);
@@ -32,6 +35,7 @@ public sealed class CorrespondenceService
         _students = students;
         _unit = unit;
         _actor = actor;
+        _guard = guard ?? new AcademicWriteGuard(actor, () => PermissiveSchoolYearCalendarSnapshot.Instance);
     }
 
     public async Task<IReadOnlyList<CorrespondenceLetterDto>> ListByYearAsync(
@@ -58,9 +62,8 @@ public sealed class CorrespondenceService
         CorrespondenceLetter letter, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(letter);
-        ActorContext actor = AuthorizeWrite();
-        string cycle = AccessPolicy.RequireCycle(actor);
         string year = RequireSchoolYear(letter.SchoolYear);
+        string cycle = _guard.Require(AcademicWriteIntent.ForYear(Capability.CorrespondenceWrite, year));
         return await _unit.ExecuteAsync(async unitCt =>
         {
             AbsenceStudentOwner owner =

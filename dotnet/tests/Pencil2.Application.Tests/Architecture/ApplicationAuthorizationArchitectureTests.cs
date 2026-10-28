@@ -77,6 +77,8 @@ public sealed class ApplicationAuthorizationArchitectureTests
                 "Timetable slot data model helper.",
             ["Pencil2.Application.Auth.AcademicWriteGuard"] =
                 "The write guard implementation itself; provides the authorization and write-guard boundary.",
+            ["Pencil2.Application.Calendar.PermissiveSchoolYearCalendarSnapshot"] =
+                "Permissive calendar snapshot for tests and default service fallbacks; reports no year closed and performs no writes.",
             ["Pencil2.Application.Teachers.AssignmentReviewService"] =
                 "Uses legacy IsManager role check; scheduled for migration in Tasks 14-15.",
         };

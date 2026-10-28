@@ -9,6 +9,7 @@
 // Identity resolution prefers teacher_id (R-name mitigation, legacy
 // resolveTeacherIdentity id-branch returning the canonical full_name).
 using Pencil2.Application.Auth;
+using Pencil2.Application.Calendar;
 using Pencil2.Application.Teachers;
 using Pencil2.Application.Timetable;
 using Pencil2.Domain.Common;
@@ -30,6 +31,7 @@ public sealed class CompensationService : ICompensationService
     private readonly ISchoolYearProvider _schoolYears;
     private readonly CompensationOptions _options;
     private readonly TimeProvider _clock;
+    private readonly IAcademicWriteGuard _guard;
 
     public CompensationService(
         ICompensationRepository repo,
@@ -39,7 +41,8 @@ public sealed class CompensationService : ICompensationService
         IActorProvider actor,
         ISchoolYearProvider schoolYears,
         CompensationOptions? options = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        IAcademicWriteGuard? guard = null)
     {
         ArgumentNullException.ThrowIfNull(repo);
         ArgumentNullException.ThrowIfNull(attendance);
@@ -55,6 +58,7 @@ public sealed class CompensationService : ICompensationService
         _schoolYears = schoolYears;
         _options = options ?? new CompensationOptions();
         _clock = clock ?? TimeProvider.System;
+        _guard = guard ?? new AcademicWriteGuard(actor, () => PermissiveSchoolYearCalendarSnapshot.Instance);
     }
 
     /// <summary>
@@ -71,9 +75,8 @@ public sealed class CompensationService : ICompensationService
     public async Task<CompensationSeedOutcome> SeedFromAttendanceAsync(
         DateOnly from, DateOnly through, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Capability.StaffWrite);
         string year = await RequireSchoolYearAsync(ct).ConfigureAwait(false);
-        string cycle = AccessPolicy.RequireCycle(_actor.Current);
+        string cycle = _guard.Require(AcademicWriteIntent.ForYear(Capability.StaffWrite, year));
 
         // Legacy filters the year's attendance to type==='absence' within the range.
         IReadOnlyList<StaffAttendanceRecord> absences = await _attendance.QueryAsync(

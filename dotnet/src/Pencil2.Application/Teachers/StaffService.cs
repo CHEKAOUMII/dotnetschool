@@ -7,6 +7,9 @@
 // ITagNoteRepository ports as well; only events and notifications remain here.
 
 using Pencil2.Application.Auth;
+using Pencil2.Application.Calendar;
+using Pencil2.Application.Data;
+using Pencil2.Application.Staff;
 using Pencil2.Domain.Teachers;
 
 namespace Pencil2.Application.Teachers;
@@ -23,18 +26,33 @@ public sealed class StaffRecordsService
 {
     private readonly IStaffRecordsRepository _repo;
     private readonly IActorProvider _actor;
+    private readonly IAcademicWriteGuard _guard;
+    private readonly ISchoolYearProvider? _schoolYears;
 
-    public StaffRecordsService(IStaffRecordsRepository repo, IActorProvider actor)
+    public StaffRecordsService(
+        IStaffRecordsRepository repo,
+        IActorProvider actor,
+        IAcademicWriteGuard? guard = null,
+        ISchoolYearProvider? schoolYears = null)
     {
         ArgumentNullException.ThrowIfNull(repo);
         ArgumentNullException.ThrowIfNull(actor);
         _repo = repo;
         _actor = actor;
+        _guard = guard ?? new AcademicWriteGuard(actor, () => PermissiveSchoolYearCalendarSnapshot.Instance);
+        _schoolYears = schoolYears;
+    }
+
+    [ReadOnlyOperation]
+    public IReadOnlyList<TeacherAbsence> ListAbsences(int teacherId, string schoolYear, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(schoolYear);
+        return _repo.ListAbsences(teacherId, schoolYear, ct);
     }
 
     public string? AddAbsence(TeacherAbsence absence, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Capability.StaffWrite);
+        _guard.Require(AcademicWriteIntent.ForYear(Capability.StaffWrite, absence.SchoolYear));
         if (absence.TeacherId <= 0)
         {
             return "الأستاذ غير موجود";
@@ -54,9 +72,21 @@ public sealed class StaffRecordsService
         return null;
     }
 
-    public void DeleteAbsence(int id, CancellationToken ct = default)
+    public void DeleteAbsence(int id, string? schoolYear = null, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Capability.StaffWrite);
+        string? year = !string.IsNullOrWhiteSpace(schoolYear)
+            ? schoolYear
+            : _schoolYears?.GetActiveAsync(ct).GetAwaiter().GetResult();
+
+        if (!string.IsNullOrWhiteSpace(year))
+        {
+            _guard.Require(AcademicWriteIntent.ForYear(Capability.StaffWrite, year));
+        }
+        else
+        {
+            AccessPolicy.Require(_actor.Current, Capability.StaffWrite);
+        }
+
         _repo.DeleteAbsence(id, ct);
     }
 }

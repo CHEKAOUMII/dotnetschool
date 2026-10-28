@@ -3,6 +3,7 @@
 // The actor and cycle always come from the injected session provider.
 
 using Pencil2.Application.Auth;
+using Pencil2.Application.Calendar;
 using Pencil2.Application.Data;
 using Pencil2.Domain.Students;
 
@@ -23,8 +24,13 @@ public sealed class StudentCommandService : IStudentYearClear
     private readonly IStudentRepository _repo;
     private readonly IActorProvider _actor;
     private readonly IUnitOfWork _unit;
+    private readonly IAcademicWriteGuard _guard;
 
-    public StudentCommandService(IStudentRepository repo, IActorProvider actor, IUnitOfWork unit)
+    public StudentCommandService(
+        IStudentRepository repo,
+        IActorProvider actor,
+        IUnitOfWork unit,
+        IAcademicWriteGuard? guard = null)
     {
         ArgumentNullException.ThrowIfNull(repo);
         ArgumentNullException.ThrowIfNull(actor);
@@ -32,21 +38,20 @@ public sealed class StudentCommandService : IStudentYearClear
         _repo = repo;
         _actor = actor;
         _unit = unit;
+        _guard = guard ?? new AcademicWriteGuard(actor, () => PermissiveSchoolYearCalendarSnapshot.Instance);
     }
 
     /// <summary>students:add — required: code, full_name, school_year.</summary>
     public async Task<long> CreateAsync(
         CreateStudentRequest request, CancellationToken ct = default)
     {
-        ActorContext actor = _actor.Current;
-        AccessPolicy.Require(actor, Capability.StudentsWrite);
-        string cycle = AccessPolicy.RequireCycle(actor);
         var fields = new Dictionary<string, object?>
         {
             ["code"] = request.Code, ["full_name"] = request.FullName, ["school_year"] = request.SchoolYear,
         };
         StudentValidation.RequireFields(fields, "code", "full_name", "school_year");
         string year = StudentValidation.RequireSchoolYear(request.SchoolYear);
+        string cycle = _guard.Require(AcademicWriteIntent.ForYear(Capability.StudentsWrite, year));
 
         var student = new Student
         {
@@ -97,6 +102,7 @@ public sealed class StudentCommandService : IStudentYearClear
             };
             StudentValidation.RequireFields(fields, "code", "full_name", "school_year");
             string year = StudentValidation.RequireSchoolYear(request.SchoolYear);
+            cycle = _guard.Require(AcademicWriteIntent.ForYear(Capability.StudentsWrite, year));
             if (request.Status is not null && !StudentStatusCodes.IsValid(request.Status))
             {
                 throw new StudentValidationException("وضعية التلميذ غير صالحة");
@@ -156,9 +162,17 @@ public sealed class StudentCommandService : IStudentYearClear
             return (false, "No valid fields to update", 0);
         }
 
+        Student? existing = await _repo.GetByIdAsync(id, cycle, ct).ConfigureAwait(false);
+        if (existing is not null && !string.IsNullOrWhiteSpace(existing.SchoolYear))
+        {
+            _guard.Require(AcademicWriteIntent.ForYear(Capability.StudentsWrite, existing.SchoolYear));
+        }
+
         if (updates.TryGetValue("school_year", out object? year))
         {
-            updates["school_year"] = StudentValidation.RequireSchoolYear(year as string);
+            string newYear = StudentValidation.RequireSchoolYear(year as string);
+            updates["school_year"] = newYear;
+            _guard.Require(AcademicWriteIntent.ForYear(Capability.StudentsWrite, newYear));
         }
 
         if (updates.TryGetValue("status", out object? status) && status is string s && s.Trim().Length > 0)
@@ -182,6 +196,12 @@ public sealed class StudentCommandService : IStudentYearClear
             return (false, "Invalid student id", 0);
         }
 
+        Student? existing = await _repo.GetByIdAsync(id, cycle, ct).ConfigureAwait(false);
+        if (existing is not null && !string.IsNullOrWhiteSpace(existing.SchoolYear))
+        {
+            _guard.Require(AcademicWriteIntent.ForYear(Capability.StudentsWrite, existing.SchoolYear));
+        }
+
         int deleted = await _unit.ExecuteAsync(
             token => _repo.SoftDeleteByIdAsync(id, cycle, token), ct);
         return (true, null, deleted);
@@ -191,10 +211,8 @@ public sealed class StudentCommandService : IStudentYearClear
     public async Task<int> DeleteByYearAsync(
         string schoolYear, CancellationToken ct = default)
     {
-        ActorContext actor = _actor.Current;
-        AccessPolicy.Require(actor, Capability.StudentsWrite);
-        string cycle = AccessPolicy.RequireCycle(actor);
         string year = StudentValidation.RequireSchoolYear(schoolYear);
+        string cycle = _guard.Require(AcademicWriteIntent.ForYear(Capability.StudentsWrite, year));
         return await _unit.ExecuteAsync(
             token => _repo.SoftDeleteByYearAsync(year, cycle, token), ct);
     }
@@ -223,9 +241,6 @@ public sealed class StudentCommandService : IStudentYearClear
     public async Task AddMovementAsync(
         AddMovementRequest request, CancellationToken ct = default)
     {
-        ActorContext actor = _actor.Current;
-        AccessPolicy.Require(actor, Capability.StudentsWrite);
-        string cycle = AccessPolicy.RequireCycle(actor);
         string code = request.StudentCode?.Trim() ?? string.Empty;
         if (code.Length == 0)
         {
@@ -233,6 +248,7 @@ public sealed class StudentCommandService : IStudentYearClear
         }
 
         string year = StudentValidation.RequireSchoolYear(request.SchoolYear);
+        string cycle = _guard.Require(AcademicWriteIntent.ForYear(Capability.StudentsWrite, year));
         var type = MovementTypeCodes.Parse(request.MovementType);
         var date = StudentValidation.RequireDate("movement_date", request.MovementDate);
         var movement = new StudentMovement
@@ -286,9 +302,6 @@ public sealed class StudentCommandService : IStudentYearClear
         string studentCode, string schoolYear, string docKey, bool isPresent,
         CancellationToken ct = default)
     {
-        ActorContext actor = _actor.Current;
-        AccessPolicy.Require(actor, Capability.StudentFilesWrite);
-        string cycle = AccessPolicy.RequireCycle(actor);
         string code = studentCode?.Trim() ?? string.Empty;
         if (code.Length == 0)
         {
@@ -296,6 +309,7 @@ public sealed class StudentCommandService : IStudentYearClear
         }
 
         string year = StudentValidation.RequireSchoolYear(schoolYear);
+        string cycle = _guard.Require(AcademicWriteIntent.ForYear(Capability.StudentFilesWrite, year));
         if (string.IsNullOrWhiteSpace(docKey))
         {
             throw new StudentValidationException("مفتاح الوثيقة مطلوب");
@@ -313,7 +327,8 @@ public sealed class StudentCommandService : IStudentYearClear
         string cycle = AccessPolicy.RequireCycle(actor);
         foreach (var item in items)
         {
-            StudentValidation.RequireSchoolYear(item.SchoolYear);
+            string year = StudentValidation.RequireSchoolYear(item.SchoolYear);
+            cycle = _guard.Require(AcademicWriteIntent.ForYear(Capability.StudentFilesWrite, year));
         }
 
         return await _repo.UpsertFilesBulkAsync(items, cycle, ct);

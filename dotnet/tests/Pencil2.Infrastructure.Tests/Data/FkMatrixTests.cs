@@ -1079,7 +1079,7 @@ public sealed class FkMatrixTests
             string code, string schoolYear, string cycleCode, CancellationToken ct = default) =>
             throw new NotImplementedException();
         public Task<Student?> GetByIdAsync(long id, string cycleCode, CancellationToken ct = default) =>
-            throw new NotImplementedException();
+            Task.FromResult(_rows.FirstOrDefault(s => s.Id == id));
         public Task<IReadOnlyList<Student>> SearchAsync(
             string schoolYear, string cycleCode, string name, string className, string code,
             CancellationToken ct = default) =>

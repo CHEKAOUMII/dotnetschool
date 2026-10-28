@@ -5,6 +5,7 @@
 
 using System.Text.RegularExpressions;
 using Pencil2.Application.Auth;
+using Pencil2.Application.Calendar;
 using Pencil2.Domain.Profile;
 
 namespace Pencil2.Application.Profile;
@@ -236,13 +237,18 @@ public sealed class OrientationService
 {
     private readonly IOrientationRepository _repo;
     private readonly IActorProvider _actor;
+    private readonly IAcademicWriteGuard _guard;
 
-    public OrientationService(IOrientationRepository repo, IActorProvider actor)
+    public OrientationService(
+        IOrientationRepository repo,
+        IActorProvider actor,
+        IAcademicWriteGuard? guard = null)
     {
         ArgumentNullException.ThrowIfNull(repo);
         ArgumentNullException.ThrowIfNull(actor);
         _repo = repo;
         _actor = actor;
+        _guard = guard ?? new AcademicWriteGuard(actor, () => PermissiveSchoolYearCalendarSnapshot.Instance);
     }
 
     public IReadOnlyList<OrientationRecord> List(string schoolYear, CancellationToken ct = default) =>
@@ -251,19 +257,19 @@ public sealed class OrientationService
     public OrientationImportResult BulkUpsert(
         string schoolYear, IReadOnlyList<OrientationRecord> records, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Capability.OrientationWrite);
+        _guard.Require(AcademicWriteIntent.ForYear(Capability.OrientationWrite, schoolYear));
         return _repo.BulkUpsert(schoolYear, records, ct);
     }
 
     public int ClearYear(string schoolYear, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Capability.OrientationWrite);
+        _guard.Require(AcademicWriteIntent.ForYear(Capability.OrientationWrite, schoolYear));
         return _repo.ClearYear(schoolYear, ct);
     }
 
     public bool Delete(string studentCode, string schoolYear, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Capability.OrientationWrite);
+        _guard.Require(AcademicWriteIntent.ForYear(Capability.OrientationWrite, schoolYear));
         return _repo.Delete(studentCode, schoolYear, ct);
     }
 }
@@ -363,20 +369,36 @@ public sealed class StageTransitionService
 {
     private readonly IStageTransitionRepository _repo;
     private readonly IActorProvider _actor;
+    private readonly IAcademicWriteGuard _guard;
 
-    public StageTransitionService(IStageTransitionRepository repo, IActorProvider actor)
+    public StageTransitionService(
+        IStageTransitionRepository repo,
+        IActorProvider actor,
+        IAcademicWriteGuard? guard = null)
     {
         ArgumentNullException.ThrowIfNull(repo);
         ArgumentNullException.ThrowIfNull(actor);
         _repo = repo;
         _actor = actor;
+        _guard = guard ?? new AcademicWriteGuard(actor, () => PermissiveSchoolYearCalendarSnapshot.Instance);
     }
 
     public StageTransitionResult Apply(StageTransitionRequest request, CancellationToken ct = default)
     {
         AccessPolicy.Require(_actor.Current, Capability.StudentsWrite);
         StageTransitionResult validation = StageTransitionValidator.Validate(request);
-        return validation.Ok ? _repo.Apply(request, ct) : validation;
+        if (!validation.Ok)
+        {
+            return validation;
+        }
+
+        _guard.Require(AcademicWriteIntent.ForYear(Capability.StudentsWrite, request.FromYear));
+        if (!string.Equals(request.ToYear, request.FromYear, StringComparison.Ordinal))
+        {
+            _guard.Require(AcademicWriteIntent.ForYear(Capability.StudentsWrite, request.ToYear));
+        }
+
+        return _repo.Apply(request, ct);
     }
 }
 

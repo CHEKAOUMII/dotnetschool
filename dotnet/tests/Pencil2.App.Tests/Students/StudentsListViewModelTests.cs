@@ -649,7 +649,7 @@ public sealed class StudentsListViewModelTests
         public Task<Student?> GetByCodeAsync(string code, string schoolYear, string cycleCode, CancellationToken ct = default) =>
             throw new NotImplementedException();
         public Task<Student?> GetByIdAsync(long id, string cycleCode, CancellationToken ct = default) =>
-            throw new NotImplementedException();
+            Task.FromResult<Student?>(null);
         public Task<IReadOnlyList<Student>> SearchAsync(string schoolYear, string cycleCode, string name, string className, string code, CancellationToken ct = default) =>
             throw new NotImplementedException();
         public Task<long> InsertAsync(Student student, CancellationToken ct = default) =>

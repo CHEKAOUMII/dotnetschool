@@ -505,7 +505,7 @@ public sealed class ImportCenterViewModelTests
     {
         using TestHost host = await CreateSignedInHostAsync();
         ISchoolYearProvider yearProvider = host.Services.GetRequiredService<ISchoolYearProvider>();
-        await yearProvider.SetActiveAsync("2024/2025");
+        await yearProvider.SetActiveAsync("2026/2027");
 
         ImportCenterViewModel vm = (ImportCenterViewModel)PageViewModelFactory.Create(host.Services, typeof(ImportCenterViewModel));
         await vm.RefreshStateAsync();

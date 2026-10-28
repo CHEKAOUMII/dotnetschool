@@ -578,4 +578,9 @@ support_sessions L705, timetable_data L986, teacher_teaching_assignments L902).
 - D-SA2: Academic data writes to a closed school year are refused. GradeService writes, GradeImportUndoService undo, and
   AbsenceService writes route through AcademicWriteGuard. In-flight import validators reject rows for closed years with
   `YEAR_CLOSED` in preview. GradesSheetsViewModel and DailyAbsencesViewModel surface read-only state and disable save commands
-  when the year is closed.
+  when the year is closed. Task 8 extends the rule to the remaining services: StudentCommandService, CorrespondenceService,
+  ProfileTabService, OrientationService, StageTransitionService, TeacherService, StaffRecordsService, CompensationService, and
+  StaffAttendanceService route their year-scoped writes through the guard; ImportPipeline previews report `YEAR_CLOSED` as a
+  blocking reject and commits refuse; BulkWriteAllowlistTests also covers direct ADO.NET `CommandText` writes. Id-only writes
+  that cannot resolve a year (correspondence MarkPrintedAsync, compensation SetDoneAsync, staff attendance DeleteAsync, student
+  status bulk) keep direct capability checks until the Task 9 backstop.

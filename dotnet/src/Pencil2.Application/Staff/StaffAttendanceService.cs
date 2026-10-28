@@ -8,6 +8,7 @@
 // Compensation is never seeded here (legacy seeds lazily from the compensation page).
 using System.Globalization;
 using Pencil2.Application.Auth;
+using Pencil2.Application.Calendar;
 using Pencil2.Application.Teachers;
 using Pencil2.Application.Timetable;
 using Pencil2.Domain.Common;
@@ -42,6 +43,7 @@ public sealed class StaffAttendanceService : IStaffAttendanceService
     private readonly IActorProvider _actor;
     private readonly ISchoolYearProvider _schoolYears;
     private readonly TimeProvider _clock;
+    private readonly IAcademicWriteGuard _guard;
 
     public StaffAttendanceService(
         IStaffAttendanceRepository repo,
@@ -49,7 +51,8 @@ public sealed class StaffAttendanceService : IStaffAttendanceService
         ITeacherRepository teachers,
         IActorProvider actor,
         ISchoolYearProvider schoolYears,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        IAcademicWriteGuard? guard = null)
     {
         ArgumentNullException.ThrowIfNull(repo);
         ArgumentNullException.ThrowIfNull(timetable);
@@ -62,6 +65,7 @@ public sealed class StaffAttendanceService : IStaffAttendanceService
         _actor = actor;
         _schoolYears = schoolYears;
         _clock = clock ?? TimeProvider.System;
+        _guard = guard ?? new AcademicWriteGuard(actor, () => PermissiveSchoolYearCalendarSnapshot.Instance);
     }
 
     // ── Writes ──
@@ -76,9 +80,8 @@ public sealed class StaffAttendanceService : IStaffAttendanceService
         StaffAttendanceSaveRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        AccessPolicy.Require(_actor.Current, Capability.StaffWrite);
         string year = await RequireSchoolYearAsync(ct).ConfigureAwait(false);
-        string cycle = AccessPolicy.RequireCycle(_actor.Current);
+        string cycle = _guard.Require(AcademicWriteIntent.ForYear(Capability.StaffWrite, year));
         Validate(request);
 
         bool isLate = request.Type == AttendanceType.Late;
@@ -129,8 +132,8 @@ public sealed class StaffAttendanceService : IStaffAttendanceService
     public async Task UpdateAsync(StaffAttendanceSaveRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        AccessPolicy.Require(_actor.Current, Capability.StaffWrite);
         string year = await RequireSchoolYearAsync(ct).ConfigureAwait(false);
+        _guard.Require(AcademicWriteIntent.ForYear(Capability.StaffWrite, year));
         Validate(request);
         if (request.Id is null or <= 0)
         {

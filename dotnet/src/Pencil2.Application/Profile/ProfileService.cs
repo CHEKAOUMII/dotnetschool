@@ -5,6 +5,7 @@
 
 using System.Text.Json;
 using Pencil2.Application.Auth;
+using Pencil2.Application.Calendar;
 using Pencil2.Domain.Profile;
 
 namespace Pencil2.Application.Profile;
@@ -151,13 +152,18 @@ public sealed class ProfileTabService
 {
     private readonly IProfileRepository _repo;
     private readonly IActorProvider _actor;
+    private readonly IAcademicWriteGuard _guard;
 
-    public ProfileTabService(IProfileRepository repo, IActorProvider actor)
+    public ProfileTabService(
+        IProfileRepository repo,
+        IActorProvider actor,
+        IAcademicWriteGuard? guard = null)
     {
         ArgumentNullException.ThrowIfNull(repo);
         ArgumentNullException.ThrowIfNull(actor);
         _repo = repo;
         _actor = actor;
+        _guard = guard ?? new AcademicWriteGuard(actor, () => PermissiveSchoolYearCalendarSnapshot.Instance);
     }
 
     public IReadOnlyList<ProfileTabRow> GetAllTabs(string studentCode, string schoolYear, string cycleCode,
@@ -181,12 +187,10 @@ public sealed class ProfileTabService
 
     public SaveTabResult SaveTab(SaveTabRequest request, CancellationToken ct = default)
     {
-        ActorContext actor = _actor.Current;
-        AccessPolicy.Require(actor, Capability.ProfileWrite);
-        string cycleCode = AccessPolicy.RequireCycle(actor);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.StudentCode);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.SchoolYear);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.TabKey);
+        string cycleCode = _guard.Require(AcademicWriteIntent.ForYear(Capability.ProfileWrite, request.SchoolYear));
 
         var result = ProfileTabSanitizer.Sanitize(request.TabKey, request.RawDataJson, out string? sanitized);
         if (!result.Ok)
@@ -203,9 +207,9 @@ public sealed class ProfileTabService
 
     public void SaveRiskSnapshot(SaveRiskSnapshotRequest request, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Capability.ProfileWrite);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.StudentCode);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.SchoolYear);
+        _guard.Require(AcademicWriteIntent.ForYear(Capability.ProfileWrite, request.SchoolYear));
 
         // JS: Math.round(score), null when not finite; level truncated to 50 chars.
         long? score = double.IsFinite(request.RiskScore)

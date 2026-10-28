@@ -6,6 +6,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using Pencil2.Application.Auth;
+using Pencil2.Application.Calendar;
 using Pencil2.Application.Data;
 using Pencil2.Application.ImportCenter.Fet;
 using Pencil2.Domain.Common;
@@ -43,7 +44,10 @@ public sealed record ImportPreview(
     ImportReviewReport? Review,
     IReadOnlyList<ImportRow> Rows,
     ImportFailure? Failure,
-    ImportStageToken? Token = null);
+    ImportStageToken? Token = null)
+{
+    public bool CanCommit => Review?.CanCommit == true && Failure is null;
+}
 
 public sealed record ImportRow(int RowNumber, IReadOnlyDictionary<string, string?> Values);
 
@@ -232,6 +236,7 @@ public sealed class ImportPipeline
     private readonly IUnitOfWork? _unitOfWork;
     private readonly Func<Exception, string>? _logFailure;
     private readonly ImportStageStore _stages;
+    private readonly IAcademicWriteGuard _guard;
 
     public ImportPipeline(
         IEnumerable<IImportReader> readers,
@@ -242,7 +247,8 @@ public sealed class ImportPipeline
         IImportAuditSink? auditSink = null,
         IUnitOfWork? unitOfWork = null,
         Func<Exception, string>? logFailure = null,
-        ImportStageStore? stages = null)
+        ImportStageStore? stages = null,
+        IAcademicWriteGuard? guard = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
         if (auditSink is not null && unitOfWork is null)
@@ -261,6 +267,7 @@ public sealed class ImportPipeline
         _unitOfWork = unitOfWork;
         _logFailure = logFailure;
         _stages = stages ?? new ImportStageStore();
+        _guard = guard ?? new AcademicWriteGuard(actor, () => PermissiveSchoolYearCalendarSnapshot.Instance);
     }
 
     public IReadOnlyList<IImportReader> Readers => _readers;
@@ -342,6 +349,17 @@ public sealed class ImportPipeline
             return Failed(new ImportFailure(
                 ImportErrorCodes.DestinationContextUnavailable, ImportSaveState.NoneSaved,
                 System.IO.Path.GetFileName(path), DestinationUnavailableDetails(effectiveContext, _localize)));
+        }
+
+        AcademicWriteDecision destinationYearDecision = _guard.Evaluate(
+            AcademicWriteIntent.ForYear(Capability.ImportWrite, effectiveContext.SchoolYear));
+        if (destinationYearDecision.IsRefused && destinationYearDecision.Code == AcademicWriteGuardErrorCodes.YearClosed)
+        {
+            return Failed(new ImportFailure(
+                AcademicWriteGuardErrorCodes.YearClosed,
+                ImportSaveState.NoneSaved,
+                System.IO.Path.GetFileName(path),
+                [destinationYearDecision.Reason ?? AcademicWriteGuard.DefaultYearClosedReason]));
         }
 
         // A kind-specific reader owns its kind: the generic readers must never
@@ -462,6 +480,35 @@ public sealed class ImportPipeline
             {
                 Extra = firstRow.Values,
             };
+        }
+
+        if (!string.IsNullOrWhiteSpace(fileMetadata?.SchoolYear))
+        {
+            string rawFileYear = fileMetadata.SchoolYear.Trim();
+            bool isValidYearFormat;
+            try
+            {
+                Pencil2.Application.Students.StudentValidation.RequireSchoolYear(rawFileYear);
+                isValidYearFormat = true;
+            }
+            catch (Pencil2.Domain.Students.StudentValidationException)
+            {
+                isValidYearFormat = false;
+            }
+
+            if (isValidYearFormat)
+            {
+                AcademicWriteDecision fileYearDecision = _guard.Evaluate(
+                    AcademicWriteIntent.ForYear(Capability.ImportWrite, rawFileYear));
+                if (fileYearDecision.IsRefused && fileYearDecision.Code == AcademicWriteGuardErrorCodes.YearClosed)
+                {
+                    return Failed(new ImportFailure(
+                        AcademicWriteGuardErrorCodes.YearClosed,
+                        ImportSaveState.NoneSaved,
+                        System.IO.Path.GetFileName(path),
+                        [fileYearDecision.Reason ?? AcademicWriteGuard.DefaultYearClosedReason]));
+                }
+            }
         }
 
         var preflight = ImportPreflight.Evaluate(
@@ -648,6 +695,17 @@ public sealed class ImportPipeline
         {
             return (null, new ImportFailure(
                 claimError ?? ImportErrorCodes.StageExpired, ImportSaveState.NoneSaved, null, Array.Empty<string>()));
+        }
+
+        AcademicWriteDecision commitDecision = _guard.Evaluate(
+            AcademicWriteIntent.ForYear(Capability.ImportWrite, stage.Context.SchoolYear));
+        if (commitDecision.IsRefused && commitDecision.Code == AcademicWriteGuardErrorCodes.YearClosed)
+        {
+            return (null, new ImportFailure(
+                AcademicWriteGuardErrorCodes.YearClosed,
+                ImportSaveState.NoneSaved,
+                stage.FileName,
+                [commitDecision.Reason ?? AcademicWriteGuard.DefaultYearClosedReason]));
         }
 
         bool used = false;

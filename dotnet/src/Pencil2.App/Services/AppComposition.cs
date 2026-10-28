@@ -196,7 +196,8 @@ public static class AppComposition
 
                     return id;
                 },
-                stages: sp.GetRequiredService<ImportStageStore>());
+                stages: sp.GetRequiredService<ImportStageStore>(),
+                guard: sp.GetService<Pencil2.Application.Auth.IAcademicWriteGuard>());
         });
         services.AddTransient<Pencil2.App.ImportCenter.ImportCenterViewModel>();
         services.AddTransient<Pencil2.App.Absences.DailyAbsencesViewModel>();

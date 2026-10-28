@@ -46,6 +46,30 @@ public sealed class BulkWriteAllowlistTests
                 "D-RF32 (absence D2): BackfillAbsenceDaysSql backfills legacy dated absences into absence_days after import (best-effort, idempotent)."),
     };
 
+    /// <summary>
+    /// Direct ADO.NET writes also bypass SaveChanges and the closed-year backstop (D-SA2).
+    /// CommandText assignments containing INSERT, UPDATE, or DELETE must be allowlisted with a D-SA decision.
+    /// </summary>
+    private static readonly Dictionary<string, BulkWriteAllowance> CommandTextAllowlist = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["src/Pencil2.Infrastructure/Importer/SqliteImportTarget.cs"] =
+            new(
+                2,
+                "D-SA2: direct ADO.NET writes in SqliteImportTarget bypass SaveChanges for bulk staging"),
+        ["src/Pencil2.Infrastructure/Repositories/EfIdentityStores.cs"] =
+            new(
+                2,
+                "D-SA2: direct ADO.NET writes in EfIdentityStores manage login_attempts lockout"),
+        ["src/Pencil2.Infrastructure/Importer/LookupResolve/AliasMigration.cs"] =
+            new(
+                1,
+                "D-SA2: direct ADO.NET writes in AliasMigration backfill alias tables"),
+        ["src/Pencil2.Infrastructure/Importer/LookupResolve/SectionLevelBackfill.cs"] =
+            new(
+                1,
+                "D-SA2: direct ADO.NET writes in SectionLevelBackfill backfill section levels"),
+    };
+
     private static readonly Regex BulkWrite = new(
         @"\.\s*Execute(?:Delete|Update)(?:Async)?\s*(?:<[^>]+>)?\s*\(",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
@@ -53,6 +77,14 @@ public sealed class BulkWriteAllowlistTests
     private static readonly Regex RawSql = new(
         @"\.\s*ExecuteSql(?:Raw|Interpolated)?(?:Async)?\s*(?:<[^>]+>)?\s*\(",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly Regex CommandTextAssignment = new(
+        @"\.\s*CommandText\s*=",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly Regex SqlWriteKeyword = new(
+        @"\b(?:INSERT|UPDATE|DELETE)\b",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
     [Fact]
     public void InfrastructureHasNoUnapprovedBulkDeleteOrUpdateCalls()
@@ -124,11 +156,47 @@ public sealed class BulkWriteAllowlistTests
     }
 
     [Fact]
+    public void InfrastructureHasNoUnapprovedCommandTextWrites()
+    {
+        string solutionRoot = FindSolutionRoot();
+        string sourceRoot = Path.Combine(solutionRoot, "src", "Pencil2.Infrastructure");
+        var offenders = new List<string>();
+
+        foreach (string file in Directory.EnumerateFiles(sourceRoot, "*.cs", SearchOption.AllDirectories))
+        {
+            string relativeToSource = Path.GetRelativePath(sourceRoot, file);
+            if (relativeToSource.StartsWith("bin" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                || relativeToSource.StartsWith("obj" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            string relative = Path.GetRelativePath(solutionRoot, file).Replace('\\', '/');
+            int allowed = CommandTextAllowlist.TryGetValue(relative, out BulkWriteAllowance? allowance)
+                ? allowance.MaxCalls
+                : 0;
+            List<string> calls = MatchesCommandTextWrites(file);
+            if (calls.Count > allowed)
+            {
+                offenders.Add($"{relative}: {calls.Count} call(s) (allowed {allowed})");
+                offenders.AddRange(calls.Select(call => "  " + call));
+            }
+        }
+
+        Assert.True(
+            offenders.Count == 0,
+            "Direct ADO.NET CommandText writes bypass SaveChanges and the closed-year backstop (D-SA2). Convert them "
+                + "to tracked changes or allowlist them with a D-SA decision:" + Environment.NewLine
+                + string.Join(Environment.NewLine, offenders));
+    }
+
+    [Fact]
     public void EveryAllowlistEntryNamesADecisionAndAnExistingFile()
     {
         string solutionRoot = FindSolutionRoot();
         Assert.All(Allowlist, entry => AssertAllowlisted(solutionRoot, entry));
         Assert.All(RawSqlAllowlist, entry => AssertAllowlisted(solutionRoot, entry));
+        Assert.All(CommandTextAllowlist, entry => AssertAllowlisted(solutionRoot, entry));
     }
 
     [Fact]
@@ -140,12 +208,22 @@ public sealed class BulkWriteAllowlistTests
                 $"{entry.Key} must name a D-RF decision."));
     }
 
+    [Fact]
+    public void EveryCommandTextAllowlistEntryNamesADsaDecision()
+    {
+        Assert.All(CommandTextAllowlist, entry =>
+            Assert.True(
+                entry.Value.Decision.StartsWith("D-SA", StringComparison.Ordinal),
+                $"{entry.Key} must name a D-SA decision."));
+    }
+
     private static void AssertAllowlisted(string solutionRoot, KeyValuePair<string, BulkWriteAllowance> entry)
     {
         Assert.True(
             entry.Value.Decision.StartsWith("D-HP", StringComparison.Ordinal)
-                || entry.Value.Decision.StartsWith("D-RF", StringComparison.Ordinal),
-            $"{entry.Key} must name a D-HP or D-RF decision.");
+                || entry.Value.Decision.StartsWith("D-RF", StringComparison.Ordinal)
+                || entry.Value.Decision.StartsWith("D-SA", StringComparison.Ordinal),
+            $"{entry.Key} must name a D-HP, D-RF, or D-SA decision.");
         Assert.True(
             File.Exists(Path.Combine(solutionRoot, entry.Key.Replace('/', Path.DirectorySeparatorChar))),
             $"{entry.Key} does not exist.");
@@ -167,6 +245,68 @@ public sealed class BulkWriteAllowlistTests
     [InlineData("// db.Database.ExecuteSqlRawAsync(\"UPDATE students SET level = 'x'\");", false)]
     public void RawSqlMatcherSeesOnlyCode(string line, bool expected) =>
         Assert.Equal(expected, !IsComment(line) && RawSql.IsMatch(line));
+
+    [Theory]
+    [InlineData("cmd.CommandText = \"UPDATE students SET level = 'x'\";", true)]
+    [InlineData("cmd.CommandText = \"INSERT INTO students (code) VALUES ('x')\";", true)]
+    [InlineData("cmd.CommandText = \"DELETE FROM students WHERE id = 1\";", true)]
+    [InlineData("cmd.CommandText = \"SELECT count(*) FROM sqlite_master;\";", false)]
+    [InlineData("cmd.CommandText = \"PRAGMA journal_mode=DELETE;\";", false)]
+    [InlineData("// cmd.CommandText = \"UPDATE students SET level = 'x'\";", false)]
+    public void CommandTextMatcherSeesOnlySqlWrites(string line, bool expected) =>
+        Assert.Equal(expected, IsCommandTextWrite(line));
+
+    private static bool IsCommandTextWrite(string line)
+    {
+        if (IsComment(line) || !CommandTextAssignment.IsMatch(line))
+        {
+            return false;
+        }
+
+        if (line.Contains("PRAGMA", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return SqlWriteKeyword.IsMatch(line);
+    }
+
+    private static List<string> MatchesCommandTextWrites(string file)
+    {
+        var calls = new List<string>();
+        string[] lines = File.ReadAllLines(file);
+        bool isSqliteImportTarget = file.Replace('\\', '/').EndsWith("SqliteImportTarget.cs", StringComparison.OrdinalIgnoreCase);
+
+        for (int i = 0; i < lines.Length; i++)
+        {
+            string line = lines[i];
+            if (IsComment(line) || !CommandTextAssignment.IsMatch(line))
+            {
+                continue;
+            }
+
+            string statement = line;
+            int lookAhead = i;
+            while (!statement.Contains(';') && lookAhead < Math.Min(lines.Length - 1, i + 15))
+            {
+                lookAhead++;
+                statement += " " + lines[lookAhead];
+            }
+
+            if (statement.Contains("PRAGMA", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (SqlWriteKeyword.IsMatch(statement)
+                || (isSqliteImportTarget && statement.Contains("CommandText = sql", StringComparison.Ordinal)))
+            {
+                calls.Add($"{i + 1}: {line.Trim()}");
+            }
+        }
+
+        return calls;
+    }
 
     private static List<string> Matches(string file, Regex pattern)
     {

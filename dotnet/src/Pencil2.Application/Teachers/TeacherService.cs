@@ -4,6 +4,7 @@
 // target policy: soft delete + audit for core records (P0.18).
 
 using Pencil2.Application.Auth;
+using Pencil2.Application.Calendar;
 using Pencil2.Application.Data;
 using Pencil2.Domain.Teachers;
 
@@ -79,10 +80,12 @@ public sealed class TeacherService
     private readonly IActorProvider _actor;
     private readonly TimeProvider _clock;
     private readonly IUnitOfWork? _unit;
+    private readonly IAcademicWriteGuard _guard;
 
     public TeacherService(
         ITeacherRepository repo, IActorProvider actor,
-        TimeProvider? clock = null, IUnitOfWork? unit = null)
+        TimeProvider? clock = null, IUnitOfWork? unit = null,
+        IAcademicWriteGuard? guard = null)
     {
         ArgumentNullException.ThrowIfNull(repo);
         ArgumentNullException.ThrowIfNull(actor);
@@ -90,6 +93,7 @@ public sealed class TeacherService
         _actor = actor;
         _clock = clock ?? TimeProvider.System;
         _unit = unit;
+        _guard = guard ?? new AcademicWriteGuard(actor, () => PermissiveSchoolYearCalendarSnapshot.Instance);
     }
 
     public IReadOnlyList<TeacherListItem> List(string schoolYear, CancellationToken ct = default)
@@ -137,7 +141,7 @@ public sealed class TeacherService
 
     public TeacherFailure? Add(TeacherUpsert upsert, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Capability.TeachersWrite);
+        _guard.Require(AcademicWriteIntent.ForYear(Capability.TeachersWrite, upsert.SchoolYear));
         var failure = Validate(upsert);
         if (failure is not null)
         {
@@ -162,7 +166,7 @@ public sealed class TeacherService
 
     public TeacherFailure? Update(int id, TeacherUpsert upsert, CancellationToken ct = default)
     {
-        AccessPolicy.Require(_actor.Current, Capability.TeachersWrite);
+        _guard.Require(AcademicWriteIntent.ForYear(Capability.TeachersWrite, upsert.SchoolYear));
         var failure = Validate(upsert);
         if (failure is not null)
         {
@@ -200,6 +204,8 @@ public sealed class TeacherService
         {
             return new TeacherFailure(AffiliationErrors.TeacherNotFound, "الأستاذ غير موجود");
         }
+
+        _guard.Require(AcademicWriteIntent.ForYear(Capability.TeachersDelete, existing.SchoolYear));
 
         _repo.SoftDelete(id, ct);
         return null;

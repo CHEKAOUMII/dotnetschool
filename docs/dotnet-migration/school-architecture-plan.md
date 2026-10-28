@@ -538,5 +538,8 @@ prefix `D-SA`.
 - Optional: audit reads of the health and social tabs, and review whether IT roles (admin, developer) need them.
 - Optional: an audit-only period before Tasks 15 and 17 enforce, logging the writes and reads they would refuse.
 - Optional: replace Task 4's source scan with a Roslyn analyzer.
+- Task 8: id-only writes that cannot resolve a school year stay on direct capability checks until the Task 9 backstop:
+  `CorrespondenceService.MarkPrintedAsync`, `CompensationService.SetDoneAsync`, `StaffAttendanceService.DeleteAsync`, and
+  `StudentCommandService.UpdateStatusBulkAsync`. Consider repository lookups or backstop coverage for them.
 
 (Add items found during implementation here.)

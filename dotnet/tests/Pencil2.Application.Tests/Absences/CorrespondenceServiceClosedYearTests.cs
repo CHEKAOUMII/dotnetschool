@@ -1,0 +1,160 @@
+using Pencil2.Application.Absences;
+using Pencil2.Application.Auth;
+using Pencil2.Application.Calendar;
+using Pencil2.Application.Data;
+using Pencil2.Application.Tests.Auth;
+using Pencil2.Domain.Absences;
+using Pencil2.Domain.Common;
+using Pencil2.Domain.Grading;
+using Xunit;
+
+namespace Pencil2.Application.Tests.Absences;
+
+/// <summary>
+/// Verifies that <see cref="CorrespondenceService"/> enforces the closed-year rule (D-SA11, Task 8)
+/// via <see cref="IAcademicWriteGuard"/> on writes while preserving reads on closed years.
+/// </summary>
+public sealed class CorrespondenceServiceClosedYearTests
+{
+    private const string ActiveYear = "2026/2027";
+    private const string ClosedYear = "2025/2026";
+    private const string ActorCycle = CycleCodes.Collegial;
+
+    private static readonly ActorContext Principal =
+        new(10, ActorCycle, new HashSet<string>(StringComparer.Ordinal) { Roles.Principal });
+
+    private sealed class ClosedCalendarSnapshot : ISchoolYearCalendarSnapshot
+    {
+        public bool IsClosed(string schoolYear) =>
+            string.Equals(schoolYear, ClosedYear, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private sealed class StubUnitOfWork : IUnitOfWork
+    {
+        public Task ExecuteAsync(Func<CancellationToken, Task> work, CancellationToken ct = default) =>
+            work(ct);
+
+        public Task<T> ExecuteAsync<T>(
+            Func<CancellationToken, Task<T>> work, CancellationToken ct = default) => work(ct);
+    }
+
+    private sealed class StubResolver : IAbsenceStudentResolver
+    {
+        public AbsenceStudentOwner Owner { get; set; } =
+            new(10, "ST-10", ActorCycle, ForeignCycle: false);
+
+        public Task<AbsenceStudentOwner?> ResolveAsync(
+            string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<AbsenceStudentOwner?>(Owner);
+
+        public Task<IReadOnlyList<AbsenceStudentOwner?>> ResolveManyAsync(
+            IReadOnlyList<(string StudentCode, string SchoolYear)> keys, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<AbsenceStudentOwner?>>(keys.Select(_ => (AbsenceStudentOwner?)Owner).ToList());
+
+        public Task<AbsenceStudentOwner?> FindByIdAsync(
+            long id, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<AbsenceStudentOwner?>(Owner);
+    }
+
+    private sealed class FakeCorrespondenceRepository : ICorrespondenceRepository
+    {
+        public List<CorrespondenceLetter> Inserted { get; } = [];
+        public List<(string Year, string Cycle)> ListByYearCalls { get; } = [];
+        public List<(long StudentId, string Cycle)> ListByStudentCalls { get; } = [];
+
+        public Task<IReadOnlyList<CorrespondenceLetterDto>> ListByYearAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default)
+        {
+            ListByYearCalls.Add((schoolYear, cycleCode));
+            return Task.FromResult<IReadOnlyList<CorrespondenceLetterDto>>([
+                new CorrespondenceLetterDto(1, 10, "ST-10", "Student Name", "1APIC-1", "convocation", new DateOnly(2025, 10, 1), 5, schoolYear, cycleCode, false),
+            ]);
+        }
+
+        public Task<IReadOnlyList<CorrespondenceLetterDto>> ListByStudentAsync(
+            long studentId, string cycleCode, CancellationToken ct = default)
+        {
+            ListByStudentCalls.Add((studentId, cycleCode));
+            return Task.FromResult<IReadOnlyList<CorrespondenceLetterDto>>([
+                new CorrespondenceLetterDto(1, studentId, "ST-10", "Student Name", "1APIC-1", "convocation", new DateOnly(2025, 10, 1), 5, ClosedYear, cycleCode, false),
+            ]);
+        }
+
+        public Task<long> InsertAsync(
+            CorrespondenceLetter letter, CancellationToken ct = default)
+        {
+            Inserted.Add(letter);
+            return Task.FromResult(101L);
+        }
+
+        public Task MarkPrintedAsync(long id, string cycleCode, CancellationToken ct = default) =>
+            Task.CompletedTask;
+    }
+
+    private static (CorrespondenceService Service, FakeCorrespondenceRepository Repo) CreateService()
+    {
+        var repo = new FakeCorrespondenceRepository();
+        var resolver = new StubResolver();
+        var actor = new StubActorProvider(Principal);
+        var guard = new AcademicWriteGuard(actor, new ClosedCalendarSnapshot());
+        var service = new CorrespondenceService(repo, resolver, new StubUnitOfWork(), actor, guard);
+        return (service, repo);
+    }
+
+    [Fact]
+    public async Task SaveAsyncRefusesClosedYearAndAcceptsActiveYear()
+    {
+        var (service, repo) = CreateService();
+
+        var closedLetter = new CorrespondenceLetter
+        {
+            StudentCode = "ST-10",
+            LetterType = "convocation",
+            LetterDate = new DateOnly(2025, 10, 1),
+            TotalHours = 5,
+            SchoolYear = ClosedYear,
+        };
+
+        BusinessRuleException ex = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            service.SaveAsync(closedLetter));
+        Assert.Equal(AcademicWriteGuardErrorCodes.YearClosed, ex.Code);
+        Assert.Empty(repo.Inserted);
+
+        var activeLetter = new CorrespondenceLetter
+        {
+            StudentCode = "ST-10",
+            LetterType = "convocation",
+            LetterDate = new DateOnly(2026, 10, 1),
+            TotalHours = 5,
+            SchoolYear = ActiveYear,
+        };
+
+        long id = await service.SaveAsync(activeLetter);
+        Assert.True(id > 0);
+        Assert.Single(repo.Inserted);
+    }
+
+    [Fact]
+    public async Task ListByYearAsyncAllowsReadingClosedYear()
+    {
+        var (service, repo) = CreateService();
+
+        IReadOnlyList<CorrespondenceLetterDto> results = await service.ListByYearAsync(ClosedYear);
+
+        Assert.Single(results);
+        Assert.Equal(ClosedYear, results[0].SchoolYear);
+        Assert.Equal((ClosedYear, ActorCycle), Assert.Single(repo.ListByYearCalls));
+    }
+
+    [Fact]
+    public async Task ListByStudentAsyncAllowsReadingClosedYearData()
+    {
+        var (service, repo) = CreateService();
+
+        IReadOnlyList<CorrespondenceLetterDto> results = await service.ListByStudentAsync(10);
+
+        Assert.Single(results);
+        Assert.Equal(10, results[0].StudentId);
+        Assert.Equal((10L, ActorCycle), Assert.Single(repo.ListByStudentCalls));
+    }
+}
