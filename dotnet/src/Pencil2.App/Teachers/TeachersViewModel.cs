@@ -9,6 +9,7 @@ using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.Application.Teachers;
 using Pencil2.Domain.Teachers;
@@ -30,6 +31,12 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
     private readonly AffiliationService _affiliations;
     private readonly IMessageService? _messages;
     private readonly ISchoolYearProvider? _schoolYears;
+    private readonly INavigationService? _navigation;
+    private readonly ITeacherListPrintService? _printer;
+    private readonly TimeProvider _clock;
+    private readonly TeacherDetailViewModel? _detail;
+    private readonly AssignmentReviewService? _assignmentReview;
+    private readonly Debouncer _detailDebouncer;
     private readonly Debouncer _searchDebouncer;
 
     /// <summary>Task 22: the pending debounce run, so tests await it instead of sleeping.</summary>
@@ -43,6 +50,11 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
     private readonly IRelayCommand _prevPageCommand;
     private readonly IRelayCommand<object?> _goToPageCommand;
     private readonly IAsyncRelayCommand<object?> _deleteRowCommand;
+    private readonly IAsyncRelayCommand _openImportCommand;
+    private readonly IAsyncRelayCommand _printCommand;
+    private readonly IAsyncRelayCommand<UnresolvedGradeGroup> _resolveGradeCommand;
+    private IReadOnlyList<UnresolvedGradeGroup> _unresolvedGroups = [];
+    private TeacherListItem? _selectedResolveTeacher;
     private string? _statusMessage;
     private string? _errorMessage;
     private bool _showReviewQueueOnly;
@@ -71,13 +83,23 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
         TeacherService teachers, AffiliationService affiliations,
         ICommandErrorSink errors,
         IMessageService? messages = null, ISchoolYearProvider? schoolYears = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        INavigationService? navigation = null,
+        ITeacherListPrintService? printer = null,
+        TeacherDetailViewModel? detail = null,
+        AssignmentReviewService? assignmentReview = null)
         : base(errors)
     {
         _teachers = teachers;
         _affiliations = affiliations;
         _messages = messages;
         _schoolYears = schoolYears;
+        _navigation = navigation;
+        _printer = printer;
+        _detail = detail;
+        _assignmentReview = assignmentReview;
+        _clock = timeProvider ?? TimeProvider.System;
+        _detailDebouncer = new Debouncer(TimeSpan.FromMilliseconds(50), errors.Report, timeProvider);
         _searchDebouncer = new Debouncer(TimeSpan.FromMilliseconds(SearchDebounceMs), errors.Report, timeProvider);
         _refreshCommand = GuardedCommand(ct => RefreshAsync(ct), () => !IsBusy);
         RefreshCommand = _refreshCommand;
@@ -104,8 +126,53 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
             (p, ct) => p is TeacherGridRow row ? DeleteRowAsync(row, ct) : Task.CompletedTask,
             _ => !IsBusy);
         DeleteRowCommand = _deleteRowCommand;
+        _openImportCommand = GuardedCommand(ct => OpenImportCenterAsync(ct));
+        OpenImportCommand = _openImportCommand;
+        _printCommand = GuardedCommand(
+            ct => PrintAsync(ct), () => !IsBusy && _filteredItems.Count > 0);
+        PrintCommand = _printCommand;
+        _resolveGradeCommand = GuardedCommand<UnresolvedGradeGroup>(
+            (row, ct) => ResolveGradeAsync(row, ct),
+            row => !IsBusy && CanReviewGrades && row is not null && SelectedResolveTeacher is not null);
+        ResolveGradeCommand = _resolveGradeCommand;
         ClearFiltersCommand = GuardedSyncCommand(ClearFilters);
     }
+
+    public IRelayCommand OpenImportCommand { get; }
+
+    public IRelayCommand PrintCommand { get; }
+
+    public IRelayCommand ResolveGradeCommand { get; }
+
+    /// <summary>Managers can resolve unresolved grade-teacher identities.</summary>
+    public bool CanReviewGrades => _assignmentReview?.CanReview == true;
+
+    public IReadOnlyList<TeacherListItem> ResolveTeacherOptions => _allItems;
+
+    public TeacherListItem? SelectedResolveTeacher
+    {
+        get => _selectedResolveTeacher;
+        set => SetProperty(ref _selectedResolveTeacher, value);
+    }
+
+    public IReadOnlyList<UnresolvedGradeGroup> UnresolvedGroups
+    {
+        get => _unresolvedGroups;
+        private set
+        {
+            if (SetProperty(ref _unresolvedGroups, value))
+            {
+                OnPropertyChanged(nameof(HasUnresolvedGroups));
+            }
+        }
+    }
+
+    public bool HasUnresolvedGroups => UnresolvedGroups.Count > 0;
+
+    /// <summary>Detail drawer view-model (null when the host did not supply one).</summary>
+    public TeacherDetailViewModel? Detail => _detail;
+
+    internal Task DetailDebouncePending => _detailDebouncer.Pending;
 
     public string SchoolYear { get; set; } = string.Empty;
 
@@ -121,7 +188,9 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
             or nameof(SelectedRow)
             or nameof(AffiliationCycleCode)
             or nameof(Page)
-            or nameof(TotalPages))
+            or nameof(TotalPages)
+            or nameof(SelectedResolveTeacher)
+            or nameof(CanReviewGrades))
         {
             _refreshCommand.NotifyCanExecuteChanged();
             _deleteSelectedCommand.NotifyCanExecuteChanged();
@@ -132,6 +201,8 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
             _prevPageCommand.NotifyCanExecuteChanged();
             _goToPageCommand.NotifyCanExecuteChanged();
             _deleteRowCommand.NotifyCanExecuteChanged();
+            _printCommand.NotifyCanExecuteChanged();
+            _resolveGradeCommand.NotifyCanExecuteChanged();
         }
     }
 
@@ -139,6 +210,7 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
     public override void Dispose()
     {
         _searchDebouncer.Dispose();
+        _detailDebouncer.Dispose();
         base.Dispose();
     }
 
@@ -175,7 +247,26 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
     public TeacherListItem? SelectedTeacher
     {
         get => _selectedTeacher;
-        set => SetProperty(ref _selectedTeacher, value);
+        set
+        {
+            if (SetProperty(ref _selectedTeacher, value) && value is not null)
+            {
+                TriggerDetailLoad(value.Id);
+            }
+        }
+    }
+
+    private void TriggerDetailLoad(int teacherId)
+    {
+        if (_detail is null)
+        {
+            return;
+        }
+
+        _detailDebouncer.Debounce(async ct =>
+        {
+            await _detail.LoadAsync(teacherId, ct).ConfigureAwait(true);
+        });
     }
 
     public TeacherGridRow? SelectedRow
@@ -238,7 +329,9 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
             RebuildOptions();
             _stats = TeacherListPredicates.ComputeStats(_allItems);
             OnPropertyChanged(nameof(Stats));
+            OnPropertyChanged(nameof(ResolveTeacherOptions));
             ApplyFilters();
+            await LoadUnresolvedAsync(ct).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {
@@ -447,7 +540,53 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
         OnPropertyChanged(nameof(HasResults));
         OnPropertyChanged(nameof(HasNoResults));
         OnPropertyChanged(nameof(ShowPager));
+        _printCommand.NotifyCanExecuteChanged();
     }
+
+    /// <summary>Opens the Import Center (legacy agent-xml import shortcut).</summary>
+    public async Task OpenImportCenterAsync(CancellationToken ct = default)
+    {
+        if (_navigation is null)
+        {
+            return;
+        }
+
+        await _navigation.NavigateAsync("settings-imports", ct).ConfigureAwait(true);
+    }
+
+    /// <summary>Prints every filtered teacher grouped by specialty (legacy full-list print).</summary>
+    public async Task PrintAsync(CancellationToken ct = default)
+    {
+        if (_printer is null || _filteredItems.Count == 0)
+        {
+            return;
+        }
+
+        List<TeacherPrintRow> rows = _filteredItems
+            .Select(teacher => new TeacherPrintRow(
+                teacher.FullName,
+                teacher.Ppr,
+                teacher.Subject,
+                teacher.Cadre,
+                teacher.Grade,
+                teacher.Phone,
+                teacher.SurplusFlag))
+            .ToList();
+        bool filtered = HasAnyFilter();
+        string label = filtered ? "نتائج التصفية الحالية" : "كل الأساتذة";
+        await _printer.PrintAsync(
+            new TeacherPrintRequest(rows, SchoolYear, label, _clock.GetLocalNow().DateTime),
+            ct).ConfigureAwait(true);
+    }
+
+    private bool HasAnyFilter() =>
+        _searchText.Trim().Length > 0
+        || _genderFilter.Length > 0
+        || _subjectFilter.Length > 0
+        || _cadreFilter.Length > 0
+        || _sourceFilter.Length > 0
+        || _functionFilter.Length > 0
+        || _surplusOnly;
 
     /// <summary>Resets the search, dropdown filters and surplus toggle without reloading.</summary>
     public void ClearFilters()
@@ -551,16 +690,66 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
         return options;
     }
 
+    private async Task LoadUnresolvedAsync(CancellationToken ct)
+    {
+        if (_assignmentReview is null || !_assignmentReview.CanReview)
+        {
+            UnresolvedGroups = [];
+            return;
+        }
+
+        try
+        {
+            UnresolvedGroups = await _assignmentReview.GetUnresolvedGradesAsync(ct)
+                .ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            ReportError(ex);
+            UnresolvedGroups = [];
+        }
+    }
+
+    private async Task ResolveGradeAsync(UnresolvedGradeGroup? row, CancellationToken ct)
+    {
+        if (_assignmentReview is null || row is null || SelectedResolveTeacher is null)
+        {
+            return;
+        }
+
+        using IDisposable busy = BeginBusy();
+        ResolveGradeResult result = await _assignmentReview.ResolveGradesAsync(
+            new ResolveGradeRequest(
+                SelectedResolveTeacher.Id,
+                row.TeacherName,
+                row.Subject,
+                row.Section),
+            ct).ConfigureAwait(true);
+        if (result.Error is not null)
+        {
+            StatusMessage = result.Error;
+            _messages?.Toast(result.Error, MessageSeverity.Error);
+            return;
+        }
+
+        StatusMessage = $"تم حسم {result.Updated} سجل نقط وتوليد {result.SuggestionsCreated} اقتراح تعيين";
+        _messages?.Toast(StatusMessage, MessageSeverity.Success);
+        await LoadUnresolvedAsync(ct).ConfigureAwait(true);
+    }
+
     public async Task<bool> AddAsync(TeacherUpsert upsert, CancellationToken ct = default) =>
-        await MutateAsync(token => _teachers.Add(upsert with { SchoolYear = SchoolYear }, token), ct)
+        await MutateAsync(token => _teachers.AddAsync(upsert with { SchoolYear = SchoolYear }, token), ct)
             .ConfigureAwait(true);
 
     public async Task<bool> UpdateAsync(int id, TeacherUpsert upsert, CancellationToken ct = default) =>
-        await MutateAsync(token => _teachers.Update(id, upsert with { SchoolYear = SchoolYear }, token), ct)
+        await MutateAsync(token => _teachers.UpdateAsync(id, upsert with { SchoolYear = SchoolYear }, token), ct)
             .ConfigureAwait(true);
 
     public async Task<bool> DeleteAsync(int id, CancellationToken ct = default) =>
-        await MutateAsync(token => _teachers.Delete(id, token), ct).ConfigureAwait(true);
+        await MutateAsync(token => _teachers.DeleteAsync(id, token), ct).ConfigureAwait(true);
 
     /// <summary>
     /// Deletes the grid selection after a danger Confirm (Electron shows a
@@ -650,11 +839,11 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
         return failure is null;
     }
 
-    private async Task<bool> MutateAsync(Func<CancellationToken, TeacherFailure?> action,
+    private async Task<bool> MutateAsync(Func<CancellationToken, Task<TeacherFailure?>> action,
         CancellationToken ct)
     {
         using IDisposable busy = BeginBusy();
-        var failure = await Task.Run(() => action(ct), ct).ConfigureAwait(true);
+        var failure = await action(ct).ConfigureAwait(true);
         StatusMessage = failure?.Message ?? "تم الحفظ";
         if (failure is null)
         {

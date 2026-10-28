@@ -48,10 +48,29 @@ public static class TimetableSlots
             ["h7"] = "h8",
         };
 
+    /// <summary>
+    /// Time label for a slot key. The Electron timetable stores afternoon hours with the
+    /// global h5..h8 keys (PERIOD_MAP in js/utils.js), so those map to the afternoon
+    /// labels regardless of the passed period; h1..h4 keep the per-period mapping used by
+    /// the per-period timetable editor (H1..H4 within morning or afternoon).
+    /// </summary>
     public static string SlotLabel(string key, DayPeriod period)
     {
+        string slot = key?.Trim() ?? string.Empty;
+        if (slot.Length >= 2
+            && (slot[0] is 'h' or 'H')
+            && char.IsAsciiDigit(slot[1])
+            && slot[1] - '0' is >= 5 and <= 8)
+        {
+            string afternoonKey = string.Concat("H", (char)('0' + (slot[1] - '0' - 4)));
+            if (AfternoonHourMap.TryGetValue(afternoonKey, out string? afternoon))
+            {
+                return afternoon;
+            }
+        }
+
         var map = period == DayPeriod.Afternoon ? AfternoonHourMap : MorningHourMap;
-        return map.TryGetValue(key, out string? label) ? label : key;
+        return map.TryGetValue(slot, out string? label) ? label : slot;
     }
 
     /// <summary>

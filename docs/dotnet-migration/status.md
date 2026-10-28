@@ -1,6 +1,6 @@
 # Implementation status (what is real vs. not yet built)
 
-Last updated with the staff/students Phase 1a pass. Source of truth for gate reviews; keep it honest.
+Last updated with the PPR/FET import pass (2026-10-26). Source of truth for gate reviews; keep it honest.
 Baseline before the hardening pass (2026-10-21): `pwsh dotnet/build.ps1` green, 1,235 tests (Domain 14, Application 685,
 Infrastructure 299, App 237).
 
@@ -42,11 +42,41 @@ In flight on this branch; see `decisions.md` ("Staff-section rebuild decisions (
 - **Retired:** the old check-in/check-out `StaffView`/`StaffViewModel` (Q1) and the `staff-attendance`
   registration that pointed at it; `teachers-absence` left out of the sidebar (Q2); sidebar staff section
   reordered to the legacy menu order with `teachers-performance` moved to reports.
-- **In progress:** page trios for staff-attendance, compensation-tracking; daily-report and
-  tracking-teachers-performance pages; teachers-list gap close (print, import shortcut, assignment review);
-  inspectors is complete (`InspectorsViewModel` + `InspectorsView`, `InspectorService`, backend stats,
-  specialty junk filter, soft delete + audit PF-1, `InspectorsWrite` role capability, PQ-6 search);
+- **Shipped pages:** inspectors (`InspectorsViewModel` + `InspectorsView`, `InspectorService`, backend stats,
+  specialty junk-name filter, soft delete + audit PF-1, `InspectorsWrite` role capability, PQ-6 search),
+  staff-attendance (`StaffAttendanceViewModel` + `StaffAttendanceView` replacing the retired check-in page:
+  type toggle, subject/teacher/period, date or range + day pill, legacy «شهادة طبية» reason option, late arrival
+  and duration, month-scoped stat cards + year total PQ-A1, no-timetable banner, type/date-filtered registry
+  with pager 20, edit updates one record, duplicates/partial saves reported from the service outcome, soft
+  delete + audit PF-6, grid time column with merged schedule blocks) and compensation-tracking
+  (`CompensationViewModel` + `CompensationView` + `FlowDocumentCompensationPrintService`: idempotent
+  seed-on-activate/refresh/range-change with «تم توليد N حصة», merged consecutive slots with one mark-done/undo
+  for the whole group, stats before the status filter, top-3 pending teachers/sections, default range
+  today−30 → today, pending default status, pager 20, FlowDocument print of the displayed rows) and
+  staff-daily-report (`DailyReportService` + `TagNoteService` + `MentionIndex` + `DailyReportViewModel` +
+  `DailyReportView` + `FlowDocumentDailyReportPrintService`: absence dedupe by id/name+subject, weekday sessions
+  and lost hours, affected sections, cycle-label fallback, administrative context skips seeding, done/total stat,
+  18 tag types with contextual detail label, `note_group` edit/delete, @mention autocomplete with the legacy
+  caps, screen-only sessions grid, FlowDocument print with the signature block).
   students-list is complete (count badge, client sort, card, print, filter persistence, page size 25).
+- **tracking-teachers-performance (shipped):** `PerformanceViewModel` + `PerformanceView` over the
+  golden-tested `TeacherPerformanceService` (19 formula tests) with the subject → semester → teacher cascade,
+  4 KPI cards, ranking table (rating/trend badges, row selection reloads the teacher card), the four Q8 chart
+  controls in `Pencil2.UI/Controls/Charts.cs` (distribution, sections, semester comparison, radar),
+  compensation/support block, inspections/activities list, `ICsvExportSink` SaveFileDialog export and
+  `FlowDocumentPerformancePrintService`.
+- **teachers-list (shipped):** assignment review over `0008_AssignmentReview` (`AssignmentReviewService`:
+  managers confirm/reject/move with legacy decision columns, review queue, drawer rows/actions; non-managers see
+  confirmed+active only), unresolved grade-identity resolution over `0009_GradeTeacherResolution` (manager card
+  groups unresolved raw names, writes `teacher_id`/`teacher_name`/`teacher_resolution='resolved'`, creates
+  `manager_review` assignment suggestions), print grouped by specialty with signature column, Import Center
+  shortcut, drawer administrative/professional/personal sections and the async unit-of-work `TeacherService`
+  writes. Residual: resolving does not duplicate the legacy teacher-alias write (PQ-19).
+- **Verification (grade-resolution pass):** `pwsh dotnet/build.ps1` green, 2,033 tests (Domain 32,
+  Application 950, Infrastructure 437, App 614), 0 warnings/0 errors. The old wall-clock assertion in
+  `StudentCommandAtomicityTests.YearClearWithPendingWorklistCompletesWithoutDatabaseLock` was replaced by a
+  deterministic `IDbContextFactory` context count (exactly one context for the year clear), which removes the
+  full-suite flake recorded in the previous status.
 
 ## Fail-closed placeholders (`UnavailablePort<T>` -> `ModuleNotAvailableException`)
 
@@ -56,10 +86,11 @@ No persistence adapter yet for these eight ports: `IProfileRepository`, `IOrient
 old StaffView — their remaining members have no page). `ITeacherRepository` and `IAffiliationRepository`
 are wired (`EfTeacherRepository` / `EfAffiliationRepository`), and `IStageRuleSetStore` and `IDashboardQuery`
 were already wired. Since D-RF1, a page whose required ports are all unavailable is hidden
-from the sidebar and refused by navigation (student-profile, grades, exams schedule/rooms, staff attendance,
+from the sidebar and refused by navigation (student-profile, grades, exams schedule/rooms,
 timetable, reports); a partially available page stays visible with the dead action disabled (students-status
-export). `teachers-list` now has no required ports and the `تدبير الموظفين` sidebar group is visible again.
-`ImportPipeline` only has readers/validators/committers for Massar students and student status.
+export). `teachers-list`, `staff-attendance`, `compensation-tracking` and `staff-daily-report` now have their
+required ports wired and are visible; the `تدبير الموظفين` sidebar group is restored.
+`ImportPipeline` has readers/validators/committers for Massar students, student status, NotesCC grades, PPR teachers and FET timetables.
 Remove an entry in `AppComposition.AddPencil2Application` as each adapter lands.
 
 ## Known gaps vs. the plan
@@ -71,6 +102,7 @@ Remove an entry in `AppComposition.AddPencil2Application` as each adapter lands.
 - Electron -> target NULL handling: target string columns are NOT NULL, Electron's are nullable. The importer coerces
   to a neutral value and counts it (`NullCoercions`); the entity model should be relaxed per field (decision needed).
 - Golden fixtures missing: stage-rule resolver, subject weights, exam counts, absence ranges, affiliations.
+- Holidays: holidays not configurable yet (injected as port dependency or empty set).
 - G0 items needing the owner: legal gate (`legal.md` PENDING), answers to plan §9.2, Electron spec tag (P0.20),
   live `sqlite_master` dump (`schema.final.sql` is statically reconstructed).
 - Not started: print/PDF renderer, bundled fonts (F3), packaging spike (F14), H-phase items, UI automation.
@@ -291,8 +323,9 @@ catalog, Arabic ratchet, hygiene sweep). Task 26's phase-2 error-contract ratche
 
 ## Staff/students Phase 1a (2026-10-25)
 
-Plan: `staff-students-pages-reconstruction-plan.md` Phase 1a, master-data layer only; Milestone 2 (the seven
-rebuilt pages) is not started.
+Plan: `staff-students-pages-reconstruction-plan.md` Phase 1a, master-data layer only. Milestone 2 (the seven
+rebuilt pages) landed its data/port/service layers in `d63cd05` and ships page by page; see the staff-section
+section above for the current page status.
 
 - `teachers` is real: `Teacher` derives from `AuditableEntity`/`IAudited`, maps `FunctionCode` to the legacy
   `source_function_code`, indexes `school_year`, and has a partial unique PPR index per year filtered by
@@ -314,3 +347,17 @@ rebuilt pages) is not started.
   Sidebar, drift, FK-matrix and lookup-plumbing tests were updated for the restored page and enforced FKs.
 - Full suite: `pwsh dotnet/build.ps1` green, 1,810 tests (Domain 32, Application 814, Infrastructure 430,
   App 534), 0 warnings/0 errors.
+
+## PPR/FET Import Center (2026-10-26)
+
+Implemented per `ppr-fet-import-plan.md`. PPR teacher imports now parse, validate and upsert teacher identities,
+aliases and ministry affiliations. FET imports support project and placement inputs, validation, cycle-scoped
+replacement and manual teacher mapping. `timetable_data` is keyed by school year and cycle; the staff timetable
+reader resolves only the requested cycle. Institution-code review and replacement require explicit confirmation;
+year mismatch is advisory.
+
+- Verification: `pwsh dotnet\build.ps1` passed (Domain 32, Application 1,239, Infrastructure 549,
+  App 675; 2,495 total, 0 warnings/0 errors). Review-fix coverage includes sibling-field
+  `_teachers.xml`, resolver placeholder order, PPR scope/affiliation safety, empty `LA_*`
+  translation, Massar year shape, multi-set `students_all`, source-hash stability, explicit
+  confirmation at commit, migration downgrade, and FET read-back/rollback.

@@ -1,0 +1,719 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Absences;
+using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Navigation;
+using Pencil2.App.Services;
+using Pencil2.App.Timetable;
+using Pencil2.App.Tests.TestDoubles;
+using Pencil2.Application.Absences;
+using Pencil2.Application.Auth;
+using Pencil2.Application.Data;
+using Pencil2.Application.Students;
+using Pencil2.Application.Timetable;
+using Pencil2.Domain.Absences;
+using Pencil2.Domain.Students;
+using Xunit;
+
+namespace Pencil2.App.Tests.Absences;
+
+public sealed class DailyAbsencesViewModelTests
+{
+    private const string Year = "2025/2026";
+    private const string Cycle = "C";
+
+    private sealed class FakeYearProvider : ISchoolYearProvider
+    {
+        public string? ActiveYear { get; set; } = Year;
+        public event Action<string>? ActiveYearChanged;
+
+        public Task<string?> GetActiveAsync(CancellationToken ct = default) => Task.FromResult(ActiveYear);
+        public Task<IReadOnlyList<string>> ListAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<string>>([Year]);
+        public Task SetActiveAsync(string schoolYear, CancellationToken ct = default)
+        {
+            ActiveYear = schoolYear;
+            ActiveYearChanged?.Invoke(schoolYear);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class StubUnitOfWork : IUnitOfWork
+    {
+        public Task ExecuteAsync(Func<CancellationToken, Task> work, CancellationToken ct = default) => work(ct);
+        public Task<T> ExecuteAsync<T>(Func<CancellationToken, Task<T>> work, CancellationToken ct = default) => work(ct);
+    }
+
+    private sealed class StubActorProvider(ActorContext actor) : IActorProvider
+    {
+        public ActorContext Current { get; } = actor;
+    }
+
+    private sealed class FakeStudentResolver : IAbsenceStudentResolver
+    {
+        public Task<AbsenceStudentOwner?> ResolveAsync(
+            string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<AbsenceStudentOwner?>(new AbsenceStudentOwner(1, studentCode, cycleCode, false));
+
+        public Task<IReadOnlyList<AbsenceStudentOwner?>> ResolveManyAsync(
+            IReadOnlyList<(string StudentCode, string SchoolYear)> keys,
+            string cycleCode,
+            CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<AbsenceStudentOwner?>>(
+                keys.Select(k => new AbsenceStudentOwner(1, k.StudentCode, cycleCode, false)).ToList());
+
+        public Task<AbsenceStudentOwner?> FindByIdAsync(
+            long id, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<AbsenceStudentOwner?>(new AbsenceStudentOwner(id, "C1", cycleCode, false));
+    }
+
+    private sealed class FakeStudentRepository : IStudentRepository
+    {
+        public List<Student> Students { get; } = [];
+
+        public Task<IReadOnlyList<Student>> ListByYearAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<Student>>(Students);
+
+        public Task<(IReadOnlyList<Student> Rows, int Total)> ListPagedAsync(string schoolYear, string cycleCode, int pageSize, int offset, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<Student>> GetActiveCodesAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<Student?> GetByCodeAsync(string code, string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<Student?> GetByIdAsync(long id, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<Student>> SearchAsync(string schoolYear, string cycleCode, string name, string className, string code, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<long> InsertAsync(Student student, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<BulkUpsertResult> UpsertBulkAsync(IReadOnlyList<StudentBulkUpsert> items, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> UpdateFieldsAsync(long id, string cycleCode, IReadOnlyDictionary<string, object?> fields, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> SoftDeleteByIdAsync(long id, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> SoftDeleteByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<StudentsByStatusResult> GetByStatusAsync(string schoolYear, string cycleCode, string status, string section, string searchTerm, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> UpdateStatusBulkAsync(IReadOnlyList<(long StudentId, string Status)> items, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<CodeIndexEntry>> ListCodeIndexAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyDictionary<string, string>> ListCodeCyclesAsync(string schoolYear, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<StudentMovementRow>> ListMovementsAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<MovementStats> GetMovementStatsAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<bool> ExistsInAnyCycleAsync(string studentCode, string schoolYear, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task InsertMovementAsync(StudentMovement movement, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> UpdateSectionAsync(long id, string cycleCode, string section, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> UpdateStatusAsync(long id, string cycleCode, StudentStatus status, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<StudentFileRow>> ListFilesByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task SetDocumentStatusAsync(string studentCode, string schoolYear, string cycleCode, string docKey, bool isPresent, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<FilesBulkResult> UpsertFilesBulkAsync(IReadOnlyList<FileUpsertItem> items, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> CountTotalAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<(string? Gender, int Count)>> CountByGenderAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<(string? Section, int Count)>> CountBySectionAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<(string Section, string? Level)>> ListSectionLevelsAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<string>> ListSchoolYearsAsync(CancellationToken ct = default) => throw new NotImplementedException();
+    }
+
+    private sealed class FakeAbsenceRepository : IAbsenceRepository
+    {
+        public List<AbsenceDto> Rows { get; } = [];
+        public List<AbsenceDay> DayRows { get; } = [];
+        public List<ClassSessionStatus> SessionStatuses { get; } = [];
+
+        public List<AbsenceDay> SavedDayRows { get; } = [];
+        public List<string> SavedDeleteCodes { get; } = [];
+        public List<ClassSessionStatus> SavedStatuses { get; } = [];
+
+        public Task<IReadOnlyList<AbsenceDto>> ListByYearAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<AbsenceDto>>(Rows);
+
+        public Task<IReadOnlyList<AbsenceDto>> GetByStudentIdAsync(long studentId, string schoolYear, string cycleCode, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<AbsenceDto>>([]);
+        public Task<IReadOnlyList<AbsenceDto>> GetByStudentCodeAsync(string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<AbsenceDto>>([]);
+        public Task<IReadOnlyList<AbsenceDto>> GetBySectionAsync(string section, string schoolYear, string cycleCode, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<AbsenceDto>>([]);
+        public Task<int> UpsertAsync(Absence row, CancellationToken ct = default) => Task.FromResult(1);
+        public Task<int> DeleteByIdAsync(long id, string cycleCode, CancellationToken ct = default) => Task.FromResult(1);
+        public Task<int> DeleteByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => Task.FromResult(1);
+        public Task<AbsenceStatsDto> GetStatsAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => Task.FromResult(new AbsenceStatsDto(0, [], [], []));
+        public Task<IReadOnlyList<StudentAbsenceSummaryDto>> GetSummaryByStudentAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<StudentAbsenceSummaryDto>>([]);
+        public Task<IReadOnlyList<(string StudentCode, string Month, string AbsenceType)>> DistinctKeysByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<(string, string, string)>>([]);
+        public Task<MonthlyAbsenceImportResult> ApplyMonthlyBatchAsync(string schoolYear, string cycleCode, IReadOnlyList<MonthlyAbsenceWrite> writes, CancellationToken ct = default) => Task.FromResult(new MonthlyAbsenceImportResult(writes.Count, 0, 0));
+
+        public Task<IReadOnlyList<AbsenceDay>> ListDaysAsync(
+            string schoolYear, string cycleCode, string? section, DateOnly? targetDate, CancellationToken ct = default)
+        {
+            var query = DayRows.AsEnumerable();
+            if (targetDate.HasValue)
+            {
+                query = query.Where(d => d.AbsenceDate == targetDate.Value);
+            }
+            return Task.FromResult<IReadOnlyList<AbsenceDay>>(query.ToList());
+        }
+
+        public Task<IReadOnlyList<AbsenceDay>> GetDaysByStudentCodeAsync(
+            string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<AbsenceDay>>(DayRows.Where(d => d.StudentCode == studentCode).ToList());
+
+        public Task<int> SaveDailyAbsencesAsync(
+            string schoolYear, string cycleCode, string section, DateOnly absenceDate,
+            IReadOnlyList<AbsenceDay> dayRows, IReadOnlyList<string> deleteStudentCodes, CancellationToken ct = default)
+        {
+            SavedDayRows.Clear();
+            SavedDayRows.AddRange(dayRows);
+            SavedDeleteCodes.Clear();
+            SavedDeleteCodes.AddRange(deleteStudentCodes);
+            return Task.FromResult(dayRows.Count + deleteStudentCodes.Count);
+        }
+
+        public Task<IReadOnlyList<ClassSessionStatus>> GetSessionStatusesAsync(
+            string schoolYear, string cycleCode, string section, DateOnly sessionDate, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<ClassSessionStatus>>(SessionStatuses.Where(s => s.SessionDate == sessionDate).ToList());
+
+        public Task SaveSessionStatusesAsync(
+            string schoolYear, string cycleCode, string section, DateOnly sessionDate,
+            IReadOnlyList<ClassSessionStatus> statuses, CancellationToken ct = default)
+        {
+            SavedStatuses.Clear();
+            SavedStatuses.AddRange(statuses);
+            return Task.CompletedTask;
+        }
+    }
+
+    private static AbsenceService CreateService(
+        IAbsenceRepository repo,
+        TimeProvider? timeProvider = null,
+        IHolidayProvider? holidays = null)
+    {
+        ActorContext actor = new(1, Cycle, new HashSet<string> { Roles.Admin });
+        return new AbsenceService(
+            repo, new FakeStudentResolver(), new StubUnitOfWork(), new StubActorProvider(actor), timeProvider, holidays);
+    }
+
+    private static Student MakeStudent(string code, string name, string level, string section) => new()
+    {
+        Code = code,
+        FullName = name,
+        Level = level,
+        Section = section,
+        SchoolYear = Year,
+        CycleCode = Cycle,
+    };
+
+    [Fact]
+    public async Task FilteringCascadeAndStudentLoadingWorks()
+    {
+        FakeStudentRepository students = new();
+        students.Students.Add(MakeStudent("S1", "أحمد", "1AC", "1AC-1"));
+        students.Students.Add(MakeStudent("S2", "فاطمة", "1AC", "1AC-2"));
+        students.Students.Add(MakeStudent("S3", "يوسف", "2AC", "2AC-1"));
+
+        FakeAbsenceRepository repo = new();
+        AbsenceService service = CreateService(repo);
+        RecordingErrorSink sink = new();
+
+        DailyAbsencesViewModel vm = new(service, sink, students, new FakeYearProvider(), cycleCode: Cycle);
+        // Ensure date is a valid weekday in the past
+        vm.Date = new DateOnly(2025, 10, 6); // Monday
+
+        await vm.ActivateAsync();
+
+        // Levels populated and first level selected
+        Assert.Equal(2, vm.Levels.Count);
+        Assert.Contains("1AC", vm.Levels);
+        Assert.Contains("2AC", vm.Levels);
+        Assert.Equal("1AC", vm.SelectedLevel);
+
+        // Sections for 1AC populated
+        Assert.Equal(2, vm.Sections.Count);
+        Assert.Contains("1AC-1", vm.Sections);
+        Assert.Contains("1AC-2", vm.Sections);
+        Assert.Equal("1AC-1", vm.SelectedSection);
+
+        // Students for 1AC-1 loaded
+        await vm.LoadRosterAsync();
+        Assert.Single(vm.Students);
+        Assert.Equal("S1", vm.Students[0].StudentCode);
+
+        // Switching level updates sections
+        vm.SelectedLevel = "2AC";
+        Assert.Single(vm.Sections);
+        Assert.Equal("2AC-1", vm.SelectedSection);
+
+        await vm.LoadRosterAsync();
+        Assert.Single(vm.Students);
+        Assert.Equal("S3", vm.Students[0].StudentCode);
+    }
+
+    [Fact]
+    public void FutureDateIsRejected()
+    {
+        FakeAbsenceRepository repo = new();
+        AbsenceService service = CreateService(repo);
+        RecordingErrorSink sink = new();
+
+        DailyAbsencesViewModel vm = new(service, sink, cycleCode: Cycle)
+        {
+            SchoolYear = Year,
+            SelectedSection = "1AC-1",
+        };
+
+        // Future date
+        vm.Date = DateOnly.FromDateTime(DateTime.Today).AddDays(1);
+
+        Assert.False(vm.IsDateValid);
+        Assert.False(vm.CanSave);
+        Assert.NotNull(vm.DateValidationError);
+        Assert.Contains("مستقبلي", vm.DateValidationError);
+    }
+
+    [Fact]
+    public void ConfiguredHolidayIsRejected()
+    {
+        DateOnly holiday = new(2025, 11, 18); // National holiday
+        FakeAbsenceRepository repo = new();
+        IHolidayProvider holidays = new ConfiguredHolidayProvider([holiday]);
+        AbsenceService service = CreateService(repo, holidays: holidays);
+        RecordingErrorSink sink = new();
+
+        DailyAbsencesViewModel vm = new(service, sink, cycleCode: Cycle)
+        {
+            SchoolYear = Year,
+            SelectedSection = "1AC-1",
+            Date = holiday,
+        };
+
+        Assert.False(vm.IsDateValid);
+        Assert.False(vm.CanSave);
+        Assert.NotNull(vm.DateValidationError);
+        Assert.Contains("عطلة", vm.DateValidationError);
+    }
+
+    [Fact]
+    public void UntickingFullDayUnlocksAndClearsAllSlotsD6()
+    {
+        DailyAbsenceStudentRow row = new()
+        {
+            StudentCode = "S1",
+            FullName = "أحمد",
+        };
+        foreach (string slotKey in DailyAbsencesViewModel.SlotKeys)
+        {
+            row.Slots.Add(new DailySlotCell
+            {
+                SlotKey = slotKey,
+                AccessibleName = slotKey,
+                IsChecked = false,
+                IsEnabled = true,
+                IsTimetableActive = true,
+            });
+        }
+        row.MarkClean();
+
+        // Tick full day
+        row.IsFullDay = true;
+        Assert.All(row.Slots, s => Assert.True(s.IsChecked));
+        Assert.All(row.Slots, s => Assert.False(s.IsEnabled));
+
+        // Untick full day (D6)
+        row.IsFullDay = false;
+        Assert.All(row.Slots, s => Assert.False(s.IsChecked));
+        Assert.All(row.Slots, s => Assert.True(s.IsEnabled));
+        Assert.True(row.IsDirty);
+    }
+
+    [Fact]
+    public async Task OpenDayWithBackfilledRowSaveWithoutChangesRowIsNotDeleted()
+    {
+        FakeStudentRepository students = new();
+        students.Students.Add(MakeStudent("S1", "أحمد", "1AC", "1AC-1"));
+
+        FakeAbsenceRepository repo = new();
+        DateOnly date = new(2025, 10, 6);
+        // Backfilled row: hours = 2, slots = '', is_full_day = false
+        repo.DayRows.Add(new AbsenceDay
+        {
+            StudentId = 1,
+            StudentCode = "S1",
+            AbsenceDate = date,
+            Hours = 2,
+            Slots = string.Empty,
+            IsFullDay = false,
+            AbsenceType = AbsenceType.Unjustified,
+            SchoolYear = Year,
+        });
+
+        AbsenceService service = CreateService(repo);
+        RecordingErrorSink sink = new();
+
+        DailyAbsencesViewModel vm = new(service, sink, students, new FakeYearProvider(), cycleCode: Cycle)
+        {
+            SchoolYear = Year,
+            SelectedSection = "1AC-1",
+            Date = date,
+        };
+
+        await vm.ActivateAsync();
+        await vm.LoadRosterAsync();
+
+        Assert.Single(vm.Students);
+        DailyAbsenceStudentRow studentRow = vm.Students[0];
+        Assert.Equal(2, studentRow.LegacyHours);
+        Assert.True(studentRow.HasLegacyHours);
+        Assert.Equal("2 س", studentRow.LegacyHoursText);
+        Assert.False(studentRow.IsDirty);
+
+        // Untouched save
+        Assert.True(vm.SaveCommand.CanExecute(null));
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        // Not marked for deletion, not saved as modified
+        Assert.Empty(repo.SavedDeleteCodes);
+        Assert.Empty(repo.SavedDayRows);
+    }
+
+    [Fact]
+    public async Task UntickSessionStatusSaveReplacesStatuses()
+    {
+        FakeStudentRepository students = new();
+        students.Students.Add(MakeStudent("S1", "أحمد", "1AC", "1AC-1"));
+
+        FakeAbsenceRepository repo = new();
+        DateOnly date = new(2025, 10, 6);
+        repo.SessionStatuses.Add(new ClassSessionStatus
+        {
+            Section = "1AC-1",
+            SessionDate = date,
+            Slot = "8-9",
+            Status = "not_held",
+            SchoolYear = Year,
+        });
+
+        AbsenceService service = CreateService(repo);
+        RecordingErrorSink sink = new();
+
+        DailyAbsencesViewModel vm = new(service, sink, students, new FakeYearProvider(), cycleCode: Cycle)
+        {
+            SchoolYear = Year,
+            SelectedSection = "1AC-1",
+            Date = date,
+        };
+
+        await vm.ActivateAsync();
+        await vm.LoadRosterAsync();
+
+        // 8-9 should be NotHeld initially
+        ClassSessionSlotItem slot89 = Assert.Single(vm.SessionSlots, s => s.Slot == "8-9");
+        Assert.True(slot89.NotHeld);
+
+        // Untick it
+        slot89.NotHeld = false;
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        // SavedStatuses must be empty (unticked cleared)
+        Assert.Empty(repo.SavedStatuses);
+    }
+
+    [Fact]
+    public async Task SaveCommandCallsAbsenceServiceAndRepository()
+    {
+        FakeStudentRepository students = new();
+        students.Students.Add(MakeStudent("S1", "أحمد", "1AC", "1AC-1"));
+
+        FakeAbsenceRepository repo = new();
+        AbsenceService service = CreateService(repo);
+        RecordingErrorSink sink = new();
+
+        DailyAbsencesViewModel vm = new(service, sink, students, new FakeYearProvider(), cycleCode: Cycle);
+        vm.Date = new DateOnly(2025, 10, 6); // Monday
+
+        await vm.ActivateAsync();
+        await vm.LoadRosterAsync();
+
+        Assert.Single(vm.Students);
+        vm.Students[0].Slots[0].IsChecked = true;
+
+        Assert.True(vm.CanSave);
+        Assert.True(vm.SaveCommand.CanExecute(null));
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        Assert.Single(repo.SavedDayRows);
+        Assert.Equal("S1", repo.SavedDayRows[0].StudentCode);
+        Assert.False(repo.SavedDayRows[0].IsFullDay);
+        Assert.Equal("8-9", repo.SavedDayRows[0].Slots);
+    }
+
+    [Fact]
+    public async Task LoadRosterWithUnavailableTimetableEnablesAllSlotsWithoutThrowing()
+    {
+        FakeStudentRepository students = new();
+        students.Students.Add(MakeStudent("S1", "أحمد", "1AC", "1AC-1"));
+
+        FakeAbsenceRepository repo = new();
+        AbsenceService service = CreateService(repo);
+        RecordingErrorSink sink = new();
+        ITimetableQuery unavailableTimetable = UnavailablePort.Create<ITimetableQuery>();
+
+        DailyAbsencesViewModel vm = new(
+            service, sink, students, new FakeYearProvider(), timetableQuery: unavailableTimetable, cycleCode: Cycle);
+        vm.Date = new DateOnly(2025, 10, 6); // Monday
+
+        await vm.ActivateAsync();
+        await vm.LoadRosterAsync();
+
+        Assert.Single(vm.Students);
+        Assert.All(vm.Students[0].Slots, slot => Assert.True(slot.IsEnabled));
+    }
+
+    [Fact]
+    public void FullDayToggleChecksAndLocksAll11Slots()
+    {
+        FakeStudentRepository students = new();
+        students.Students.Add(MakeStudent("S1", "أحمد", "1AC", "1AC-1"));
+
+        FakeAbsenceRepository repo = new();
+        AbsenceService service = CreateService(repo);
+        RecordingErrorSink sink = new();
+
+        DailyAbsencesViewModel vm = new(service, sink, students, new FakeYearProvider(), cycleCode: Cycle)
+        {
+            SchoolYear = Year,
+            SelectedLevel = "1AC",
+            SelectedSection = "1AC-1",
+            Date = new DateOnly(2025, 10, 6), // Monday
+        };
+
+        vm.Students.Add(new DailyAbsenceStudentRow
+        {
+            Rank = 1,
+            StudentCode = "S1",
+            FullName = "أحمد",
+        });
+
+        foreach (string slot in DailyAbsencesViewModel.SlotKeys)
+        {
+            vm.Students[0].Slots.Add(new DailySlotCell
+            {
+                SlotKey = slot,
+                AccessibleName = $"أحمد – {slot}",
+                IsChecked = false,
+                IsEnabled = true,
+                IsTimetableActive = true,
+            });
+        }
+
+        DailyAbsenceStudentRow row = vm.Students[0];
+        Assert.Equal(11, row.Slots.Count);
+        Assert.All(row.Slots, s => Assert.False(s.IsChecked));
+        Assert.All(row.Slots, s => Assert.True(s.IsEnabled));
+
+        // Turn full day on -> checks all slots and locks them
+        row.IsFullDay = true;
+        Assert.All(row.Slots, s => Assert.True(s.IsChecked));
+        Assert.All(row.Slots, s => Assert.False(s.IsEnabled));
+
+        // Turn full day off -> unlocks slots
+        row.IsFullDay = false;
+        Assert.All(row.Slots, s => Assert.True(s.IsEnabled));
+    }
+
+    [Fact]
+    public async Task SaveDailyAbsencesTriggersServiceCall()
+    {
+        FakeStudentRepository students = new();
+        students.Students.Add(MakeStudent("S1", "أحمد", "1AC", "1AC-1"));
+        students.Students.Add(MakeStudent("S2", "مريم", "1AC", "1AC-1"));
+
+        FakeAbsenceRepository repo = new();
+        AbsenceService service = CreateService(repo);
+        RecordingErrorSink sink = new();
+
+        DateOnly testDate = new(2025, 10, 6); // Monday
+        DailyAbsencesViewModel vm = new(service, sink, students, new FakeYearProvider(), cycleCode: Cycle)
+        {
+            SchoolYear = Year,
+            SelectedSection = "1AC-1",
+            Date = testDate,
+        };
+
+        DailyAbsenceStudentRow row1 = new()
+        {
+            Rank = 1,
+            StudentCode = "S1",
+            FullName = "أحمد",
+            AbsenceType = AbsenceType.Unjustified,
+        };
+        foreach (string slot in DailyAbsencesViewModel.SlotKeys)
+        {
+            row1.Slots.Add(new DailySlotCell { SlotKey = slot, AccessibleName = $"أحمد – {slot}" });
+        }
+        // Check 1 slot for S1
+        row1.Slots[0].IsChecked = true;
+
+        DailyAbsenceStudentRow row2 = new()
+        {
+            Rank = 2,
+            StudentCode = "S2",
+            FullName = "مريم",
+            AbsenceType = AbsenceType.Justified,
+            Reason = "مرض",
+        };
+        foreach (string slot in DailyAbsencesViewModel.SlotKeys)
+        {
+            row2.Slots.Add(new DailySlotCell { SlotKey = slot, AccessibleName = $"مريم – {slot}" });
+        }
+        // Full day for S2
+        row2.IsFullDay = true;
+
+        vm.Students.Add(row1);
+        vm.Students.Add(row2);
+
+        // Check a session status slot
+        vm.SessionSlots[0].NotHeld = true;
+        vm.SessionSlots[1].NoAbsence = true;
+
+        await vm.SaveAsync();
+
+        // Verify service saved the daily absences
+        Assert.Equal(2, repo.SavedDayRows.Count);
+        AbsenceDay savedS1 = repo.SavedDayRows.First(r => r.StudentCode == "S1");
+        Assert.False(savedS1.IsFullDay);
+        Assert.Equal(1, savedS1.Hours);
+        Assert.Equal("8-9", savedS1.Slots);
+        Assert.Equal(AbsenceType.Unjustified, savedS1.AbsenceType);
+
+        AbsenceDay savedS2 = repo.SavedDayRows.First(r => r.StudentCode == "S2");
+        Assert.True(savedS2.IsFullDay);
+        Assert.Equal(0, savedS2.Hours);
+        Assert.Equal(AbsenceType.Justified, savedS2.AbsenceType);
+        Assert.Equal("مرض", savedS2.Reason);
+
+        // Verify session statuses
+        Assert.Equal(2, repo.SavedStatuses.Count);
+        Assert.Contains(repo.SavedStatuses, s => s.Slot == "8-9" && s.Status == "not_held");
+        Assert.Contains(repo.SavedStatuses, s => s.Slot == "9-10" && s.Status == "no_absence");
+
+        Assert.Equal("تم حفظ الغياب بنجاح", vm.StatusMessage);
+    }
+
+    [Fact]
+    public async Task UncheckingPreviouslyAbsentStudentTriggersDeletion()
+    {
+        FakeStudentRepository students = new();
+        students.Students.Add(MakeStudent("S1", "أحمد", "1AC", "1AC-1"));
+
+        FakeAbsenceRepository repo = new();
+        DateOnly testDate = new(2025, 10, 6);
+        repo.DayRows.Add(new AbsenceDay
+        {
+            StudentCode = "S1",
+            AbsenceDate = testDate,
+            IsFullDay = true,
+            SchoolYear = Year,
+            CycleCode = Cycle,
+        });
+
+        AbsenceService service = CreateService(repo);
+        RecordingErrorSink sink = new();
+
+        DailyAbsencesViewModel vm = new(service, sink, students, new FakeYearProvider(), cycleCode: Cycle)
+        {
+            Date = testDate,
+        };
+
+        // Activate to load filters and roster
+        await vm.ActivateAsync();
+
+        Assert.Single(vm.Students);
+        Assert.True(vm.Students[0].IsFullDay);
+
+        // User unchecks the student (they are present now)
+        vm.Students[0].IsFullDay = false;
+        foreach (var slot in vm.Students[0].Slots)
+        {
+            slot.IsChecked = false;
+        }
+
+        await vm.SaveAsync();
+
+        // Verify S1 is included in delete codes
+        Assert.Empty(repo.SavedDayRows);
+        Assert.Contains("S1", repo.SavedDeleteCodes);
+    }
+
+    [Fact]
+    public async Task AbsenceWeeklyViewModelConsumesAbsenceDay()
+    {
+        DateOnly monday = new(2025, 10, 6);
+        FakeStudentRepository students = new();
+        students.Students.Add(MakeStudent("S1", "أحمد", "1AC", "1AC-1"));
+        students.Students.Add(MakeStudent("S2", "سارة", "1AC", "1AC-1"));
+
+        FakeAbsenceRepository repo = new();
+        // Add AbsenceDay rows instead of dated absences rows
+        repo.DayRows.Add(new AbsenceDay
+        {
+            StudentCode = "S1",
+            AbsenceDate = monday,
+            AbsenceType = AbsenceType.Justified,
+            SchoolYear = Year,
+            CycleCode = Cycle,
+        });
+        repo.DayRows.Add(new AbsenceDay
+        {
+            StudentCode = "S2",
+            AbsenceDate = monday.AddDays(1),
+            AbsenceType = AbsenceType.Unjustified,
+            SchoolYear = Year,
+            CycleCode = Cycle,
+        });
+
+        AbsenceService service = CreateService(repo);
+        RecordingErrorSink sink = new();
+
+        AbsenceWeeklyViewModel vm = new(
+            sink, Cycle, students, service, new FakeYearProvider(), repo)
+        {
+            WeekStart = monday,
+            ClassName = "1AC-1",
+        };
+
+        await vm.ActivateAsync();
+
+        Assert.Equal(2, vm.Sheet.Count);
+        WeeklySheetRow s1Row = vm.Sheet.First(r => r.StudentCode == "S1");
+        Assert.Equal(AbsenceWeeklyViewModel.JustifiedMark, s1Row.DayMarks[0]);
+
+        WeeklySheetRow s2Row = vm.Sheet.First(r => r.StudentCode == "S2");
+        Assert.Equal(AbsenceWeeklyViewModel.UnjustifiedMark, s2Row.DayMarks[1]);
+        Assert.Equal(string.Empty, s2Row.DayMarks[0]);
+    }
+
+    [Fact]
+    public void ExpandCertificateCreatesMultipleAbsenceDaysWithoutCollapsing()
+    {
+        FakeAbsenceRepository repo = new();
+        AbsenceService service = CreateService(repo);
+        RecordingErrorSink sink = new();
+
+        AbsencesViewModel vm = new(service, sink)
+        {
+            SchoolYear = Year,
+        };
+
+        // 3-day medical certificate: Monday to Wednesday
+        DateOnly start = new(2025, 10, 6);
+        DateOnly end = new(2025, 10, 8);
+
+        IReadOnlyList<AbsenceDay> days = vm.ExpandCertificate("S1", start, end);
+
+        // Verify 3 distinct AbsenceDay rows (not collapsed into 1 row!)
+        Assert.Equal(3, days.Count);
+        Assert.All(days, d =>
+        {
+            Assert.Equal("S1", d.StudentCode);
+            Assert.Equal(Year, d.SchoolYear);
+            Assert.Equal(AbsenceType.Justified, d.AbsenceType);
+            Assert.Equal("certificate", d.Source);
+            Assert.True(d.IsFullDay);
+            Assert.Equal(0, d.Hours);
+            Assert.Equal("شهادة طبية", d.Reason);
+        });
+
+        Assert.Equal(start, days[0].AbsenceDate);
+        Assert.Equal(start.AddDays(1), days[1].AbsenceDate);
+        Assert.Equal(end, days[2].AbsenceDate);
+    }
+}

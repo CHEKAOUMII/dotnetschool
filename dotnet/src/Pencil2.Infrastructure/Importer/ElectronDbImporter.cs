@@ -3,7 +3,11 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
+using Pencil2.Infrastructure.Data;
+using Pencil2.Infrastructure.Data.Grades;
+using Microsoft.EntityFrameworkCore;
 using Pencil2.Infrastructure.Encryption;
+using Pencil2.Infrastructure.Migrations;
 
 namespace Pencil2.Infrastructure.Importer;
 
@@ -166,6 +170,10 @@ public sealed class ElectronDbImporter : IElectronDbImporter
         if (!options.DryRun)
         {
             await target.CommitAsync(ct).ConfigureAwait(false);
+            // The import brings in suffix-style grade rows; fill their new key in a
+            // separate context after the import transaction. Best-effort (design §6.2).
+            await BackfillGradeAssessmentsAsync(ct).ConfigureAwait(false);
+            await BackfillAbsenceDaysAsync(ct).ConfigureAwait(false);
         }
 
         // RESOLVE-2B-START (step 2b owns this block: flush unresolved rows +
@@ -186,6 +194,53 @@ public sealed class ElectronDbImporter : IElectronDbImporter
         }
 
         return report;
+    }
+
+    private async Task BackfillGradeAssessmentsAsync(CancellationToken ct)
+    {
+        AmbientDbScope? scope = _services?.GetService<AmbientDbScope>();
+        if (scope is null)
+        {
+            return; // target supplied by a caller that owns the database lifecycle
+        }
+
+        try
+        {
+            await using DbContextLease lease = scope.Lease();
+            await GradeAssessmentBackfill.RunAsync(lease.Context, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            // Best-effort: the next startup retries and logs the counts.
+        }
+    }
+
+    private async Task BackfillAbsenceDaysAsync(CancellationToken ct)
+    {
+        AmbientDbScope? scope = _services?.GetService<AmbientDbScope>();
+        if (scope is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await using DbContextLease lease = scope.Lease();
+            await lease.Context.Database.ExecuteSqlRawAsync(
+                _0012_AbsenceDaysAndClassSessionStatus.BackfillAbsenceDaysSql, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            // Best-effort: the next startup/migration retries.
+        }
     }
 
     private static async Task<TableImportResult> ImportTableAsync(

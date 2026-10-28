@@ -197,6 +197,95 @@ public sealed class ShellViewModelTests
     }
 
     [Fact]
+    public async Task SwitchDestinationChangesYearAndCycleWithOnePromptAndOneRefresh()
+    {
+        ResxLocalizer localizer = new();
+        WpfMessageService messages = new(localizer);
+        PageRegistry registry = new();
+        TrackingNavigationService navigation = new();
+        TrackingCycleProvider cycleProvider = new();
+        TrackingSchoolYearProvider yearProvider = new();
+
+        ShellViewModel vm = NewShell(
+            registry, navigation, messages, localizer, cycleProvider, yearProvider);
+
+        await vm.LoadCyclesAsync();
+        await vm.LoadSchoolYearsAsync();
+        await vm.NavigateCommand.ExecuteAsync("students-list");
+        Assert.Single(navigation.NavigatedPages);
+        int promptsBeforeSwitch = navigation.CanLeaveCalls;
+
+        bool switched = await vm.SwitchDestinationAsync("2026/2027", "secondary_qualifiant");
+
+        Assert.True(switched);
+        Assert.Equal(promptsBeforeSwitch + 1, navigation.CanLeaveCalls);
+        Assert.Equal(1, yearProvider.SetActiveCalls);
+        Assert.Equal(1, cycleProvider.SetActiveCalls);
+        Assert.Equal("2026/2027", yearProvider.ActiveYear);
+        Assert.Equal("secondary_qualifiant", cycleProvider.ActiveCycle);
+        Assert.Equal(2, navigation.NavigatedPages.Count);
+        Assert.Equal("students-list", navigation.NavigatedPages[1]);
+        Assert.Equal("2026/2027", vm.SelectedSchoolYear);
+        Assert.Equal("secondary_qualifiant", vm.SelectedCycle!.CycleCode);
+    }
+
+    [Fact]
+    public async Task CancelledDestinationSwitchChangesNothing()
+    {
+        ResxLocalizer localizer = new();
+        WpfMessageService messages = new(localizer);
+        PageRegistry registry = new();
+        TrackingNavigationService navigation = new();
+        TrackingCycleProvider cycleProvider = new();
+        TrackingSchoolYearProvider yearProvider = new();
+
+        ShellViewModel vm = NewShell(
+            registry, navigation, messages, localizer, cycleProvider, yearProvider);
+
+        await vm.LoadCyclesAsync();
+        await vm.LoadSchoolYearsAsync();
+        await vm.NavigateCommand.ExecuteAsync("students-list");
+        Assert.Single(navigation.NavigatedPages);
+        int promptsBeforeSwitch = navigation.CanLeaveCalls;
+        navigation.CanLeaveResult = false;
+
+        bool switched = await vm.SwitchDestinationAsync("2026/2027", "secondary_qualifiant");
+
+        Assert.False(switched);
+        Assert.Equal(promptsBeforeSwitch + 1, navigation.CanLeaveCalls);
+        Assert.Equal(0, yearProvider.SetActiveCalls);
+        Assert.Equal(0, cycleProvider.SetActiveCalls);
+        Assert.Equal("2025/2026", yearProvider.ActiveYear);
+        Assert.Equal("secondary_collegial", cycleProvider.ActiveCycle);
+        Assert.Single(navigation.NavigatedPages);
+        Assert.Equal("2025/2026", vm.SelectedSchoolYear);
+        Assert.Equal("secondary_collegial", vm.SelectedCycle!.CycleCode);
+    }
+
+    [Fact]
+    public async Task DestinationSwitchBridgeIsFalseUntilAttached()
+    {
+        ResxLocalizer localizer = new();
+        WpfMessageService messages = new(localizer);
+        PageRegistry registry = new();
+        TrackingNavigationService navigation = new();
+        TrackingCycleProvider cycleProvider = new();
+        TrackingSchoolYearProvider yearProvider = new();
+        ShellViewModel vm = NewShell(
+            registry, navigation, messages, localizer, cycleProvider, yearProvider);
+        await vm.LoadCyclesAsync();
+        await vm.LoadSchoolYearsAsync();
+        var bridge = new DestinationSwitchBridge();
+
+        Assert.False(await bridge.SwitchAsync("2026/2027", "secondary_qualifiant"));
+
+        bridge.Attach(vm);
+        Assert.True(await bridge.SwitchAsync("2026/2027", "secondary_qualifiant"));
+        Assert.Equal("2026/2027", yearProvider.ActiveYear);
+        Assert.Equal("secondary_qualifiant", cycleProvider.ActiveCycle);
+    }
+
+    [Fact]
     public async Task SwitchingToSameValueDoesNotTriggerRenavigation()
     {
         ResxLocalizer localizer = new();

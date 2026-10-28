@@ -4,9 +4,15 @@
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Pencil2.Application.ImportCenter;
 using Pencil2.Application.Staff;
+using Pencil2.Application.Auth;
+using Pencil2.Application.Grades;
+using Pencil2.Application.Teachers;
 using Pencil2.Application.Timetable;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Pencil2.Domain.Grading;
+using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Staff;
 using Pencil2.Domain.Teachers;
 using Pencil2.Infrastructure.Data;
@@ -19,12 +25,13 @@ public sealed class StaffRepositoriesRoundTripTests
 {
     private const string Year = "2025/2026";
 
-    private static (Pencil2DbContextFactory Factory, string DbPath) CreateFactory()
+    private static (Pencil2DbContextFactory Factory, string DbPath) CreateFactory(
+        TimeProvider? clock = null)
     {
         byte[] key = RandomNumberGenerator.GetBytes(32);
         string dbPath = Path.Combine(
             Path.GetTempPath(), $"pencil2-staff-repos-{Guid.NewGuid():N}.db");
-        return (new Pencil2DbContextFactory(dbPath, () => (byte[])key.Clone(), true), dbPath);
+        return (new Pencil2DbContextFactory(dbPath, () => (byte[])key.Clone(), true, clock), dbPath);
     }
 
     private static async Task<Pencil2DbContext> MigratedContextAsync(Pencil2DbContextFactory factory)
@@ -205,6 +212,11 @@ public sealed class StaffRepositoriesRoundTripTests
         {
             await using (Pencil2DbContext db = await MigratedContextAsync(factory))
             {
+                db.Cycles.Add(new Cycle
+                {
+                    Code = CycleCodes.Collegial,
+                    LabelAr = "إعدادي",
+                });
                 const string json = """
                     {
                       "timetables": {
@@ -216,23 +228,170 @@ public sealed class StaffRepositoriesRoundTripTests
                       "teacherMetaByKey": { "tafwij:الحسني": { "teacherId": 7, "teacherName": "الحسني" } }
                     }
                     """;
-                db.TimetableData.Add(new TimetableDataRow { SchoolYear = Year, DataJson = json });
+                AddTimetableRow(db, Year, CycleCodes.Collegial, json);
                 await db.SaveChangesAsync();
             }
 
             var reader = new JsonStaffTimetableReader(factory);
-            Assert.True(await reader.HasTimetableDataAsync(Year));
-            IReadOnlyList<StaffLesson> lessons = await reader.GetTeacherLessonsAsync(7, "الحسني", Year);
+            Assert.True(await reader.HasTimetableDataAsync(Year, CycleCodes.Collegial));
+            IReadOnlyList<StaffLesson> lessons = await reader.GetTeacherLessonsAsync(
+                7, "الحسني", Year, CycleCodes.Collegial);
             Assert.Equal(2, lessons.Count);
             Assert.Contains(lessons, l => l.Day == DayOfWeek.Monday && l.Period == DayPeriod.Morning
                 && l.SlotKey == "h1" && l.Section == "TC-1:G1");
-            Assert.Empty(await reader.GetTeacherLessonsAsync(null, "غير موجود", Year));
-            Assert.False(await reader.HasTimetableDataAsync("2024/2025"));
+            Assert.Empty(await reader.GetTeacherLessonsAsync(
+                null, "غير موجود", Year, CycleCodes.Collegial));
+            Assert.False(await reader.HasTimetableDataAsync("2024/2025", CycleCodes.Collegial));
         }
         finally
         {
             TryDelete(path);
         }
+    }
+
+    [Fact]
+    public async Task TimetableReaderScopesLegacyCaseInsensitiveSlotsByCycleAndLabelsPeriods()
+    {
+        (Pencil2DbContextFactory factory, string path) = CreateFactory();
+        try
+        {
+            await using (Pencil2DbContext db = await MigratedContextAsync(factory))
+            {
+                db.Cycles.AddRange(
+                    new Cycle { Code = CycleCodes.Collegial, LabelAr = "إعدادي" },
+                    new Cycle { Code = CycleCodes.Qualifiant, LabelAr = "ثانوي" });
+                const string collegialJson = """
+                    {
+                      "timetables": {
+                        "tafwij:الحسني": {
+                          "الاثنين": {
+                            "morning": {
+                              "H1": { "subject": "رياضيات", "students": "1AS" },
+                              "h8": { "subject": "علوم", "students": "4AS" },
+                              "H0": { "subject": "مرفوض", "students": "0AS" },
+                              "H9": { "subject": "مرفوض", "students": "9AS" },
+                              "H10": { "subject": "مرفوض", "students": "10AS" }
+                            },
+                            "afternoon": {
+                              "H1": { "subject": "فيزياء", "students": "2AS" }
+                            }
+                          }
+                        }
+                      },
+                      "teacherMetaByKey": {
+                        "tafwij:الحسني": { "teacherId": 7, "teacherName": "الحسني" }
+                      }
+                    }
+                    """;
+                const string qualifiantJson = """
+                    {
+                      "timetables": {
+                        "tafwij:الحسني": {
+                          "الاثنين": { "morning": { "H1": { "subject": "عربية", "students": "3AS" } } }
+                        }
+                      },
+                      "teacherMetaByKey": {
+                        "tafwij:الحسني": { "teacherId": 7, "teacherName": "الحسني" }
+                      }
+                    }
+                    """;
+                AddTimetableRow(db, Year, CycleCodes.Collegial, collegialJson);
+                AddTimetableRow(db, Year, CycleCodes.Qualifiant, qualifiantJson);
+                await db.SaveChangesAsync();
+            }
+
+            var reader = new JsonStaffTimetableReader(factory);
+            IReadOnlyList<StaffLesson> collegial = await reader.GetTeacherLessonsAsync(
+                7, "الحسني", Year, CycleCodes.Collegial);
+            Assert.Equal(3, collegial.Count);
+            StaffLesson morning = Assert.Single(
+                collegial, lesson => lesson.Period == DayPeriod.Morning && lesson.SlotKey == "H1");
+            StaffLesson lastMorningSlot = Assert.Single(
+                collegial, lesson => lesson.Period == DayPeriod.Morning && lesson.SlotKey == "h8");
+            StaffLesson afternoon = Assert.Single(
+                collegial, lesson => lesson.Period == DayPeriod.Afternoon);
+            Assert.Equal("H1", morning.SlotKey);
+            Assert.Equal(8, lastMorningSlot.SlotOrder);
+            Assert.Equal("H1", afternoon.SlotKey);
+            Assert.Equal(CycleCodes.Collegial, morning.CycleCode);
+            Assert.Equal("08:30-09:30", TimetableSlots.SlotLabel(morning.SlotKey, morning.Period));
+            Assert.Equal("14:30-15:30", TimetableSlots.SlotLabel(afternoon.SlotKey, afternoon.Period));
+
+            IReadOnlyList<StaffLesson> qualifiant = await reader.GetTeacherLessonsAsync(
+                7, "الحسني", Year, CycleCodes.Qualifiant);
+            StaffLesson otherCycleLesson = Assert.Single(qualifiant);
+            Assert.Equal("عربية", otherCycleLesson.Subject);
+            Assert.True(await reader.HasTimetableDataAsync(Year, CycleCodes.Collegial));
+            Assert.True(await reader.HasTimetableDataAsync(Year, CycleCodes.Qualifiant));
+            Assert.False(await reader.HasTimetableDataAsync(Year, CycleCodes.Primary));
+        }
+        finally
+        {
+            TestDb.ClearPool(path);
+            TryDelete(path);
+        }
+    }
+
+    [Fact]
+    public async Task TimetableDataStoreUpsertsAndDeletesByYearAndCycleWithClockTimestamp()
+    {
+        var clock = new MutableClock(new DateTimeOffset(2026, 10, 26, 12, 0, 0, TimeSpan.Zero));
+        (Pencil2DbContextFactory factory, string path) = CreateFactory(clock);
+        try
+        {
+            await using (Pencil2DbContext _ = await MigratedContextAsync(factory))
+            {
+                var store = new EfTimetableDataStore(factory, clock: clock);
+                await store.UpsertAsync(Year, CycleCodes.Collegial, """{"version":1}""");
+
+                TimetableDataRow inserted = Assert.IsType<TimetableDataRow>(
+                    await store.GetAsync(Year, CycleCodes.Collegial));
+                Assert.Equal("""{"version":1}""", inserted.DataJson);
+                Assert.Equal(clock.GetUtcNow().UtcDateTime, inserted.UpdatedAt);
+
+                clock.SetUtcNow(clock.GetUtcNow().AddMinutes(5));
+                await store.UpsertAsync(Year, CycleCodes.Collegial, """{"version":2}""");
+                await store.UpsertAsync(Year, CycleCodes.Qualifiant, """{"version":3}""");
+
+                TimetableDataRow updated = Assert.IsType<TimetableDataRow>(
+                    await store.GetAsync(Year, CycleCodes.Collegial));
+                Assert.Equal("""{"version":2}""", updated.DataJson);
+                Assert.Equal(clock.GetUtcNow().UtcDateTime, updated.UpdatedAt);
+                Assert.Equal("""{"version":3}""",
+                    (await store.GetAsync(Year, CycleCodes.Qualifiant))?.DataJson);
+
+                await store.DeleteAsync(Year, CycleCodes.Collegial);
+                Assert.Null(await store.GetAsync(Year, CycleCodes.Collegial));
+                Assert.NotNull(await store.GetAsync(Year, CycleCodes.Qualifiant));
+            }
+        }
+        finally
+        {
+            TestDb.ClearPool(path);
+            TryDelete(path);
+        }
+    }
+
+    private static TimetableDataRow AddTimetableRow(
+        Pencil2DbContext context, string schoolYear, string cycleCode, string json)
+    {
+        var row = new TimetableDataRow
+        {
+            SchoolYear = schoolYear,
+            CycleCode = cycleCode,
+            DataJson = json,
+        };
+        context.TimetableData.Add(row);
+        return row;
+    }
+
+    private sealed class MutableClock(DateTimeOffset now) : TimeProvider
+    {
+        private DateTimeOffset _now = now;
+
+        public override DateTimeOffset GetUtcNow() => _now;
+
+        public void SetUtcNow(DateTimeOffset value) => _now = value;
     }
 
     private static StaffAttendanceRecord Absence(DateOnly date, AbsencePeriod period) => new()
@@ -253,6 +412,181 @@ public sealed class StaffRepositoriesRoundTripTests
         TagKey = "visit", TagLabel = "زيارة", Details = text, SchoolYear = Year, NoteGroup = group,
         NoteText = text,
     };
+
+    [Fact]
+    public async Task AssignmentReviewRoundTripsDecisionFields()
+    {
+        (Pencil2DbContextFactory factory, string path) = CreateFactory();
+        try
+        {
+            int teacherId;
+            int assignmentId;
+            await using (Pencil2DbContext db = await MigratedContextAsync(factory))
+            {
+                db.Cycles.Add(new Cycle { Code = "C", LabelAr = "C" });
+                db.Cycles.Add(new Cycle { Code = "C2", LabelAr = "C2" });
+                var teacher = new Teacher { SchoolYear = Year, FullName = "أحمد العلمي", Active = true };
+                db.Teachers.Add(teacher);
+                await db.SaveChangesAsync();
+
+                var assignment = new TeacherTeachingAssignment
+                {
+                    TeacherId = teacher.Id,
+                    SchoolYear = Year,
+                    CycleCode = "C",
+                    LevelCode = null,
+                    Section = null,
+                    SubjectCode = null,
+                    SubjectLabel = "الرياضيات",
+                    Source = "agent_xml",
+                    DecisionSource = AssignmentDecisionSource.ImportSuggestion,
+                    Confidence = AssignmentConfidence.ReviewRequired,
+                    IsActive = true,
+                };
+                db.Set<TeacherTeachingAssignment>().Add(assignment);
+                await db.SaveChangesAsync();
+                teacherId = teacher.Id;
+                assignmentId = assignment.Id;
+            }
+
+            var repository = new EfAssignmentReviewRepository(factory);
+            IReadOnlyList<AssignmentReviewRow> rows =
+                await repository.ListForTeacherAsync(teacherId, Year);
+            AssignmentReviewRow row = Assert.Single(rows);
+            Assert.Equal(assignmentId, row.Assignment.Id);
+            Assert.Equal(AssignmentConfidence.ReviewRequired, row.Assignment.Confidence);
+            Assert.Equal("أحمد العلمي", row.TeacherName);
+
+            await repository.UpdateDecisionAsync(
+                assignmentId, "C2", AssignmentConfidence.Confirmed,
+                AssignmentDecisionSource.AdminDecision, 7,
+                "2026-03-09T10:00:00.000Z", isActive: true);
+
+            AssignmentReviewRow? updated = await repository.FindAsync(assignmentId);
+            Assert.NotNull(updated);
+            Assert.Equal("C2", updated!.Assignment.CycleCode);
+            Assert.Equal(AssignmentConfidence.Confirmed, updated.Assignment.Confidence);
+            Assert.Equal(AssignmentDecisionSource.AdminDecision, updated.Assignment.DecisionSource);
+            Assert.Equal(7, updated.Assignment.DecidedByUserId);
+            Assert.Equal("2026-03-09T10:00:00.000Z", updated.Assignment.DecidedAt);
+            Assert.True(updated.Assignment.IsActive);
+
+            IReadOnlyList<AssignmentReviewRow> queue =
+                await repository.ListReviewQueueAsync(Year, "C2");
+            Assert.Empty(queue); // confirmed rows leave the queue
+        }
+        finally
+        {
+            TestDb.ClearPool(path);
+            TryDelete(path);
+        }
+    }
+
+    [Fact]
+    public async Task ResolveGradesUpdatesIdentityAndCreatesManagerReviewSuggestions()
+    {
+        (Pencil2DbContextFactory factory, string path) = CreateFactory();
+        try
+        {
+            int teacherId;
+            await using (Pencil2DbContext db = await MigratedContextAsync(factory))
+            {
+                db.Cycles.Add(new Cycle { Code = "C", LabelAr = "C" });
+                db.Set<EducationSubject>().Add(
+                    new EducationSubject { SubjectCode = "رياضيات", LabelAr = "رياضيات" });
+                db.EducationLevels.Add(new EducationLevel
+                {
+                    LevelCode = "L1", CycleCode = "C", LabelAr = "L1",
+                });
+                db.Sections.Add(new Section
+                {
+                    SectionCode = "1AS",
+                    RawName = "1AS",
+                    NormalizedName = "1as",
+                    CycleCode = "C",
+                    LevelCode = "L1",
+                    SchoolYear = Year,
+                });
+                var teacher = new Teacher { SchoolYear = Year, FullName = "أحمد العلمي", Active = true };
+                db.Teachers.Add(teacher);
+                await db.SaveChangesAsync();
+                teacherId = teacher.Id;
+
+                for (int i = 1; i <= 2; i++)
+                {
+                    db.Set<GradeRecord>().Add(new GradeRecord
+                    {
+                        SchoolYear = Year,
+                        CycleCode = "C",
+                        StudentCode = $"S{i}",
+                        Section = "1AS",
+                        Subject = "رياضيات",
+                        Grade = 12 + i,
+                        Semester = "1",
+                        TeacherId = null,
+                        TeacherName = "أ. العلمي",
+                    });
+                }
+
+                await db.SaveChangesAsync();
+            }
+
+            var service = new AssignmentReviewService(
+                new EfAssignmentReviewRepository(factory),
+                new AdminActor(),
+                new FixedYearProvider(),
+                new EfGradeStore(factory),
+                new EfTeacherRepository(factory));
+
+            IReadOnlyList<UnresolvedGradeGroup> groups = await service.GetUnresolvedGradesAsync();
+            UnresolvedGradeGroup group = Assert.Single(groups);
+            Assert.Equal(2, group.Count);
+            Assert.Equal("أ. العلمي", group.TeacherName);
+
+            ResolveGradeResult result = await service.ResolveGradesAsync(
+                new ResolveGradeRequest(teacherId, "أ. العلمي", "رياضيات", "1AS"));
+
+            Assert.Null(result.Error);
+            Assert.Equal(2, result.Updated);
+            Assert.Equal(1, result.SuggestionsCreated);
+            Assert.Empty(await service.GetUnresolvedGradesAsync());
+
+            var assignments = new EfAssignmentReviewRepository(factory);
+            IReadOnlyList<AssignmentReviewRow> rows =
+                await assignments.ListForTeacherAsync(teacherId, Year);
+            AssignmentReviewRow suggestion = Assert.Single(rows);
+            Assert.Equal("manager_review", suggestion.Assignment.Source);
+            Assert.Equal(AssignmentConfidence.ReviewRequired, suggestion.Assignment.Confidence);
+            Assert.Equal("1AS", suggestion.Assignment.Section);
+
+            await using Pencil2DbContext check = factory.CreateDbContext();
+            List<GradeRecord> resolved = await check.Set<GradeRecord>().AsNoTracking()
+                .Where(row => row.SchoolYear == Year).ToListAsync();
+            Assert.All(resolved, row =>
+            {
+                Assert.Equal(teacherId, row.TeacherId);
+                Assert.Equal("أحمد العلمي", row.TeacherName);
+                Assert.Equal("resolved", row.TeacherResolution);
+            });
+        }
+        finally
+        {
+            TestDb.ClearPool(path);
+            TryDelete(path);
+        }
+    }
+
+    private sealed class AdminActor : IActorProvider
+    {
+        public ActorContext Current { get; } = new(
+            1, "C", new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin });
+    }
+
+    private sealed class FixedYearProvider : ISchoolYearProvider
+    {
+        public Task<string?> GetActiveAsync(CancellationToken ct = default) =>
+            Task.FromResult<string?>(Year);
+    }
 
     private static void TryDelete(string path)
     {

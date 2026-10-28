@@ -42,12 +42,16 @@ public sealed class AbsenceService
     private readonly IAbsenceStudentResolver _students;
     private readonly IUnitOfWork _unit;
     private readonly IActorProvider _actor;
+    private readonly TimeProvider _timeProvider;
+    private readonly IHolidayProvider _holidays;
 
     public AbsenceService(
         IAbsenceRepository repo,
         IAbsenceStudentResolver students,
         IUnitOfWork unit,
-        IActorProvider actor)
+        IActorProvider actor,
+        TimeProvider? timeProvider = null,
+        IHolidayProvider? holidays = null)
     {
         ArgumentNullException.ThrowIfNull(repo);
         ArgumentNullException.ThrowIfNull(students);
@@ -57,6 +61,46 @@ public sealed class AbsenceService
         _students = students;
         _unit = unit;
         _actor = actor;
+        _timeProvider = timeProvider ?? TimeProvider.System;
+        _holidays = holidays ?? new ConfiguredHolidayProvider(AbsenceRanges.Holidays);
+    }
+
+    public async Task<MonthlyAbsenceImportResult> ImportMonthlyAsync(
+        string schoolYear,
+        IReadOnlyList<MonthlyAbsenceWrite> writes,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(writes);
+        string cycle = RequireWriteCycle();
+        string year = RequireSchoolYear(schoolYear);
+        if (writes.Count == 0)
+        {
+            return new MonthlyAbsenceImportResult(0, 0, 0);
+        }
+
+        foreach (MonthlyAbsenceWrite write in writes)
+        {
+            ValidateRow(new Absence
+            {
+                StudentCode = write.StudentCode,
+                Month = write.Month,
+                AbsenceType = write.AbsenceType,
+                Days = write.Days,
+                Hours = write.Hours,
+                SchoolYear = year,
+            }, year);
+        }
+
+        return await _unit.ExecuteAsync(async unitCt =>
+        {
+            return await _repo.ApplyMonthlyBatchAsync(year, cycle, writes, unitCt).ConfigureAwait(false);
+        }, ct).ConfigureAwait(false);
+    }
+
+    public async Task<int> CountAsync(string schoolYear, CancellationToken ct = default)
+    {
+        string cycle = AccessPolicy.RequireCycle(_actor.Current);
+        return await _repo.CountAsync(RequireSchoolYear(schoolYear), cycle, ct).ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyList<AbsenceDto>> ListByYearAsync(
@@ -104,6 +148,252 @@ public sealed class AbsenceService
         string year = RequireSchoolYear(schoolYear);
         return await _unit.ExecuteAsync(
             unitCt => _repo.DeleteByYearAsync(year, cycle, unitCt), ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<AbsenceDay>> ListDaysAsync(
+        string schoolYear, string? section, DateOnly? targetDate, CancellationToken ct = default)
+    {
+        string cycle = AccessPolicy.RequireCycle(_actor.Current);
+        return await _repo.ListDaysAsync(RequireSchoolYear(schoolYear), cycle, section, targetDate, ct)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<AbsenceDay>> GetDaysByStudentCodeAsync(
+        string studentCode, string schoolYear, CancellationToken ct = default)
+    {
+        string cycle = AccessPolicy.RequireCycle(_actor.Current);
+        return await _repo.GetDaysByStudentCodeAsync(
+            studentCode.Trim(), RequireSchoolYear(schoolYear), cycle, ct).ConfigureAwait(false);
+    }
+
+    public void ValidateDailyDate(DateOnly date)
+    {
+        DateOnly today = DateOnly.FromDateTime(_timeProvider.GetLocalNow().DateTime);
+        if (date > today)
+        {
+            throw new AbsenceValidationException("لا يمكن تسجيل الغياب لتاريخ مستقبلي", "FUTURE_DATE");
+        }
+
+        if (_holidays.IsHoliday(date))
+        {
+            throw new AbsenceValidationException("التاريخ المحدد يوافق عطلة مدرسية", "HOLIDAY");
+        }
+
+        if (date.DayOfWeek == DayOfWeek.Sunday)
+        {
+            throw new AbsenceValidationException("يوم الأحد عطلة أسبوعية", "SUNDAY");
+        }
+    }
+
+    public Task<int> SaveDailyAbsencesAsync(
+        string schoolYear,
+        string section,
+        DateOnly absenceDate,
+        IReadOnlyList<AbsenceDay> dayRows,
+        IReadOnlyList<string> deleteStudentCodes,
+        CancellationToken ct = default) =>
+        RecordDailySaveAsync(schoolYear, section, absenceDate, dayRows, deleteStudentCodes, sessionStatuses: null, ct);
+
+    public async Task<int> RecordDailySaveAsync(
+        string schoolYear,
+        string section,
+        DateOnly absenceDate,
+        IReadOnlyList<AbsenceDay> dayRows,
+        IReadOnlyList<string> deleteStudentCodes,
+        IReadOnlyList<ClassSessionStatus>? sessionStatuses = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(dayRows);
+        ArgumentNullException.ThrowIfNull(deleteStudentCodes);
+        string cycle = RequireWriteCycle();
+        string year = RequireSchoolYear(schoolYear);
+
+        ValidateDailyDate(absenceDate);
+
+        return await _unit.ExecuteAsync(async unitCt =>
+        {
+            HashSet<string> affectedCodes = new(StringComparer.Ordinal);
+            foreach (AbsenceDay r in dayRows)
+            {
+                if (!string.IsNullOrWhiteSpace(r.StudentCode))
+                {
+                    affectedCodes.Add(r.StudentCode.Trim());
+                }
+            }
+
+            foreach (string code in deleteStudentCodes)
+            {
+                if (!string.IsNullOrWhiteSpace(code))
+                {
+                    affectedCodes.Add(code.Trim());
+                }
+            }
+
+            if (affectedCodes.Count > 0)
+            {
+                var keys = affectedCodes.Select(c => (StudentCode: c, SchoolYear: year)).ToList();
+                IReadOnlyList<AbsenceStudentOwner?> owners = await _students
+                    .ResolveManyAsync(keys, cycle, unitCt).ConfigureAwait(false);
+
+                for (int i = 0; i < keys.Count; i++)
+                {
+                    AbsenceStudentOwner? owner = owners[i];
+                    string code = keys[i].StudentCode;
+                    if (owner is null)
+                    {
+                        throw new AbsenceValidationException(
+                            $"لا يوجد تلميذ بالرمز {code} في السنة الدراسية المحددة");
+                    }
+
+                    if (owner.ForeignCycle)
+                    {
+                        throw new AbsenceValidationException(
+                            $"سجل الغياب للرمز {code} لا ينتمي إلى السلك النشط",
+                            "CYCLE_SCOPE_MISMATCH");
+                    }
+                }
+            }
+
+            if (affectedCodes.Count == 0)
+            {
+                if (sessionStatuses is not null)
+                {
+                    await _repo.SaveSessionStatusesAsync(
+                        year, cycle, section, absenceDate, sessionStatuses, unitCt).ConfigureAwait(false);
+                }
+
+                return await _repo.SaveDailyAbsencesAsync(
+                    year, cycle, section, absenceDate, dayRows, deleteStudentCodes, unitCt).ConfigureAwait(false);
+            }
+
+            List<string> affectedList = affectedCodes.ToList();
+            string canonicalMonth = absenceDate.Month.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+            IReadOnlyList<AbsenceDay> oldDays = await _repo.GetDaysByStudentCodesAsync(
+                affectedList, year, cycle, unitCt).ConfigureAwait(false);
+            var oldDaysForMonth = oldDays
+                .Where(d => d.AbsenceDate.Year == absenceDate.Year && d.AbsenceDate.Month == absenceDate.Month)
+                .ToList();
+
+            IReadOnlyList<AbsenceDto> storedTotals = await _repo.GetByStudentCodesAsync(
+                affectedList, year, cycle, unitCt).ConfigureAwait(false);
+            var storedForMonth = storedTotals
+                .Where(a => string.Equals(AbsenceMonth.Canonicalize(a.Month), canonicalMonth, StringComparison.Ordinal))
+                .ToList();
+
+            int saved = await _repo.SaveDailyAbsencesAsync(
+                year, cycle, section, absenceDate, dayRows, deleteStudentCodes, unitCt).ConfigureAwait(false);
+
+            IReadOnlyList<AbsenceDay> newDays = await _repo.GetDaysByStudentCodesAsync(
+                affectedList, year, cycle, unitCt).ConfigureAwait(false);
+            var newDaysForMonth = newDays
+                .Where(d => d.AbsenceDate.Year == absenceDate.Year && d.AbsenceDate.Month == absenceDate.Month)
+                .ToList();
+
+            List<MonthlyAbsenceWrite> monthlyWrites = [];
+
+            foreach (string studentCode in affectedList)
+            {
+                foreach (AbsenceType type in Enum.GetValues<AbsenceType>())
+                {
+                    var oldTypeDays = oldDaysForMonth
+                        .Where(d => string.Equals(d.StudentCode, studentCode, StringComparison.Ordinal) && d.AbsenceType == type)
+                        .ToList();
+                    double oldDayHours = oldTypeDays.Sum(d => d.Hours);
+                    double oldDayDays = oldTypeDays.Count(d => d.IsFullDay);
+
+                    var newTypeDays = newDaysForMonth
+                        .Where(d => string.Equals(d.StudentCode, studentCode, StringComparison.Ordinal) && d.AbsenceType == type)
+                        .ToList();
+                    double newDayHours = newTypeDays.Sum(d => d.Hours);
+                    double newDayDays = newTypeDays.Count(d => d.IsFullDay);
+
+                    double deltaHours = newDayHours - oldDayHours;
+                    double deltaDays = newDayDays - oldDayDays;
+
+                    if (Math.Abs(deltaHours) < 1e-6 && Math.Abs(deltaDays) < 1e-6)
+                    {
+                        continue;
+                    }
+
+                    var storedRows = storedForMonth
+                        .Where(a => string.Equals(a.StudentCode, studentCode, StringComparison.Ordinal) && a.AbsenceType == type)
+                        .ToList();
+
+                    bool hadStored = storedRows.Count > 0;
+                    double storedHours = storedRows.Sum(a => a.Hours);
+                    double storedDays = storedRows.Sum(a => a.Days);
+
+                    double newTotalHours;
+                    double newTotalDays;
+
+                    if (hadStored)
+                    {
+                        newTotalHours = Math.Max(0.0, storedHours + deltaHours);
+                        newTotalDays = Math.Max(0.0, storedDays + deltaDays);
+                    }
+                    else
+                    {
+                        newTotalHours = Math.Max(0.0, newDayHours);
+                        newTotalDays = Math.Max(0.0, newDayDays);
+                    }
+
+                    if (newTotalHours <= 0.0 && newTotalDays <= 0.0)
+                    {
+                        monthlyWrites.Add(new MonthlyAbsenceWrite(
+                            studentCode,
+                            canonicalMonth,
+                            type,
+                            Days: 0,
+                            Hours: 0,
+                            IsCleared: true));
+                    }
+                    else
+                    {
+                        monthlyWrites.Add(new MonthlyAbsenceWrite(
+                            studentCode,
+                            canonicalMonth,
+                            type,
+                            Days: newTotalDays,
+                            Hours: newTotalHours,
+                            IsCleared: false));
+                    }
+                }
+            }
+
+            if (monthlyWrites.Count > 0)
+            {
+                await _repo.ApplyMonthlyBatchAsync(year, cycle, monthlyWrites, unitCt).ConfigureAwait(false);
+            }
+
+            if (sessionStatuses is not null)
+            {
+                await _repo.SaveSessionStatusesAsync(
+                    year, cycle, section, absenceDate, sessionStatuses, unitCt).ConfigureAwait(false);
+            }
+
+            return saved;
+        }, ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<ClassSessionStatus>> GetSessionStatusesAsync(
+        string schoolYear, string section, DateOnly sessionDate, CancellationToken ct = default)
+    {
+        string cycle = AccessPolicy.RequireCycle(_actor.Current);
+        return await _repo.GetSessionStatusesAsync(
+            RequireSchoolYear(schoolYear), cycle, section, sessionDate, ct).ConfigureAwait(false);
+    }
+
+    public async Task SaveSessionStatusesAsync(
+        string schoolYear, string section, DateOnly sessionDate, IReadOnlyList<ClassSessionStatus> statuses, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(statuses);
+        string cycle = RequireWriteCycle();
+        string year = RequireSchoolYear(schoolYear);
+
+        await _unit.ExecuteAsync(
+            unitCt => _repo.SaveSessionStatusesAsync(year, cycle, section, sessionDate, statuses, unitCt), ct)
+            .ConfigureAwait(false);
     }
 
     public async Task<BulkAbsenceResultDto> SaveOneAsync(
@@ -388,14 +678,34 @@ public sealed class AbsenceService
             throw new AbsenceValidationException("month: يجب تحديد الشهر (month) أو تاريخ الغياب (absence_date)");
         }
 
-        if (absence.Hours is < 0 or > 24)
+        if (absence.AbsenceDate is not null)
         {
-            throw new AbsenceValidationException("hours: يجب أن تكون بين 0 و 24");
-        }
+            if (!double.IsFinite(absence.Hours) || absence.Hours is < 0 or > 24)
+            {
+                throw new AbsenceValidationException("hours: يجب أن تكون بين 0 و 24");
+            }
 
-        if (absence.Days is < 0 or > 31)
+            if (!double.IsFinite(absence.Days) || absence.Days is < 0 or > 31)
+            {
+                throw new AbsenceValidationException("days: يجب أن تكون بين 0 و 31");
+            }
+        }
+        else
         {
-            throw new AbsenceValidationException("days: يجب أن تكون بين 0 و 31");
+            if (!double.IsFinite(absence.Hours) || absence.Hours is < 0 or > 300)
+            {
+                throw new AbsenceValidationException("hours: يجب أن تكون بين 0 و 300");
+            }
+
+            if (!double.IsFinite(absence.Days) || absence.Days is < 0 or > 31)
+            {
+                throw new AbsenceValidationException("days: يجب أن تكون بين 0 و 31");
+            }
+
+            if (Math.Abs(absence.Days * 2 - Math.Round(absence.Days * 2)) > 1e-6)
+            {
+                throw new AbsenceValidationException("days: يجب أن تكون بمضاعفات 0.5");
+            }
         }
     }
 

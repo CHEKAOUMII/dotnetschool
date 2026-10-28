@@ -11,6 +11,7 @@ using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Services;
 using Pencil2.Application.Teachers;
+using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Teachers;
 
 namespace Pencil2.App.Teachers;
@@ -30,6 +31,20 @@ public sealed record TeacherAffiliationRow(
         _ => Source.ToString(),
     };
 }
+
+/// <summary>One assignment row as shown in the detail drawer.</summary>
+public sealed record TeacherAssignmentRow(
+    AssignmentReviewRow Source,
+    string Cycle,
+    string LevelSection,
+    string Subject,
+    string SourceLabel,
+    string ConfidenceLabel,
+    bool IsReviewRequired,
+    bool IsActive);
+
+/// <summary>One label/value row of a drawer info section.</summary>
+public sealed record TeacherInfoRow(string Label, string Value);
 
 public sealed class TeacherDetailViewModel : PageViewModel
 {
@@ -57,6 +72,15 @@ public sealed class TeacherDetailViewModel : PageViewModel
     private string _initials = string.Empty;
     private string _affiliationCycleCode = string.Empty;
     private string? _affiliationNote;
+    private IReadOnlyList<TeacherInfoRow> _personalInfo = [];
+    private IReadOnlyList<TeacherInfoRow> _professionalInfo = [];
+    private IReadOnlyList<TeacherInfoRow> _administrativeInfo = [];
+    private readonly AssignmentReviewService? _assignmentReview;
+    private readonly IAsyncRelayCommand<TeacherAssignmentRow> _confirmAssignmentCommand;
+    private readonly IAsyncRelayCommand<TeacherAssignmentRow> _rejectAssignmentCommand;
+    private readonly IAsyncRelayCommand<TeacherAssignmentRow> _moveAssignmentCommand;
+    private IReadOnlyList<TeacherAssignmentRow> _assignmentRows = [];
+    private string _moveCycleCode = string.Empty;
 
     public TeacherDetailViewModel(
         TeacherService teachers,
@@ -64,7 +88,8 @@ public sealed class TeacherDetailViewModel : PageViewModel
         IAffiliationRepository affiliations,
         AffiliationService affiliationService,
         ICommandErrorSink errors,
-        IMessageService? messages = null)
+        IMessageService? messages = null,
+        AssignmentReviewService? assignmentReview = null)
         : base(errors)
     {
         _teachers = teachers;
@@ -72,6 +97,7 @@ public sealed class TeacherDetailViewModel : PageViewModel
         _affiliations = affiliations;
         _affiliationService = affiliationService;
         _messages = messages;
+        _assignmentReview = assignmentReview;
         CloseCommand = GuardedSyncCommand(Close);
         _deleteCommand = GuardedCommand(ct => DeleteTeacherAsync(ct), () => !IsBusy && HasTeacher);
         DeleteCommand = _deleteCommand;
@@ -83,6 +109,18 @@ public sealed class TeacherDetailViewModel : PageViewModel
             (parameter, ct) => RemoveAffiliationAsync(parameter as string ?? string.Empty, ct),
             parameter => !IsBusy && HasTeacher && !string.IsNullOrWhiteSpace(parameter as string));
         RemoveAffiliationCommand = _removeAffiliationCommand;
+        _confirmAssignmentCommand = GuardedCommand<TeacherAssignmentRow>(
+            (row, ct) => ReviewAssignmentAsync(row, "confirmed", ct),
+            row => CanReviewAssignments && row is not null);
+        ConfirmAssignmentCommand = _confirmAssignmentCommand;
+        _rejectAssignmentCommand = GuardedCommand<TeacherAssignmentRow>(
+            (row, ct) => ReviewAssignmentAsync(row, "rejected", ct),
+            row => CanReviewAssignments && row is not null);
+        RejectAssignmentCommand = _rejectAssignmentCommand;
+        _moveAssignmentCommand = GuardedCommand<TeacherAssignmentRow>(
+            (row, ct) => ReviewAssignmentAsync(row, "confirmed", ct, MoveCycleCode),
+            row => CanReviewAssignments && row is not null && !string.IsNullOrWhiteSpace(MoveCycleCode));
+        MoveAssignmentCommand = _moveAssignmentCommand;
     }
 
     /// <summary>Raised after a successful delete so the host list can refresh.</summary>
@@ -99,21 +137,56 @@ public sealed class TeacherDetailViewModel : PageViewModel
 
     public ICommand RemoveAffiliationCommand { get; }
 
+    public ICommand ConfirmAssignmentCommand { get; }
+
+    public ICommand RejectAssignmentCommand { get; }
+
+    public ICommand MoveAssignmentCommand { get; }
+
+    /// <summary>Managers can see/act on review_required assignments.</summary>
+    public bool CanReviewAssignments => _assignmentReview?.CanReview == true;
+
+    public IReadOnlyList<TeacherAssignmentRow> AssignmentRows
+    {
+        get => _assignmentRows;
+        private set => SetProperty(ref _assignmentRows, value);
+    }
+
+    /// <summary>Target cycle for the «move to cycle» action.</summary>
+    public string MoveCycleCode
+    {
+        get => _moveCycleCode;
+        set
+        {
+            if (SetProperty(ref _moveCycleCode, value ?? string.Empty))
+            {
+                _moveAssignmentCommand.NotifyCanExecuteChanged();
+            }
+        }
+    }
+
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
-        if (e.PropertyName is null or nameof(IsBusy) or nameof(HasTeacher) or nameof(AffiliationCycleCode))
+        if (e.PropertyName is null or nameof(IsBusy) or nameof(HasTeacher) or nameof(AffiliationCycleCode)
+            or nameof(CanReviewAssignments) or nameof(MoveCycleCode))
         {
             _deleteCommand.NotifyCanExecuteChanged();
             _addAffiliationCommand.NotifyCanExecuteChanged();
             _removeAffiliationCommand.NotifyCanExecuteChanged();
+            _confirmAssignmentCommand.NotifyCanExecuteChanged();
+            _rejectAssignmentCommand.NotifyCanExecuteChanged();
+            _moveAssignmentCommand.NotifyCanExecuteChanged();
         }
     }
 
     public bool IsOpen
     {
         get => _isOpen;
-        private set => SetProperty(ref _isOpen, value);
+        // Public: the DetailDrawer binds IsOpen TwoWay by default and writes false back
+        // when the user closes it (scrim, Esc, close button). A private setter crashes
+        // the binding at runtime.
+        set => SetProperty(ref _isOpen, value);
     }
 
     public bool HasTeacher
@@ -197,6 +270,25 @@ public sealed class TeacherDetailViewModel : PageViewModel
 
     public List<TeacherAffiliationRow> AffiliationRows { get; private set; } = [];
 
+    /// <summary>Administrative / professional / personal drawer sections (legacy detail panel).</summary>
+    public IReadOnlyList<TeacherInfoRow> PersonalInfo
+    {
+        get => _personalInfo;
+        private set => SetProperty(ref _personalInfo, value);
+    }
+
+    public IReadOnlyList<TeacherInfoRow> ProfessionalInfo
+    {
+        get => _professionalInfo;
+        private set => SetProperty(ref _professionalInfo, value);
+    }
+
+    public IReadOnlyList<TeacherInfoRow> AdministrativeInfo
+    {
+        get => _administrativeInfo;
+        private set => SetProperty(ref _administrativeInfo, value);
+    }
+
     public string AffiliationCycleCode
     {
         get => _affiliationCycleCode;
@@ -236,6 +328,36 @@ public sealed class TeacherDetailViewModel : PageViewModel
         FunctionCode = teacher.FunctionCode;
         Phone = teacher.Phone;
         Email = teacher.Email;
+        PersonalInfo =
+        [
+            new("الجنس", Text(teacher.Gender)),
+            new("تاريخ الازدياد", Text(teacher.BirthDate)),
+            new("مكان الازدياد", Text(teacher.BirthPlace)),
+            new("رقم البطاقة الوطنية", Text(teacher.Cin)),
+            new("الوضعية العائلية", Text(teacher.MaritalStatus)),
+            new("العنوان", Text(teacher.Address)),
+            new("تاريخ التوظيف", Text(teacher.HireDate)),
+        ];
+        ProfessionalInfo =
+        [
+            new("الاسم بالفرنسية", Text(teacher.FullNameFr)),
+            new("الإطار", Text(teacher.Cadre)),
+            new("الدرجة", Text(teacher.Grade)),
+            new("الرتبة", teacher.Echelon is { } echelon
+                ? echelon.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                : "—"),
+            new("المهمة", Text(teacher.FunctionTitle)),
+            new("التخصص", Text(teacher.SpecialtySubject)),
+        ];
+        AdministrativeInfo =
+        [
+            new("المصدر", TeacherSourceLabel(teacher.Source)),
+            new("فائض", teacher.IsSurplus ? "نعم" : "لا"),
+            new("مكلّف", teacher.IsAssigned ? "نعم" : "لا"),
+            new("الوضعية", Text(teacher.Statut)),
+            new("المنصب", Text(teacher.Position)),
+            new("نشط", teacher.Active ? "نعم" : "لا"),
+        ];
         ScopeLabel = scope.ScopeType == TeacherScopeType.TeachingAssignment
             ? "مكلّف"
             : "مشترك على مستوى المؤسسة";
@@ -248,12 +370,99 @@ public sealed class TeacherDetailViewModel : PageViewModel
                 a.Source == AffiliationSource.Manual))
             .ToList();
         OnPropertyChanged(nameof(AffiliationRows));
+        await LoadAssignmentRowsAsync(teacher.Id, teacher.SchoolYear, ct).ConfigureAwait(true);
         HasTeacher = true;
         IsOpen = true;
         return true;
     }
 
+    private async Task LoadAssignmentRowsAsync(int teacherId, string schoolYear, CancellationToken ct)
+    {
+        if (_assignmentReview is null)
+        {
+            AssignmentRows = [];
+            return;
+        }
+
+        IReadOnlyList<AssignmentReviewRow> rows =
+            await _assignmentReview.GetForTeacherAsync(teacherId, schoolYear, ct).ConfigureAwait(true);
+        AssignmentRows = rows
+            .Select(row => new TeacherAssignmentRow(
+                row,
+                row.Assignment.CycleCode,
+                $"{row.Assignment.LevelCode} {row.Assignment.Section}".Trim() is { Length: > 0 } levelSection
+                    ? levelSection
+                    : "—",
+                !string.IsNullOrWhiteSpace(row.Assignment.SubjectLabel)
+                    ? row.Assignment.SubjectLabel!
+                    : !string.IsNullOrWhiteSpace(row.Assignment.SubjectCode)
+                        ? row.Assignment.SubjectCode!
+                        : "—",
+                AssignmentSourceLabel(row.Assignment.Source),
+                ConfidenceLabel(row.Assignment.Confidence),
+                string.Equals(
+                    row.Assignment.Confidence, AssignmentConfidence.ReviewRequired, StringComparison.Ordinal),
+                row.Assignment.IsActive))
+            .ToList();
+        if (MoveCycleCode.Length == 0 && AssignmentRows.Count > 0)
+        {
+            MoveCycleCode = AssignmentRows[0].Cycle;
+        }
+    }
+
+    private async Task ReviewAssignmentAsync(
+        TeacherAssignmentRow? row, string confidence, CancellationToken ct, string? targetCycle = null)
+    {
+        if (_assignmentReview is null || row is null)
+        {
+            return;
+        }
+
+        using IDisposable busy = BeginBusy();
+        AssignmentReviewResult result = await _assignmentReview.ReviewAsync(
+            new AssignmentDecisionRequest(row.Source.Assignment.Id, confidence, targetCycle), ct)
+            .ConfigureAwait(true);
+        if (result.Error is not null)
+        {
+            StatusMessage = result.Error;
+            _messages?.Toast(result.Error, MessageSeverity.Error);
+            return;
+        }
+
+        StatusMessage = "تم تحديث التعيين";
+        _messages?.Toast("تم تحديث التعيين", MessageSeverity.Success);
+        await LoadAssignmentRowsAsync(TeacherId, SchoolYear, ct).ConfigureAwait(true);
+    }
+
+    private static string AssignmentSourceLabel(string? source) => source switch
+    {
+        "agent_xml" => "الوزارة",
+        "grades_import" => "النقط",
+        "fet" => "FET",
+        "manual" => "يدوي",
+        _ => string.IsNullOrWhiteSpace(source) ? "—" : source,
+    };
+
+    private static string ConfidenceLabel(string? confidence) => confidence switch
+    {
+        AssignmentConfidence.Confirmed => "مؤكد",
+        AssignmentConfidence.ReviewRequired => "يحتاج مراجعة",
+        AssignmentConfidence.Rejected => "مرفوض",
+        _ => confidence ?? "—",
+    };
+
     public void Close() => IsOpen = false;
+
+    private static string Text(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? "—" : value.Trim();
+
+    private static string TeacherSourceLabel(string? source) => source switch
+    {
+        "agent_xml" => "الوزارة",
+        "fet" => "FET",
+        "manual" => "يدوي",
+        _ => Text(source),
+    };
 
     public void RequestEdit()
     {
@@ -280,8 +489,7 @@ public sealed class TeacherDetailViewModel : PageViewModel
 
         using IDisposable busy = BeginBusy();
         int id = TeacherId;
-        var failure = await Task.Run(() => _teachers.Delete(id, ct), ct)
-            .ConfigureAwait(true);
+        var failure = await _teachers.DeleteAsync(id, ct).ConfigureAwait(true);
         if (failure is not null)
         {
             StatusMessage = failure.Message;

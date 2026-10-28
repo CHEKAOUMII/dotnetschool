@@ -47,11 +47,13 @@ public sealed class CompensationServiceTests
 
         public Dictionary<string, IReadOnlyList<StaffLesson>> LessonsByKey { get; } = new();
 
-        public Task<bool> HasTimetableDataAsync(string schoolYear, CancellationToken ct = default) =>
+        public Task<bool> HasTimetableDataAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
             Task.FromResult(HasData);
 
         public Task<IReadOnlyList<StaffLesson>> GetTeacherLessonsAsync(
-            int? teacherId, string teacherName, string schoolYear, CancellationToken ct = default)
+            int? teacherId, string teacherName, string schoolYear, string cycleCode,
+            CancellationToken ct = default)
         {
             if (!HasData)
             {

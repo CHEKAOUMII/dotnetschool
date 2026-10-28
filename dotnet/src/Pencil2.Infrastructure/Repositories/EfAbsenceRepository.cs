@@ -63,6 +63,34 @@ public sealed class EfAbsenceRepository : IAbsenceRepository
         return await WithStudentsAsync(context, rows, schoolYear, cycleCode, ct).ConfigureAwait(false);
     }
 
+    public async Task<IReadOnlyList<AbsenceDto>> GetByStudentCodesAsync(
+        IReadOnlyList<string> studentCodes, string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(studentCodes);
+        if (studentCodes.Count == 0)
+        {
+            return [];
+        }
+
+        string[] distinctCodes = studentCodes.Where(c => !string.IsNullOrWhiteSpace(c)).Distinct(StringComparer.Ordinal).ToArray();
+        if (distinctCodes.Length == 0)
+        {
+            return [];
+        }
+
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        List<Absence> rows = [];
+        foreach (string[] chunk in distinctCodes.Chunk(500))
+        {
+            rows.AddRange(await Base(context, schoolYear, cycleCode)
+                .Where(a => chunk.Contains(a.StudentCode))
+                .ToListAsync(ct).ConfigureAwait(false));
+        }
+
+        return await WithStudentsAsync(context, rows, schoolYear, cycleCode, ct).ConfigureAwait(false);
+    }
+
     public async Task<IReadOnlyList<AbsenceDto>> GetBySectionAsync(
         string section, string schoolYear, string cycleCode, CancellationToken ct = default)
     {
@@ -94,21 +122,42 @@ public sealed class EfAbsenceRepository : IAbsenceRepository
         row.StudentId = owner.Id;
         row.StudentCode = owner.Code;
         row.CycleCode = owner.CycleCode;
-        Absence? existing = await context.Absences.FirstOrDefaultAsync(a =>
-            a.StudentCode == row.StudentCode && a.Month == row.Month &&
-            a.SchoolYear == row.SchoolYear && a.AbsenceType == row.AbsenceType, ct).ConfigureAwait(false);
-        if (existing != null)
+        string canonicalMonth = AbsenceMonth.Canonicalize(row.Month);
+        row.Month = canonicalMonth;
+
+        List<Absence> matches = await context.Absences.Where(a =>
+            a.StudentCode == row.StudentCode &&
+            a.SchoolYear == row.SchoolYear &&
+            a.AbsenceType == row.AbsenceType).ToListAsync(ct).ConfigureAwait(false);
+
+        var existingMatches = matches.Where(a =>
+            string.Equals(AbsenceMonth.Canonicalize(a.Month), canonicalMonth, StringComparison.Ordinal)).ToList();
+
+        if (existingMatches.Count > 0)
         {
-            if (!string.Equals(existing.CycleCode, row.CycleCode, StringComparison.Ordinal))
+            Absence primary = existingMatches.FirstOrDefault(m =>
+                string.Equals(m.Month, canonicalMonth, StringComparison.Ordinal)) ?? existingMatches[0];
+            if (!string.Equals(primary.CycleCode, row.CycleCode, StringComparison.Ordinal))
             {
                 return 0;
             }
 
-            existing.StudentId = row.StudentId;
-            existing.AbsenceDate = row.AbsenceDate;
-            existing.Hours = row.Hours;
-            existing.Days = row.Days;
-            existing.Reason = row.Reason;
+            primary.StudentId = row.StudentId;
+            primary.Month = canonicalMonth;
+            primary.AbsenceDate = row.AbsenceDate;
+            primary.Hours = row.Hours;
+            primary.Days = row.Days;
+            primary.Reason = row.Reason;
+
+            DateTime now = context.UtcNow;
+            foreach (Absence other in existingMatches)
+            {
+                if (!ReferenceEquals(other, primary))
+                {
+                    other.DeletedAt = now;
+                }
+            }
+
             await context.SaveChangesAsync(ct).ConfigureAwait(false);
             return 1;
         }
@@ -147,7 +196,7 @@ public sealed class EfAbsenceRepository : IAbsenceRepository
             .GroupBy(s => (s.Code, s.SchoolYear))
             .ToDictionary(g => g.Key, g => g.First());
 
-        Dictionary<AbsenceKey, Absence> existingByKey = new();
+        Dictionary<AbsenceKey, List<Absence>> existingByKey = new();
         foreach (string[] chunk in codes.Chunk(500))
         {
             List<Absence> existing = await context.Absences
@@ -155,9 +204,17 @@ public sealed class EfAbsenceRepository : IAbsenceRepository
                 .ToListAsync(ct).ConfigureAwait(false);
             foreach (Absence row in existing)
             {
-                existingByKey[KeyOf(row)] = row;
+                AbsenceKey key = KeyOf(row);
+                if (!existingByKey.TryGetValue(key, out var list))
+                {
+                    list = new List<Absence>();
+                    existingByKey[key] = list;
+                }
+                list.Add(row);
             }
         }
+
+        DateTime now = context.UtcNow;
 
         for (int i = 0; i < rows.Count; i++)
         {
@@ -178,25 +235,40 @@ public sealed class EfAbsenceRepository : IAbsenceRepository
             row.StudentId = owner.Id;
             row.StudentCode = owner.Code;
             row.CycleCode = owner.CycleCode;
+            string canonicalMonth = AbsenceMonth.Canonicalize(row.Month);
+            row.Month = canonicalMonth;
             AbsenceKey key = KeyOf(row);
-            if (existingByKey.TryGetValue(key, out Absence? existing))
+            if (existingByKey.TryGetValue(key, out List<Absence>? matching) && matching.Count > 0)
             {
-                if (!string.Equals(existing.CycleCode, row.CycleCode, StringComparison.Ordinal))
+                Absence primary = matching.FirstOrDefault(m =>
+                    string.Equals(m.Month, canonicalMonth, StringComparison.Ordinal)) ?? matching[0];
+                if (!string.Equals(primary.CycleCode, row.CycleCode, StringComparison.Ordinal))
                 {
                     applied[i] = false;
                     continue;
                 }
 
-                existing.StudentId = row.StudentId;
-                existing.AbsenceDate = row.AbsenceDate;
-                existing.Hours = row.Hours;
-                existing.Days = row.Days;
-                existing.Reason = row.Reason;
+                primary.StudentId = row.StudentId;
+                primary.Month = canonicalMonth;
+                primary.AbsenceDate = row.AbsenceDate;
+                primary.Hours = row.Hours;
+                primary.Days = row.Days;
+                primary.Reason = row.Reason;
+
+                foreach (Absence other in matching)
+                {
+                    if (!ReferenceEquals(other, primary))
+                    {
+                        other.DeletedAt = now;
+                    }
+                }
+                matching.Clear();
+                matching.Add(primary);
             }
             else
             {
                 context.Absences.Add(row);
-                existingByKey[key] = row;
+                existingByKey[key] = [row];
             }
 
             applied[i] = true;
@@ -214,7 +286,7 @@ public sealed class EfAbsenceRepository : IAbsenceRepository
         string StudentCode, string Month, string SchoolYear, AbsenceType AbsenceType);
 
     private static AbsenceKey KeyOf(Absence row) =>
-        new(row.StudentCode, row.Month, row.SchoolYear, row.AbsenceType);
+        new(row.StudentCode, AbsenceMonth.Canonicalize(row.Month), row.SchoolYear, row.AbsenceType);
 
     public async Task<int> DeleteByIdAsync(long id, string cycleCode, CancellationToken ct = default)
     {
@@ -247,6 +319,17 @@ public sealed class EfAbsenceRepository : IAbsenceRepository
             .OrderBy(a => a.StudentCode).ThenBy(a => a.Month)
             .ToListAsync(ct).ConfigureAwait(false);
         context.Absences.RemoveRange(rows);
+
+        List<AbsenceDay> days = await context.AbsenceDays
+            .Where(d => d.SchoolYear == schoolYear && d.CycleCode == cycleCode)
+            .ToListAsync(ct).ConfigureAwait(false);
+        context.AbsenceDays.RemoveRange(days);
+
+        List<ClassSessionStatus> statuses = await context.ClassSessionStatuses
+            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode)
+            .ToListAsync(ct).ConfigureAwait(false);
+        context.ClassSessionStatuses.RemoveRange(statuses);
+
         await context.SaveChangesAsync(ct).ConfigureAwait(false);
         return rows.Count;
     }
@@ -333,6 +416,441 @@ public sealed class EfAbsenceRepository : IAbsenceRepository
                 a.StudentCode, a.Month, AbsenceTypeText.ToText(a.AbsenceType)))
             .Distinct()
             .ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<MonthlyAbsenceImportResult> ApplyMonthlyBatchAsync(
+        string schoolYear, string cycleCode, IReadOnlyList<MonthlyAbsenceWrite> writes, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(writes);
+        if (writes.Count == 0)
+        {
+            return new MonthlyAbsenceImportResult(0, 0, 0);
+        }
+
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+
+        string[] codes = writes.Select(r => (r.StudentCode ?? string.Empty).Trim())
+            .Where(c => c.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
+
+        List<Student> students = new(codes.Length);
+        foreach (string[] chunk in codes.Chunk(500))
+        {
+            students.AddRange(await context.Students.AsNoTracking()
+                .Where(s => s.SchoolYear == schoolYear && chunk.Contains(s.Code))
+                .ToListAsync(ct).ConfigureAwait(false));
+        }
+
+        Dictionary<string, Student> owners = students
+            .GroupBy(s => s.Code, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+
+        Dictionary<AbsenceKey, List<Absence>> existingByKey = new();
+        foreach (string[] chunk in codes.Chunk(500))
+        {
+            List<Absence> existing = await context.Absences
+                .Where(a => a.SchoolYear == schoolYear && chunk.Contains(a.StudentCode))
+                .ToListAsync(ct).ConfigureAwait(false);
+            foreach (Absence row in existing)
+            {
+                AbsenceKey key = KeyOf(row);
+                if (!existingByKey.TryGetValue(key, out var list))
+                {
+                    list = new List<Absence>();
+                    existingByKey[key] = list;
+                }
+                list.Add(row);
+            }
+        }
+
+        int applied = 0;
+        int cleared = 0;
+        int skipped = 0;
+
+        DateTime now = context.UtcNow;
+
+        foreach (MonthlyAbsenceWrite write in writes)
+        {
+            string code = (write.StudentCode ?? string.Empty).Trim();
+            if (code.Length == 0 || !owners.TryGetValue(code, out Student? owner))
+            {
+                skipped++;
+                continue;
+            }
+
+            if (!string.Equals(owner.CycleCode, cycleCode, StringComparison.Ordinal))
+            {
+                skipped++;
+                continue;
+            }
+
+            string canonicalMonth = AbsenceMonth.Canonicalize(write.Month);
+            AbsenceKey key = new(owner.Code, canonicalMonth, schoolYear, write.AbsenceType);
+            existingByKey.TryGetValue(key, out List<Absence>? matching);
+
+            if (matching != null && matching.Count > 0 && !string.Equals(matching[0].CycleCode, cycleCode, StringComparison.Ordinal))
+            {
+                skipped++;
+                continue;
+            }
+
+            if (write.IsCleared || (write.Days == 0 && write.Hours == 0))
+            {
+                if (matching != null && matching.Count > 0)
+                {
+                    foreach (Absence row in matching)
+                    {
+                        row.DeletedAt = now;
+                    }
+                    existingByKey.Remove(key);
+                    cleared++;
+                }
+            }
+            else
+            {
+                if (matching != null && matching.Count > 0)
+                {
+                    Absence primary = matching.FirstOrDefault(m =>
+                        string.Equals(m.Month, canonicalMonth, StringComparison.Ordinal)) ?? matching[0];
+                    primary.StudentId = owner.Id;
+                    primary.StudentCode = owner.Code;
+                    primary.CycleCode = owner.CycleCode;
+                    primary.Days = write.Days;
+                    primary.Hours = write.Hours;
+                    primary.Month = canonicalMonth;
+                    primary.AbsenceDate = null;
+                    primary.Reason = null;
+
+                    foreach (Absence other in matching)
+                    {
+                        if (!ReferenceEquals(other, primary))
+                        {
+                            other.DeletedAt = now;
+                        }
+                    }
+                    matching.Clear();
+                    matching.Add(primary);
+                }
+                else
+                {
+                    Absence newRow = new()
+                    {
+                        StudentId = owner.Id,
+                        StudentCode = owner.Code,
+                        CycleCode = owner.CycleCode,
+                        SchoolYear = schoolYear,
+                        Month = canonicalMonth,
+                        AbsenceType = write.AbsenceType,
+                        Days = write.Days,
+                        Hours = write.Hours,
+                        AbsenceDate = null,
+                        Reason = null,
+                    };
+                    context.Absences.Add(newRow);
+                    existingByKey[key] = [newRow];
+                }
+
+                applied++;
+            }
+        }
+
+        if (applied > 0 || cleared > 0)
+        {
+            await context.SaveChangesAsync(ct).ConfigureAwait(false);
+        }
+
+        return new MonthlyAbsenceImportResult(applied, cleared, skipped);
+    }
+
+    public async Task<int> CountAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        return await lease.Context.Absences
+            .Where(a => a.SchoolYear == schoolYear && a.CycleCode == cycleCode)
+            .CountAsync(ct)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<AbsenceDay>> ListDaysAsync(
+        string schoolYear, string cycleCode, string? section, DateOnly? targetDate, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+
+        IQueryable<AbsenceDay> query = context.AbsenceDays
+            .AsNoTracking()
+            .Where(d => d.SchoolYear == schoolYear && d.CycleCode == cycleCode);
+
+        if (targetDate.HasValue)
+        {
+            query = query.Where(d => d.AbsenceDate == targetDate.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(section))
+        {
+            var studentCodes = context.Students
+                .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode && s.Section == section)
+                .Select(s => s.Code);
+            query = query.Where(d => studentCodes.Contains(d.StudentCode));
+        }
+
+        return await query
+            .OrderBy(d => d.AbsenceDate)
+            .ThenBy(d => d.StudentCode)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<AbsenceDay>> GetDaysByStudentCodeAsync(
+        string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(studentCode))
+        {
+            return [];
+        }
+
+        await using DbContextLease lease = _db.Lease();
+        return await lease.Context.AbsenceDays
+            .AsNoTracking()
+            .Where(d => d.StudentCode == studentCode && d.SchoolYear == schoolYear && d.CycleCode == cycleCode)
+            .OrderBy(d => d.AbsenceDate)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<AbsenceDay>> GetDaysByStudentCodesAsync(
+        IReadOnlyList<string> studentCodes, string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(studentCodes);
+        if (studentCodes.Count == 0)
+        {
+            return [];
+        }
+
+        string[] distinctCodes = studentCodes.Where(c => !string.IsNullOrWhiteSpace(c)).Distinct(StringComparer.Ordinal).ToArray();
+        if (distinctCodes.Length == 0)
+        {
+            return [];
+        }
+
+        await using DbContextLease lease = _db.Lease();
+        List<AbsenceDay> rows = [];
+        foreach (string[] chunk in distinctCodes.Chunk(500))
+        {
+            rows.AddRange(await lease.Context.AbsenceDays
+                .AsNoTracking()
+                .Where(d => chunk.Contains(d.StudentCode) && d.SchoolYear == schoolYear && d.CycleCode == cycleCode)
+                .OrderBy(d => d.AbsenceDate)
+                .ToListAsync(ct)
+                .ConfigureAwait(false));
+        }
+
+        return rows;
+    }
+
+    public async Task<int> SaveDailyAbsencesAsync(
+        string schoolYear, string cycleCode, string section, DateOnly absenceDate,
+        IReadOnlyList<AbsenceDay> dayRows, IReadOnlyList<string> deleteStudentCodes, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(dayRows);
+        ArgumentNullException.ThrowIfNull(deleteStudentCodes);
+
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+
+        string[] codes = dayRows.Select(r => (r.StudentCode ?? string.Empty).Trim())
+            .Where(c => c.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
+
+        List<Student> students = new(codes.Length);
+        foreach (string[] chunk in codes.Chunk(500))
+        {
+            students.AddRange(await context.Students.AsNoTracking()
+                .Where(s => s.SchoolYear == schoolYear && chunk.Contains(s.Code))
+                .ToListAsync(ct).ConfigureAwait(false));
+        }
+
+        Dictionary<string, Student> owners = students
+            .GroupBy(s => s.Code, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+
+        int affectedCount = 0;
+        DateTime now = context.UtcNow;
+
+        if (deleteStudentCodes.Count > 0)
+        {
+            var toDelete = await context.AbsenceDays
+                .Where(d => d.SchoolYear == schoolYear && d.CycleCode == cycleCode && d.AbsenceDate == absenceDate && deleteStudentCodes.Contains(d.StudentCode))
+                .ToListAsync(ct).ConfigureAwait(false);
+
+            foreach (AbsenceDay row in toDelete)
+            {
+                row.DeletedAt = now;
+                affectedCount++;
+            }
+        }
+
+        List<AbsenceDay> existingDays = new();
+        foreach (string[] chunk in codes.Chunk(500))
+        {
+            existingDays.AddRange(await context.AbsenceDays
+                .Where(d => d.SchoolYear == schoolYear && d.AbsenceDate == absenceDate && chunk.Contains(d.StudentCode))
+                .ToListAsync(ct).ConfigureAwait(false));
+        }
+
+        Dictionary<string, AbsenceDay> existingByCode = existingDays
+            .GroupBy(d => d.StudentCode, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+
+        foreach (AbsenceDay row in dayRows)
+        {
+            string code = (row.StudentCode ?? string.Empty).Trim();
+            if (code.Length == 0 || !owners.TryGetValue(code, out Student? owner))
+            {
+                continue;
+            }
+
+            if (!string.Equals(owner.CycleCode, cycleCode, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (existingByCode.TryGetValue(code, out AbsenceDay? existing))
+            {
+                if (!string.Equals(existing.CycleCode, cycleCode, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                existing.StudentId = owner.Id;
+                existing.IsFullDay = row.IsFullDay;
+                existing.Slots = row.Slots ?? string.Empty;
+                existing.Hours = row.Hours;
+                existing.AbsenceType = row.AbsenceType;
+                existing.Reason = row.Reason;
+                existing.Source = string.IsNullOrEmpty(row.Source) ? "manual" : row.Source;
+            }
+            else
+            {
+                row.StudentId = owner.Id;
+                row.StudentCode = owner.Code;
+                row.CycleCode = owner.CycleCode;
+                row.SchoolYear = schoolYear;
+                row.AbsenceDate = absenceDate;
+                if (string.IsNullOrEmpty(row.Source))
+                {
+                    row.Source = "manual";
+                }
+
+                row.Slots ??= string.Empty;
+                context.AbsenceDays.Add(row);
+                existingByCode[code] = row;
+            }
+
+            affectedCount++;
+        }
+
+        if (affectedCount > 0)
+        {
+            await context.SaveChangesAsync(ct).ConfigureAwait(false);
+        }
+
+        return affectedCount;
+    }
+
+    public async Task<IReadOnlyList<ClassSessionStatus>> GetSessionStatusesAsync(
+        string schoolYear, string cycleCode, string section, DateOnly sessionDate, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        return await lease.Context.ClassSessionStatuses
+            .AsNoTracking()
+            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode && s.Section == section && s.SessionDate == sessionDate)
+            .OrderBy(s => s.Slot)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+    }
+
+    public async Task SaveSessionStatusesAsync(
+        string schoolYear, string cycleCode, string section, DateOnly sessionDate,
+        IReadOnlyList<ClassSessionStatus> statuses, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(statuses);
+
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+
+        List<ClassSessionStatus> existing = await context.ClassSessionStatuses
+            .IgnoreQueryFilters()
+            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode && s.Section == section && s.SessionDate == sessionDate)
+            .ToListAsync(ct).ConfigureAwait(false);
+
+        Dictionary<string, ClassSessionStatus> existingBySlot = existing
+            .GroupBy(s => s.Slot, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+
+        DateTime now = context.UtcNow;
+        bool changed = false;
+        HashSet<string> desiredSlots = new(StringComparer.Ordinal);
+
+        foreach (ClassSessionStatus item in statuses)
+        {
+            string slot = (item.Slot ?? string.Empty).Trim();
+            if (slot.Length == 0)
+            {
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(item.Status) || item.DeletedAt.HasValue)
+            {
+                continue;
+            }
+
+            desiredSlots.Add(slot);
+
+            if (existingBySlot.TryGetValue(slot, out ClassSessionStatus? current))
+            {
+                if (current.DeletedAt.HasValue)
+                {
+                    current.DeletedAt = null;
+                    current.Status = item.Status;
+                    changed = true;
+                }
+                else if (!string.Equals(current.Status, item.Status, StringComparison.Ordinal))
+                {
+                    current.Status = item.Status;
+                    changed = true;
+                }
+            }
+            else
+            {
+                ClassSessionStatus newStatus = new()
+                {
+                    Section = section,
+                    SessionDate = sessionDate,
+                    Slot = slot,
+                    Status = item.Status,
+                    SchoolYear = schoolYear,
+                    CycleCode = cycleCode,
+                };
+                context.ClassSessionStatuses.Add(newStatus);
+                existingBySlot[slot] = newStatus;
+                changed = true;
+            }
+        }
+
+        foreach (ClassSessionStatus current in existing)
+        {
+            if (current.DeletedAt == null && !desiredSlots.Contains(current.Slot))
+            {
+                current.DeletedAt = now;
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            await context.SaveChangesAsync(ct).ConfigureAwait(false);
+        }
     }
 
     private static IQueryable<Absence> Base(

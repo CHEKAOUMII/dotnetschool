@@ -11,4 +11,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Update="ImportCenter\Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

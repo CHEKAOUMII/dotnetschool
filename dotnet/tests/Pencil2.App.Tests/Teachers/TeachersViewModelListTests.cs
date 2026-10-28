@@ -1,10 +1,16 @@
 using Microsoft.Extensions.Time.Testing;
 using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Navigation;
+using Pencil2.App.Services;
 using Pencil2.App.Teachers;
 using Pencil2.App.Tests.TestDoubles;
 using Pencil2.Application.Data;
+using Pencil2.Application.Grades;
 using Pencil2.Application.Teachers;
+using Pencil2.Domain.Grading;
+using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Teachers;
+using CommunityToolkit.Mvvm.Input;
 using Xunit;
 
 namespace Pencil2.App.Tests.Teachers;
@@ -89,16 +95,31 @@ public sealed class TeachersViewModelListTests
             IsSurplus = surplus
         };
 
+    private sealed class FakeTeacherPrinter : ITeacherListPrintService
+    {
+        public List<TeacherPrintRequest> Requests { get; } = [];
+
+        public Task PrintAsync(TeacherPrintRequest request, CancellationToken ct = default)
+        {
+            Requests.Add(request);
+            return Task.CompletedTask;
+        }
+    }
+
     private static TeachersViewModel CreateViewModel(
         IReadOnlyList<Teacher> teachers,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        INavigationService? navigation = null,
+        ITeacherListPrintService? printer = null,
+        AssignmentReviewService? review = null)
     {
         var service = new TeacherService(
             new FakeTeacherRepository(teachers), TestActorProvider.Admin());
         var affiliations = new AffiliationService(
             new FakeAffiliationRepository(), TestActorProvider.Admin(), new StubUnitOfWork());
         return new TeachersViewModel(
-            service, affiliations, new RecordingErrorSink(), timeProvider: timeProvider)
+            service, affiliations, new RecordingErrorSink(), timeProvider: timeProvider,
+            navigation: navigation, printer: printer, assignmentReview: review)
         {
             SchoolYear = "2025/2026",
         };
@@ -355,5 +376,162 @@ public sealed class TeachersViewModelListTests
             throw new NotImplementedException();
         public int SoftDeleteByYear(string schoolYear, CancellationToken ct = default) =>
             throw new NotImplementedException();
+    }
+
+    private sealed class SuggestionRepository : IAssignmentReviewRepository
+    {
+        public List<TeacherTeachingAssignment> Suggestions { get; } = [];
+
+        public Task<IReadOnlyList<AssignmentReviewRow>> ListForTeacherAsync(
+            int teacherId, string schoolYear, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<AssignmentReviewRow>>([]);
+
+        public Task<IReadOnlyList<AssignmentReviewRow>> ListReviewQueueAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<AssignmentReviewRow>>([]);
+
+        public Task<AssignmentReviewRow?> FindAsync(int id, CancellationToken ct = default) =>
+            Task.FromResult<AssignmentReviewRow?>(null);
+
+        public Task<int> AddSuggestionsAsync(
+            IReadOnlyList<TeacherTeachingAssignment> suggestions, CancellationToken ct = default)
+        {
+            Suggestions.AddRange(suggestions);
+            return Task.FromResult(suggestions.Count);
+        }
+
+        public Task UpdateDecisionAsync(
+            int id, string cycleCode, string confidence, string decisionSource,
+            int? decidedByUserId, string decidedAt, bool isActive, CancellationToken ct = default) =>
+            Task.CompletedTask;
+    }
+
+    private sealed class ResolveGradeStore : IGradeStore
+    {
+        public List<GradeRecord> Unresolved { get; } = [];
+
+        public Task<GradePage> ListAsync(GradeFilter filter, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<GradeRecord>> ListByStudentAsync(
+            string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<GradeRecord>> ListByYearAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<GradeRecord>>([]);
+
+        public Task<IReadOnlyList<GradeRecord>> ListZeroGradesAsync(
+            GradeFilter filter, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<GradeRecord>> ListUnresolvedTeacherAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<GradeRecord>>(Unresolved);
+
+        public Task<IReadOnlyList<GradeRecord>> ResolveTeacherAsync(
+            ResolveGradeTeacherRequest request, CancellationToken ct = default)
+        {
+            List<GradeRecord> matched = Unresolved.ToList();
+            Unresolved.Clear();
+            return Task.FromResult<IReadOnlyList<GradeRecord>>(matched);
+        }
+
+        public Task SaveAsync(GradeRecord record, string? actor, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task SaveManyAsync(
+            IReadOnlyList<GradeRecord> records, string? actor, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task DeleteAsync(
+            int id, string? actor, string? reason, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+    }
+
+    private sealed class FixedYear : Pencil2.Application.Staff.ISchoolYearProvider
+    {
+        public Task<string?> GetActiveAsync(CancellationToken ct = default) =>
+            Task.FromResult<string?>("2025/2026");
+    }
+
+    [Fact]
+    public async Task ManagerResolvesUnresolvedGradesFromTheListPage()
+    {
+        List<Teacher> teachers = ManyTeachers(3);
+        ResolveGradeStore grades = new();
+        grades.Unresolved.Add(new GradeRecord
+        {
+            Id = 1,
+            SchoolYear = "2025/2026",
+            CycleCode = CycleCodes.Collegial,
+            StudentCode = "S1",
+            Section = "1AS",
+            Subject = "رياضيات",
+            Grade = 12,
+            TeacherName = "أ. العلمي",
+        });
+        SuggestionRepository suggestions = new();
+        var review = new AssignmentReviewService(
+            suggestions, TestActorProvider.Admin(), new FixedYear(), grades,
+            new FakeTeacherRepository(teachers));
+        TeachersViewModel vm = CreateViewModel(teachers, review: review);
+
+        await vm.RefreshAsync();
+
+        Assert.True(vm.CanReviewGrades);
+        UnresolvedGradeGroup group = Assert.Single(vm.UnresolvedGroups);
+        vm.SelectedResolveTeacher = vm.ResolveTeacherOptions[0];
+        Assert.True(vm.ResolveGradeCommand.CanExecute(group));
+
+        await ((IAsyncRelayCommand<UnresolvedGradeGroup>)vm.ResolveGradeCommand)
+            .ExecuteAsync(group);
+
+        Assert.Empty(vm.UnresolvedGroups);
+        Assert.Contains("تم حسم 1", vm.StatusMessage);
+        Assert.Single(suggestions.Suggestions);
+        Assert.Equal("manager_review", suggestions.Suggestions[0].Source);
+    }
+
+    [Fact]
+    public async Task ImportShortcutNavigatesToTheImportCenter()
+    {
+        ResxLocalizer localizer = new();
+        WpfMessageService messages = new(localizer);
+        NavigationService navigation = new(messages, localizer);
+        PageRegistrations.RegisterFactories(navigation, _ => new object());
+        TeachersViewModel vm = CreateViewModel(ManyTeachers(3), navigation: navigation);
+        await vm.RefreshAsync();
+
+        await vm.OpenImportCenterAsync();
+
+        Assert.Equal("settings-imports", navigation.CurrentPageId);
+    }
+
+    [Fact]
+    public async Task PrintSendsEveryFilteredTeacherWithTheFullListLabel()
+    {
+        FakeTeacherPrinter printer = new();
+        TeachersViewModel vm = CreateViewModel(ManyTeachers(45), printer: printer);
+        await vm.RefreshAsync();
+
+        Assert.True(vm.PrintCommand.CanExecute(null));
+        await vm.PrintAsync();
+
+        TeacherPrintRequest request = Assert.Single(printer.Requests);
+        Assert.Equal(45, request.Rows.Count); // filtered list, not the 20-row page
+        Assert.Equal("2025/2026", request.SchoolYear);
+        Assert.Equal("كل الأساتذة", request.FilterLabel);
+        Assert.All(request.Rows, row => Assert.Equal("رياضيات", row.Subject));
+    }
+
+    [Fact]
+    public async Task PrintIsDisabledWithoutRows()
+    {
+        FakeTeacherPrinter printer = new();
+        TeachersViewModel vm = CreateViewModel([], printer: printer);
+        await vm.RefreshAsync();
+
+        Assert.False(vm.PrintCommand.CanExecute(null));
     }
 }

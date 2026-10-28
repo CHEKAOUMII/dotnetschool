@@ -289,7 +289,9 @@ public sealed class FkMatrixTests
     {
         IModel model = ScratchModel();
         List<IForeignKey> keys = model.GetEntityTypes().SelectMany(e => e.GetForeignKeys()).ToList();
-        Assert.Equal(34, keys.Count);
+        // 35 after 0010: grades.import_batch_id → grade_import_batches (the batch
+        // and change tables themselves are not part of this scratch model).
+        Assert.Equal(35, keys.Count);
         Assert.All(keys, key => Assert.Equal(DeleteBehavior.Restrict, key.DeleteBehavior));
     }
 

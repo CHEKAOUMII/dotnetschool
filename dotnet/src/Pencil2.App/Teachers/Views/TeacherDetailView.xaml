@@ -134,6 +134,154 @@
             </Border>
           </Grid>
 
+          <Grid Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Style="{StaticResource Ui.Card}" Margin="0,0,8,0">
+              <StackPanel>
+                <TextBlock Text="المعلومات الشخصية" Style="{StaticResource Ui.Text.Subtitle}"
+                           Margin="0,0,0,8" />
+                <ItemsControl ItemsSource="{Binding PersonalInfo}"
+                              AutomationProperties.Name="المعلومات الشخصية">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Grid Margin="0,0,0,4">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="Auto" />
+                          <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding Label}" Style="{StaticResource Ui.Text.Label}"
+                                   Margin="0,0,16,0" />
+                        <TextBlock Grid.Column="1" Text="{Binding Value}"
+                                   Style="{StaticResource Ui.Text.Body}" TextWrapping="Wrap" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+
+            <Border Grid.Column="1" Style="{StaticResource Ui.Card}" Margin="0,0,8,0">
+              <StackPanel>
+                <TextBlock Text="المعلومات المهنية" Style="{StaticResource Ui.Text.Subtitle}"
+                           Margin="0,0,0,8" />
+                <ItemsControl ItemsSource="{Binding ProfessionalInfo}"
+                              AutomationProperties.Name="المعلومات المهنية">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Grid Margin="0,0,0,4">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="Auto" />
+                          <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding Label}" Style="{StaticResource Ui.Text.Label}"
+                                   Margin="0,0,16,0" />
+                        <TextBlock Grid.Column="1" Text="{Binding Value}"
+                                   Style="{StaticResource Ui.Text.Body}" TextWrapping="Wrap" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+
+            <Border Grid.Column="2" Style="{StaticResource Ui.Card}">
+              <StackPanel>
+                <TextBlock Text="المعلومات الإدارية" Style="{StaticResource Ui.Text.Subtitle}"
+                           Margin="0,0,0,8" />
+                <ItemsControl ItemsSource="{Binding AdministrativeInfo}"
+                              AutomationProperties.Name="المعلومات الإدارية">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Grid Margin="0,0,0,4">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="Auto" />
+                          <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding Label}" Style="{StaticResource Ui.Text.Label}"
+                                   Margin="0,0,16,0" />
+                        <TextBlock Grid.Column="1" Text="{Binding Value}"
+                                   Style="{StaticResource Ui.Text.Body}" TextWrapping="Wrap" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+          </Grid>
+
+          <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,12">
+            <StackPanel>
+              <DockPanel LastChildFill="False" Margin="0,0,0,8">
+                <TextBlock Text="تعيينات التدريس" Style="{StaticResource Ui.Text.Subtitle}" />
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal"
+                            Visibility="{Binding CanReviewAssignments, Converter={StaticResource Ui.BoolToVisibility}}">
+                  <TextBlock Text="السلك المستهدف" Style="{StaticResource Ui.Text.Label}"
+                             VerticalAlignment="Center" Margin="0,0,8,0" />
+                  <TextBox Text="{Binding MoveCycleCode, UpdateSourceTrigger=PropertyChanged}"
+                           Width="90" FlowDirection="LeftToRight"
+                           AutomationProperties.Name="السلك المستهدف للتعيين" />
+                </StackPanel>
+              </DockPanel>
+
+              <DataGrid Style="{StaticResource Ui.DataGrid.Comfortable}"
+                        ItemsSource="{Binding AssignmentRows}"
+                        AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                        CanUserSortColumns="False" MaxHeight="220"
+                        AutomationProperties.Name="تعيينات التدريس">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Binding="{Binding Cycle}" Width="90" Header="السلك" />
+                  <DataGridTextColumn Binding="{Binding LevelSection}" Width="130" Header="المستوى/القسم" />
+                  <DataGridTextColumn Binding="{Binding Subject}" Width="*" Header="المادة" />
+                  <DataGridTextColumn Binding="{Binding SourceLabel}" Width="90" Header="المصدر" />
+                  <DataGridTemplateColumn Width="120" Header="الحالة">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate>
+                        <Border x:Name="ConfidenceBadge" Style="{StaticResource Ui.Chip.Success}"
+                                HorizontalAlignment="Center">
+                          <TextBlock Style="{StaticResource Ui.Chip.Text}" Text="{Binding ConfidenceLabel}" />
+                        </Border>
+                        <DataTemplate.Triggers>
+                          <DataTrigger Binding="{Binding IsReviewRequired}" Value="True">
+                            <Setter TargetName="ConfidenceBadge" Property="Background"
+                                    Value="{DynamicResource Pencil.WarningSoft}" />
+                          </DataTrigger>
+                        </DataTemplate.Triggers>
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                  <DataGridTemplateColumn Width="220" Header="مراجعة">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
+                                    Visibility="{Binding DataContext.CanReviewAssignments, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Ui.BoolToVisibility}}">
+                          <Button Style="{StaticResource Ui.Button.Toolbar}" Content="تأكيد"
+                                  Command="{Binding DataContext.ConfirmAssignmentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                  CommandParameter="{Binding}"
+                                  Margin="0,0,8,0"
+                                  AutomationProperties.Name="تأكيد التعيين" />
+                          <Button Style="{StaticResource Ui.Button.DangerOutline}" Content="رفض"
+                                  Command="{Binding DataContext.RejectAssignmentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                  CommandParameter="{Binding}"
+                                  Margin="0,0,8,0"
+                                  AutomationProperties.Name="رفض التعيين" />
+                          <Button Style="{StaticResource Ui.Button.Ghost}" Content="نقل"
+                                  Command="{Binding DataContext.MoveAssignmentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                  CommandParameter="{Binding}"
+                                  AutomationProperties.Name="نقل التعيين إلى السلك المستهدف" />
+                        </StackPanel>
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                </DataGrid.Columns>
+              </DataGrid>
+            </StackPanel>
+          </Border>
+
           <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,12">
             <StackPanel>
               <TextBlock Text="الانتماءات إلى الأسلاك" Style="{StaticResource Ui.Text.Subtitle}"

@@ -1,7 +1,11 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 using Microsoft.Extensions.DependencyInjection;
 using Pencil2.App.Common.Mvvm;
+using Pencil2.App.ImportCenter;
+using Pencil2.App.ImportCenter.Views;
 using Pencil2.App.Navigation;
 using Pencil2.App.Settings;
 using Pencil2.App.Shell;
@@ -11,6 +15,7 @@ using Pencil2.App.Teachers.Views;
 using Pencil2.App.Tests.TestSupport;
 using Pencil2.App.UnresolvedWorklist;
 using Pencil2.Application.Auth;
+using Pencil2.Application.SettingsMin;
 using Pencil2.UI.Controls;
 using Pencil2.UI.Gallery;
 using Pencil2.UI.Theming;
@@ -50,6 +55,43 @@ public sealed class ViewSmokeTests
             var view = (FrameworkElement)Activator.CreateInstance(viewType)!;
             Layout(view);
         });
+    }
+
+    /// <summary>
+    /// Lays every page out bound to its real view-model from the production container.
+    /// Without a DataContext no binding attaches, so binding faults (e.g. a TwoWay-by-default
+    /// ProgressBar.Value bound to a read-only property) would only surface at runtime.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(PageIds))]
+    public void PageViewBindsToItsViewModel(string pageId)
+    {
+        PageViewEntry entry = PageRegistrations.All.Single(e => e.PageId == pageId);
+        using TestHost host = new();
+        WpfTestApp.Run(() =>
+        {
+            // Some command CanExecute checks read the signed-in actor while binding.
+            host.Services.GetRequiredService<SessionContext>()
+                .SignIn(new SessionUser(1, "admin", null, WellKnownRoles.Admin));
+            object viewModel = ActivatorUtilities.GetServiceOrCreateInstance(host.Services, entry.ViewModelType);
+            try
+            {
+                var view = (FrameworkElement)Activator.CreateInstance(entry.ViewType)!;
+                view.DataContext = viewModel;
+                Layout(view);
+            }
+            finally
+            {
+                (viewModel as IDisposable)?.Dispose();
+            }
+        });
+    }
+
+    [Fact]
+    public void ImportCenterHistoryKindHeaderUsesLocalizedViewModelText()
+    {
+        using TestHost host = new();
+        WpfTestApp.Run(() => AssertImportCenterHeaderUsesViewModelText(host));
     }
 
     [Fact]
@@ -251,6 +293,71 @@ public sealed class ViewSmokeTests
         element.Measure(new Size(1280, 800));
         element.Arrange(new Rect(0, 0, 1280, 800));
         element.UpdateLayout();
+    }
+
+    private static void AssertImportCenterHeaderUsesViewModelText(TestHost host)
+    {
+        host.Services.GetRequiredService<SessionContext>()
+            .SignIn(new SessionUser(1, "admin", null, WellKnownRoles.Admin));
+        ImportCenterViewModel viewModel =
+            ActivatorUtilities.GetServiceOrCreateInstance<ImportCenterViewModel>(host.Services);
+        try
+        {
+            AssertHistoryKindHeader(
+                new ImportCenterView { DataContext = viewModel },
+                viewModel.ImportKindHeaderText);
+        }
+        finally
+        {
+            (viewModel as IDisposable)?.Dispose();
+        }
+    }
+
+    private static void AssertHistoryKindHeader(ImportCenterView view, string expectedHeader)
+    {
+        Expander expander = Assert.IsType<Expander>(view.FindName("RecentImportsExpander"));
+        expander.IsExpanded = true;
+        var window = new Window { Content = view, Width = 1280, Height = 800 };
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            var grid = Assert.IsType<DataGrid>(view.FindName("RecentImportsGrid"));
+            DataGridColumn column = grid.Columns[4];
+            DataGridColumnHeader header = FindHistoryKindHeader(grid, column);
+            Assert.Contains(
+                expectedHeader,
+                FindVisualChildren<TextBlock>(header).Select(candidate => candidate.Text));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static DataGridColumnHeader FindHistoryKindHeader(DataGrid grid, DataGridColumn column) =>
+        Assert.Single(
+            FindVisualChildren<DataGridColumnHeader>(grid),
+            candidate => ReferenceEquals(candidate.Column, column));
+
+    private static IEnumerable<T> FindVisualChildren<T>(Visual root) where T : DependencyObject
+    {
+        for (int index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(root, index);
+            if (child is T match)
+            {
+                yield return match;
+            }
+
+            if (child is Visual childVisual)
+            {
+                foreach (T nested in FindVisualChildren<T>(childVisual))
+                {
+                    yield return nested;
+                }
+            }
+        }
     }
 
     private static void ShowAndClose(Window window)

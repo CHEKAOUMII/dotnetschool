@@ -1,7 +1,7 @@
 // Staff-section rebuild plan §4.1 (0006_TimetableData): interim read-only copy of the
-// legacy `timetable_data` JSON store (schema.final.sql L986). Legacy UNIQUE(school_year)
-// becomes a plain unique index — the importer upserts by id and the natural-key probe
-// keeps re-runs idempotent; there is no soft delete (rows are overwritten per year).
+// legacy `timetable_data` JSON store (schema.final.sql L986). Migration 0011 scopes the
+// unique key by school year and cycle; there is no soft delete (rows are overwritten
+// per cycle).
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -17,10 +17,10 @@ public sealed class TimetableDataRowEntityConfiguration : IEntityTypeConfigurati
         builder.HasKey(e => e.Id);
         builder.Property(e => e.Id).HasColumnName("id").ValueGeneratedOnAdd();
         builder.Property(e => e.SchoolYear).HasColumnName("school_year").IsRequired();
+        builder.Property(e => e.CycleCode).HasColumnName("cycle_code").IsRequired();
         builder.Property(e => e.DataJson).HasColumnName("data_json").IsRequired();
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at");
 
-        // Legacy UNIQUE(school_year): one JSON document per school year.
-        builder.HasIndex(e => e.SchoolYear).IsUnique();
+        builder.HasIndex(e => new { e.SchoolYear, e.CycleCode }).IsUnique();
     }
 }

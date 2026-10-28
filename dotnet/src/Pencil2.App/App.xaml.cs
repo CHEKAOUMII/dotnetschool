@@ -99,6 +99,7 @@ public partial class App : System.Windows.Application
                 session,
                 session.User?.Role ?? "viewer",
                 databaseLifecycle: lifecycle);
+            services.GetRequiredService<DestinationSwitchBridge>().Attach(shellViewModel);
             _shutdown = new ShutdownCoordinator(
                 services.GetRequiredService<IBackupService>(),
                 visible => shellViewModel.IsShutdownBusy = visible,

@@ -7,6 +7,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
+using Pencil2.Application.ImportCenter.Fet;
 using Pencil2.Domain.Common;
 
 namespace Pencil2.Application.ImportCenter;
@@ -24,13 +25,18 @@ public enum ImportKind
 
 /// <param name="ActorUserId">Acting user id recorded by the import audit sink.</param>
 /// <param name="LastImportUtc">Time of the last successful import of this kind (stale-file preflight); null if none.</param>
+/// <param name="ChangesConfirmed">
+/// True when the user explicitly confirmed changing stored marks (R8.4). Preview leaves it
+/// false; only the commit call may set it.
+/// </param>
 public sealed record ImportContext(
     string SchoolYear,
     string InstitutionCode,
     string CycleCode,
     long ActorUserId,
     DateTime? LastImportUtc = null,
-    string InstitutionName = "");
+    string InstitutionName = "",
+    bool ChangesConfirmed = false);
 
 /// <summary>Result of a preview: the review plus the exact rows that were validated (reused by commit).</summary>
 public sealed record ImportPreview(
@@ -41,7 +47,14 @@ public sealed record ImportPreview(
 
 public sealed record ImportRow(int RowNumber, IReadOnlyDictionary<string, string?> Values);
 
-public sealed record RowReject(int RowNumber, string Code, string? Detail);
+/// <summary>
+/// One rejected row or cell. <see cref="Field"/> is the assessment code for a
+/// cell-scope reject and null for a row-scope reject (design §5.1, R7.1).
+/// </summary>
+public sealed record RowReject(int RowNumber, string Code, string? Detail)
+{
+    public string? Field { get; init; }
+}
 
 public sealed record ImportReviewReport(
     ImportKind Kind,
@@ -54,6 +67,15 @@ public sealed record ImportReviewReport(
 {
     /// <summary>Non-blocking preflight findings (e.g. STALE_FILE). Not rejected rows.</summary>
     public IReadOnlyList<RowReject> Warnings { get; init; } = Array.Empty<RowReject>();
+
+    /// <summary>Grade-specific review counts and changes (design §5.2).</summary>
+    public GradeDiff? Diff { get; init; }
+
+    /// <summary>FET teacher-resolution and timetable totals for preview.</summary>
+    public FetTimetableSummary? FetSummary { get; init; }
+
+    /// <summary>Absence-specific review counts and changes.</summary>
+    public AbsenceDiff? AbsenceDiff { get; init; }
 }
 
 public sealed record ImportCommitResult(
@@ -62,7 +84,14 @@ public sealed record ImportCommitResult(
     int CommittedRows,
     int SkippedRows,
     IReadOnlyList<RowReject> Rejects,
-    ImportSaveState SaveState);
+    ImportSaveState SaveState)
+{
+    /// <summary>
+    /// Grade-import ledger id (design §6.1). Set by <see cref="GradesCommitter"/> so the
+    /// audit row can name it and the UI can offer undo.
+    /// </summary>
+    public int? BatchId { get; init; }
+}
 
 public interface IImportReader
 {
@@ -70,6 +99,51 @@ public interface IImportReader
 
     /// <summary>Reads rows using the column template of <paramref name="kind"/>. Must not block the caller's thread.</summary>
     Task<IReadOnlyList<ImportRow>> ReadAsync(string path, ImportKind kind, CancellationToken ct = default);
+}
+
+/// <summary>Rows plus the self-describing metadata a kind-specific reader found (design §2.1).</summary>
+public sealed record ImportReadResult(
+    IReadOnlyList<ImportRow> Rows,
+    IReadOnlyDictionary<string, string?> Metadata);
+
+/// <summary>
+/// A reader that owns one import kind and can return the file's own metadata.
+/// When one is registered for a kind, generic readers are never used for it.
+/// </summary>
+public interface IKindImportReader : IImportReader
+{
+    ImportKind Kind { get; }
+
+    Task<ImportReadResult> ReadWithMetadataAsync(string path, CancellationToken ct = default);
+}
+
+/// <summary>
+/// The workbook is readable but is not the template this reader owns. Mapped to
+/// TEMPLATE_UNKNOWN instead of the generic FILE_READ_ERROR.
+/// </summary>
+public sealed class ImportTemplateException : Exception
+{
+    public ImportTemplateException(string message)
+        : base(message)
+    {
+    }
+
+    public ImportTemplateException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+}
+
+/// <summary>A reader failure with a stable import contract code.</summary>
+public sealed class ImportReadException : Exception
+{
+    public ImportReadException(string code, string message)
+        : base(message)
+    {
+        Code = code;
+    }
+
+    public string Code { get; }
 }
 
 public interface IImportValidator
@@ -80,6 +154,20 @@ public interface IImportValidator
         IReadOnlyList<ImportRow> rows,
         string fileName,
         ImportContext context,
+        CancellationToken ct = default);
+}
+
+/// <summary>
+/// A validator that needs the self-describing metadata a kind-specific reader found
+/// (the NotesCC identity cells). The pipeline prefers this overload for such readers.
+/// </summary>
+public interface IKindImportValidator : IImportValidator
+{
+    Task<ImportReviewReport> ValidateAsync(
+        IReadOnlyList<ImportRow> rows,
+        string fileName,
+        ImportContext context,
+        IReadOnlyDictionary<string, string?> metadata,
         CancellationToken ct = default);
 }
 
@@ -95,11 +183,46 @@ public interface IImportCommitter
 }
 
 /// <summary>
+/// A committer that also needs the reader metadata (the NotesCC destination cells)
+/// and the source file hash for its batch record. The pipeline keeps the legacy
+/// signature for every other kind.
+/// </summary>
+public interface IKindImportCommitter : IImportCommitter
+{
+    Task<ImportCommitResult> CommitAsync(
+        IReadOnlyList<ImportRow> validRows,
+        ImportReviewReport review,
+        ImportContext context,
+        IReadOnlyDictionary<string, string?> metadata,
+        string? sourceSha256,
+        CancellationToken ct = default);
+}
+
+/// <summary>
+/// Refusal that already has a user-facing import error code (e.g. the grade
+/// change-confirmation gate). The pipeline maps it to <see cref="ImportFailure"/>
+/// instead of the generic IMPORT_ROLLBACK.
+/// </summary>
+public sealed class ImportCommitException : Exception
+{
+    public ImportCommitException(string code, string message = "")
+        : base(message)
+    {
+        Code = code;
+    }
+
+    public string Code { get; }
+}
+
+/// <summary>
 /// Orchestrates read -> preflight -> validate -> (review) -> commit.
 /// Preflight checks (year/institution/cycle/template) fail closed before any read.
 /// </summary>
 public sealed class ImportPipeline
 {
+    private static readonly IReadOnlyDictionary<string, string?> EmptyMetadata =
+        new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+
     private readonly IReadOnlyList<IImportReader> _readers;
     private readonly IReadOnlyList<IImportValidator> _validators;
     private readonly IReadOnlyList<IImportCommitter> _committers;
@@ -221,7 +344,14 @@ public sealed class ImportPipeline
                 System.IO.Path.GetFileName(path), DestinationUnavailableDetails(effectiveContext, _localize)));
         }
 
-        var reader = _readers.FirstOrDefault(r => r.CanRead(path));
+        // A kind-specific reader owns its kind: the generic readers must never
+        // fall back to the student template for a NotesCC grade file (R1.1).
+        IKindImportReader? kindReader = _readers
+            .OfType<IKindImportReader>()
+            .FirstOrDefault(r => r.Kind == kind);
+        IImportReader? reader = kindReader is null
+            ? _readers.FirstOrDefault(r => r.CanRead(path))
+            : kindReader.CanRead(path) ? kindReader : null;
         if (reader is null)
         {
             return Failed(new ImportFailure(
@@ -229,14 +359,40 @@ public sealed class ImportPipeline
                 System.IO.Path.GetFileName(path), Array.Empty<string>()));
         }
 
+        // Hash before reading so a file rewritten during the read is detected now,
+        // instead of being staged under a hash of different bytes.
+        string? sourceSha256Before = await TryComputeSourceHashAsync(path, ct).ConfigureAwait(false);
+
         IReadOnlyList<ImportRow> rows;
+        IReadOnlyDictionary<string, string?>? readerMetadata = null;
         try
         {
-            rows = await reader.ReadAsync(path, kind, ct).ConfigureAwait(false);
+            if (kindReader is not null)
+            {
+                ImportReadResult read = await kindReader.ReadWithMetadataAsync(path, ct).ConfigureAwait(false);
+                rows = read.Rows;
+                readerMetadata = read.Metadata;
+            }
+            else
+            {
+                rows = await reader.ReadAsync(path, kind, ct).ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException)
         {
             throw;
+        }
+        catch (ImportReadException ex)
+        {
+            return Failed(new ImportFailure(
+                ex.Code, ImportSaveState.NoneSaved,
+                System.IO.Path.GetFileName(path), FailureDetails(ex)));
+        }
+        catch (ImportTemplateException ex)
+        {
+            return Failed(new ImportFailure(
+                ImportErrorCodes.TemplateUnknown, ImportSaveState.NoneSaved,
+                System.IO.Path.GetFileName(path), FailureDetails(ex)));
         }
         catch (Exception ex) when (IsExpectedFailure(ex))
         {
@@ -253,7 +409,7 @@ public sealed class ImportPipeline
         }
 
         DateTime? fileMtime = null;
-        string? sourceSha256 = null;
+        string? sourceSha256 = sourceSha256Before;
         try
         {
             if (System.IO.File.Exists(path))
@@ -268,16 +424,44 @@ public sealed class ImportPipeline
             // stage and re-validation, and reports any later source change.
         }
 
-        // Run preflight checks
+        if (sourceSha256Before is not null
+            && sourceSha256 is not null
+            && !string.Equals(sourceSha256Before, sourceSha256, StringComparison.OrdinalIgnoreCase))
+        {
+            return Failed(new ImportFailure(
+                ImportErrorCodes.SourceChanged, ImportSaveState.NoneSaved,
+                System.IO.Path.GetFileName(path), Array.Empty<string>()));
+        }
+
+        // Run preflight checks. A kind-specific reader describes the file itself;
+        // the generic templates still fall back to the first parsed row.
         SheetMetadata? fileMetadata = null;
-        if (rows.Count > 0)
+        if (readerMetadata is not null)
+        {
+            fileMetadata = new SheetMetadata(
+                MetadataValue(readerMetadata, "school_name") ?? MetadataValue(readerMetadata, "massar.schoolName") ?? string.Empty,
+                MetadataValue(readerMetadata, "level") ?? MetadataValue(readerMetadata, "massar.levelLabel") ?? string.Empty,
+                MetadataValue(readerMetadata, "section") ?? MetadataValue(readerMetadata, "massar.section") ?? string.Empty,
+                MetadataValue(readerMetadata, "schoolYear") ?? MetadataValue(readerMetadata, "massar.yearLabel") ?? string.Empty)
+            {
+                Extra = readerMetadata,
+            };
+        }
+        else if (rows.Count > 0)
         {
             var firstRow = rows[0];
             firstRow.Values.TryGetValue("school_name", out string? schoolName);
             firstRow.Values.TryGetValue("level", out string? level);
             firstRow.Values.TryGetValue("section", out string? section);
             firstRow.Values.TryGetValue("schoolYear", out string? schoolYear);
-            fileMetadata = new SheetMetadata(schoolName ?? string.Empty, level ?? string.Empty, section ?? string.Empty, schoolYear ?? string.Empty);
+            fileMetadata = new SheetMetadata(
+                schoolName ?? string.Empty,
+                level ?? string.Empty,
+                section ?? string.Empty,
+                schoolYear ?? string.Empty)
+            {
+                Extra = firstRow.Values,
+            };
         }
 
         var preflight = ImportPreflight.Evaluate(
@@ -288,7 +472,10 @@ public sealed class ImportPipeline
                 preflight.PrimaryErrorCode ?? ImportErrorCodes.Unknown,
                 ImportSaveState.NoneSaved,
                 System.IO.Path.GetFileName(path),
-                preflight.BlockingChecks.Select(c => c.Message ?? c.Code ?? c.Key).ToList()));
+                preflight.BlockingChecks.Select(c => c.Message ?? c.Code ?? c.Key).ToList())
+            {
+                Switch = preflight.Switch,
+            });
         }
 
         var validator = _validators.FirstOrDefault(v => v.Kind == kind);
@@ -302,7 +489,8 @@ public sealed class ImportPipeline
         ImportReviewReport review;
         try
         {
-            review = await validator.ValidateAsync(rows, System.IO.Path.GetFileName(path), effectiveContext, ct)
+            review = await ValidateAsync(
+                validator, rows, System.IO.Path.GetFileName(path), effectiveContext, readerMetadata, ct)
                 .ConfigureAwait(false);
         }
         catch (OperationCanceledException)
@@ -312,8 +500,18 @@ public sealed class ImportPipeline
         catch (Exception ex) when (IsExpectedFailure(ex))
         {
             // Fail closed: a validator that cannot reach its data must never produce a committable review.
+            // R11.5: the code must fit the imported kind, never always STUDENTS_UNAVAILABLE.
+            string unavailableCode = kind switch
+            {
+                ImportKind.Grades => ImportErrorCodes.GradesUnavailable,
+                ImportKind.Absences => ImportErrorCodes.AbsencesUnavailable,
+                ImportKind.MassarStudents => ImportErrorCodes.StudentsUnavailable,
+                ImportKind.PprTeachers => ImportErrorCodes.TeachersUnavailable,
+                ImportKind.FetTimetable => ImportErrorCodes.TimetableUnavailable,
+                _ => ImportErrorCodes.ImportUnavailable,
+            };
             return Failed(new ImportFailure(
-                ImportErrorCodes.StudentsUnavailable, ImportSaveState.NoneSaved,
+                unavailableCode, ImportSaveState.NoneSaved,
                 System.IO.Path.GetFileName(path), FailureDetails(ex)));
         }
 
@@ -323,15 +521,37 @@ public sealed class ImportPipeline
             {
                 Warnings = preflight.WarningChecks
                     .Select(w => new RowReject(-1, w.Code ?? w.Key, w.Message))
-                    .ToList()
+                    .Concat(review.Warnings)
+                    .ToList(),
             };
         }
 
-        return new ImportPreview(review, rows, null, RegisterStage(kind, path, sourceSha256, rows, review, effectiveContext));
+        return new ImportPreview(review, rows, null, RegisterStage(
+            kind, path, sourceSha256, rows, review, effectiveContext, readerMetadata));
     }
 
     private static ImportPreview Failed(ImportFailure failure) =>
         new(null, Array.Empty<ImportRow>(), failure);
+
+    /// <summary>
+    /// Kind-specific validators receive the reader's metadata; all others keep the
+    /// legacy signature (design §5).
+    /// </summary>
+    private static Task<ImportReviewReport> ValidateAsync(
+        IImportValidator validator,
+        IReadOnlyList<ImportRow> rows,
+        string fileName,
+        ImportContext context,
+        IReadOnlyDictionary<string, string?>? metadata,
+        CancellationToken ct) =>
+        validator is IKindImportValidator kindValidator
+            ? kindValidator.ValidateAsync(rows, fileName, context, metadata ?? EmptyMetadata, ct)
+            : validator.ValidateAsync(rows, fileName, context, ct);
+
+    private static string? MetadataValue(IReadOnlyDictionary<string, string?> metadata, string key) =>
+        metadata.TryGetValue(key, out string? value) && !string.IsNullOrWhiteSpace(value)
+            ? value.Trim()
+            : null;
 
     /// <summary>
     /// D-RF11/Task 6: the session is the source of truth for cycle and actor id.
@@ -364,6 +584,7 @@ public sealed class ImportPipeline
     /// </summary>
     private static bool IsExpectedFailure(Exception exception) =>
         exception is UserFacingException
+            or ImportTemplateException
             or IOException
             or InvalidDataException
             or UnauthorizedAccessException;
@@ -400,8 +621,19 @@ public sealed class ImportPipeline
             ImportSaveState.NoneSaved, review.FileName,
             review.Rejects.Select(r => $"Row {r.RowNumber}: {r.Code}").ToList());
 
+    public Task<(ImportCommitResult? Result, ImportFailure? Failure)> CommitAsync(
+        ImportStageToken token,
+        CancellationToken ct = default) =>
+        CommitAsync(token, changesConfirmed: false, ct);
+
+    /// <summary>
+    /// Commits a staged preview. <paramref name="changesConfirmed"/> is R8.4's explicit
+    /// confirmation; it is bound into the commit-time context so the committer can
+    /// refuse changing stored marks without it.
+    /// </summary>
     public async Task<(ImportCommitResult? Result, ImportFailure? Failure)> CommitAsync(
         ImportStageToken token,
+        bool changesConfirmed,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(token);
@@ -441,11 +673,13 @@ public sealed class ImportPipeline
                     stage.FileName, Array.Empty<string>()));
             }
 
+            ImportContext commitContext = stage.Context with { ChangesConfirmed = changesConfirmed };
             ImportCommitResult? result;
             ImportFailure? failure;
             if (_auditSink is null)
             {
-                (result, failure) = await CommitValidatedAsync(committer, stage, ct).ConfigureAwait(false);
+                (result, failure) = await CommitValidatedAsync(
+                    committer, stage, commitContext, ct).ConfigureAwait(false);
             }
             else
             {
@@ -454,7 +688,7 @@ public sealed class ImportPipeline
                 await _unitOfWork!.ExecuteAsync(async unitToken =>
                 {
                     (ImportCommitResult? committed, ImportFailure? denied) =
-                        await CommitValidatedAsync(committer, stage, unitToken).ConfigureAwait(false);
+                        await CommitValidatedAsync(committer, stage, commitContext, unitToken).ConfigureAwait(false);
                     result = committed;
                     failure = denied;
                 }, ct).ConfigureAwait(false);
@@ -472,6 +706,13 @@ public sealed class ImportPipeline
         catch (OperationCanceledException)
         {
             throw;
+        }
+        catch (ImportCommitException ex)
+        {
+            // The committer refused with a contract code (e.g. an unconfirmed grade
+            // change). Never collapse it into the generic rollback code.
+            return (null, new ImportFailure(
+                ex.Code, ImportSaveState.NoneSaved, stage.FileName, FailureDetails(ex)));
         }
         catch (Exception ex) when (IsExpectedFailure(ex))
         {
@@ -493,7 +734,7 @@ public sealed class ImportPipeline
     /// sees only rows the fresh review still accepts.
     /// </summary>
     private async Task<(ImportCommitResult? Result, ImportFailure? Failure)> CommitValidatedAsync(
-        IImportCommitter committer, ImportStage stage, CancellationToken ct)
+        IImportCommitter committer, ImportStage stage, ImportContext context, CancellationToken ct)
     {
         var validator = _validators.FirstOrDefault(v => v.Kind == stage.Kind);
         if (validator is null)
@@ -506,7 +747,8 @@ public sealed class ImportPipeline
         ImportReviewReport review;
         try
         {
-            review = await validator.ValidateAsync(stage.Rows, stage.FileName, stage.Context, ct)
+            review = await ValidateAsync(
+                validator, stage.Rows, stage.FileName, context, stage.Metadata, ct)
                 .ConfigureAwait(false);
         }
         catch (OperationCanceledException)
@@ -525,39 +767,109 @@ public sealed class ImportPipeline
             return (null, BlockedReviewFailure(review));
         }
 
+        // The view-model asks for these acknowledgements; the commit layer must
+        // enforce them too. Re-check the fresh review so a warning that appeared
+        // after the preview cannot slip through unconfirmed.
+        if (!context.ChangesConfirmed)
+        {
+            string? unconfirmedCode = UnconfirmedAcknowledgement(stage.Review, review);
+            if (unconfirmedCode is not null)
+            {
+                return (null, new ImportFailure(
+                    unconfirmedCode, ImportSaveState.NoneSaved,
+                    stage.FileName, Array.Empty<string>()));
+            }
+        }
+
+        // R7.1: only row-scope rejects drop a whole student row. A cell-scope
+        // reject (Field set) is applied by the committer so sibling cells still import.
         var invalidRows = new HashSet<int>(
-            review.Rejects.Where(r => r.RowNumber > 0).Select(r => r.RowNumber));
+            review.Rejects
+                .Where(r => r.RowNumber > 0 && r.Field is null)
+                .Select(r => r.RowNumber));
         IReadOnlyList<ImportRow> validRows = stage.Rows
             .Where(r => !invalidRows.Contains(r.RowNumber))
             .ToList();
 
-        ImportCommitResult result = await committer.CommitAsync(validRows, review, stage.Context, ct)
-            .ConfigureAwait(false);
-        if (_auditSink is not null && result.SaveState != ImportSaveState.NoneSaved)
+        ImportCommitResult result = committer is IKindImportCommitter kindCommitter
+            ? await kindCommitter.CommitAsync(
+                validRows, review, context, stage.Metadata ?? EmptyMetadata, stage.SourceSha256, ct)
+                .ConfigureAwait(false)
+            : await committer.CommitAsync(validRows, review, context, ct).ConfigureAwait(false);
+        if (_auditSink is not null && result.SaveState != ImportSaveState.NoneSaved && result.Kind != ImportKind.Absences)
         {
-            await _auditSink.RecordCommittedAsync(result, stage.Context, ct).ConfigureAwait(false);
+            await _auditSink.RecordCommittedAsync(result, context, ct).ConfigureAwait(false);
         }
 
         return (result, null);
     }
 
+    private static string? UnconfirmedAcknowledgement(
+        ImportReviewReport staged,
+        ImportReviewReport fresh)
+    {
+        string[] codes =
+        [
+            FetTimetableErrorCodes.ReplacesExisting,
+            ImportErrorCodes.InstitutionCodeMismatch,
+        ];
+        return codes.FirstOrDefault(code =>
+            staged.Warnings.Any(warning => warning.Code == code)
+            || fresh.Warnings.Any(warning => warning.Code == code));
+    }
+
     private static async Task<bool> SourceMatchesStageAsync(ImportStage stage, CancellationToken ct)
     {
-        if (stage.SourceSha256 is null)
+        var companion = ReadCompanionIntegrityMetadata(stage.Metadata);
+        if (!companion.IsValid)
+        {
+            return false;
+        }
+
+        if (stage.SourceSha256 is null && companion.Path is null)
         {
             return true;
         }
 
         try
         {
-            string? current = await ComputeSourceHashAsync(stage.SourcePath, ct).ConfigureAwait(false);
-            return string.Equals(current, stage.SourceSha256, StringComparison.Ordinal);
+            return (stage.SourceSha256 is null
+                    || await HashMatchesAsync(stage.SourcePath, stage.SourceSha256, ct).ConfigureAwait(false))
+                && (companion.Path is null
+                    || await HashMatchesAsync(companion.Path, companion.Sha256!, ct).ConfigureAwait(false));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            // If the source cannot be re-read, the previewed bytes cannot be trusted.
+            // If either staged input cannot be re-read, the previewed bytes cannot be trusted.
             return false;
         }
+    }
+
+    private static (bool IsValid, string? Path, string? Sha256) ReadCompanionIntegrityMetadata(
+        IReadOnlyDictionary<string, string?>? metadata)
+    {
+        if (metadata is null)
+        {
+            return (true, null, null);
+        }
+
+        bool hasPath = metadata.TryGetValue("companion_path", out string? companionPath);
+        bool hasSha256 = metadata.TryGetValue("companion_sha256", out string? companionSha256);
+        if (!hasPath && !hasSha256)
+        {
+            return (true, null, null);
+        }
+
+        bool isValid = hasPath && hasSha256
+            && !string.IsNullOrWhiteSpace(companionPath)
+            && !string.IsNullOrWhiteSpace(companionSha256);
+        return (isValid, companionPath, companionSha256);
+    }
+
+    private static async Task<bool> HashMatchesAsync(string path, string expectedSha256, CancellationToken ct)
+    {
+        string? currentSha256 = await ComputeSourceHashAsync(path, ct).ConfigureAwait(false);
+        return string.Equals(currentSha256, expectedSha256, StringComparison.OrdinalIgnoreCase);
     }
 
     private ImportStageToken RegisterStage(
@@ -566,25 +878,36 @@ public sealed class ImportPipeline
         string? sourceSha256,
         IReadOnlyList<ImportRow> rows,
         ImportReviewReport review,
-        ImportContext effectiveContext) =>
+        ImportContext effectiveContext,
+        IReadOnlyDictionary<string, string?>? metadata) =>
         _stages.Register(
-            kind, System.IO.Path.GetFileName(path), path, sourceSha256, rows, review, effectiveContext);
+            kind, System.IO.Path.GetFileName(path), path, sourceSha256, rows, review, effectiveContext, metadata);
 
     /// <summary>
     /// Test seam: registers a stage without reading a file (the WPF view-model tests
     /// preset a review). Production always goes through <see cref="PreviewWithRowsAsync"/>.
     /// </summary>
+    public void DiscardStage(ImportStageToken? token)
+    {
+        if (token is not null)
+        {
+            _stages.Discard(token);
+        }
+    }
+
     public ImportStageToken RegisterStageForTesting(
         ImportKind kind,
         string fileName,
         IReadOnlyList<ImportRow> rows,
         ImportReviewReport review,
-        ImportContext context)
+        ImportContext context,
+        IReadOnlyDictionary<string, string?>? metadata = null)
     {
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(review);
         ImportContext effectiveContext = BindContext(context);
-        return _stages.Register(kind, fileName, string.Empty, null, rows, review, effectiveContext);
+        return _stages.Register(
+            kind, fileName, string.Empty, null, rows, review, effectiveContext, metadata);
     }
 
     private static async Task<string?> ComputeSourceHashAsync(string path, CancellationToken ct)
@@ -594,5 +917,19 @@ public sealed class ImportPipeline
             bufferSize: 81_920, FileOptions.Asynchronous | FileOptions.SequentialScan);
         byte[] hash = await SHA256.HashDataAsync(stream, ct).ConfigureAwait(false);
         return Convert.ToHexString(hash);
+    }
+
+    private static async Task<string?> TryComputeSourceHashAsync(string path, CancellationToken ct)
+    {
+        try
+        {
+            return System.IO.File.Exists(path)
+                ? await ComputeSourceHashAsync(path, ct).ConfigureAwait(false)
+                : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
     }
 }

@@ -565,6 +565,15 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
             return null;
         }
 
+        if (string.Equals(_targetTable, "timetable_data", StringComparison.Ordinal)
+            && string.Equals(targetColumn, "cycle_code", StringComparison.Ordinal))
+        {
+            // Also covers NULL/blank legacy values: the target is NOT NULL and an
+            // empty cycle would silently hide the timetable from every reader.
+            return ImportTables.MapLegacyCycleCode(
+                Convert.ToString(value, CultureInfo.InvariantCulture));
+        }
+
         if (value is not null)
         {
             return value;

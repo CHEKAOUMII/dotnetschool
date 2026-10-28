@@ -111,24 +111,27 @@ public sealed class AbsencesViewModel : PageViewModel, IPageActivation
 
     /// <summary>
     /// Expands a medical-certificate range (inclusive bounds) into per-day
-    /// justified rows, grouped by month key for the month-scoped upsert.
+    /// justified full-day rows in <see cref="AbsenceDay"/> (Phase C4).
     /// </summary>
-    public IReadOnlyList<Absence> ExpandCertificate(
+    public IReadOnlyList<AbsenceDay> ExpandCertificate(
         string studentCode, DateOnly start, DateOnly end, ISet<DateOnly>? holidays = null)
     {
         var merged = AbsenceRanges.MergeOverlaps([(start, end)]);
-        var rows = new List<Absence>();
+        var rows = new List<AbsenceDay>();
         foreach (var (s, e) in merged)
         {
-            foreach (var day in AbsenceRanges.Expand(s, e, holidays))
+            foreach (var day in AbsenceRanges.Expand(s, e, holidays ?? AbsenceRanges.Holidays))
             {
-                rows.Add(new Absence
+                rows.Add(new AbsenceDay
                 {
                     StudentCode = studentCode,
                     AbsenceDate = day.Date,
-                    Month = day.Date.Month.ToString(CultureInfo.InvariantCulture),
+                    IsFullDay = true,
+                    Slots = string.Empty,
+                    Hours = 0,
                     AbsenceType = AbsenceType.Justified,
                     Reason = "شهادة طبية",
+                    Source = "certificate",
                     SchoolYear = SchoolYear,
                 });
             }

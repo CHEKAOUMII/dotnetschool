@@ -1,3 +1,4 @@
+using Pencil2.Domain.Grading;
 using Pencil2.Infrastructure.Importer;
 using Pencil2.Infrastructure.Importer.LookupResolve;
 using Xunit;
@@ -51,6 +52,23 @@ public sealed class ImportTablesOrderTests
             Assert.True(IndexOf(table) < students, table);
         }
     }
+
+    [Fact]
+    public void TimetableDataCarriesItsLegacyCycleCodeColumn()
+    {
+        Assert.Contains("timetable_data", ImportTables.OrderedTables);
+        Assert.Equal("cycle_code", ImportTables.TargetColumnFor("timetable_data", "cycle_code"));
+    }
+
+    [Theory]
+    [InlineData("qualifiant", CycleCodes.Qualifiant)]
+    [InlineData("collegial", CycleCodes.Collegial)]
+    [InlineData("primary", CycleCodes.Primary)]
+    [InlineData("primaire", CycleCodes.Primary)]
+    [InlineData(" secondary_qualifiant ", CycleCodes.Qualifiant)]
+    [InlineData("custom_cycle", "custom_cycle")]
+    public void LegacyTimetableCycleCodesMapToCanonicalValues(string source, string expected) =>
+        Assert.Equal(expected, ImportTables.MapLegacyCycleCode(source));
 
     private static int IndexOf(string table)
     {

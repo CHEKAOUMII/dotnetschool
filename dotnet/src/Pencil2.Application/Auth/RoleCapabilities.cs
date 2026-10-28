@@ -80,6 +80,7 @@ public static class RoleCapabilities
                 Roles.AdminAssistant, Roles.EducationalSpecialist, Roles.SocialSpecialist,
                 Roles.Viewer,
             ],
+            ["absence-daily"] = AllStaff,
             ["absence-students"] = AllStaff,
             ["absence-weekly"] = AllStaff,
             ["absence-analytics"] = AllStaff,

@@ -75,6 +75,7 @@ public sealed class AbsenceViewModelTests
     private sealed class FakeAbsenceRepository : IAbsenceRepository
     {
         public List<AbsenceDto> Rows { get; } = [];
+        public List<AbsenceDay> DayRows { get; } = [];
         public List<StudentAbsenceSummaryDto> Summary { get; } = [];
         public List<Absence> Upserted { get; } = [];
         public List<long> DeletedIds { get; } = [];
@@ -82,6 +83,10 @@ public sealed class AbsenceViewModelTests
         public bool ThrowOnRead { get; set; }
         public bool ThrowOnWrite { get; set; }
         public TaskCompletionSource? ReadGate { get; set; }
+
+        public Task<IReadOnlyList<AbsenceDay>> ListDaysAsync(
+            string schoolYear, string cycleCode, string? section, DateOnly? targetDate, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<AbsenceDay>>(DayRows);
 
         public async Task<IReadOnlyList<AbsenceDto>> ListByYearAsync(
             string schoolYear, string cycleCode, CancellationToken ct = default)
@@ -383,6 +388,42 @@ public sealed class AbsenceViewModelTests
         WeeklySheetRow second = vm.Sheet.First(r => r.StudentCode == "M2");
         Assert.Equal(AbsenceWeeklyViewModel.UnjustifiedMark, second.DayMarks[1]);
         Assert.Equal(string.Empty, second.DayMarks[0]);
+    }
+
+    [Fact]
+    public async Task WeeklyActivationMergesDayRowsWithLegacyDatedRows()
+    {
+        DateOnly monday = new(2025, 10, 6);
+        FakeStudentRepository students = new();
+        students.Rows.Add(Student("M1", "أحمد", "1AC-1", "الأولى إعدادي"));
+        students.Rows.Add(Student("M2", "سارة", "1AC-1", "الأولى إعدادي"));
+
+        FakeAbsenceRepository absences = new();
+        absences.DayRows.Add(new AbsenceDay
+        {
+            StudentCode = "M1",
+            AbsenceDate = monday,
+            AbsenceType = AbsenceType.Justified,
+            SchoolYear = Year,
+            CycleCode = Cycle,
+        });
+        absences.Rows.Add(Absence("M2", monday.AddDays(1), AbsenceType.Unjustified));
+        AbsenceService service = AbsenceService(absences);
+
+        AbsenceWeeklyViewModel vm = new(
+            new RecordingErrorSink(), Cycle, students, service, new FakeYearProvider(), absenceRepo: absences)
+        {
+            WeekStart = monday,
+            ClassName = "1AC-1",
+        };
+
+        await vm.ActivateAsync();
+
+        Assert.Equal(2, vm.Sheet.Count);
+        WeeklySheetRow first = vm.Sheet.First(r => r.StudentCode == "M1");
+        Assert.Equal(AbsenceWeeklyViewModel.JustifiedMark, first.DayMarks[0]);
+        WeeklySheetRow second = vm.Sheet.First(r => r.StudentCode == "M2");
+        Assert.Equal(AbsenceWeeklyViewModel.UnjustifiedMark, second.DayMarks[1]);
     }
 
     private sealed class StubActorProvider(ActorContext actor) : IActorProvider

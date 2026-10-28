@@ -78,6 +78,7 @@ public sealed class StaffAttendanceService : IStaffAttendanceService
         ArgumentNullException.ThrowIfNull(request);
         AccessPolicy.Require(_actor.Current, Capability.StaffWrite);
         string year = await RequireSchoolYearAsync(ct).ConfigureAwait(false);
+        string cycle = AccessPolicy.RequireCycle(_actor.Current);
         Validate(request);
 
         bool isLate = request.Type == AttendanceType.Late;
@@ -89,7 +90,7 @@ public sealed class StaffAttendanceService : IStaffAttendanceService
         // getSchedulableDatesInRange: empty lesson list (no timetable data or no
         // teacher match) keeps every date with filteredByTimetable=false.
         IReadOnlyList<StaffLesson> lessons = await _timetable.GetTeacherLessonsAsync(
-            request.TeacherId, request.TeacherName, year, ct).ConfigureAwait(false);
+            request.TeacherId, request.TeacherName, year, cycle, ct).ConfigureAwait(false);
         SchedulableRange range = AffectedSectionsResolver.SelectSchedulableDates(
             lessons, request.From, to, period);
         if (range.Dates.Count == 0)
@@ -171,6 +172,7 @@ public sealed class StaffAttendanceService : IStaffAttendanceService
         StaffAttendanceEntryFilter filter, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filter);
+        string cycle = AccessPolicy.RequireCycle(_actor.Current);
         IReadOnlyList<StaffAttendanceRecord> records = await _repo.QueryAsync(filter, ct).ConfigureAwait(false);
         int total = records.Count;
 
@@ -186,11 +188,13 @@ public sealed class StaffAttendanceService : IStaffAttendanceService
                 ? AbsencePeriod.FullDay
                 : record.AbsencePeriod;
             IReadOnlyList<StaffLesson> lessons = await _timetable.GetTeacherLessonsAsync(
-                record.TeacherId, record.TeacherName ?? string.Empty, filter.SchoolYear, ct)
+                record.TeacherId, record.TeacherName ?? string.Empty, filter.SchoolYear, cycle, ct)
                 .ConfigureAwait(false);
             IReadOnlyList<string> sections = AffectedSectionsResolver.GetSectionsForDay(
                 lessons, record.AttendanceDate.DayOfWeek, period);
-            rows.Add(new StaffAttendanceRow(record, sections));
+            IReadOnlyList<string> schedule = AffectedSectionsResolver.GetScheduleForDay(
+                lessons, record.AttendanceDate.DayOfWeek, period);
+            rows.Add(new StaffAttendanceRow(record, sections, schedule));
         }
 
         return new StaffAttendancePage(total, rows);
@@ -286,15 +290,17 @@ public sealed class StaffAttendanceService : IStaffAttendanceService
     public async Task<bool> HasTimetableDataAsync(CancellationToken ct = default)
     {
         string year = await RequireSchoolYearAsync(ct).ConfigureAwait(false);
-        return await _timetable.HasTimetableDataAsync(year, ct).ConfigureAwait(false);
+        string cycle = AccessPolicy.RequireCycle(_actor.Current);
+        return await _timetable.HasTimetableDataAsync(year, cycle, ct).ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyList<string>> GetAffectedSectionsAsync(
         int? teacherId, string teacherName, DateOnly day, AbsencePeriod period, CancellationToken ct = default)
     {
         string year = await RequireSchoolYearAsync(ct).ConfigureAwait(false);
+        string cycle = AccessPolicy.RequireCycle(_actor.Current);
         IReadOnlyList<StaffLesson> lessons = await _timetable.GetTeacherLessonsAsync(
-            teacherId, teacherName, year, ct).ConfigureAwait(false);
+            teacherId, teacherName, year, cycle, ct).ConfigureAwait(false);
         return AffectedSectionsResolver.GetSectionsForDay(lessons, day.DayOfWeek, period);
     }
 
@@ -304,8 +310,9 @@ public sealed class StaffAttendanceService : IStaffAttendanceService
         int? teacherId, string teacherName, DateOnly day, AbsencePeriod period, CancellationToken ct = default)
     {
         string year = await RequireSchoolYearAsync(ct).ConfigureAwait(false);
+        string cycle = AccessPolicy.RequireCycle(_actor.Current);
         IReadOnlyList<StaffLesson> lessons = await _timetable.GetTeacherLessonsAsync(
-            teacherId, teacherName, year, ct).ConfigureAwait(false);
+            teacherId, teacherName, year, cycle, ct).ConfigureAwait(false);
         return AffectedSectionsResolver.GetScheduleForDay(lessons, day.DayOfWeek, period);
     }
 
@@ -316,8 +323,9 @@ public sealed class StaffAttendanceService : IStaffAttendanceService
         CancellationToken ct = default)
     {
         string year = await RequireSchoolYearAsync(ct).ConfigureAwait(false);
+        string cycle = AccessPolicy.RequireCycle(_actor.Current);
         IReadOnlyList<StaffLesson> lessons = await _timetable.GetTeacherLessonsAsync(
-            teacherId, teacherName, year, ct).ConfigureAwait(false);
+            teacherId, teacherName, year, cycle, ct).ConfigureAwait(false);
         return AffectedSectionsResolver.SelectSchedulableDates(lessons, from, through, period).Dates;
     }
 

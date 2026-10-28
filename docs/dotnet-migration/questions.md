@@ -29,3 +29,7 @@ accepts defaults at G0.
 - D5. Absence entry: does range expansion exist? **M2 spike answers; no default.**
 - D6. Live `sqlite_master` dump (fold ALTERs, confirm triggers): run during F10.
   **Default: yes, owed by importer slice.**
+
+## Absence import / daily tracking open owner questions (Group 2 review)
+
+- **Q-ABS1:** Whether a full-day absence (1 day / 0 h) should add hours for readers that only sum hours. Example: "5 full days show 0 hours in stats, risk and letters".

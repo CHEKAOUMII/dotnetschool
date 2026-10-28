@@ -33,6 +33,14 @@ public sealed class ApplicationAuthorizationArchitectureTests
                 "Pipeline-owned commit step; ImportPipeline checks Capability.ImportWrite before calling it.",
             ["Pencil2.Application.ImportCenter.StudentStatusCommitter"] =
                 "Pipeline-owned commit step; ImportPipeline checks Capability.ImportWrite before calling it.",
+            ["Pencil2.Application.ImportCenter.GradesCommitter"] =
+                "Pipeline-owned commit step; ImportPipeline checks Capability.ImportWrite and GradeService checks Capability.GradesWrite.",
+            ["Pencil2.Application.ImportCenter.Ppr.PprTeachersCommitter"] =
+                "Pipeline-owned commit step; ImportPipeline checks Capability.ImportWrite before calling it.",
+            ["Pencil2.Application.ImportCenter.Fet.FetTimetableCommitter"] =
+                "Pipeline-owned commit step; ImportPipeline checks Capability.ImportWrite before calling it.",
+            ["Pencil2.Application.ImportCenter.Absences.AbsencesCommitter"] =
+                "Pipeline-owned commit step; ImportPipeline checks Capability.ImportWrite and AbsenceService checks Capability.AbsencesWrite.",
         };
 
     [Fact]

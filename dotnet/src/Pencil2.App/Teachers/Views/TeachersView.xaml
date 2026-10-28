@@ -2,6 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:app="clr-namespace:Pencil2.Application.Teachers;assembly=Pencil2.Application"
+             xmlns:teachers="clr-namespace:Pencil2.App.Teachers.Views"
              xmlns:ui="urn:pencil2-ui"
              FlowDirection="RightToLeft"
              FontFamily="{DynamicResource Pencil.FontMain}">
@@ -10,6 +11,26 @@
                    Badge="{Binding SchoolYear}">
     <ui:PageScaffold.Actions>
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <Button Style="{StaticResource Ui.Button.Toolbar}"
+                Command="{Binding OpenImportCommand}"
+                Margin="0,0,8,0"
+                AutomationProperties.Name="استيراد قائمة الأساتذة"
+                ToolTip="فتح مركز الاستيراد لملف الوزارة">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{x:Static ui:Icons.Import}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+            <TextBlock Text="استيراد" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Style="{StaticResource Ui.Button.Toolbar}"
+                Command="{Binding PrintCommand}"
+                Margin="0,0,8,0"
+                AutomationProperties.Name="طباعة قائمة الأساتذة"
+                ToolTip="طباعة النتائج المصنفة حسب المادة مع عمود التوقيع">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{x:Static ui:Icons.Print}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+            <TextBlock Text="طباعة" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
         <Button Style="{StaticResource Ui.Button.Ghost}"
                 Command="{Binding ClearFiltersCommand}"
                 Content="مسح التصفية"
@@ -106,8 +127,13 @@
                        AutomationProperties.Name="ترقيم صفحات الأساتذة" />
     </ui:PageScaffold.Footer>
 
+    <ui:DetailDrawer IsOpen="{Binding Detail.IsOpen}"
+                     Title="{Binding Detail.FullName}"
+                     DrawerWidth="520">
+      <ui:DetailDrawer.Content>
     <Grid>
       <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
         <RowDefinition Height="*" />
@@ -149,7 +175,52 @@
                      ToolTip="تصفية الفائضين فقط" />
       </UniformGrid>
 
-      <Grid Grid.Row="1" Margin="0,0,0,8">
+      <Border Grid.Row="1" Style="{StaticResource Ui.Card}" Margin="0,0,0,12"
+              Visibility="{Binding CanReviewGrades, Converter={StaticResource Ui.BoolToVisibility}}">
+        <StackPanel>
+          <DockPanel LastChildFill="False" Margin="0,0,0,8">
+            <TextBlock Text="مطابقات النقط غير المحسومة" Style="{StaticResource Ui.Text.Subtitle}" />
+            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+              <TextBlock Text="الأستاذ المستهدف" Style="{StaticResource Ui.Text.Label}"
+                         VerticalAlignment="Center" Margin="0,0,8,0" />
+              <ComboBox ItemsSource="{Binding ResolveTeacherOptions}"
+                        DisplayMemberPath="FullName"
+                        SelectedItem="{Binding SelectedResolveTeacher}"
+                        Width="240"
+                        AutomationProperties.Name="اختيار الأستاذ المستهدف للمطابقة" />
+            </StackPanel>
+          </DockPanel>
+
+          <DataGrid Style="{StaticResource Ui.DataGrid.Comfortable}"
+                    ItemsSource="{Binding UnresolvedGroups}"
+                    AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                    CanUserSortColumns="False" MaxHeight="170"
+                    AutomationProperties.Name="مطابقات النقط غير المحسومة">
+            <DataGrid.Columns>
+              <DataGridTextColumn Binding="{Binding TeacherName}" Width="*" Header="اسم الأستاذ في الملف" />
+              <DataGridTextColumn Binding="{Binding Subject}" Width="150" Header="المادة" />
+              <DataGridTextColumn Binding="{Binding Section}" Width="110" Header="القسم" />
+              <DataGridTextColumn Binding="{Binding Count}" Width="90" Header="عدد السجلات" />
+              <DataGridTemplateColumn Width="120" Header="الإجراء">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <Button Style="{StaticResource Ui.Button.Toolbar}" Content="حسم"
+                            Command="{Binding DataContext.ResolveGradeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            CommandParameter="{Binding}"
+                            AutomationProperties.Name="حسم مطابقة الأستاذ" />
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+            </DataGrid.Columns>
+          </DataGrid>
+
+          <TextBlock Text="لا توجد مطابقات غير محسومة."
+                     Style="{StaticResource Ui.Text.Caption}"
+                     Visibility="{Binding HasUnresolvedGroups, Converter={StaticResource Ui.InverseBoolToVisibility}}" />
+        </StackPanel>
+      </Border>
+
+      <Grid Grid.Row="2" Margin="0,0,0,8">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="*" />
@@ -167,7 +238,7 @@
                     Visibility="{Binding StatusMessage, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
       </Grid>
 
-      <ui:StateView Grid.Row="2"
+      <ui:StateView Grid.Row="3"
                     IsBusy="{Binding IsBusy}"
                     BusyText="جارٍ تحميل قائمة الأساتذة…"
                     IsEmpty="{Binding HasNoResults}"
@@ -281,5 +352,10 @@
         </DataGrid>
       </ui:StateView>
     </Grid>
+      </ui:DetailDrawer.Content>
+      <ui:DetailDrawer.DrawerContent>
+        <teachers:TeacherDetailView DataContext="{Binding Detail}" />
+      </ui:DetailDrawer.DrawerContent>
+    </ui:DetailDrawer>
   </ui:PageScaffold>
 </UserControl>

@@ -12,4 +12,28 @@ public interface IImportAuditSink
         ImportCommitResult result,
         ImportContext context,
         CancellationToken ct = default);
+
+    Task RecordAbsenceImportedAsync(
+        ImportCommitResult result,
+        ImportContext context,
+        IReadOnlyDictionary<string, object?> details,
+        CancellationToken ct = default) =>
+        RecordCommittedAsync(result, context, ct);
+}
+
+/// <summary>Import Center audit events outside the staged commit pipeline.</summary>
+public interface IImportLifecycleAuditSink
+{
+    Task RecordFetTeacherMappingsSavedAsync(
+        int mappingCount,
+        string schoolYear,
+        string cycleCode,
+        long actorUserId,
+        CancellationToken ct = default);
+
+    Task RecordFetTimetableClearedAsync(
+        string schoolYear,
+        string cycleCode,
+        long actorUserId,
+        CancellationToken ct = default);
 }

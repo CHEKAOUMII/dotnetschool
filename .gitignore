@@ -23,3 +23,12 @@ Thumbs.db
 
 # Orchestration scratch (build logs / run output)
 .workflow/*.txt
+
+# Reverse-engineering evidence workspace (browser captures + real Massar export files with PII)
+_rea/
+
+# Sandbox ACL repair scripts and reports (machine-specific)
+acl-recovery/
+
+# Generated migration SQL preview
+dotnet/migrations-preview.sql

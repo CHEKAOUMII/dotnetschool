@@ -34,7 +34,15 @@ public sealed record SheetMetadata(
     string SchoolName,
     string Level,
     string Section,
-    string SchoolYear);
+    string SchoolYear)
+{
+    /// <summary>
+    /// Kind-specific metadata (the NotesCC <c>massar.*</c> keys). Empty for the
+    /// generic student template, so preflight can branch without a separate type.
+    /// </summary>
+    public IReadOnlyDictionary<string, string?> Extra { get; init; } =
+        new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+}
 
 public sealed record ParsedSheetResult(
     string SheetName,

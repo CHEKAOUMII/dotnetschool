@@ -64,6 +64,33 @@ public sealed class GradeLookupConfiguration : IEntityTypeConfiguration<GradeRec
         builder.Property(e => e.Subject).HasColumnName("subject").IsRequired();
         builder.Property(e => e.Grade).HasColumnName("grade");
         builder.Property(e => e.Semester).HasColumnName("semester");
+        builder.Property(e => e.SubjectCode).HasColumnName("subject_code");
+        builder.Property(e => e.Assessment).HasColumnName("assessment");
+        builder.Property(e => e.Absence).HasColumnName("absence");
+        builder.Property(e => e.MassarStudentId).HasColumnName("massar_student_id");
+        builder.Property(e => e.SourceFileName).HasColumnName("source_file_name");
+        builder.Property(e => e.SourceSha256).HasColumnName("source_sha256");
+        builder.Property(e => e.ImportBatchId).HasColumnName("import_batch_id");
+
+        // The assessment key is unique among new-style rows; legacy suffix rows keep
+        // subject_code NULL and stay outside the filter (design §6.1).
+        builder.HasIndex(e => new
+            {
+                e.SchoolYear,
+                e.StudentCode,
+                e.SubjectCode,
+                e.Assessment,
+                e.Semester,
+            })
+            .IsUnique()
+            .HasFilter("subject_code IS NOT NULL AND assessment IS NOT NULL");
+        builder.HasIndex(e => new { e.SchoolYear, e.CycleCode, e.SubjectCode, e.Semester });
+        builder.HasIndex(e => e.ImportBatchId);
+
+        builder.HasOne<GradeImportBatch>().WithMany()
+            .HasForeignKey(e => e.ImportBatchId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
 
         // --- STEP3-FK-BEGIN (owned by Step 3; keep at merge) ---
         // No FK on (section, level): open matrix row, recommendation is drop
@@ -85,6 +112,57 @@ public sealed class GradeLookupConfiguration : IEntityTypeConfiguration<GradeRec
     }
 }
 
+public sealed class GradeImportBatchConfiguration : IEntityTypeConfiguration<GradeImportBatch>
+{
+    public void Configure(EntityTypeBuilder<GradeImportBatch> builder)
+    {
+        builder.ToTable("grade_import_batches");
+        builder.HasKey(e => e.Id);
+        builder.Property(e => e.Id).HasColumnName("id").ValueGeneratedOnAdd();
+        builder.Property(e => e.SchoolYear).HasColumnName("school_year").IsRequired();
+        builder.Property(e => e.CycleCode).HasColumnName("cycle_code").IsRequired();
+        builder.Property(e => e.Section).HasColumnName("section");
+        builder.Property(e => e.SubjectCode).HasColumnName("subject_code").IsRequired();
+        builder.Property(e => e.Semester).HasColumnName("semester");
+        builder.Property(e => e.FileName).HasColumnName("file_name").IsRequired();
+        builder.Property(e => e.SourceSha256).HasColumnName("source_sha256");
+        builder.Property(e => e.ActorUserId).HasColumnName("actor_user_id");
+        builder.Property(e => e.CreatedAt).HasColumnName("created_at").IsRequired();
+        builder.Property(e => e.Inserted).HasColumnName("inserted").IsRequired();
+        builder.Property(e => e.Updated).HasColumnName("updated").IsRequired();
+        builder.Property(e => e.UndoneAt).HasColumnName("undone_at");
+
+        builder.HasIndex(e => new { e.SchoolYear, e.CycleCode, e.SubjectCode, e.Semester });
+        builder.HasIndex(e => e.CreatedAt);
+    }
+}
+
+public sealed class GradeImportChangeConfiguration : IEntityTypeConfiguration<GradeImportChange>
+{
+    public void Configure(EntityTypeBuilder<GradeImportChange> builder)
+    {
+        string allowedActions = string.Join(",", GradeImportChangeActions.All.Select(a => "'" + a + "'"));
+        builder.ToTable("grade_import_changes", t =>
+            t.HasCheckConstraint("CK_grade_import_changes_action", $"action IN ({allowedActions})"));
+        builder.HasKey(e => e.Id);
+        builder.Property(e => e.Id).HasColumnName("id").ValueGeneratedOnAdd();
+        builder.Property(e => e.BatchId).HasColumnName("batch_id").IsRequired();
+        builder.Property(e => e.GradeId).HasColumnName("grade_id").IsRequired();
+        builder.Property(e => e.Action).HasColumnName("action").IsRequired();
+        builder.Property(e => e.OldGrade).HasColumnName("old_grade");
+        builder.Property(e => e.OldAbsence).HasColumnName("old_absence");
+        builder.Property(e => e.NewGrade).HasColumnName("new_grade");
+        builder.Property(e => e.NewAbsence).HasColumnName("new_absence");
+
+        builder.HasOne<GradeImportBatch>().WithMany()
+            .HasForeignKey(e => e.BatchId)
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(e => e.BatchId);
+        builder.HasIndex(e => e.GradeId);
+    }
+}
+
 public sealed class TeacherAssignmentLookupConfiguration : IEntityTypeConfiguration<TeacherTeachingAssignment>
 {
     public void Configure(EntityTypeBuilder<TeacherTeachingAssignment> builder)
@@ -100,11 +178,19 @@ public sealed class TeacherAssignmentLookupConfiguration : IEntityTypeConfigurat
         builder.Property(e => e.SubjectCode).HasColumnName("subject_code");
         builder.Property(e => e.SubjectLabel).HasColumnName("subject_label");
         builder.Property(e => e.Source).HasColumnName("source").IsRequired();
+        builder.Property(e => e.SourceFileName).HasColumnName("source_file_name");
+        builder.Property(e => e.DecisionSource).HasColumnName("decision_source")
+            .HasDefaultValue(AssignmentDecisionSource.ImportSuggestion).IsRequired();
+        builder.Property(e => e.DecidedByUserId).HasColumnName("decided_by_user_id");
+        builder.Property(e => e.DecidedAt).HasColumnName("decided_at");
+        builder.Property(e => e.Confidence).HasColumnName("confidence")
+            .HasDefaultValue(AssignmentConfidence.ReviewRequired).IsRequired();
         builder.Property(e => e.IsActive).HasColumnName("is_active");
         builder.HasIndex(e => new { e.TeacherId, e.SchoolYear, e.CycleCode, e.LevelCode, e.Section, e.SubjectCode })
             .IsUnique();
         builder.HasIndex(e => new { e.CycleCode, e.SchoolYear });
         builder.HasIndex(e => new { e.TeacherId, e.SchoolYear });
+        builder.HasIndex(e => new { e.CycleCode, e.SchoolYear, e.Confidence, e.IsActive });
 
         // --- STEP3-FK-BEGIN (owned by Step 3; keep at merge) ---
         builder.HasOne<Teacher>().WithMany()

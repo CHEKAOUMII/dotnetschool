@@ -10,7 +10,7 @@ using Pencil2.Infrastructure.Data;
 
 namespace Pencil2.Infrastructure.Audit;
 
-public sealed class EfImportAuditSink : IImportAuditSink
+public sealed class EfImportAuditSink : IImportAuditSink, IImportLifecycleAuditSink
 {
     /// <summary>audit_log.reason is capped at 512 characters.</summary>
     private const int ReasonMaxLength = 512;
@@ -45,13 +45,20 @@ public sealed class EfImportAuditSink : IImportAuditSink
             ["saveState"] = result.SaveState.ToString(),
         };
 
+        if (result.BatchId.HasValue)
+        {
+            summary["batchId"] = result.BatchId.Value;
+        }
+
+        bool isGrade = result.Kind == ImportKind.Grades && result.BatchId.HasValue;
+        bool isAbsence = result.Kind == ImportKind.Absences;
         var entry = new AuditLogEntry
         {
             UtcAt = _clock.GetUtcNow().UtcDateTime,
             ActorUserId = context.ActorUserId,
             Action = AuditAction.Imported,
-            EntityType = "ImportRun",
-            EntityId = result.Kind.ToString(),
+            EntityType = isGrade ? "Grade" : isAbsence ? "Absence" : "ImportRun",
+            EntityId = isGrade ? result.BatchId!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : result.Kind.ToString(),
             CycleCode = context.CycleCode,
             BeforeJson = null,
             AfterJson = JsonSerializer.Serialize(summary),
@@ -62,6 +69,88 @@ public sealed class EfImportAuditSink : IImportAuditSink
 
         // Join the import's ambient transaction when the pipeline opened one;
         // otherwise this lease owns a standalone context for the audit write.
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
+        db.AuditLog.Add(entry);
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task RecordAbsenceImportedAsync(
+        ImportCommitResult result,
+        ImportContext context,
+        IReadOnlyDictionary<string, object?> details,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(details);
+
+        var entry = new AuditLogEntry
+        {
+            UtcAt = _clock.GetUtcNow().UtcDateTime,
+            ActorUserId = context.ActorUserId,
+            Action = AuditAction.Imported,
+            EntityType = "Absence",
+            EntityId = result.Kind.ToString(),
+            CycleCode = context.CycleCode,
+            BeforeJson = null,
+            AfterJson = JsonSerializer.Serialize(details),
+            Reason = result.FileName.Length <= ReasonMaxLength
+                ? result.FileName
+                : result.FileName[..ReasonMaxLength],
+        };
+
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
+        db.AuditLog.Add(entry);
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task RecordFetTeacherMappingsSavedAsync(
+        int mappingCount,
+        string schoolYear,
+        string cycleCode,
+        long actorUserId,
+        CancellationToken ct = default)
+    {
+        var entry = new AuditLogEntry
+        {
+            UtcAt = _clock.GetUtcNow().UtcDateTime,
+            ActorUserId = actorUserId,
+            Action = AuditAction.Updated,
+            EntityType = "FetTeacherMapping",
+            EntityId = schoolYear,
+            CycleCode = cycleCode,
+            BeforeJson = null,
+            AfterJson = JsonSerializer.Serialize(new { mappingCount }),
+            Reason = "FET teacher mappings saved",
+        };
+
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
+        db.AuditLog.Add(entry);
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task RecordFetTimetableClearedAsync(
+        string schoolYear,
+        string cycleCode,
+        long actorUserId,
+        CancellationToken ct = default)
+    {
+        var entry = new AuditLogEntry
+        {
+            UtcAt = _clock.GetUtcNow().UtcDateTime,
+            ActorUserId = actorUserId,
+            Action = AuditAction.Deleted,
+            EntityType = "FetTimetable",
+            EntityId = schoolYear,
+            CycleCode = cycleCode,
+            BeforeJson = null,
+            AfterJson = null,
+            Reason = "FET timetable cleared",
+        };
+
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext db = lease.Context;
         db.AuditLog.Add(entry);

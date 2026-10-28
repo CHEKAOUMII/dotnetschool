@@ -1,8 +1,8 @@
 // Shared staff/students reconstruction (§4): timetable read seam for the
 // staff pages (staff-attendance, compensation-tracking, staff-daily-report).
-// The real DB-backed adapter lands in Phase 1b; until then pages run on
-// NullStaffTimetableReader, which applies the legacy no-timetable fallback
-// (keep every date, no affected sections) instead of failing.
+// The infrastructure adapter reads the active (school year, cycle) JSON store;
+// NullStaffTimetableReader preserves the legacy no-timetable fallback for compositions
+// that do not bind the database-backed reader (keep every date, no affected sections).
 using Pencil2.Application.Timetable;
 
 namespace Pencil2.Application.Staff;
@@ -27,14 +27,16 @@ public sealed record StaffLesson(
     string? CycleCode = null);
 
 /// <summary>
-/// Timetable read port for the staff pages. Implementations resolve the teacher
+/// Timetable read port for the staff pages, scoped to a school year and session cycle.
+/// Implementations resolve the teacher
 /// (ID → exact → normalized → partial) with <see cref="TeacherKeyResolver"/>
 /// over their own stored entries, then return that teacher's weekly lessons.
 /// </summary>
 public interface IStaffTimetableReader
 {
-    /// <summary>True when timetable data exists for the school year at all.</summary>
-    Task<bool> HasTimetableDataAsync(string schoolYear, CancellationToken ct = default);
+    /// <summary>True when timetable data exists for the school year and cycle.</summary>
+    Task<bool> HasTimetableDataAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default);
 
     /// <summary>
     /// Weekly lessons for one teacher (all weekdays). Empty when there is no
@@ -42,22 +44,24 @@ public interface IStaffTimetableReader
     /// fallback (keep every date, no affected sections).
     /// </summary>
     Task<IReadOnlyList<StaffLesson>> GetTeacherLessonsAsync(
-        int? teacherId, string teacherName, string schoolYear, CancellationToken ct = default);
+        int? teacherId, string teacherName, string schoolYear, string cycleCode,
+        CancellationToken ct = default);
 }
 
 /// <summary>
 /// No-timetable fallback stub (§4). Returns "no timetable data" so resolvers
-/// apply the legacy rule; lets pages 4–6 be built and UAT'd before the real
-/// <see cref="IStaffTimetableReader"/> adapter (Phase 1b) lands.
+/// apply the legacy rule in compositions without the database-backed reader.
 /// </summary>
 public sealed class NullStaffTimetableReader : IStaffTimetableReader
 {
     public static NullStaffTimetableReader Instance { get; } = new();
 
-    public Task<bool> HasTimetableDataAsync(string schoolYear, CancellationToken ct = default) =>
+    public Task<bool> HasTimetableDataAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default) =>
         Task.FromResult(false);
 
     public Task<IReadOnlyList<StaffLesson>> GetTeacherLessonsAsync(
-        int? teacherId, string teacherName, string schoolYear, CancellationToken ct = default) =>
+        int? teacherId, string teacherName, string schoolYear, string cycleCode,
+        CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<StaffLesson>>(Array.Empty<StaffLesson>());
 }

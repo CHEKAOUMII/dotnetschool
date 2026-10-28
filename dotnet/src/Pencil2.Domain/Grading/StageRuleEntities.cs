@@ -1,6 +1,8 @@
 // Pencil2 — M3/M4 stage rules + grades (package rules-grades-core).
 // Table shapes mirror main/repos/stage-rules.js + grades.js. EF configuration
 // and migrations belong to package data-security-core (see needs).
+using System.ComponentModel.DataAnnotations.Schema;
+
 namespace Pencil2.Domain.Grading;
 
 /// <summary>Versioned rule-set header (stage_rule_sets).</summary>
@@ -97,6 +99,39 @@ public sealed class GradeRecord
     public string Subject { get; set; } = string.Empty;
     public double? Grade { get; set; }
     public string? Semester { get; set; }
+
+    /// <summary>Canonical subject code (SubjectCatalog); NULL for legacy suffix rows.</summary>
+    public string? SubjectCode { get; set; }
+
+    /// <summary>Assessment code (EXAM_1..4, ORAL, ACTIVITIES); NULL for legacy suffix rows.</summary>
+    public string? Assessment { get; set; }
+
+    /// <summary>NULL = present, "justified" = justified absence (no mark).</summary>
+    public string? Absence { get; set; }
+
+    /// <summary>Massar internal student id (column B), when the source file carried it.</summary>
+    public long? MassarStudentId { get; set; }
+
+    public string? SourceFileName { get; set; }
+
+    public string? SourceSha256 { get; set; }
+
+    /// <summary>Batch that wrote this row; NULL for rows outside the grade import.</summary>
+    public int? ImportBatchId { get; set; }
+
     public int? TeacherId { get; set; }
     public string? TeacherName { get; set; }
+
+    /// <summary>
+    /// Import-only flag: the source cell pair carried a value (mark or absence), so the
+    /// store may write/clear both columns. Never persisted.
+    /// </summary>
+    [NotMapped]
+    public bool HasCellValue { get; set; }
+
+    /// <summary>
+    /// Legacy grades.teacher_resolution: NULL for rows never reviewed, 'resolved' once a
+    /// manager mapped the raw teacher name to a teacher (teachers:resolveAssignmentReview).
+    /// </summary>
+    public string? TeacherResolution { get; set; }
 }

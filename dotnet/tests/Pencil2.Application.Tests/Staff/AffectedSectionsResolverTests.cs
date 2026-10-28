@@ -133,8 +133,10 @@ public sealed class AffectedSectionsResolverTests
     [Fact]
     public async Task NullReaderReportsNoTimetableData()
     {
-        Assert.False(await NullStaffTimetableReader.Instance.HasTimetableDataAsync("2025/2026"));
-        Assert.Empty(await NullStaffTimetableReader.Instance.GetTeacherLessonsAsync(7, "أحمد", "2025/2026"));
+        Assert.False(await NullStaffTimetableReader.Instance.HasTimetableDataAsync(
+            "2025/2026", "secondary_collegial"));
+        Assert.Empty(await NullStaffTimetableReader.Instance.GetTeacherLessonsAsync(
+            7, "أحمد", "2025/2026", "secondary_collegial"));
     }
 
     [Fact]

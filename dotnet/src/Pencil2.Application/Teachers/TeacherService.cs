@@ -4,6 +4,7 @@
 // target policy: soft delete + audit for core records (P0.18).
 
 using Pencil2.Application.Auth;
+using Pencil2.Application.Data;
 using Pencil2.Domain.Teachers;
 
 namespace Pencil2.Application.Teachers;
@@ -77,14 +78,18 @@ public sealed class TeacherService
     private readonly ITeacherRepository _repo;
     private readonly IActorProvider _actor;
     private readonly TimeProvider _clock;
+    private readonly IUnitOfWork? _unit;
 
-    public TeacherService(ITeacherRepository repo, IActorProvider actor, TimeProvider? clock = null)
+    public TeacherService(
+        ITeacherRepository repo, IActorProvider actor,
+        TimeProvider? clock = null, IUnitOfWork? unit = null)
     {
         ArgumentNullException.ThrowIfNull(repo);
         ArgumentNullException.ThrowIfNull(actor);
         _repo = repo;
         _actor = actor;
         _clock = clock ?? TimeProvider.System;
+        _unit = unit;
     }
 
     public IReadOnlyList<TeacherListItem> List(string schoolYear, CancellationToken ct = default)
@@ -196,6 +201,45 @@ public sealed class TeacherService
 
         _repo.SoftDelete(id, ct);
         return null;
+    }
+
+    // ── Async, unit-of-work write API (plan §6.1 gap 5) ──
+    // The persistence port is still synchronous, so the write runs off the UI thread
+    // inside one EfUnitOfWork transaction (repositories lease its ambient context).
+
+    public Task<TeacherFailure?> AddAsync(TeacherUpsert upsert, CancellationToken ct = default) =>
+        ExecuteWriteAsync(token => Add(upsert, token), ct);
+
+    public Task<TeacherFailure?> UpdateAsync(
+        int id, TeacherUpsert upsert, CancellationToken ct = default) =>
+        ExecuteWriteAsync(token => Update(id, upsert, token), ct);
+
+    public Task<TeacherFailure?> DeleteAsync(int id, CancellationToken ct = default) =>
+        ExecuteWriteAsync(token => Delete(id, token), ct);
+
+    private async Task<TeacherFailure?> ExecuteWriteAsync(
+        Func<CancellationToken, TeacherFailure?> write, CancellationToken ct)
+    {
+        TeacherFailure? failure = null;
+        await Task.Run(
+            async () =>
+            {
+                if (_unit is null)
+                {
+                    failure = write(ct);
+                    return;
+                }
+
+                await _unit.ExecuteAsync(
+                    token =>
+                    {
+                        failure = write(token);
+                        return Task.CompletedTask;
+                    },
+                    ct).ConfigureAwait(false);
+            },
+            ct).ConfigureAwait(false);
+        return failure;
     }
 
     private static TeacherFailure? Validate(TeacherUpsert upsert)

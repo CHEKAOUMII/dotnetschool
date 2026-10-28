@@ -1,3 +1,5 @@
+using Pencil2.Domain.Grading;
+
 namespace Pencil2.Infrastructure.Importer;
 
 /// <summary>
@@ -68,7 +70,7 @@ public static class ImportTables
         "exam_config_data",
         "tests",
         // Operations.
-        "timetable_data",
+        "timetable_data", // Preserve cycle_code and canonicalize its legacy short values.
         "inspectors",
         "staff_attendance",
         "compensation_tracking",
@@ -132,6 +134,30 @@ public static class ImportTables
         TargetColumnOverrides.TryGetValue((sourceTable, sourceColumn), out string? target)
             ? target
             : sourceColumn;
+
+    /// <summary>
+    /// Maps the short cycle codes stored by legacy timetable_data rows to the
+    /// canonical codes used by the current model. A missing/blank code becomes the
+    /// legacy Electron default (qualifiant), because the target column is NOT NULL
+    /// and an empty cycle would hide the row from every cycle-scoped reader. Unknown
+    /// custom codes are retained after trimming.
+    /// </summary>
+    public static string MapLegacyCycleCode(string? cycleCode)
+    {
+        if (string.IsNullOrWhiteSpace(cycleCode))
+        {
+            return CycleCodes.Qualifiant;
+        }
+
+        string trimmed = cycleCode.Trim();
+        return trimmed.ToLowerInvariant() switch
+        {
+            "qualifiant" or CycleCodes.Qualifiant => CycleCodes.Qualifiant,
+            "collegial" or CycleCodes.Collegial => CycleCodes.Collegial,
+            "primary" or "primaire" => CycleCodes.Primary,
+            _ => trimmed,
+        };
+    }
 
     /// <summary>
     /// Columns treated as timestamps per table (P0.19 refines this list).

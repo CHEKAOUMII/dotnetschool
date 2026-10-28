@@ -1,6 +1,7 @@
 // Card view model for each import data type (students, teachers, timetable, grades, absences).
 // Implements order, prerequisites, status badges, and record counters.
 using CommunityToolkit.Mvvm.ComponentModel;
+using Pencil2.App.Services;
 using Pencil2.Application.ImportCenter;
 
 namespace Pencil2.App.ImportCenter;
@@ -20,6 +21,9 @@ public sealed class ImportTypeCardViewModel : ObservableObject
     private bool _isEnabled = true;
     private string? _disabledReason;
     private bool _isSelected;
+    private string _recordCountLabel;
+    private string? _displayText;
+    private readonly ILocalizer? _localizer;
 
     public ImportTypeCardViewModel(
         ImportKind kind,
@@ -27,7 +31,11 @@ public sealed class ImportTypeCardViewModel : ObservableObject
         string title,
         string description,
         string iconKey,
-        string fileFilter)
+        string fileFilter,
+        ILocalizer? localizer = null,
+        string? recordCountLabel = null,
+        bool showStatus = false,
+        string? displayText = null)
     {
         Kind = kind;
         Order = order;
@@ -35,6 +43,10 @@ public sealed class ImportTypeCardViewModel : ObservableObject
         Description = description;
         IconKey = iconKey;
         FileFilter = fileFilter;
+        _localizer = localizer;
+        _recordCountLabel = string.IsNullOrWhiteSpace(recordCountLabel) ? "مسجل" : recordCountLabel;
+        ShowStatus = showStatus;
+        _displayText = displayText;
     }
 
     public ImportKind Kind { get; }
@@ -44,6 +56,31 @@ public sealed class ImportTypeCardViewModel : ObservableObject
     public string IconKey { get; }
     public string FileFilter { get; }
 
+    /// <summary>Unit shown next to <see cref="RecordCount"/> (e.g. marks for Grades).</summary>
+    public string RecordCountLabel
+    {
+        get => _recordCountLabel;
+        set => SetProperty(ref _recordCountLabel, value);
+    }
+
+    /// <summary>When set, overrides the numeric record count display on the card chip.</summary>
+    public string? DisplayText
+    {
+        get => _displayText;
+        set
+        {
+            if (SetProperty(ref _displayText, value))
+            {
+                OnPropertyChanged(nameof(HasDisplayText));
+            }
+        }
+    }
+
+    public bool HasDisplayText => !string.IsNullOrEmpty(DisplayText);
+
+    /// <summary>R11.3 shows the status badge on the Grades card only.</summary>
+    public bool ShowStatus { get; }
+
     public ImportCardStatus Status
     {
         get => _status;
@@ -52,6 +89,7 @@ public sealed class ImportTypeCardViewModel : ObservableObject
             if (SetProperty(ref _status, value))
             {
                 OnPropertyChanged(nameof(StatusKey));
+                OnPropertyChanged(nameof(StatusText));
             }
         }
     }
@@ -62,6 +100,8 @@ public sealed class ImportTypeCardViewModel : ObservableObject
         ImportCardStatus.NeedsAttention => "Import_Status_NeedsAttention",
         _ => "Import_Status_NotImported"
     };
+
+    public string StatusText => _localizer?.GetString(StatusKey) ?? StatusKey;
 
     public int RecordCount
     {

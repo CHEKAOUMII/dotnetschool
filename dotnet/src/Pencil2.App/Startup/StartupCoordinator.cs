@@ -10,6 +10,7 @@ using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
 using Pencil2.Infrastructure.Backup;
 using Pencil2.Infrastructure.Data;
+using Pencil2.Infrastructure.Data.Grades;
 using Pencil2.Infrastructure.Data.Lookups;
 using Pencil2.Infrastructure.Data.StageRules;
 using Pencil2.Infrastructure.Encryption;
@@ -172,6 +173,7 @@ public sealed class StartupCoordinator
     {
         await using Pencil2DbContext db = await _factory.CreateDbContextAsync().ConfigureAwait(false);
         await LookupSeeder.SeedAsync(db).ConfigureAwait(false);
+        await BackfillGradeAssessmentsAsync(db).ConfigureAwait(false);
 
         string? year;
         try
@@ -185,6 +187,31 @@ public sealed class StartupCoordinator
         }
 
         await EnsureYearRulesAsync(year, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Fills the new assessment columns for suffix-style legacy grade rows. Idempotent
+    /// and best-effort: a failure is logged and startup carries on.
+    /// </summary>
+    private static async Task BackfillGradeAssessmentsAsync(Pencil2DbContext db)
+    {
+        try
+        {
+            GradeAssessmentBackfillResult result =
+                await GradeAssessmentBackfill.RunAsync(db, CancellationToken.None).ConfigureAwait(false);
+            if (result.Resolved > 0 || result.Unresolved > 0 || result.Collisions > 0)
+            {
+                Log.Information(
+                    "Grade assessment backfill: resolved {Resolved}, unresolved {Unresolved}, collisions {Collisions}",
+                    result.Resolved,
+                    result.Unresolved,
+                    result.Collisions);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.Warning(ex, "Grade assessment backfill failed");
+        }
     }
 
     /// <summary>

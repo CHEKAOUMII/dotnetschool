@@ -1,7 +1,7 @@
 // Staff-section rebuild plan §4.2/§4.1: real IStaffTimetableReader over the interim
-// timetable_data store (one JSON copy per school year, D-Q3). The JSON shape is the
+// timetable_data store (one JSON copy per school year and cycle, D-Q3). The JSON shape is the
 // Electron timetable document: { timetables: { "<teacherKey>": { "<Arabic day name>":
-// { morning: { h1..h8: lesson }, afternoon: {...} } } }, teacherMetaByKey: {...} }.
+// { morning: { H1..H8/h1..h8: lesson }, afternoon: {...} } } }, teacherMetaByKey: {...} }.
 // Teacher resolution ports ttResolveTeacherKeys (id → exact → normalized → partial);
 // lessons keep the raw section (group suffix removed later by SectionNameNormalizer).
 // Absent or unparsable data means "no timetable" — the legacy fallback, never a throw.
@@ -23,11 +23,6 @@ public sealed class JsonStaffTimetableReader : IStaffTimetableReader
         "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت",
     ];
 
-    private static readonly string[] SlotKeys =
-    [
-        "h1", "h2", "h3", "h4", "h5", "h6", "h7", "h8",
-    ];
-
     private readonly IDbContextFactory<Pencil2DbContext> _factory;
 
     public JsonStaffTimetableReader(IDbContextFactory<Pencil2DbContext> factory)
@@ -36,9 +31,10 @@ public sealed class JsonStaffTimetableReader : IStaffTimetableReader
         _factory = factory;
     }
 
-    public async Task<bool> HasTimetableDataAsync(string schoolYear, CancellationToken ct = default)
+    public async Task<bool> HasTimetableDataAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default)
     {
-        JsonDocument? document = await LoadAsync(schoolYear, ct).ConfigureAwait(false);
+        JsonDocument? document = await LoadAsync(schoolYear, cycleCode, ct).ConfigureAwait(false);
         if (document is null)
         {
             return false;
@@ -53,9 +49,10 @@ public sealed class JsonStaffTimetableReader : IStaffTimetableReader
     }
 
     public async Task<IReadOnlyList<StaffLesson>> GetTeacherLessonsAsync(
-        int? teacherId, string teacherName, string schoolYear, CancellationToken ct = default)
+        int? teacherId, string teacherName, string schoolYear, string cycleCode,
+        CancellationToken ct = default)
     {
-        JsonDocument? document = await LoadAsync(schoolYear, ct).ConfigureAwait(false);
+        JsonDocument? document = await LoadAsync(schoolYear, cycleCode, ct).ConfigureAwait(false);
         if (document is null)
         {
             return [];
@@ -93,8 +90,12 @@ public sealed class JsonStaffTimetableReader : IStaffTimetableReader
                         continue;
                     }
 
-                    lessons.AddRange(ReadPeriod(dayData, "morning", DayPeriod.Morning, (DayOfWeek)day, key));
-                    lessons.AddRange(ReadPeriod(dayData, "afternoon", DayPeriod.Afternoon, (DayOfWeek)day, key));
+                    lessons.AddRange(ReadPeriod(
+                        dayData,
+                        new StaffLessonReadContext((DayOfWeek)day, DayPeriod.Morning, key, cycleCode)));
+                    lessons.AddRange(ReadPeriod(
+                        dayData,
+                        new StaffLessonReadContext((DayOfWeek)day, DayPeriod.Afternoon, key, cycleCode)));
                 }
             }
 
@@ -103,40 +104,65 @@ public sealed class JsonStaffTimetableReader : IStaffTimetableReader
     }
 
     private static List<StaffLesson> ReadPeriod(
-        JsonElement dayData, string periodName, DayPeriod period, DayOfWeek day, string teacherKey)
+        JsonElement dayData,
+        StaffLessonReadContext context)
     {
         List<StaffLesson> lessons = [];
+        string periodName = context.Period == DayPeriod.Morning ? "morning" : "afternoon";
         if (!dayData.TryGetProperty(periodName, out JsonElement hours)
             || hours.ValueKind != JsonValueKind.Object)
         {
             return lessons;
         }
 
-        foreach (string slot in SlotKeys)
+        foreach (JsonProperty property in hours.EnumerateObject()
+            .Where(item => IsSlotKey(item.Name))
+            .OrderBy(item => SlotOrder(item.Name)))
         {
-            if (!hours.TryGetProperty(slot, out JsonElement lesson) || lesson.ValueKind != JsonValueKind.Object)
+            StaffLesson? lesson = ReadLesson(property, context);
+            if (lesson is not null)
             {
-                continue;
+                lessons.Add(lesson);
             }
-
-            string subject = ReadString(lesson, "subject");
-            if (subject.Length == 0)
-            {
-                continue;
-            }
-
-            lessons.Add(new StaffLesson(
-                day,
-                period,
-                slot,
-                SlotOrder(slot),
-                ReadString(lesson, "students") is { Length: > 0 } section ? section : ReadString(lesson, "section"),
-                subject,
-                teacherKey));
         }
 
         return lessons;
     }
+
+    private static StaffLesson? ReadLesson(
+        JsonProperty slotProperty,
+        StaffLessonReadContext context)
+    {
+        if (slotProperty.Value.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        JsonElement lesson = slotProperty.Value;
+        string subject = ReadString(lesson, "subject");
+        if (subject.Length == 0)
+        {
+            return null;
+        }
+
+        string students = ReadString(lesson, "students");
+        string section = students.Length > 0 ? students : ReadString(lesson, "section");
+        return new StaffLesson(
+            context.Day,
+            context.Period,
+            slotProperty.Name,
+            SlotOrder(slotProperty.Name),
+            section,
+            subject,
+            context.TeacherKey,
+            context.CycleCode);
+    }
+
+    private readonly record struct StaffLessonReadContext(
+        DayOfWeek Day,
+        DayPeriod Period,
+        string TeacherKey,
+        string CycleCode);
 
     /// <summary>Legacy ttResolveTeacherKeys: 1) id 2) exact 3) normalized 4) partial.</summary>
     private static List<string> ResolveTeacherKeys(
@@ -247,11 +273,18 @@ public sealed class JsonStaffTimetableReader : IStaffTimetableReader
     private static int SlotOrder(string slotKey) =>
         int.TryParse(slotKey.Length > 1 ? slotKey[1..] : string.Empty, out int order) ? order : 0;
 
-    private async Task<JsonDocument?> LoadAsync(string schoolYear, CancellationToken ct)
+    private static bool IsSlotKey(string slotKey) =>
+        slotKey.Length == 2
+        && (slotKey[0] is 'h' or 'H')
+        && (slotKey[1] is >= '1' and <= '8');
+
+    private async Task<JsonDocument?> LoadAsync(
+        string schoolYear, string cycleCode, CancellationToken ct)
     {
         await using Pencil2DbContext context = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
         TimetableDataRow? row = await context.TimetableData.AsNoTracking()
-            .FirstOrDefaultAsync(t => t.SchoolYear == schoolYear, ct).ConfigureAwait(false);
+            .FirstOrDefaultAsync(t => t.SchoolYear == schoolYear && t.CycleCode == cycleCode, ct)
+            .ConfigureAwait(false);
         if (row is null || string.IsNullOrWhiteSpace(row.DataJson))
         {
             return null;

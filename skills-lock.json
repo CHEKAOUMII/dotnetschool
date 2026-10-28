@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "skills": {
+    "agy-delegate": {
+      "source": "amElnagdy/delegate-skills",
+      "sourceType": "github",
+      "skillPath": "skills/agy-delegate/SKILL.md",
+      "computedHash": "03213139e9b1ac32cb45c14821de8275b25fba90a9f636980a079b145b64e112"
+    },
+    "claude-delegate": {
+      "source": "amElnagdy/delegate-skills",
+      "sourceType": "github",
+      "skillPath": "skills/claude-delegate/SKILL.md",
+      "computedHash": "bd37a72c4a12b8b6efde34ba734e6a9fbcf1a7d60f95da8de5bd03f3dd5dbfa1"
+    },
+    "delegate-setup": {
+      "source": "amElnagdy/delegate-skills",
+      "sourceType": "github",
+      "skillPath": "skills/delegate-setup/SKILL.md",
+      "computedHash": "f5cd872707a0e034cbc23227b7cf31b09dea4b62c77b80d0759c1ac01fabec87"
+    }
+  }
+}

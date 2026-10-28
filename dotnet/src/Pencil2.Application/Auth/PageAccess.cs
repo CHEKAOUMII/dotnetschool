@@ -26,6 +26,7 @@ public static class PageAccess
             ["students-orientation"] = new[] { Roles.Principal, Roles.Supervisor, Roles.ExternalGuardian, Roles.AdminAssistant, Roles.EducationalSpecialist, Roles.Viewer },
             ["student-profile-prototype"] = AllStaff,
             ["student-support"] = new[] { Roles.Principal, Roles.Supervisor, Roles.ExternalGuardian, Roles.InternalGuardian, Roles.AdminAssistant, Roles.EducationalSpecialist, Roles.SocialSpecialist, Roles.Viewer },
+            ["absence-daily"] = AllStaff,
             ["absence-students"] = AllStaff,
             ["absence-weekly"] = AllStaff,
             ["absence-analytics"] = AllStaff,

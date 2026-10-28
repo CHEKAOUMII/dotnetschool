@@ -507,12 +507,16 @@ public sealed class EfStudentRepository : IStudentRepository
         List<Domain.Absences.Absence> absences = await context.Absences
             .Where(a => years.Contains(a.SchoolYear) && codes.Contains(a.StudentCode))
             .ToListAsync(ct).ConfigureAwait(false);
+        List<Domain.Absences.AbsenceDay> absenceDays = await context.AbsenceDays
+            .Where(a => years.Contains(a.SchoolYear) && codes.Contains(a.StudentCode))
+            .ToListAsync(ct).ConfigureAwait(false);
         List<Domain.Absences.CorrespondenceLetter> letters = await context.CorrespondenceLetters
             .Where(l => years.Contains(l.SchoolYear) && l.StudentCode != null && codes.Contains(l.StudentCode))
             .ToListAsync(ct).ConfigureAwait(false);
         context.StudentFiles.RemoveRange(files);
         context.StudentMovements.RemoveRange(movements);
         context.Absences.RemoveRange(absences);
+        context.AbsenceDays.RemoveRange(absenceDays);
         context.CorrespondenceLetters.RemoveRange(letters);
         context.Students.RemoveRange(students);
         await context.SaveChangesAsync(ct).ConfigureAwait(false);

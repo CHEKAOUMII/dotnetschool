@@ -1,6 +1,7 @@
 // Preflight policy and context validation before file validation.
 // Ported from js/import-center/import-preflight-policy.js and import-context.js.
 
+using Pencil2.Application.ImportCenter.NotesCc;
 using Pencil2.Domain.Grading;
 
 namespace Pencil2.Application.ImportCenter;
@@ -29,7 +30,14 @@ public sealed record PreflightResult(
     IReadOnlyList<PreflightCheck> Checks,
     IReadOnlyList<PreflightCheck> BlockingChecks,
     IReadOnlyList<PreflightCheck> WarningChecks,
-    string? PrimaryErrorCode = null);
+    string? PrimaryErrorCode = null)
+{
+    /// <summary>
+    /// A destination switch the App layer may offer, set only when year and/or
+    /// cycle mismatches are the sole blockers (design §4.1).
+    /// </summary>
+    public DestinationSwitch? Switch { get; init; }
+}
 
 public static class ImportPreflight
 {
@@ -145,8 +153,32 @@ public static class ImportPreflight
                 PrimaryErrorCode: ImportErrorCodes.DestinationContextUnavailable);
         }
 
+        // NotesCC grade files own their identity cells; the generic name/level
+        // checks would compare the wrong fields (design §4).
+        if (fileMetadata is not null && NotesCcMetadata.IsNotesCc(fileMetadata.Extra))
+        {
+            DestinationSwitch? suggestion = EvaluateNotesCc(checks, action, context, fileMetadata);
+            AddStaleFileCheck(checks, fileLastModifiedUtc, lastImportUtc);
+            return BuildResult(checks, suggestion);
+        }
+
         // 2. School year comparison
-        string? fileYear = ImportNormalizer.NormalizeSchoolYear(fileMetadata?.SchoolYear);
+        string? schoolYearValue = fileMetadata?.SchoolYear;
+        if (string.IsNullOrWhiteSpace(schoolYearValue) && kind == ImportKind.PprTeachers)
+        {
+            schoolYearValue = Value(fileMetadata?.Extra ?? EmptyMetadata, "ministry_year")
+                ?? Value(fileMetadata?.Extra ?? EmptyMetadata, "schoolYear");
+        }
+
+        string? fileYear = ImportNormalizer.NormalizeSchoolYear(schoolYearValue);
+        if (fileYear is null
+            && kind == ImportKind.PprTeachers
+            && int.TryParse(schoolYearValue, out int ministryStartYear)
+            && ministryStartYear is >= 2000 and <= 2099)
+        {
+            fileYear = $"{ministryStartYear}/{ministryStartYear + 1}";
+        }
+
         string? source = "explicit";
         if (string.IsNullOrEmpty(fileYear))
         {
@@ -160,10 +192,13 @@ public static class ImportPreflight
             string? normalizedContextYear = ImportNormalizer.NormalizeSchoolYear(context.SchoolYear) ?? context.SchoolYear.Trim();
             if (!string.Equals(fileYear, normalizedContextYear, StringComparison.OrdinalIgnoreCase))
             {
-                var dec = Decide(action, "schoolYear", "mismatch", "high", source);
+                bool advisoryYear = kind is ImportKind.PprTeachers or ImportKind.FetTimetable;
+                var dec = advisoryYear
+                    ? PreflightDecision.Allow
+                    : Decide(action, "schoolYear", "mismatch", "high", source);
                 checks.Add(new PreflightCheck(
                     Key: "schoolYear",
-                    Status: "mismatch",
+                    Status: advisoryYear ? "warning" : "mismatch",
                     Code: ImportErrorCodes.SchoolYearMismatch,
                     Source: source,
                     Confidence: "high",
@@ -175,6 +210,14 @@ public static class ImportPreflight
             {
                 checks.Add(new PreflightCheck("schoolYear", "match", null, source, "high"));
             }
+        }
+
+        // PPR/FET readers publish the source institution as `school_code`. This
+        // identity check is review-only for these imports: the user may confirm
+        // files produced for a different or unconfigured institution.
+        if ((kind is ImportKind.PprTeachers or ImportKind.FetTimetable) && fileMetadata is not null)
+        {
+            EvaluateReaderSchoolCode(checks, context, fileMetadata.Extra);
         }
 
         // 3. Institution Code / Name check
@@ -223,6 +266,346 @@ public static class ImportPreflight
         }
 
         // 5. Stale file check
+        AddStaleFileCheck(checks, fileLastModifiedUtc, lastImportUtc);
+        return BuildResult(checks, null);
+    }
+
+    private static void EvaluateReaderSchoolCode(
+        List<PreflightCheck> checks,
+        ImportContext context,
+        IReadOnlyDictionary<string, string?> metadata)
+    {
+        string? fileCode = Value(metadata, "school_code");
+        string contextCode = ImportNormalizer.Text(context.InstitutionCode);
+        if (contextCode.Length == 0)
+        {
+            checks.Add(ReaderCodeReviewCheck(
+                "missing",
+                fileCode is null
+                    ? "لم يتم إعداد رمز المؤسسة الحالية، كما أن رمز المؤسسة غير موجود في الملف."
+                    : $"لم يتم إعداد رمز المؤسسة الحالية؛ تعذر التحقق من مطابقة رمز المؤسسة في الملف ({fileCode})."));
+        }
+        else if (fileCode is null)
+        {
+            checks.Add(ReaderCodeReviewCheck(
+                "unknown",
+                "رمز المؤسسة مفقود في الملف؛ تعذر التحقق من مطابقته."));
+        }
+        else if (!string.Equals(fileCode, contextCode, StringComparison.OrdinalIgnoreCase))
+        {
+            checks.Add(ReaderCodeReviewCheck(
+                "mismatch",
+                $"رمز المؤسسة في الملف ({fileCode}) لا يطابق رمز المؤسسة الحالية ({contextCode})."));
+        }
+        else
+        {
+            checks.Add(new PreflightCheck("institutionCode", "match", null, "reader", "high"));
+        }
+    }
+
+    private static PreflightCheck ReaderCodeReviewCheck(string status, string message) =>
+        ReviewCheck("institutionCode", status, ImportErrorCodes.InstitutionCodeMismatch, message)
+            with { Source = "reader", Confidence = "high" };
+
+    /// <summary>
+    /// NotesCC checks (design §4). O5 is authoritative for the cycle, D9 is only a
+    /// cross-check, D13 is authoritative for the year, and C5 is the school code.
+    /// Returns a switch suggestion only when year/cycle mismatches are the sole
+    /// blockers.
+    /// </summary>
+    private static DestinationSwitch? EvaluateNotesCc(
+        List<PreflightCheck> checks,
+        string action,
+        ImportContext context,
+        SheetMetadata metadata)
+    {
+        IReadOnlyDictionary<string, string?> extra = metadata.Extra;
+
+        // Cycle: O5 prefix, cross-checked with D9.
+        NotesCcCycleResolution cycle = NotesCcCycle.Resolve(
+            Value(extra, NotesCcMetadataKeys.LevelCode),
+            Value(extra, NotesCcMetadataKeys.LevelLabel));
+
+        if (cycle.LabelMismatch)
+        {
+            checks.Add(new PreflightCheck(
+                Key: "notesccConsistency",
+                Status: "mismatch",
+                Code: ImportErrorCodes.NotesCcInconsistent,
+                Source: "sheet",
+                Confidence: "high",
+                Message: $"بيانات السلك في الملف متناقضة: الخلية O5 ({cycle.Prefix}) تشير إلى {CycleLabelAr(cycle.CycleCode)} بينما المستوى D9 ({Value(extra, NotesCcMetadataKeys.LevelLabel)}) يشير إلى {CycleLabelAr(cycle.LabelCycleCode)}.",
+                Decision: PreflightDecision.Block,
+                IsBlocking: true));
+        }
+
+        if (!cycle.IsKnown)
+        {
+            checks.Add(new PreflightCheck(
+                Key: "cycle",
+                Status: "unknown",
+                Code: ImportErrorCodes.CycleMismatch,
+                Source: "sheet",
+                Confidence: "high",
+                Message: $"سلك الملف (الخلية O5: {cycle.Prefix}) غير معروف؛ الملفات الابتدائية غير مدعومة حالياً.",
+                Decision: PreflightDecision.Block,
+                IsBlocking: true));
+        }
+        else if (!string.Equals(
+            cycle.CycleCode,
+            CanonicalCycle(context.CycleCode),
+            StringComparison.OrdinalIgnoreCase))
+        {
+            checks.Add(new PreflightCheck(
+                Key: "cycle",
+                Status: "mismatch",
+                Code: ImportErrorCodes.CycleMismatch,
+                Source: "sheet",
+                Confidence: "high",
+                Message: $"سلك الملف ({CycleLabelAr(cycle.CycleCode)}) يختلف عن السلك النشط ({CycleLabelAr(context.CycleCode)}).",
+                Decision: PreflightDecision.Block,
+                IsBlocking: true));
+        }
+        else
+        {
+            checks.Add(new PreflightCheck("cycle", "match", null, "sheet", "high"));
+        }
+
+        // Institution code: C5. The name-based check is deliberately skipped.
+        string fileCode = Value(extra, NotesCcMetadataKeys.SchoolCode) ?? string.Empty;
+        string contextCode = ImportNormalizer.Text(context.InstitutionCode);
+        if (contextCode.Length == 0)
+        {
+            checks.Add(ReviewCheck(
+                "institutionCode",
+                "missing",
+                ImportErrorCodes.InstitutionCodeMismatch,
+                $"لم يتم إعداد رمز المؤسسة الحالي؛ تعذر التحقق من مطابقة رمز المؤسسة في الملف ({fileCode})."));
+        }
+        else if (fileCode.Length == 0)
+        {
+            checks.Add(ReviewCheck(
+                "institutionCode",
+                "unknown",
+                ImportErrorCodes.InstitutionCodeMismatch,
+                "رمز المؤسسة مفقود في الملف؛ تعذر التحقق من مطابقته."));
+        }
+        else if (!string.Equals(fileCode, contextCode, StringComparison.OrdinalIgnoreCase))
+        {
+            checks.Add(new PreflightCheck(
+                Key: "institutionCode",
+                Status: "mismatch",
+                Code: ImportErrorCodes.InstitutionCodeMismatch,
+                Source: "sheet",
+                Confidence: "high",
+                Message: $"رمز المؤسسة في الملف ({fileCode}) لا يطابق رمز المؤسسة الحالية ({contextCode}).",
+                Decision: PreflightDecision.Block,
+                IsBlocking: true));
+        }
+        else
+        {
+            checks.Add(new PreflightCheck("institutionCode", "match", null, "sheet", "high"));
+        }
+
+        // Year: D13 is authoritative; M5 only warns.
+        NotesCcYearResolution year = NotesCcYear.Resolve(
+            Value(extra, NotesCcMetadataKeys.YearLabel),
+            Value(extra, NotesCcMetadataKeys.YearId));
+        string? fileYear = year.SchoolYear;
+
+        if (fileYear is null)
+        {
+            checks.Add(new PreflightCheck(
+                Key: "schoolYear",
+                Status: "missing",
+                Code: ImportErrorCodes.SchoolYearMismatch,
+                Source: "sheet",
+                Confidence: "high",
+                Message: "تعذر قراءة السنة الدراسية من الخلية D13؛ لا يمكن التحقق من وجهة الحفظ.",
+                Decision: PreflightDecision.Block,
+                IsBlocking: true));
+        }
+        else
+        {
+            string normalizedContextYear =
+                ImportNormalizer.NormalizeSchoolYear(context.SchoolYear) ?? context.SchoolYear.Trim();
+            if (!string.Equals(fileYear, normalizedContextYear, StringComparison.OrdinalIgnoreCase))
+            {
+                checks.Add(new PreflightCheck(
+                    Key: "schoolYear",
+                    Status: "mismatch",
+                    Code: ImportErrorCodes.SchoolYearMismatch,
+                    Source: "sheet",
+                    Confidence: "high",
+                    Message: $"السنة الدراسية في الملف ({fileYear}) لا تطابق السنة المختارة ({context.SchoolYear}).",
+                    Decision: PreflightDecision.Block,
+                    IsBlocking: true));
+            }
+            else
+            {
+                checks.Add(new PreflightCheck("schoolYear", "match", null, "sheet", "high"));
+            }
+        }
+
+        if (year.YearIdMatches == false)
+        {
+            int expectedId = year.StartYear!.Value - NotesCcYear.YearIdOffset;
+            checks.Add(ReviewCheck(
+                "yearId",
+                "mismatch",
+                ImportErrorCodes.YearIdMismatch,
+                $"معرّف السنة في الخلية M5 ({year.YearId}) لا يطابق السنة D13 ({fileYear})؛ المتوقع {expectedId}. سيتم اعتماد D13."));
+        }
+
+        string teachingType = ImportNormalizer.ToLatinDigits(
+            Value(extra, NotesCcMetadataKeys.TeachingType)).Trim();
+        if (!string.Equals(teachingType, "1", StringComparison.Ordinal))
+        {
+            checks.Add(ReviewCheck(
+                "teachingType",
+                "warning",
+                ImportErrorCodes.TeachingTypeUnsupported,
+                $"نوع التعليم في الملف ({teachingType}) ليس «عام» (1)."));
+        }
+
+        // Subject: K5 first, O11 fallback and label cross-check.
+        NotesCcSubjectResolution subject = NotesCcSubjectResolver.Resolve(extra);
+        if (!subject.IsResolved)
+        {
+            PreflightDecision decision = Decide(action, "subject", "missing");
+            checks.Add(new PreflightCheck(
+                Key: "subject",
+                Status: "missing",
+                Code: ImportErrorCodes.SubjectUnresolved,
+                Source: "sheet",
+                Confidence: "high",
+                Message: "تعذر تحديد المادة من الخلية K5 أو تسمية O11.",
+                Decision: decision,
+                IsBlocking: decision == PreflightDecision.Block));
+        }
+        else
+        {
+            checks.Add(new PreflightCheck("subject", "match", null, "sheet", "high"));
+            if (subject.LabelMismatch)
+            {
+                checks.Add(ReviewCheck(
+                    "subjectLabel",
+                    "warning",
+                    ImportErrorCodes.SubjectLabelMismatch,
+                    $"تسمية المادة في الملف ({Value(extra, NotesCcMetadataKeys.SubjectLabel)}) لا تطابق رمز مسار ({subject.Code}). سيتم اعتماد رمز مسار."));
+            }
+        }
+
+        // Semester: D11.
+        string? semester = NotesCcSemester.Resolve(Value(extra, NotesCcMetadataKeys.Session));
+        if (semester is null)
+        {
+            PreflightDecision decision = Decide(action, "semester", "missing");
+            checks.Add(new PreflightCheck(
+                Key: "semester",
+                Status: "missing",
+                Code: ImportErrorCodes.SemesterUnresolved,
+                Source: "sheet",
+                Confidence: "high",
+                Message: $"تعذر تحديد الدورة من الخلية D11 ({Value(extra, NotesCcMetadataKeys.Session)}).",
+                Decision: decision,
+                IsBlocking: decision == PreflightDecision.Block));
+        }
+        else
+        {
+            checks.Add(new PreflightCheck("semester", "match", null, "sheet", "high"));
+        }
+
+        // Assessments: every row-15 marker must be known except #100#.
+        IReadOnlyList<NotesCcAssessmentColumn> columns = NotesCcMetadata.ReadAssessmentColumns(extra);
+        bool hasUnknownMarker = false;
+        bool hasActiveAssessment = false;
+        var headerMismatches = new List<string>();
+        foreach (NotesCcAssessmentColumn column in columns)
+        {
+            NotesCcAssessment? assessment = NotesCcAssessments.ResolveMarker(column.Marker);
+            if (assessment is null)
+            {
+                hasUnknownMarker = true;
+                continue;
+            }
+
+            if (assessment.IsIgnored)
+            {
+                continue;
+            }
+
+            hasActiveAssessment = true;
+            if (!NotesCcAssessments.HeaderMatches(column.Marker, column.Header))
+            {
+                headerMismatches.Add(column.Column);
+            }
+        }
+
+        if (hasUnknownMarker || !hasActiveAssessment)
+        {
+            string detail = hasUnknownMarker
+                ? $"يحتوي الملف على رمز تقييم غير معروف: {string.Join(", ", columns.Select(c => c.Marker).Distinct(StringComparer.Ordinal))}."
+                : "لا يحتوي الملف على عمود تقييم معروف (باستثناء ملاحظات الأستاذ).";
+            checks.Add(new PreflightCheck(
+                Key: "assessment",
+                Status: "missing",
+                Code: ImportErrorCodes.AssessmentUnresolved,
+                Source: "sheet",
+                Confidence: "high",
+                Message: detail,
+                Decision: PreflightDecision.Block,
+                IsBlocking: true));
+        }
+        else
+        {
+            checks.Add(new PreflightCheck("assessment", "match", null, "sheet", "high"));
+        }
+
+        if (headerMismatches.Count > 0)
+        {
+            checks.Add(ReviewCheck(
+                "assessmentLabel",
+                "warning",
+                ImportErrorCodes.AssessmentLabelMismatch,
+                $"عنوان الفرض في الأعمدة ({string.Join("، ", headerMismatches)}) لا يطابق رمز الصف 15. سيتم اعتماد الرمز."));
+        }
+
+        return SuggestSwitch(checks, fileYear, cycle.CycleCode, context);
+    }
+
+    private static DestinationSwitch? SuggestSwitch(
+        IReadOnlyList<PreflightCheck> checks,
+        string? fileYear,
+        string? fileCycle,
+        ImportContext context)
+    {
+        List<PreflightCheck> blocking = checks.Where(c => c.IsBlocking).ToList();
+        if (blocking.Count == 0
+            || blocking.Any(c => c.Key is not ("schoolYear" or "cycle")
+                || !string.Equals(c.Status, "mismatch", StringComparison.Ordinal)))
+        {
+            return null;
+        }
+
+        bool yearMismatch = blocking.Any(c => c.Key == "schoolYear");
+        bool cycleMismatch = blocking.Any(c => c.Key == "cycle");
+        if ((yearMismatch && fileYear is null) || (cycleMismatch && fileCycle is null))
+        {
+            return null;
+        }
+
+        return new DestinationSwitch(
+            yearMismatch ? fileYear : null,
+            cycleMismatch ? fileCycle : null,
+            CycleLabelAr(cycleMismatch ? fileCycle : context.CycleCode));
+    }
+
+    private static void AddStaleFileCheck(
+        List<PreflightCheck> checks,
+        DateTime? fileLastModifiedUtc,
+        DateTime? lastImportUtc)
+    {
         if (fileLastModifiedUtc.HasValue && lastImportUtc.HasValue && fileLastModifiedUtc.Value < lastImportUtc.Value)
         {
             checks.Add(new PreflightCheck(
@@ -235,20 +618,75 @@ public static class ImportPreflight
                 Decision: PreflightDecision.RequireReview,
                 IsBlocking: false));
         }
+    }
 
+    private static PreflightResult BuildResult(
+        List<PreflightCheck> checks,
+        DestinationSwitch? suggestion)
+    {
         var blocking = checks.Where(c => c.IsBlocking).ToList();
-        var warnings = checks.Where(c => !c.IsBlocking && c.Decision == PreflightDecision.RequireReview).ToList();
-        string? primaryCode = blocking.FirstOrDefault()?.Code ?? warnings.FirstOrDefault()?.Code;
+        var reviewChecks = checks
+            .Where(c => !c.IsBlocking && c.Decision == PreflightDecision.RequireReview)
+            .ToList();
+        var warnings = checks
+            .Where(c => !c.IsBlocking
+                && (c.Decision == PreflightDecision.RequireReview
+                    || string.Equals(c.Status, "warning", StringComparison.Ordinal)))
+            .ToList();
+        string? primaryCode = blocking.FirstOrDefault()?.Code ?? reviewChecks.FirstOrDefault()?.Code;
 
         return new PreflightResult(
             CanProceed: blocking.Count == 0,
             IsBlocked: blocking.Count > 0,
-            RequiresReview: warnings.Count > 0,
+            RequiresReview: reviewChecks.Count > 0,
             Checks: checks,
             BlockingChecks: blocking,
             WarningChecks: warnings,
-            PrimaryErrorCode: primaryCode);
+            PrimaryErrorCode: primaryCode)
+        {
+            Switch = suggestion,
+        };
     }
+
+    private static PreflightCheck ReviewCheck(string key, string status, string code, string message) =>
+        new(
+            Key: key,
+            Status: status,
+            Code: code,
+            Source: "sheet",
+            Confidence: "medium",
+            Message: message,
+            Decision: PreflightDecision.RequireReview,
+            IsBlocking: false);
+
+    private static string? Value(IReadOnlyDictionary<string, string?> metadata, string key)
+    {
+        if (metadata.TryGetValue(key, out string? value))
+        {
+            return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        }
+
+        foreach ((string currentKey, string? currentValue) in metadata)
+        {
+            if (string.Equals(currentKey, key, StringComparison.OrdinalIgnoreCase))
+            {
+                return string.IsNullOrWhiteSpace(currentValue) ? null : currentValue.Trim();
+            }
+        }
+
+        return null;
+    }
+
+    private static readonly IReadOnlyDictionary<string, string?> EmptyMetadata =
+        new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+
+    public static string CycleLabelAr(string? cycleCode) => CanonicalCycle(cycleCode) switch
+    {
+        CycleCodes.Collegial => "الثانوي الإعدادي",
+        CycleCodes.Qualifiant => "الثانوي التأهيلي",
+        CycleCodes.Primary => "الابتدائي",
+        _ => cycleCode?.Trim() ?? string.Empty,
+    };
 
     private static HashSet<string> DetectCyclesFromRows(IReadOnlyList<ImportRow> rows)
     {
@@ -257,22 +695,44 @@ public static class ImportPreflight
         {
             if (r.Values.TryGetValue("level", out string? levelVal) && !string.IsNullOrWhiteSpace(levelVal))
             {
-                string key = ImportNormalizer.NormalizeKey(levelVal);
-                if (key.Contains("اعدادي") || key.Contains("apic") || key.Contains("1ac") || key.Contains("2ac") || key.Contains("3ac"))
+                string? cycle = DetectCycleFromLevelLabel(levelVal);
+                if (cycle is not null)
                 {
-                    cycles.Add(CycleCodes.Collegial);
-                }
-                else if (key.Contains("تاهيلي") || key.Contains("باكالوريا") || key.Contains("bac") || key.Contains("جذع") || key.Contains("tc"))
-                {
-                    cycles.Add(CycleCodes.Qualifiant);
-                }
-                else if (key.Contains("ابتدائي") || key.Contains("primary"))
-                {
-                    cycles.Add(CycleCodes.Primary);
+                    cycles.Add(cycle);
                 }
             }
         }
         return cycles;
+    }
+
+    /// <summary>
+    /// Maps a free-text level label to its cycle, or null when unrecognized. Shared
+    /// with the NotesCC D9 cross-check (design §3.3).
+    /// </summary>
+    public static string? DetectCycleFromLevelLabel(string? levelLabel)
+    {
+        if (string.IsNullOrWhiteSpace(levelLabel))
+        {
+            return null;
+        }
+
+        string key = ImportNormalizer.NormalizeKey(levelLabel);
+        if (key.Contains("اعدادي") || key.Contains("apic") || key.Contains("1ac") || key.Contains("2ac") || key.Contains("3ac"))
+        {
+            return CycleCodes.Collegial;
+        }
+
+        if (key.Contains("تاهيلي") || key.Contains("باكالوريا") || key.Contains("bac") || key.Contains("جذع") || key.Contains("tc"))
+        {
+            return CycleCodes.Qualifiant;
+        }
+
+        if (key.Contains("ابتدائي") || key.Contains("ابتدايي") || key.Contains("primary"))
+        {
+            return CycleCodes.Primary;
+        }
+
+        return null;
     }
 
     // Accepts legacy short codes ("collegial"/"qualifiant") as well as the canonical ones.

@@ -3,6 +3,16 @@
 
 namespace Pencil2.App.Common.Session;
 
+/// <summary>
+/// One-click destination switch used by the import center: changes the session year
+/// and/or cycle with one dirty-page check and one page refresh.
+/// </summary>
+public interface IDestinationSwitcher
+{
+    /// <summary>Switches year and/or cycle. False when the dirty-page guard cancels the switch.</summary>
+    Task<bool> SwitchAsync(string? schoolYear, string? cycleCode, CancellationToken ct = default);
+}
+
 /// <summary>Active-cycle source owned by the settings module (M0); navigation only consumes it.</summary>
 public interface ICycleProvider
 {

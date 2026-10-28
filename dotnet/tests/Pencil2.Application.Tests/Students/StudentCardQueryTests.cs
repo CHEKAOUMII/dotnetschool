@@ -195,6 +195,27 @@ public sealed class StudentCardQueryTests
     }
 
     [Fact]
+    public async Task BuildAsyncMergesOralMarksIntoTheBaseSubject()
+    {
+        FakeGradeStore grades = new(
+        [
+            Grade("M1", "الرياضيات (فرض 1)", 10, "1"),
+            Grade("M1", "الرياضيات (الفرض الشفهي)", 14, "1"),
+        ]);
+        StudentCardQuery query = Query(grades: grades);
+
+        StudentCardDto card = await query.BuildAsync(Dto(), "2025/2026");
+
+        StudentCardSubject subject = Assert.Single(card.Subjects);
+        Assert.Equal("الرياضيات", subject.Subject);
+        Assert.Equal(2, card.Kpis.GradeCount);
+        List<StudentCardGradeChip> chips =
+            subject.Semesters.SelectMany(semester => semester.Chips).ToList();
+        Assert.Equal([10, 14], chips.Select(chip => chip.Grade).OrderBy(grade => grade).ToList());
+        Assert.All(chips, chip => Assert.False(chip.IsActivity));
+    }
+
+    [Fact]
     public async Task BuildAsyncComputesGeneralAverageWhenRuleSetIsAvailable()
     {
         FakeGradeStore grades = new(

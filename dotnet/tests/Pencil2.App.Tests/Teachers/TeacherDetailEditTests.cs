@@ -7,7 +7,9 @@ using Pencil2.App.Teachers;
 using Pencil2.App.Tests.TestDoubles;
 using Pencil2.Application.Data;
 using Pencil2.Application.Teachers;
+using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Teachers;
+using CommunityToolkit.Mvvm.Input;
 using Xunit;
 
 namespace Pencil2.App.Tests.Teachers;
@@ -165,10 +167,56 @@ public sealed class TeacherDetailEditTests
 
     private static TeacherDetailViewModel NewDetail(
         FakeTeacherRepository teachers, FakeAffiliationRepository affiliations,
-        IMessageService? messages = null) =>
+        IMessageService? messages = null, AssignmentReviewService? assignmentReview = null) =>
         new(new TeacherService(teachers, TestActorProvider.Admin()), teachers, affiliations,
             new AffiliationService(affiliations, TestActorProvider.Admin(), new StubUnitOfWork()),
-            new RecordingErrorSink(), messages);
+            new RecordingErrorSink(), messages, assignmentReview);
+
+    private sealed class FakeAssignmentReviewRepository : IAssignmentReviewRepository
+    {
+        public List<AssignmentReviewRow> Rows { get; } = [];
+
+        public Task<IReadOnlyList<AssignmentReviewRow>> ListForTeacherAsync(
+            int teacherId, string schoolYear, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<AssignmentReviewRow>>(
+                Rows.Where(row => row.Assignment.TeacherId == teacherId).ToList());
+
+        public Task<IReadOnlyList<AssignmentReviewRow>> ListReviewQueueAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<AssignmentReviewRow>>(Rows);
+
+        public Task<AssignmentReviewRow?> FindAsync(int id, CancellationToken ct = default) =>
+            Task.FromResult(Rows.FirstOrDefault(row => row.Assignment.Id == id));
+
+        public Task<int> AddSuggestionsAsync(
+            IReadOnlyList<TeacherTeachingAssignment> suggestions, CancellationToken ct = default) =>
+            Task.FromResult(0);
+
+        public Task UpdateDecisionAsync(
+            int id, string cycleCode, string confidence, string decisionSource,
+            int? decidedByUserId, string decidedAt, bool isActive, CancellationToken ct = default)
+        {
+            TeacherTeachingAssignment? row = Rows.Select(item => item.Assignment)
+                .FirstOrDefault(item => item.Id == id);
+            if (row is not null)
+            {
+                row.CycleCode = cycleCode;
+                row.Confidence = confidence;
+                row.DecisionSource = decisionSource;
+                row.DecidedByUserId = decidedByUserId;
+                row.DecidedAt = decidedAt;
+                row.IsActive = isActive;
+            }
+
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class FixedYear : Pencil2.Application.Staff.ISchoolYearProvider
+    {
+        public Task<string?> GetActiveAsync(CancellationToken ct = default) =>
+            Task.FromResult<string?>(Year);
+    }
 
     private static int SeedTeacher(FakeTeacherRepository repo, string name = "أحمد العلوي",
         string? functionCode = "E001") => repo.Add(new Teacher
@@ -181,6 +229,93 @@ public sealed class TeacherDetailEditTests
             Phone = "0612345678",
             Email = "a@example.ma",
         });
+
+    [Fact]
+    public async Task DetailDrawerPopulatesAdministrativeProfessionalAndPersonalSections()
+    {
+        FakeTeacherRepository repo = new();
+        int id = repo.Add(new Teacher
+        {
+            SchoolYear = Year,
+            FullName = "أحمد العلوي",
+            Gender = "ذكر",
+            Cadre = "إطار أكاديمي",
+            Grade = "2",
+            Echelon = 3,
+            FunctionTitle = "مدرس",
+            SpecialtySubject = "الرياضيات",
+            BirthDate = "1985-01-01",
+            BirthPlace = "الرباط",
+            Cin = "AB123456",
+            MaritalStatus = "متزوج",
+            Address = "شارع محمد الخامس",
+            HireDate = "2010-09-01",
+            FullNameFr = "Ahmed Alaoui",
+            Source = "agent_xml",
+            IsSurplus = true,
+            IsAssigned = true,
+            Position = "مدرس",
+            Statut = "مؤدى",
+            Active = true,
+        });
+        var affiliations = new FakeAffiliationRepository(repo);
+        TeacherDetailViewModel vm = NewDetail(repo, affiliations);
+
+        Assert.True(await vm.LoadAsync(id));
+
+        Assert.Contains(vm.PersonalInfo, row => row.Label == "تاريخ الازدياد" && row.Value == "1985-01-01");
+        Assert.Contains(vm.PersonalInfo, row => row.Label == "العنوان" && row.Value == "شارع محمد الخامس");
+        Assert.Contains(vm.ProfessionalInfo, row => row.Label == "الإطار" && row.Value == "إطار أكاديمي");
+        Assert.Contains(vm.ProfessionalInfo, row => row.Label == "الرتبة" && row.Value == "3");
+        Assert.Contains(vm.ProfessionalInfo, row => row.Label == "الاسم بالفرنسية" && row.Value == "Ahmed Alaoui");
+        Assert.Contains(vm.AdministrativeInfo, row => row.Label == "المصدر" && row.Value == "الوزارة");
+        Assert.Contains(vm.AdministrativeInfo, row => row.Label == "فائض" && row.Value == "نعم");
+        Assert.Contains(vm.AdministrativeInfo, row => row.Label == "نشط" && row.Value == "نعم");
+    }
+
+    [Fact]
+    public async Task DrawerListsAssignmentsAndConfirmUpdatesTheRow()
+    {
+        FakeTeacherRepository repo = new();
+        int id = SeedTeacher(repo);
+        FakeAssignmentReviewRepository assignmentRepo = new();
+        assignmentRepo.Rows.Add(new AssignmentReviewRow(
+            new TeacherTeachingAssignment
+            {
+                Id = 5,
+                TeacherId = id,
+                SchoolYear = Year,
+                CycleCode = "C",
+                LevelCode = "1",
+                Section = "A",
+                SubjectCode = "MATH",
+                SubjectLabel = "الرياضيات",
+                Source = "agent_xml",
+                Confidence = AssignmentConfidence.ReviewRequired,
+                IsActive = true,
+            },
+            "أحمد العلوي"));
+        var review = new AssignmentReviewService(
+            assignmentRepo, TestActorProvider.Admin(), new FixedYear());
+        var affiliations = new FakeAffiliationRepository(repo);
+        TeacherDetailViewModel vm = NewDetail(repo, affiliations, assignmentReview: review);
+
+        Assert.True(await vm.LoadAsync(id));
+
+        Assert.True(vm.CanReviewAssignments);
+        TeacherAssignmentRow row = Assert.Single(vm.AssignmentRows);
+        Assert.Equal("يحتاج مراجعة", row.ConfidenceLabel);
+        Assert.True(row.IsReviewRequired);
+        Assert.Equal("الوزارة", row.SourceLabel);
+
+        await ((IAsyncRelayCommand<TeacherAssignmentRow>)vm.ConfirmAssignmentCommand)
+            .ExecuteAsync(row);
+
+        TeacherAssignmentRow updated = Assert.Single(vm.AssignmentRows);
+        Assert.Equal("مؤكد", updated.ConfidenceLabel);
+        Assert.False(updated.IsReviewRequired);
+        Assert.Equal(AssignmentConfidence.Confirmed, assignmentRepo.Rows[0].Assignment.Confidence);
+    }
 
     [Fact]
     public void ValidationRequiresName()

@@ -80,7 +80,12 @@ public sealed record StaffAttendanceSaveOutcome(
     IReadOnlyList<DateOnly> KeptDates,
     bool TimetableFiltered);
 
-public sealed record StaffAttendanceRow(StaffAttendanceRecord Record, IReadOnlyList<string> AffectedSections);
+/// <summary>One registry row: the record plus the timetable columns legacy renders —
+/// affected sections (absence only) and merged schedule blocks (absence time column).</summary>
+public sealed record StaffAttendanceRow(
+    StaffAttendanceRecord Record,
+    IReadOnlyList<string> AffectedSections,
+    IReadOnlyList<string>? ScheduleBlocks = null);
 
 public sealed record StaffAttendancePage(int Total, IReadOnlyList<StaffAttendanceRow> Rows);
 
@@ -170,7 +175,8 @@ public sealed record DailyReportAbsenceRow(
     IReadOnlyList<string> ScheduleBlocks,
     string? Reason,
     IReadOnlyList<string> AffectedSections,
-    string LinkedCycleLabel);
+    string LinkedCycleLabel,
+    string? Notes = null);
 
 /// <summary>Screen-only grid: timetable sessions hit by an absence and needing compensation.</summary>
 public sealed record DailyReportSessionRow(
@@ -221,11 +227,13 @@ public interface IDailyReportService
     /// <summary>
     /// Builds the whole day report: dedupe absences by teacher id or name+subject,
     /// lost hours per section (1 slot = 1 hour), auto-persists detailed sessions
-    /// through compensation seeding unless the report context is administrative,
-    /// cycle-label fallback «غير محدد — لم تُربط الحصة بسلك في جدول الحصص».
+    /// through compensation seeding unless <paramref name="administrative"/> (legacy
+    /// reportContext.administrative) or the actor lacks StaffWrite, cycle-label
+    /// fallback «غير محدد — لم تُربط الحصة بسلك في جدول الحصص».
     /// DailyReportOptions.DedupeSessions (default false) toggles PF-D1.
     /// </summary>
-    Task<DailyReportDto> BuildAsync(DateOnly day, CancellationToken ct = default);
+    Task<DailyReportDto> BuildAsync(
+        DateOnly day, bool administrative = false, CancellationToken ct = default);
 }
 
 public sealed record TagNoteSaveRequest(

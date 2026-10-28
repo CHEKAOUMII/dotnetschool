@@ -239,6 +239,9 @@ public sealed class AbsenceServiceAtomicityTests
         public Task<IReadOnlyList<AbsenceDto>> GetByStudentCodeAsync(
             string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) =>
             inner.GetByStudentCodeAsync(studentCode, schoolYear, cycleCode, ct);
+        public Task<IReadOnlyList<AbsenceDto>> GetByStudentCodesAsync(
+            IReadOnlyList<string> studentCodes, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            inner.GetByStudentCodesAsync(studentCodes, schoolYear, cycleCode, ct);
         public Task<IReadOnlyList<AbsenceDto>> GetBySectionAsync(
             string section, string schoolYear, string cycleCode, CancellationToken ct = default) =>
             inner.GetBySectionAsync(section, schoolYear, cycleCode, ct);
@@ -257,6 +260,39 @@ public sealed class AbsenceServiceAtomicityTests
             DistinctKeysByYearAsync(
                 string schoolYear, string cycleCode, CancellationToken ct = default) =>
             inner.DistinctKeysByYearAsync(schoolYear, cycleCode, ct);
+
+        public Task<MonthlyAbsenceImportResult> ApplyMonthlyBatchAsync(
+            string schoolYear, string cycleCode, IReadOnlyList<MonthlyAbsenceWrite> writes, CancellationToken ct = default) =>
+            inner.ApplyMonthlyBatchAsync(schoolYear, cycleCode, writes, ct);
+
+        public Task<int> CountAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            inner.CountAsync(schoolYear, cycleCode, ct);
+
+        public Task<IReadOnlyList<AbsenceDay>> ListDaysAsync(
+            string schoolYear, string cycleCode, string? section, DateOnly? targetDate, CancellationToken ct = default) =>
+            inner.ListDaysAsync(schoolYear, cycleCode, section, targetDate, ct);
+
+        public Task<IReadOnlyList<AbsenceDay>> GetDaysByStudentCodeAsync(
+            string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            inner.GetDaysByStudentCodeAsync(studentCode, schoolYear, cycleCode, ct);
+        public Task<IReadOnlyList<AbsenceDay>> GetDaysByStudentCodesAsync(
+            IReadOnlyList<string> studentCodes, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            inner.GetDaysByStudentCodesAsync(studentCodes, schoolYear, cycleCode, ct);
+
+        public Task<int> SaveDailyAbsencesAsync(
+            string schoolYear, string cycleCode, string section, DateOnly absenceDate,
+            IReadOnlyList<AbsenceDay> dayRows, IReadOnlyList<string> deleteStudentCodes, CancellationToken ct = default) =>
+            inner.SaveDailyAbsencesAsync(schoolYear, cycleCode, section, absenceDate, dayRows, deleteStudentCodes, ct);
+
+        public Task<IReadOnlyList<ClassSessionStatus>> GetSessionStatusesAsync(
+            string schoolYear, string cycleCode, string section, DateOnly sessionDate, CancellationToken ct = default) =>
+            inner.GetSessionStatusesAsync(schoolYear, cycleCode, section, sessionDate, ct);
+
+        public Task SaveSessionStatusesAsync(
+            string schoolYear, string cycleCode, string section, DateOnly sessionDate,
+            IReadOnlyList<ClassSessionStatus> statuses, CancellationToken ct = default) =>
+            inner.SaveSessionStatusesAsync(schoolYear, cycleCode, section, sessionDate, statuses, ct);
     }
 
     private sealed class TestDatabase : IAsyncDisposable

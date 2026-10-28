@@ -22,6 +22,9 @@ public static class SubjectAveraging
         value = System.Text.RegularExpressions.Regex.Replace(
             value, @"\s*\(\s*فرض\s*[\d٠-٩]+\s*\)\s*$", string.Empty, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         value = System.Text.RegularExpressions.Regex.Replace(
+            value, @"\s*\(\s*الفرض\s*الشفهي\s*\)\s*$", string.Empty,
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        value = System.Text.RegularExpressions.Regex.Replace(
             value, @"\s*\(الأنشطة المندمجة\)\s*$", string.Empty);
         value = System.Text.RegularExpressions.Regex.Replace(
             value, @"\s*[—–-]\s*(?:الفرض\s*(?:الأول|الاول|الثاني|الثالث|[\d٠-٩]+)|الأنشطة\s*المندمجة|التقييم(?:\s*[\d٠-٩]+)?)\s*$",

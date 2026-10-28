@@ -27,6 +27,42 @@ public sealed class GradePage
     public IReadOnlyList<GradeRecord> Rows { get; set; } = Array.Empty<GradeRecord>();
 }
 
+/// <summary>
+/// One cell that a batch save inserted or updated. <see cref="Action"/> is
+/// <see cref="GradeImportChangeActions.Insert"/> or <see cref="GradeImportChangeActions.Update"/>;
+/// the old values are the stored values before the write and the new values are the
+/// values actually persisted (so an absent cell that was not written keeps its value).
+/// </summary>
+public sealed record GradeWriteResult(
+    int GradeId,
+    string Action,
+    double? OldGrade,
+    string? OldAbsence,
+    double? NewGrade,
+    string? NewAbsence);
+
+/// <summary>One manager resolution of unresolved grade teacher identities.</summary>
+public sealed record ResolveGradeTeacherRequest(
+    string SchoolYear,
+    string CycleCode,
+    string TeacherName,
+    string Subject,
+    string? Section,
+    int TeacherId,
+    string CanonicalTeacherName);
+
+/// <summary>
+/// A stored grade cell resolved to its canonical subject/assessment key, including
+/// legacy suffix-only rows (design §5). <see cref="Absence"/> is null or
+/// <see cref="GradeValues.JustifiedAbsence"/>.
+/// </summary>
+public sealed record GradeImportCell(
+    int GradeId,
+    string StudentCode,
+    string Assessment,
+    double? Grade,
+    string? Absence);
+
 /// <summary>Persistence port for grade records (implemented by Infrastructure).</summary>
 public interface IGradeStore
 {
@@ -41,7 +77,42 @@ public interface IGradeStore
     /// </summary>
     Task<IReadOnlyList<GradeRecord>> ListByYearAsync(
         string schoolYear, string cycleCode, CancellationToken ct = default);
+
+    /// <summary>Number of stored grade cells for a destination (Import Center card).</summary>
+    async Task<int> CountAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default) =>
+        (await ListByYearAsync(schoolYear, cycleCode, ct).ConfigureAwait(false)).Count;
+
     Task<IReadOnlyList<GradeRecord>> ListZeroGradesAsync(GradeFilter filter, CancellationToken ct = default);
+
+    /// <summary>
+    /// Bulk cell lookup for the NotesCC validator: one query for the year/cycle,
+    /// filtered to the file's student codes, subject code and semester, with legacy
+    /// suffix rows resolved to their canonical subject/assessment. A store that does
+    /// not implement it returns no cells, so the validator treats every cell as new.
+    /// </summary>
+    Task<IReadOnlyList<GradeImportCell>> ListImportCellsAsync(
+        string schoolYear,
+        string cycleCode,
+        IReadOnlyCollection<string> studentCodes,
+        string subjectCode,
+        string semester,
+        CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<GradeImportCell>>(Array.Empty<GradeImportCell>());
+
+    /// <summary>Rows whose teacher identity is still unresolved (no teacher_id).</summary>
+    Task<IReadOnlyList<GradeRecord>> ListUnresolvedTeacherAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<GradeRecord>>([]);
+
+    /// <summary>
+    /// Legacy resolveUnresolvedGradeAssignment: stamps teacher_id/teacher_name and
+    /// teacher_resolution='resolved' on the matching unresolved rows; returns them.
+    /// </summary>
+    Task<IReadOnlyList<GradeRecord>> ResolveTeacherAsync(
+        ResolveGradeTeacherRequest request, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<GradeRecord>>([]);
+
     Task SaveAsync(GradeRecord record, string? actor, CancellationToken ct = default);
 
     /// <summary>
@@ -50,6 +121,18 @@ public interface IGradeStore
     /// </summary>
     Task SaveManyAsync(
         IReadOnlyList<GradeRecord> records, string? actor, CancellationToken ct = default);
+
+    /// <summary>
+    /// Same unit-of-work save as <see cref="SaveManyAsync"/>, returning one result per
+    /// written cell so the caller can record the previous value for undo. C# cannot
+    /// overload only by return type, hence the distinct name (design §6.4).
+    /// </summary>
+    async Task<IReadOnlyList<GradeWriteResult>> SaveManyWithResultsAsync(
+        IReadOnlyList<GradeRecord> records, string? actor, CancellationToken ct = default)
+    {
+        await SaveManyAsync(records, actor, ct).ConfigureAwait(false);
+        return Array.Empty<GradeWriteResult>();
+    }
 
     Task DeleteAsync(int id, string? actor, string? reason, CancellationToken ct = default);
 }
@@ -87,6 +170,13 @@ public sealed class GradeService
         return _store.ListByStudentAsync(studentCode, schoolYear, cycle, ct);
     }
 
+    /// <summary>Marks stored for the signed-in cycle (Import Center card, R11.3).</summary>
+    public Task<int> CountAsync(string schoolYear, CancellationToken ct = default)
+    {
+        string cycle = AccessPolicy.RequireCycle(_actor.Current);
+        return _store.CountAsync(schoolYear, cycle, ct);
+    }
+
     public Task<IReadOnlyList<GradeRecord>> ListZeroGradesAsync(
         GradeFilter filter, CancellationToken ct = default)
     {
@@ -106,6 +196,26 @@ public sealed class GradeService
     public Task SaveManyAsync(
         IReadOnlyList<GradeRecord> records, CancellationToken ct = default)
     {
+        ActorContext actor = BindRecords(records);
+        return _store.SaveManyAsync(records, ActorId(actor), ct);
+    }
+
+    public Task<IReadOnlyList<GradeWriteResult>> SaveManyWithResultsAsync(
+        IReadOnlyList<GradeRecord> records, CancellationToken ct = default)
+    {
+        ActorContext actor = BindRecords(records);
+        return _store.SaveManyWithResultsAsync(records, ActorId(actor), ct);
+    }
+
+    public Task DeleteAsync(int id, string? reason, CancellationToken ct = default)
+    {
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Capability.GradesWrite);
+        return _store.DeleteAsync(id, ActorId(actor), reason, ct);
+    }
+
+    private ActorContext BindRecords(IReadOnlyList<GradeRecord> records)
+    {
         ArgumentNullException.ThrowIfNull(records);
         ActorContext actor = _actor.Current;
         AccessPolicy.Require(actor, Capability.GradesWrite);
@@ -114,14 +224,7 @@ public sealed class GradeService
             BindCycle(record, actor);
         }
 
-        return _store.SaveManyAsync(records, ActorId(actor), ct);
-    }
-
-    public Task DeleteAsync(int id, string? reason, CancellationToken ct = default)
-    {
-        ActorContext actor = _actor.Current;
-        AccessPolicy.Require(actor, Capability.GradesWrite);
-        return _store.DeleteAsync(id, ActorId(actor), reason, ct);
+        return actor;
     }
 
     private static void BindCycle(GradeRecord record, ActorContext actor)

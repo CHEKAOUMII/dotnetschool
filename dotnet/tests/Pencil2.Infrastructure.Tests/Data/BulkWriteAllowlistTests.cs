@@ -40,6 +40,10 @@ public sealed class BulkWriteAllowlistTests
                 1,
                 "D-RF9: the retention purge is the one allowlisted audit_log bulk delete; it runs chunked "
                     + "in one transaction and records itself as a single Purged audit row."),
+        ["src/Pencil2.Infrastructure/Importer/ElectronDbImporter.cs"] =
+            new(
+                1,
+                "D2: BackfillAbsenceDaysSql backfills legacy dated absences into absence_days after import (best-effort, idempotent)."),
     };
 
     private static readonly Regex BulkWrite = new(

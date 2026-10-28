@@ -83,12 +83,14 @@ public static class ImportNormalizer
 
     public static string FoldArabic(string? value)
     {
-        string raw = Text(value);
+        string raw = ToLatinDigits(value);
         if (string.IsNullOrEmpty(raw))
         {
             return string.Empty;
         }
 
+        raw = raw.Replace('\u00A0', ' ').Replace('\u202F', ' ');
+        raw = Regex.Replace(raw, @"\s+", " ").Trim();
         string normalized = raw.Normalize(NormalizationForm.FormD);
         var sb = new StringBuilder(normalized.Length);
         foreach (char ch in normalized)

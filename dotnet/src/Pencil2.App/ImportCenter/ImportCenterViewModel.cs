@@ -12,19 +12,26 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Common.Session;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Students;
+using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
+using Pencil2.Application.Data;
+using Pencil2.Application.Grades;
 using Pencil2.Application.ImportCenter;
+using Pencil2.Application.ImportCenter.Fet;
+using Pencil2.Application.ImportCenter.NotesCc;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
+using Pencil2.Application.Teachers;
 using Pencil2.Domain.Students;
 using Pencil2.Infrastructure.Audit;
 
 namespace Pencil2.App.ImportCenter;
 
-public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
+public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivation
 {
     private readonly ImportPipeline _pipeline;
     private readonly IStudentRepository _studentRepo;
@@ -35,6 +42,17 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
     private readonly IAuditReader _auditReader;
     private readonly IUserPrompts _prompts;
     private readonly ILocalizer _localizer;
+    private readonly ImportResumeSlot? _resumeSlot;
+    private readonly ICycleProvider? _cycleProvider;
+    private readonly IDestinationSwitcher? _destinationSwitcher;
+    private readonly GradeService? _gradeService;
+    private readonly IGradeImportUndo? _gradeUndo;
+    private readonly ITeacherImportStore? _teacherImportStore;
+    private readonly ITimetableDataStore? _timetableDataStore;
+    private readonly FetTeacherMappingService? _fetTeacherMappingService;
+    private readonly IUnitOfWork? _unitOfWork;
+    private readonly IImportLifecycleAuditSink? _importAuditSink;
+    private readonly AbsenceService? _absenceService;
 
     private readonly IAsyncRelayCommand _previewCommand;
     private readonly IAsyncRelayCommand _commitCommand;
@@ -45,6 +63,16 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
     private readonly IAsyncRelayCommand<object?> _selectCardCommand;
     private readonly IAsyncRelayCommand _applyDepartedStatusCommand;
     private readonly IRelayCommand _skipDepartedCommand;
+    private readonly IAsyncRelayCommand _switchDestinationCommand;
+    private readonly IAsyncRelayCommand<object?> _undoGradeImportCommand;
+
+    private static readonly TimeSpan ResumeMaxAge = TimeSpan.FromMinutes(5);
+
+    private DestinationSwitch? _switchTarget;
+    private bool _canSwitch;
+    private string _switchTargetText = string.Empty;
+    private string _switchStudentsNote = string.Empty;
+    private string _switchNotAllowedText = string.Empty;
 
     private ImportTypeCardViewModel? _selectedCard;
     private string _filePath = string.Empty;
@@ -72,7 +100,19 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
         IUserPrompts prompts,
         ILocalizer localizer,
         ISchoolYearProvider schoolYearProvider,
-        ICommandErrorSink errors)
+        ICommandErrorSink errors,
+        ImportResumeSlot? resumeSlot = null,
+        ICycleProvider? cycleProvider = null,
+        IDestinationSwitcher? destinationSwitcher = null,
+        INotesCcIdentityProbe? identityProbe = null,
+        GradeService? gradeService = null,
+        IGradeImportUndo? gradeUndo = null,
+        ITeacherImportStore? teacherImportStore = null,
+        ITimetableDataStore? timetableDataStore = null,
+        FetTeacherMappingService? fetTeacherMappingService = null,
+        IUnitOfWork? unitOfWork = null,
+        IImportLifecycleAuditSink? importAuditSink = null,
+        AbsenceService? absenceService = null)
         : base(errors)
     {
         _pipeline = pipeline;
@@ -84,6 +124,18 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
         _auditReader = auditReader;
         _prompts = prompts;
         _localizer = localizer;
+        _resumeSlot = resumeSlot;
+        _cycleProvider = cycleProvider;
+        _destinationSwitcher = destinationSwitcher;
+        _identityProbe = identityProbe;
+        _gradeService = gradeService;
+        _gradeUndo = gradeUndo;
+        _teacherImportStore = teacherImportStore;
+        _timetableDataStore = timetableDataStore;
+        _fetTeacherMappingService = fetTeacherMappingService;
+        _unitOfWork = unitOfWork;
+        _importAuditSink = importAuditSink;
+        _absenceService = absenceService;
 
         _previewCommand = GuardedCommand(
             ct => PreviewAsync(ct),
@@ -109,7 +161,7 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
         PickFileCommand = _pickFileCommand;
         _clearCommand = GuardedCommand(
             ct => ClearDataAsync(ct),
-            () => !IsBusy && SelectedCard is not null && SelectedCard.RecordCount > 0);
+            () => !IsBusy && CanClearSelectedCard);
         ClearCommand = _clearCommand;
         _exportReportCommand = GuardedSyncCommand(
             ExportReport, () => Review is not null && Review.Rejects.Count > 0);
@@ -121,12 +173,27 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
         ApplyDepartedStatusCommand = _applyDepartedStatusCommand;
         _skipDepartedCommand = GuardedSyncCommand(SkipDeparted, () => DepartedStudents.Count > 0);
         SkipDepartedCommand = _skipDepartedCommand;
+        _switchDestinationCommand = GuardedCommand(
+            ct => SwitchDestinationAsync(ct),
+            () => !IsBusy && CanSwitch);
+        SwitchDestinationCommand = _switchDestinationCommand;
+        _undoGradeImportCommand = GuardedCommand<object?>(
+            (parameter, ct) => UndoGradeImportAsync(parameter as RecentImportItem, ct),
+            parameter => !IsBusy && parameter is RecentImportItem { CanUndo: true });
+        UndoGradeImportCommand = _undoGradeImportCommand;
 
+        InitializeBatchCommands();
+        InitializeAbsenceBatchCommands();
+        InitializeFetMappingCommands();
         InitializeCards();
     }
 
     /// <summary>Called by the shell each time the page is shown.</summary>
-    public Task ActivateAsync(CancellationToken ct = default) => RefreshStateAsync(ct);
+    public async Task ActivateAsync(CancellationToken ct = default)
+    {
+        await RefreshStateAsync(ct).ConfigureAwait(true);
+        await ResumePendingImportAsync(ct).ConfigureAwait(true);
+    }
 
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
     {
@@ -140,14 +207,27 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
         _copyReportCommand.NotifyCanExecuteChanged();
         _applyDepartedStatusCommand.NotifyCanExecuteChanged();
         _skipDepartedCommand.NotifyCanExecuteChanged();
+        _switchDestinationCommand.NotifyCanExecuteChanged();
+        _undoGradeImportCommand.NotifyCanExecuteChanged();
+        _loadFilesCommand.NotifyCanExecuteChanged();
+        _chooseFolderCommand.NotifyCanExecuteChanged();
+        _commitAllCommand.NotifyCanExecuteChanged();
+        _switchToGroupCommand.NotifyCanExecuteChanged();
+        _cancelBatchCommand.NotifyCanExecuteChanged();
+        _commitAllAbsencesCommand?.NotifyCanExecuteChanged();
+        _loadAbsencesBatchCommand?.NotifyCanExecuteChanged();
+        _cancelAbsenceBatchCommand?.NotifyCanExecuteChanged();
+        _clearAbsenceBatchCommand?.NotifyCanExecuteChanged();
+        NotifyFetMappingCommands();
     }
 
     public ObservableCollection<ImportTypeCardViewModel> Cards { get; } = new();
     public ObservableCollection<RowReject> Rejects { get; } = new();
+    public ObservableCollection<RowReject> ReviewWarnings { get; } = new();
     public ObservableCollection<RowReject> FilteredRejects { get; } = new();
     public ObservableCollection<string> UnmappableCodes { get; } = new();
     public ObservableCollection<DepartedStudentItem> DepartedStudents { get; } = new();
-    public ObservableCollection<AuditLogEntry> RecentImports { get; } = new();
+    public ObservableCollection<RecentImportItem> RecentImports { get; } = new();
 
     public ImportTypeCardViewModel? SelectedCard
     {
@@ -160,20 +240,31 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
                 {
                     c.IsSelected = (c == value);
                 }
-                Review = null;
-                _keptRows = Array.Empty<ImportRow>();
-                _stageToken = null;
-                _presetForTesting = false;
-                Rejects.Clear();
-                FilteredRejects.Clear();
-                UnmappableCodes.Clear();
+                ClearBatch();
+                ClearAbsenceBatch();
                 IsStaleFileWarningVisible = false;
                 AcknowledgeStaleFile = false;
+                ClearSwitchBanner();
                 StatusKey = "Import_Idle";
                 FailureMessage = null;
+                OnPropertyChanged(nameof(IsGradesCard));
+                OnPropertyChanged(nameof(CanBatchGrades));
+                OnPropertyChanged(nameof(IsAbsencesCard));
+                OnPropertyChanged(nameof(CanBatchAbsences));
+                OnPropertyChanged(nameof(IsClearVisible));
             }
         }
     }
+
+    /// <summary>The folder/multi-file controls only apply to the Grades card.</summary>
+    public bool IsGradesCard => SelectedCard?.Kind == ImportKind.Grades;
+    public bool IsAbsencesCard => SelectedCard?.Kind == ImportKind.Absences;
+    public bool CanBatchAbsences => IsAbsencesCard;
+
+    public bool IsClearVisible => SelectedCard?.Kind is ImportKind.MassarStudents or ImportKind.FetTimetable;
+
+    /// <summary>True when the Grades card can use the batch path (the probe is wired).</summary>
+    public bool CanBatchGrades => IsGradesCard && _identityProbe is not null;
 
     public string FilePath
     {
@@ -189,6 +280,12 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
             if (SetProperty(ref _review, value))
             {
                 OnPropertyChanged(nameof(HasReview));
+                OnPropertyChanged(nameof(HasDiff));
+                OnPropertyChanged(nameof(Diff));
+                OnPropertyChanged(nameof(ReviewWarningsCountText));
+                OnPropertyChanged(nameof(RequiresChangeConfirmation));
+                OnPropertyChanged(nameof(IsSingleConfirmationVisible));
+                OnPropertyChanged(nameof(ConfirmationText));
                 OnPropertyChanged(nameof(CanCommit));
             }
         }
@@ -196,12 +293,18 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
 
     public bool HasReview => _review is not null;
 
+    public bool HasDiff => _review?.Diff is not null;
+
+    public GradeDiff? Diff => _review?.Diff;
+
     internal void SetPreviewForTesting(ImportReviewReport review, IReadOnlyList<ImportRow>? rows = null)
     {
         Review = review;
         _keptRows = rows ?? Array.Empty<ImportRow>();
         _stageToken = null;
         _presetForTesting = true;
+        ChangesConfirmed = false;
+        ClearSwitchBanner();
         OnPropertyChanged(nameof(CanCommit));
     }
 
@@ -220,6 +323,21 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
     }
 
     public string StatusText => _localizer.GetString(StatusKey);
+
+    public string RecommendedOrderText => _localizer.GetString("Import_RecommendedOrder");
+
+    public string ClearButtonText => _localizer.GetString("Import_Btn_Clear");
+
+    public string ImportKindHeaderText => _localizer.GetString("Import_History_ImportKind");
+
+    public string ReviewWarningsCountText =>
+        _localizer.GetString("Import_ReviewWarningsCount", Review?.Warnings.Count ?? 0);
+
+    private bool CanClearSelectedCard =>
+        SelectedCard?.Kind == ImportKind.MassarStudents && SelectedCard.RecordCount > 0
+        || SelectedCard?.Kind == ImportKind.FetTimetable && IsFetTimetableLoaded;
+
+    public string UndoButtonText => _localizer.GetString("Import_Undo_Button");
 
     public string? FailureMessage
     {
@@ -269,6 +387,73 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
         set => SetProperty(ref _staleFileWarningMessage, value);
     }
 
+    /// <summary>True when the preview failed because the file targets another year/cycle.</summary>
+    public bool IsSwitchBannerVisible => _switchTarget is not null;
+
+    public string SwitchBannerTitle => _localizer.GetString("Import_Switch_Title");
+
+    public string SwitchTargetText
+    {
+        get => _switchTargetText;
+        private set
+        {
+            if (SetProperty(ref _switchTargetText, value))
+            {
+                OnPropertyChanged(nameof(SwitchButtonText));
+            }
+        }
+    }
+
+    public string SwitchButtonText =>
+        _localizer.GetString("Import_Switch_Button", SwitchTargetText);
+
+    /// <summary>Target student-count advisory (R4.6); empty when the target has students.</summary>
+    public string SwitchStudentsNote
+    {
+        get => _switchStudentsNote;
+        private set
+        {
+            if (SetProperty(ref _switchStudentsNote, value))
+            {
+                OnPropertyChanged(nameof(HasSwitchStudentsNote));
+            }
+        }
+    }
+
+    public bool HasSwitchStudentsNote => _switchStudentsNote.Length > 0;
+
+    /// <summary>True only when the user is allowed the target cycle (R4.3).</summary>
+    public bool CanSwitch
+    {
+        get => _canSwitch;
+        private set
+        {
+            if (SetProperty(ref _canSwitch, value))
+            {
+                OnPropertyChanged(nameof(IsSwitchButtonVisible));
+                OnPropertyChanged(nameof(IsSwitchNotAllowed));
+                _switchDestinationCommand.NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    public string SwitchNotAllowedText
+    {
+        get => _switchNotAllowedText;
+        private set
+        {
+            if (SetProperty(ref _switchNotAllowedText, value))
+            {
+                OnPropertyChanged(nameof(IsSwitchNotAllowed));
+            }
+        }
+    }
+
+    public bool IsSwitchButtonVisible => IsSwitchBannerVisible && CanSwitch;
+
+    public bool IsSwitchNotAllowed =>
+        IsSwitchBannerVisible && !CanSwitch && _switchNotAllowedText.Length > 0;
+
     public bool HasDepartedStudents => DepartedStudents.Count > 0;
 
     public bool CanWrite
@@ -289,8 +474,10 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
 
     public bool CanCommit => !IsBusy && CanCommitCore;
 
-    private bool CanCommitCore => CanWrite &&
+    private bool CanCommitCore => !HasBatch &&
+                                  CanWrite &&
                                   Review?.CanCommit == true &&
+                                  (!RequiresChangeConfirmation || ChangesConfirmed) &&
                                   (!IsStaleFileWarningVisible || AcknowledgeStaleFile);
 
     public ICommand PreviewCommand { get; }
@@ -302,6 +489,8 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
     public ICommand CopyReportCommand { get; }
     public ICommand ApplyDepartedStatusCommand { get; }
     public ICommand SkipDepartedCommand { get; }
+    public ICommand SwitchDestinationCommand { get; }
+    public ICommand UndoGradeImportCommand { get; }
 
     private void InitializeCards()
     {
@@ -311,7 +500,8 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
             title: _localizer.GetString("Import_Card_Students_Title"),
             description: _localizer.GetString("Import_Card_Students_Desc"),
             iconKey: "School",
-            fileFilter: "Excel & CSV files (*.xlsx;*.xls;*.csv;*.tsv)|*.xlsx;*.xls;*.csv;*.tsv"));
+            fileFilter: "Excel & CSV files (*.xlsx;*.xls;*.csv;*.tsv)|*.xlsx;*.xls;*.csv;*.tsv",
+            localizer: _localizer));
 
         Cards.Add(new ImportTypeCardViewModel(
             kind: ImportKind.PprTeachers,
@@ -319,11 +509,10 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
             title: _localizer.GetString("Import_Card_Teachers_Title"),
             description: _localizer.GetString("Import_Card_Teachers_Desc"),
             iconKey: "AccountTie",
-            fileFilter: "XML files (*.xml)|*.xml")
-        {
-            IsEnabled = false,
-            DisabledReason = _localizer.GetString("Import_Error_TEACHERS_UNAVAILABLE")
-        });
+            fileFilter: "XML files (*.xml)|*.xml",
+            localizer: _localizer,
+            recordCountLabel: _localizer.GetString("Import_Card_Teachers_CountUnit"),
+            showStatus: true));
 
         Cards.Add(new ImportTypeCardViewModel(
             kind: ImportKind.FetTimetable,
@@ -331,11 +520,11 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
             title: _localizer.GetString("Import_Card_Fet_Title"),
             description: _localizer.GetString("Import_Card_Fet_Desc"),
             iconKey: "CalendarClock",
-            fileFilter: "XML files (*.xml)|*.xml")
-        {
-            IsEnabled = false,
-            DisabledReason = _localizer.GetString("Import_Error_TIMETABLE_UNAVAILABLE")
-        });
+            fileFilter: "FET (*.fet;*_teachers.xml;*_activities.xml)|*.fet;*_teachers.xml;*_activities.xml|XML files (*.xml)|*.xml",
+            localizer: _localizer,
+            recordCountLabel: _localizer.GetString("Import_Card_Fet_NotLoaded"),
+            showStatus: true,
+            displayText: _localizer.GetString("Import_Card_Fet_NotLoaded")));
 
         Cards.Add(new ImportTypeCardViewModel(
             kind: ImportKind.Grades,
@@ -343,7 +532,10 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
             title: _localizer.GetString("Import_Card_Grades_Title"),
             description: _localizer.GetString("Import_Card_Grades_Desc"),
             iconKey: "Certificate",
-            fileFilter: "Excel files (*.xlsx;*.xls)|*.xlsx;*.xls"));
+            fileFilter: "Excel workbooks (*.xlsx)|*.xlsx",
+            localizer: _localizer,
+            recordCountLabel: _localizer.GetString("Import_Card_Grades_CountUnit"),
+            showStatus: true));
 
         Cards.Add(new ImportTypeCardViewModel(
             kind: ImportKind.Absences,
@@ -351,7 +543,10 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
             title: _localizer.GetString("Import_Card_Absences_Title"),
             description: _localizer.GetString("Import_Card_Absences_Desc"),
             iconKey: "CalendarRemove",
-            fileFilter: "Excel & CSV files (*.xlsx;*.xls;*.csv)|*.xlsx;*.xls;*.csv"));
+            fileFilter: "Massar (*.xlsx)|*.xlsx",
+            localizer: _localizer,
+            recordCountLabel: _localizer.GetString("Import_Card_Absences_CountUnit"),
+            showStatus: true));
 
         Cards.Add(new ImportTypeCardViewModel(
             kind: ImportKind.StudentStatus,
@@ -359,7 +554,8 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
             title: _localizer.GetString("Import_Card_StudentStatus_Title"),
             description: _localizer.GetString("Import_Card_StudentStatus_Desc"),
             iconKey: "AccountCheck",
-            fileFilter: "Excel & CSV files (*.xlsx;*.xls;*.csv)|*.xlsx;*.xls;*.csv"));
+            fileFilter: "Excel & CSV files (*.xlsx;*.xls;*.csv)|*.xlsx;*.xls;*.csv",
+            localizer: _localizer));
 
         Cards.Add(new ImportTypeCardViewModel(
             kind: ImportKind.Orientation,
@@ -367,7 +563,8 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
             title: _localizer.GetString("Import_Card_Orientation_Title"),
             description: _localizer.GetString("Import_Card_Orientation_Desc"),
             iconKey: "CompassOutline",
-            fileFilter: "Excel & CSV files (*.xlsx;*.xls;*.csv)|*.xlsx;*.xls;*.csv")
+            fileFilter: "Excel & CSV files (*.xlsx;*.xls;*.csv)|*.xlsx;*.xls;*.csv",
+            localizer: _localizer)
         {
             IsEnabled = false,
             DisabledReason = _localizer.GetString("Import_Error_ORIENTATION_UNAVAILABLE")
@@ -398,6 +595,31 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
     public async Task RefreshStateAsync(CancellationToken ct = default)
     {
         using IDisposable busy = BeginBusy();
+        ClearSwitchBanner();
+        if (!await TryBuildDestinationContextAsync(ct).ConfigureAwait(true))
+        {
+            return;
+        }
+
+        try
+        {
+            await RefreshCardsAndCountsAsync(ct).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            // The destination itself is valid; a repository/refresh failure must not
+            // be reported as DESTINATION_CONTEXT_UNAVAILABLE.
+            StatusKey = "Import_Failed";
+            FailureMessage = _localizer.GetString("Import_Error_IMPORT_UNAVAILABLE");
+        }
+    }
+
+    private async Task<bool> TryBuildDestinationContextAsync(CancellationToken ct)
+    {
         try
         {
             SchoolIdentity identity = await _schoolIdentityStore.GetAsync(ct).ConfigureAwait(true);
@@ -410,79 +632,334 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
                 CycleCode: actor.CycleCode,
                 ActorUserId: actor.UserId,
                 InstitutionName: identity.SchoolName);
-            OnPropertyChanged(nameof(CanWrite));
-            OnPropertyChanged(nameof(CanCommit));
-
-            bool yearMissing = string.IsNullOrWhiteSpace(Context.SchoolYear);
-            bool cycleMissing = string.IsNullOrWhiteSpace(Context.CycleCode);
-
-            if (yearMissing || cycleMissing)
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            // Fail closed: preview/commit report DESTINATION_CONTEXT_UNAVAILABLE.
+            Context = new ImportContext(string.Empty, string.Empty, string.Empty, 0);
+            _destinationContextFailed = true;
+            StatusKey = "Import_Failed";
+            FailureMessage = _localizer.GetString("Import_Error_DESTINATION_CONTEXT_UNAVAILABLE");
+            foreach (var card in Cards)
             {
-                _destinationContextFailed = true;
-                StatusKey = "Import_Failed";
-                if (cycleMissing && !yearMissing)
-                {
-                    FailureMessage = _localizer.GetString("Import_Error_NO_USABLE_CYCLE");
-                }
-                else
-                {
-                    var details = ImportPipeline.DestinationUnavailableDetails(Context, _localizer.GetString);
-                    FailureMessage = details.Count > 0 ? details[0] : _localizer.GetString("Import_Error_DESTINATION_CONTEXT_UNAVAILABLE");
-                }
+                card.IsEnabled = false;
+                card.DisabledReason = FailureMessage;
+            }
 
-                foreach (var card in Cards)
-                {
-                    card.IsEnabled = false;
-                    card.DisabledReason = FailureMessage;
-                }
+            await LoadRecentImportsAsync(allowUndo: false, ct).ConfigureAwait(true);
+            return false;
+        }
 
-                // Load recent audit entries for imports even if destination is unavailable
-                RecentImports.Clear();
-                var auditLogs = await _auditReader.ListAsync(entityType: "Student", pageSize: 15, cancellationToken: ct).ConfigureAwait(true);
-                foreach (var log in auditLogs)
-                {
-                    RecentImports.Add(log);
-                }
+        OnPropertyChanged(nameof(CanWrite));
+        OnPropertyChanged(nameof(CanCommit));
+
+        bool yearMissing = string.IsNullOrWhiteSpace(Context.SchoolYear);
+        bool cycleMissing = string.IsNullOrWhiteSpace(Context.CycleCode);
+        if (yearMissing || cycleMissing)
+        {
+            _destinationContextFailed = true;
+            StatusKey = "Import_Failed";
+            if (cycleMissing && !yearMissing)
+            {
+                FailureMessage = _localizer.GetString("Import_Error_NO_USABLE_CYCLE");
+            }
+            else
+            {
+                var details = ImportPipeline.DestinationUnavailableDetails(Context, _localizer.GetString);
+                FailureMessage = details.Count > 0
+                    ? details[0]
+                    : _localizer.GetString("Import_Error_DESTINATION_CONTEXT_UNAVAILABLE");
+            }
+
+            foreach (var card in Cards)
+            {
+                card.IsEnabled = false;
+                card.DisabledReason = FailureMessage;
+            }
+
+            // Load recent audit entries for imports even if destination is unavailable
+            await LoadRecentImportsAsync(allowUndo: false, ct).ConfigureAwait(true);
+            return false;
+        }
+
+        if (_destinationContextFailed)
+        {
+            _destinationContextFailed = false;
+            StatusKey = "Import_Idle";
+            FailureMessage = null;
+        }
+
+        return true;
+    }
+
+    private async Task RefreshCardsAndCountsAsync(CancellationToken ct)
+    {
+        int studentCount = await _studentRepo.CountTotalAsync(Context.SchoolYear, Context.CycleCode, ct).ConfigureAwait(true);
+        await RefreshTeacherAndTimetableCardsAsync(ct).ConfigureAwait(true);
+
+        var studentCard = Cards.FirstOrDefault(c => c.Kind == ImportKind.MassarStudents);
+        if (studentCard is not null)
+        {
+            studentCard.RecordCount = studentCount;
+            studentCard.Status = studentCount > 0 ? ImportCardStatus.Imported : ImportCardStatus.NotImported;
+            studentCard.IsEnabled = true;
+            studentCard.DisabledReason = null;
+        }
+
+        // R11.3: the Grades card shows the marks stored for the active year/cycle.
+        var gradesCard = Cards.FirstOrDefault(c => c.Kind == ImportKind.Grades);
+        if (gradesCard is not null && _gradeService is not null)
+        {
+            int markCount = await _gradeService.CountAsync(Context.SchoolYear, ct).ConfigureAwait(true);
+            gradesCard.RecordCount = markCount;
+            gradesCard.Status = markCount > 0 ? ImportCardStatus.Imported : ImportCardStatus.NotImported;
+        }
+
+        var absencesCard = Cards.FirstOrDefault(c => c.Kind == ImportKind.Absences);
+        if (absencesCard is not null && _absenceService is not null)
+        {
+            int absenceCount = await _absenceService.CountAsync(Context.SchoolYear, ct).ConfigureAwait(true);
+            absencesCard.RecordCount = absenceCount;
+            absencesCard.Status = studentCount > 0 && absenceCount > 0 ? ImportCardStatus.Imported : ImportCardStatus.NotImported;
+        }
+
+        // Prerequisites update
+        foreach (ImportKind dependent in new[] { ImportKind.Grades, ImportKind.Absences, ImportKind.StudentStatus })
+        {
+            var card = Cards.FirstOrDefault(c => c.Kind == dependent);
+            if (card is not null)
+            {
+                card.IsEnabled = studentCount > 0;
+                card.DisabledReason = studentCount == 0 ? _localizer.GetString("Import_Error_STUDENTS_REQUIRED") : null;
+            }
+        }
+
+        ApplyCommitterAvailability();
+
+        // Load recent audit entries for imports
+        await LoadRecentImportsAsync(allowUndo: true, ct).ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// Recent imports list Student, Grade, and import-run entries (design §9). Undo is offered only
+    /// on the latest open batch of a destination, as decided by the undo service.
+    /// </summary>
+    private async Task LoadRecentImportsAsync(bool allowUndo, CancellationToken ct)
+    {
+        IReadOnlyList<AuditLogEntry> logs = await _auditReader.ListAsync(
+                ["Student", "Grade", "Absence", "ImportRun"], pageSize: 15, cancellationToken: ct)
+            .ConfigureAwait(true);
+
+        var gradeBatchIds = new List<int>();
+        foreach (AuditLogEntry log in logs)
+        {
+            if (string.Equals(log.EntityType, "Grade", StringComparison.Ordinal)
+                && int.TryParse(log.EntityId, NumberStyles.Integer, CultureInfo.InvariantCulture, out int batchId))
+            {
+                gradeBatchIds.Add(batchId);
+            }
+        }
+
+        HashSet<int> undoable = [];
+        if (allowUndo
+            && _gradeUndo is not null
+            && gradeBatchIds.Count > 0
+            && Context.SchoolYear.Length > 0
+            && Context.CycleCode.Length > 0)
+        {
+            try
+            {
+                undoable = [.. await _gradeUndo
+                    .ListUndoableAsync(Context.SchoolYear, gradeBatchIds, ct)
+                    .ConfigureAwait(true)];
+            }
+            catch (AuthorizationException)
+            {
+                // Read-only users can still see history; they just get no undo button.
+            }
+        }
+
+        RecentImports.Clear();
+        foreach (AuditLogEntry log in logs)
+        {
+            int? batchId = string.Equals(log.EntityType, "Grade", StringComparison.Ordinal)
+                && int.TryParse(log.EntityId, NumberStyles.Integer, CultureInfo.InvariantCulture, out int id)
+                    ? id
+                    : null;
+            RecentImports.Add(new RecentImportItem(
+                log, batchId is int open && undoable.Contains(open), _localizer));
+        }
+
+        _undoGradeImportCommand.NotifyCanExecuteChanged();
+    }
+
+    private async Task UndoGradeImportAsync(RecentImportItem? item, CancellationToken ct)
+    {
+        if (item?.BatchId is not int batchId || _gradeUndo is null)
+        {
+            return;
+        }
+
+        GradeUndoResult result = await _gradeUndo
+            .UndoLatestAsync(Context.SchoolYear, batchId, ct)
+            .ConfigureAwait(true);
+        if (result.Undone)
+        {
+            // Reload history first (the row must stop offering undo), then report success.
+            await RefreshStateAsync(ct).ConfigureAwait(true);
+            StatusKey = "Import_UndoDone";
+            FailureMessage = null;
+            _prompts.Toast(_localizer.GetString("Import_UndoDone"));
+            return;
+        }
+
+        string code = result.ErrorCode ?? ImportErrorCodes.Unknown;
+        string message = _localizer.GetString(ImportErrorCodes.MessageKey(code));
+        if (result.Conflicts.Count > 0)
+        {
+            message = string.Concat(
+                message,
+                " ",
+                _localizer.GetString(
+                    "Import_Undo_Conflicts",
+                    string.Join(", ", result.Conflicts)));
+        }
+
+        StatusKey = "Import_Failed";
+        FailureMessage = message;
+        _prompts.Toast(message, isError: true);
+    }
+
+    /// <summary>
+    /// Consumes the one-shot hand-off left by the import center before a destination
+    /// switch (design §7.2): select the matching card, restore the file path and run
+    /// the same preview the user saw before switching.
+    /// </summary>
+    private async Task ResumePendingImportAsync(CancellationToken ct)
+    {
+        if (_resumeSlot is null)
+        {
+            return;
+        }
+
+        (ImportKind Kind, IReadOnlyList<string> Paths)? pending = _resumeSlot.Take(ResumeMaxAge);
+        if (pending is null)
+        {
+            return;
+        }
+
+        ImportTypeCardViewModel? card = Cards.FirstOrDefault(c => c.Kind == pending.Value.Kind);
+        if (card is null)
+        {
+            return;
+        }
+
+        SelectedCard = card;
+        if (pending.Value.Paths.Count == 0)
+        {
+            return;
+        }
+
+        FilePath = pending.Value.Paths[0];
+        if (card.IsEnabled)
+        {
+            // Grades resumes the whole batch so the new destination re-groups every
+            // file; every other kind keeps the single-file flow (design §8.4).
+            await LoadFilesAsync(pending.Value.Paths, ct).ConfigureAwait(true);
+        }
+    }
+
+    private void ClearSwitchBanner()
+    {
+        bool hadTarget = _switchTarget is not null;
+        _switchTarget = null;
+        SwitchTargetText = string.Empty;
+        SwitchStudentsNote = string.Empty;
+        SwitchNotAllowedText = string.Empty;
+        CanSwitch = false;
+        if (hadTarget)
+        {
+            OnPropertyChanged(nameof(IsSwitchBannerVisible));
+            OnPropertyChanged(nameof(IsSwitchButtonVisible));
+            OnPropertyChanged(nameof(IsSwitchNotAllowed));
+        }
+    }
+
+    private void ShowSwitchBanner(DestinationSwitch target)
+    {
+        _switchTarget = target;
+        string year = string.IsNullOrWhiteSpace(target.TargetSchoolYear)
+            ? Context.SchoolYear.Trim()
+            : target.TargetSchoolYear.Trim();
+        string label = target.TargetCycleLabelAr.Trim();
+        SwitchTargetText = year.Length == 0
+            ? label
+            : label.Length == 0
+                ? year
+                : _localizer.GetString("Import_Switch_Target", year, label);
+        OnPropertyChanged(nameof(IsSwitchBannerVisible));
+        OnPropertyChanged(nameof(IsSwitchButtonVisible));
+        OnPropertyChanged(nameof(IsSwitchNotAllowed));
+    }
+
+    /// <summary>
+    /// Checks whether the target cycle is in the user's allowed list (R4.3) and
+    /// counts the target students for the advisory note (R4.6). Failures keep the
+    /// switch available unless the cycle itself is refused.
+    /// </summary>
+    private async Task PrepareSwitchBannerAsync(DestinationSwitch target, CancellationToken ct)
+    {
+        ShowSwitchBanner(target);
+        if (_cycleProvider is null)
+        {
+            SwitchNotAllowedText = _localizer.GetString("Import_Switch_CycleNotAllowed");
+            return;
+        }
+
+        try
+        {
+            IReadOnlyList<(string CycleCode, string LabelAr, bool IsActive, string Capability)> cycles =
+                await _cycleProvider.ListAsync(ct).ConfigureAwait(true);
+            string targetCycle = string.IsNullOrWhiteSpace(target.TargetCycleCode)
+                ? Context.CycleCode.Trim()
+                : target.TargetCycleCode.Trim();
+            bool allowed = targetCycle.Length > 0
+                && cycles.Any(c => string.Equals(c.CycleCode, targetCycle, StringComparison.OrdinalIgnoreCase));
+            if (!allowed)
+            {
+                SwitchNotAllowedText = _localizer.GetString("Import_Switch_CycleNotAllowed");
                 return;
             }
 
-            if (_destinationContextFailed)
+            CanSwitch = true;
+
+            string targetYear = string.IsNullOrWhiteSpace(target.TargetSchoolYear)
+                ? Context.SchoolYear.Trim()
+                : target.TargetSchoolYear.Trim();
+            if (targetYear.Length == 0)
             {
-                _destinationContextFailed = false;
-                StatusKey = "Import_Idle";
-                FailureMessage = null;
+                return;
             }
 
-            int studentCount = await _studentRepo.CountTotalAsync(Context.SchoolYear, Context.CycleCode, ct).ConfigureAwait(true);
-
-            var studentCard = Cards.FirstOrDefault(c => c.Kind == ImportKind.MassarStudents);
-            if (studentCard is not null)
+            try
             {
-                studentCard.RecordCount = studentCount;
-                studentCard.Status = studentCount > 0 ? ImportCardStatus.Imported : ImportCardStatus.NotImported;
-                studentCard.IsEnabled = true;
-                studentCard.DisabledReason = null;
-            }
-
-            // Prerequisites update
-            foreach (ImportKind dependent in new[] { ImportKind.Grades, ImportKind.Absences, ImportKind.StudentStatus })
-            {
-                var card = Cards.FirstOrDefault(c => c.Kind == dependent);
-                if (card is not null)
+                int count = await _studentRepo.CountTotalAsync(targetYear, targetCycle, ct).ConfigureAwait(true);
+                if (count == 0)
                 {
-                    card.IsEnabled = studentCount > 0;
-                    card.DisabledReason = studentCount == 0 ? _localizer.GetString("Import_Error_STUDENTS_REQUIRED") : null;
+                    SwitchStudentsNote = _localizer.GetString("Import_Switch_NoStudents", SwitchTargetText);
                 }
             }
-
-            ApplyCommitterAvailability();
-
-            // Load recent audit entries for imports
-            RecentImports.Clear();
-            var logs = await _auditReader.ListAsync(entityType: "Student", pageSize: 15, cancellationToken: ct).ConfigureAwait(true);
-            foreach (var log in logs)
+            catch (OperationCanceledException)
             {
-                RecentImports.Add(log);
+                throw;
+            }
+            catch (Exception)
+            {
+                // The count is an advisory; the switch itself is still valid.
             }
         }
         catch (OperationCanceledException)
@@ -491,35 +968,133 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
         }
         catch (Exception)
         {
-            // Fail closed: leave the context empty (preview/commit report DESTINATION_CONTEXT_UNAVAILABLE)
-            // and tell the user instead of hiding the problem.
-            StatusKey = "Import_Failed";
-            FailureMessage = _localizer.GetString("Import_Error_DESTINATION_CONTEXT_UNAVAILABLE");
+            CanSwitch = false;
+            SwitchNotAllowedText = _localizer.GetString("Import_Switch_CycleNotAllowed");
+        }
+    }
+
+    private async Task SwitchDestinationAsync(CancellationToken ct)
+    {
+        DestinationSwitch? target = _switchTarget;
+        if (target is null || !CanSwitch || SelectedCard is null)
+        {
+            return;
+        }
+
+        IReadOnlyList<string> paths = HasBatch
+            ? BatchFiles.Select(file => file.Path).ToList()
+            : string.IsNullOrWhiteSpace(FilePath)
+                ? Array.Empty<string>()
+                : [FilePath];
+        if (paths.Count == 0)
+        {
+            return;
+        }
+
+        string? targetYear = string.IsNullOrWhiteSpace(target.TargetSchoolYear)
+            ? Context.SchoolYear
+            : target.TargetSchoolYear.Trim();
+        string? targetCycle = string.IsNullOrWhiteSpace(target.TargetCycleCode)
+            ? Context.CycleCode
+            : target.TargetCycleCode.Trim();
+
+        _resumeSlot?.Put(SelectedCard.Kind, paths);
+        if (_destinationSwitcher is null)
+        {
+            _resumeSlot?.Clear();
+            return;
+        }
+
+        bool switched = false;
+        try
+        {
+            switched = await _destinationSwitcher.SwitchAsync(targetYear, targetCycle, ct).ConfigureAwait(true);
+        }
+        finally
+        {
+            // R4.5: a cancelled or failed switch must not leave files pending.
+            if (!switched)
+            {
+                _resumeSlot?.Clear();
+            }
         }
     }
 
     private void PickFile()
     {
+        bool batch = CanBatchGrades || IsAbsencesCard;
         var dlg = new OpenFileDialog
         {
             Filter = SelectedCard?.FileFilter ?? "All files (*.*)|*.*",
-            Multiselect = false
+            Multiselect = batch
         };
 
-        if (dlg.ShowDialog() == true)
+        if (dlg.ShowDialog() != true)
         {
-            FilePath = dlg.FileName;
-            _previewCommand.Execute(null);
+            return;
         }
+
+        if (CanBatchGrades)
+        {
+            _pendingPaths = dlg.FileNames;
+            _loadFilesCommand.Execute(null);
+            return;
+        }
+
+        if (IsAbsencesCard)
+        {
+            if (dlg.FileNames.Length > 1)
+            {
+                _pendingAbsenceBatchPaths = dlg.FileNames;
+                _loadAbsencesBatchCommand.Execute(null);
+                return;
+            }
+            if (dlg.FileNames.Length == 1)
+            {
+                FilePath = dlg.FileName;
+                _previewCommand.Execute(null);
+                return;
+            }
+            return;
+        }
+
+        FilePath = dlg.FileName;
+        _previewCommand.Execute(null);
     }
 
     public void HandleFileDrop(string[] files)
     {
-        if (files is not null && files.Length > 0 && SelectedCard?.IsEnabled == true)
+        if (files is null || files.Length == 0 || SelectedCard?.IsEnabled != true)
         {
-            FilePath = files[0];
-            _previewCommand.Execute(null);
+            return;
         }
+
+        if (CanBatchGrades)
+        {
+            _pendingPaths = files;
+            _loadFilesCommand.Execute(null);
+            return;
+        }
+
+        if (IsAbsencesCard)
+        {
+            if (files.Length > 1)
+            {
+                _pendingAbsenceBatchPaths = files;
+                _loadAbsencesBatchCommand.Execute(null);
+                return;
+            }
+            if (files.Length == 1)
+            {
+                FilePath = files[0];
+                _previewCommand.Execute(null);
+                return;
+            }
+            return;
+        }
+
+        FilePath = files[0];
+        _previewCommand.Execute(null);
     }
 
     public async Task PreviewAsync(CancellationToken ct)
@@ -529,12 +1104,22 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
             return;
         }
 
+        // Design §8.6: on the Grades card a single file is a batch of one, so it
+        // takes the same probe/group/duplicate/review path as a full folder.
+        if (CanBatchGrades)
+        {
+            await LoadBatchAsync([FilePath], ct).ConfigureAwait(true);
+            return;
+        }
+
         using IDisposable busy = BeginBusy();
         IsStaleFileWarningVisible = false;
         AcknowledgeStaleFile = false;
+        ClearSwitchBanner();
         FailureMessage = null;
         _stageToken = null;
         _presetForTesting = false;
+        ChangesConfirmed = false;
 
         try
         {
@@ -546,6 +1131,7 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
             _stageToken = preview.Token;
             Review = review;
             Rejects.Clear();
+            ReviewWarnings.Clear();
             FilteredRejects.Clear();
             UnmappableCodes.Clear();
 
@@ -558,6 +1144,7 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
 
                 foreach (var w in review.Warnings)
                 {
+                    ReviewWarnings.Add(w);
                     if (w.Code == "STALE_FILE")
                     {
                         IsStaleFileWarningVisible = true;
@@ -571,6 +1158,10 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
                 }
 
                 ApplyRejectFilter();
+                if (SelectedCard.Kind == ImportKind.FetTimetable)
+                {
+                    await PrepareFetCycleSwitchAsync(review, _keptRows, ct).ConfigureAwait(true);
+                }
 
                 StatusKey = review.CanCommit ? "Import_ReviewReady" : "Import_ReviewBlocked";
                 FailureMessage = null;
@@ -583,6 +1174,11 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
                 if (failure.Details.Count > 0)
                 {
                     FailureMessage += "\n" + string.Join("\n", failure.Details);
+                }
+
+                if (failure.Switch is not null)
+                {
+                    await PrepareSwitchBannerAsync(failure.Switch, ct).ConfigureAwait(true);
                 }
             }
         }
@@ -608,6 +1204,8 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
             return;
         }
 
+        ImportKind committedKind = SelectedCard.Kind;
+        ImportReviewReport committedReview = Review;
         using IDisposable busy = BeginBusy();
         try
         {
@@ -616,22 +1214,20 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
                     Review.Kind, Review.FileName, _keptRows, Review, Context)
                 : null;
 
-            var (result, failure) = await _pipeline.CommitAsync(_stageToken!, ct).ConfigureAwait(true);
+            var (result, failure) = await _pipeline
+                .CommitAsync(_stageToken!, ChangesConfirmed, ct)
+                .ConfigureAwait(true);
 
             if (result is not null)
             {
-                StatusKey = "Import_Committed";
-                FailureMessage = null;
+                ChangesConfirmed = false;
                 _prompts.Toast(_localizer.GetString("Import_Committed"));
 
-                // Refresh counts and card states
-                await RefreshStateAsync(ct).ConfigureAwait(true);
-
-                // Phase C.2: Check for departed students if MassarStudents was committed
-                if (SelectedCard.Kind == ImportKind.MassarStudents)
-                {
-                    await CheckDepartedStudentsAsync(_keptRows, ct).ConfigureAwait(true);
-                }
+                // The import is already saved: a failed count/mapping refresh must
+                // never turn the success into a failure message.
+                await RefreshAfterCommitAsync(committedKind, committedReview, ct).ConfigureAwait(true);
+                StatusKey = "Import_Committed";
+                FailureMessage = null;
             }
             else if (failure is not null)
             {
@@ -658,6 +1254,39 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
         finally
         {
             OnPropertyChanged(nameof(CanCommit));
+        }
+    }
+
+    private async Task RefreshAfterCommitAsync(
+        ImportKind committedKind,
+        ImportReviewReport committedReview,
+        CancellationToken ct)
+    {
+        try
+        {
+            await RefreshStateAsync(ct).ConfigureAwait(true);
+        }
+        catch (Exception)
+        {
+            // Best effort: the commit already succeeded.
+        }
+
+        try
+        {
+            // Phase C.2: Check for departed students if MassarStudents was committed
+            if (committedKind == ImportKind.MassarStudents)
+            {
+                await CheckDepartedStudentsAsync(_keptRows, ct).ConfigureAwait(true);
+            }
+            else if (committedKind == ImportKind.FetTimetable)
+            {
+                await PrepareFetCycleSwitchAsync(committedReview, _keptRows, ct).ConfigureAwait(true);
+                await RefreshFetMappingsAsync(openWhenUnresolved: true, ct).ConfigureAwait(true);
+            }
+        }
+        catch (Exception)
+        {
+            // Same: post-commit hints are optional.
         }
     }
 
@@ -745,10 +1374,15 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
             int deleted = await _studentYearClear.DeleteByYearAsync(Context.SchoolYear, ct).ConfigureAwait(true);
             _prompts.Toast($"تم حذف بيانات {deleted} تلميذ بنجاح.");
         }
+        else if (SelectedCard.Kind == ImportKind.FetTimetable)
+        {
+            await ClearFetTimetableAsync(ct).ConfigureAwait(true);
+        }
 
         await RefreshStateAsync(ct).ConfigureAwait(true);
         Review = null;
         Rejects.Clear();
+        ReviewWarnings.Clear();
         FilteredRejects.Clear();
     }
 
@@ -756,7 +1390,7 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
     {
         FilteredRejects.Clear();
         string filter = RejectFilter.Trim();
-        foreach (var r in Rejects)
+        foreach (var r in Rejects.Concat(ReviewWarnings))
         {
             if (string.IsNullOrEmpty(filter) ||
                 r.Code.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
@@ -783,15 +1417,43 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
         if (!string.IsNullOrEmpty(fileName))
         {
             var sb = new StringBuilder();
-            sb.AppendLine("رقم الصف,رمز الخطأ,التفاصيل");
-            foreach (var r in Review.Rejects)
+            sb.AppendLine(string.Join(
+                ",",
+                CsvField(_localizer.GetString("Import_Report_Header_Row")),
+                CsvField(_localizer.GetString("Import_Report_Header_Assessment")),
+                CsvField(_localizer.GetString("Import_Report_Header_Code")),
+                CsvField(_localizer.GetString("Import_Report_Header_Detail"))));
+            foreach (var r in Review.Rejects.Concat(Review.Warnings))
             {
-                sb.AppendLine(CultureInfo.InvariantCulture, $"{r.RowNumber},\"{r.Code}\",\"{r.Detail?.Replace("\"", "\"\"")}\"");
+                sb.AppendLine(string.Join(
+                    ",",
+                    r.RowNumber.ToString(CultureInfo.InvariantCulture),
+                    CsvField(AssessmentLabel(r)),
+                    CsvField(r.Code),
+                    CsvField(r.Detail)));
             }
             File.WriteAllText(fileName, sb.ToString(), Encoding.UTF8);
             _prompts.Toast("تم حفظ التقرير بنجاح.");
         }
     }
+
+    /// <summary>
+    /// Excel row numbers are already carried by <see cref="RowReject.RowNumber"/>;
+    /// the assessment column names the cell's assessment for grade rejects (R8.5).
+    /// </summary>
+    private static string AssessmentLabel(RowReject reject)
+    {
+        string field = (reject.Field ?? string.Empty).Trim();
+        if (field.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        return NotesCcAssessments.ResolveCode(field)?.HeaderAr ?? field;
+    }
+
+    private static string CsvField(string? value) =>
+        $"\"{(value ?? string.Empty).Replace("\"", "\"\"")}\"";
 
     private static string? PromptSaveFilePath()
     {
@@ -815,11 +1477,21 @@ public sealed class ImportCenterViewModel : PageViewModel, IPageActivation
         sb.AppendLine(CultureInfo.InvariantCulture, $"إجمالي الصفوف: {Review.TotalRows}");
         sb.AppendLine(CultureInfo.InvariantCulture, $"الصفوف الصالحة: {Review.ValidRows}");
         sb.AppendLine(CultureInfo.InvariantCulture, $"الصفوف المرفوضة: {Review.Rejects.Count}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"التنبيهات: {Review.Warnings.Count}");
         sb.AppendLine();
         sb.AppendLine("الأخطاء والصفوف المرفوضة:");
         foreach (var r in Review.Rejects)
         {
-            sb.AppendLine(CultureInfo.InvariantCulture, $"الصف {r.RowNumber}: [{r.Code}] {r.Detail}");
+            string assessment = AssessmentLabel(r);
+            string tag = assessment.Length > 0 ? $" [{assessment}]" : string.Empty;
+            sb.AppendLine(CultureInfo.InvariantCulture, $"الصف {r.RowNumber}{tag}: [{r.Code}] {r.Detail}");
+        }
+
+        sb.AppendLine();
+        sb.AppendLine("التنبيهات:");
+        foreach (var warning in Review.Warnings)
+        {
+            sb.AppendLine(CultureInfo.InvariantCulture, $"[{warning.Code}] {warning.Detail}");
         }
 
         try

@@ -21,7 +21,19 @@ public interface IAuditReader
         DateTime? toUtc = null,
         int page = 1,
         int pageSize = 50,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        AuditAction? action = null);
+
+    /// <summary>Lists entries of several entity types (design §9: Student + Grade).</summary>
+    Task<IReadOnlyList<AuditLogEntry>> ListAsync(
+        IReadOnlyCollection<string> entityTypes,
+        string? entityId = null,
+        DateTime? fromUtc = null,
+        DateTime? toUtc = null,
+        int page = 1,
+        int pageSize = 50,
+        CancellationToken cancellationToken = default,
+        AuditAction? action = null);
 
     /// <summary>Clears DeletedAt on a soft-deleted row. Returns false when not found or not deleted.</summary>
     Task<bool> RestoreAsync(string entityType, string entityId, string? reason, CancellationToken cancellationToken = default);
@@ -47,14 +59,60 @@ public sealed class AuditReader : IAuditReader
             .ConfigureAwait(false);
     }
 
-    public async Task<IReadOnlyList<AuditLogEntry>> ListAsync(
+    public Task<IReadOnlyList<AuditLogEntry>> ListAsync(
         string? entityType = null,
         string? entityId = null,
         DateTime? fromUtc = null,
         DateTime? toUtc = null,
         int page = 1,
         int pageSize = 50,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        AuditAction? action = null) =>
+        ListCoreAsync(
+            string.IsNullOrWhiteSpace(entityType) ? null : [entityType],
+            entityId,
+            fromUtc,
+            toUtc,
+            page,
+            pageSize,
+            cancellationToken,
+            action);
+
+    public Task<IReadOnlyList<AuditLogEntry>> ListAsync(
+        IReadOnlyCollection<string> entityTypes,
+        string? entityId = null,
+        DateTime? fromUtc = null,
+        DateTime? toUtc = null,
+        int page = 1,
+        int pageSize = 50,
+        CancellationToken cancellationToken = default,
+        AuditAction? action = null)
+    {
+        ArgumentNullException.ThrowIfNull(entityTypes);
+        List<string> types = [.. entityTypes
+            .Select(type => (type ?? string.Empty).Trim())
+            .Where(type => type.Length > 0)
+            .Distinct(StringComparer.Ordinal)];
+        return ListCoreAsync(
+            types.Count == 0 ? null : types,
+            entityId,
+            fromUtc,
+            toUtc,
+            page,
+            pageSize,
+            cancellationToken,
+            action);
+    }
+
+    private async Task<IReadOnlyList<AuditLogEntry>> ListCoreAsync(
+        IReadOnlyCollection<string>? entityTypes,
+        string? entityId,
+        DateTime? fromUtc,
+        DateTime? toUtc,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken,
+        AuditAction? action = null)
     {
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 200);
@@ -62,9 +120,14 @@ public sealed class AuditReader : IAuditReader
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
         var query = context.AuditLog.AsNoTracking().AsQueryable();
-        if (!string.IsNullOrWhiteSpace(entityType))
+        if (action.HasValue)
         {
-            query = query.Where(e => e.EntityType == entityType);
+            query = query.Where(e => e.Action == action.Value);
+        }
+
+        if (entityTypes is not null)
+        {
+            query = query.Where(e => entityTypes.Contains(e.EntityType));
         }
 
         if (!string.IsNullOrWhiteSpace(entityId))

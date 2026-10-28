@@ -1,5 +1,5 @@
-// M7: timetable views (room/teacher/student) over the DB SSOT. Replaces the
-// localStorage `timetableData` truth; FET import lands in the DB via FetXmlParser.
+// Timetable views (room/teacher/student) over the DB-backed timetable data.
+// FET files are imported through the Import Center's reader/validator pipeline.
 // Spec: timetable.html, timetable-rooms/teachers/students.html, teachers-schedule,
 // timetable-redistribution.html.
 using System.Collections.ObjectModel;

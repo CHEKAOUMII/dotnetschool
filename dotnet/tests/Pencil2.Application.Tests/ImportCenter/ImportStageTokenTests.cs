@@ -193,6 +193,38 @@ public sealed class ImportStageTokenTests : IDisposable
     }
 
     [Fact]
+    public void StoreHoldsAFullFolderOfLivePreviewsForThirtyMinutes()
+    {
+        var clock = new FixedClock(new DateTimeOffset(2026, 10, 24, 9, 0, 0, TimeSpan.Zero));
+        var store = new ImportStageStore(clock);
+        IReadOnlyList<ImportRow> rows = [new ImportRow(1, new Dictionary<string, string?> { ["code"] = "S1" })];
+
+        var tokens = new List<ImportStageToken>();
+        for (int index = 0; index < 400; index++)
+        {
+            tokens.Add(store.Register(
+                ImportKind.Grades,
+                $"notes-{index}.xlsx",
+                string.Empty,
+                null,
+                rows,
+                Review(1, Array.Empty<RowReject>()),
+                Context()));
+        }
+
+        Assert.Equal(400, tokens.Select(token => token.Id).Distinct().Count());
+        Assert.Equal(TimeSpan.FromMinutes(30), ImportStageStore.DefaultLifetime);
+
+        clock.Now = clock.Now.AddMinutes(29);
+        foreach (ImportStageToken token in tokens)
+        {
+            ImportStage? stage = store.Claim(token, out string? error);
+            Assert.NotNull(stage);
+            Assert.Null(error);
+        }
+    }
+
+    [Fact]
     public async Task CommitRevalidatesAndDropsRowsTheSecondReviewRejects()
     {
         var validator = new Validator

@@ -61,6 +61,29 @@ public sealed class GradeServiceTests
     }
 
     [Fact]
+    public async Task SaveManyWithResultsStampsTheActorIdAndCycle()
+    {
+        var store = new RecordingGradeStore();
+        var service = new GradeService(store, new StubActorProvider(Teacher));
+        var record = new GradeRecord
+        {
+            SchoolYear = "2025/2026",
+            StudentCode = "S1",
+            Subject = "MATH",
+            SubjectCode = "MATH",
+            Assessment = "EXAM_1",
+            Grade = 15,
+            HasCellValue = true,
+        };
+
+        IReadOnlyList<GradeWriteResult> results = await service.SaveManyWithResultsAsync([record]);
+
+        Assert.Empty(results);
+        Assert.Equal("7", store.LastActor);
+        Assert.Equal(CycleCodes.Collegial, store.LastRecord!.CycleCode);
+    }
+
+    [Fact]
     public async Task SaveRefusesARecordFromAnotherCycle()
     {
         var store = new RecordingGradeStore();
@@ -122,6 +145,14 @@ public sealed class GradeServiceTests
             LastRecord = records.Count == 0 ? null : records[0];
             LastActor = actor;
             return Task.CompletedTask;
+        }
+
+        public Task<IReadOnlyList<GradeWriteResult>> SaveManyWithResultsAsync(
+            IReadOnlyList<GradeRecord> records, string? actor, CancellationToken ct = default)
+        {
+            LastRecord = records.Count == 0 ? null : records[0];
+            LastActor = actor;
+            return Task.FromResult<IReadOnlyList<GradeWriteResult>>([]);
         }
 
         public Task DeleteAsync(

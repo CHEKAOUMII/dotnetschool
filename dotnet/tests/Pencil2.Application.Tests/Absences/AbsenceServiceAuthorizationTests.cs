@@ -47,6 +47,35 @@ public sealed class AbsenceServiceAuthorizationTests
     }
 
     [Fact]
+    public async Task ViewerCannotPerformMonthlyOrDailyAbsenceWrites()
+    {
+        RecordingAbsenceRepository repo = new();
+        AbsenceService service = CreateService(Viewer, repo);
+
+        DateOnly date = new(2025, 10, 7);
+        AbsenceDay dayRow = new()
+        {
+            StudentCode = "ST-1",
+            AbsenceDate = date,
+            SchoolYear = Year,
+            AbsenceType = AbsenceType.Unjustified,
+        };
+        ClassSessionStatus status = new()
+        {
+            Section = "S1",
+            SessionDate = date,
+            Slot = "8-9",
+            Status = "not_held",
+            SchoolYear = Year,
+        };
+
+        await AssertForbidden(() => service.ImportMonthlyAsync(Year, [new MonthlyAbsenceWrite("ST-1", "2025-10", AbsenceType.Unjustified, 0, 2)]));
+        await AssertForbidden(() => service.RecordDailySaveAsync(Year, "S1", date, [dayRow], [], [status]));
+        await AssertForbidden(() => service.SaveDailyAbsencesAsync(Year, "S1", date, [dayRow], []));
+        await AssertForbidden(() => service.SaveSessionStatusesAsync(Year, "S1", date, [status]));
+    }
+
+    [Fact]
     public async Task ViewerCannotWriteCorrespondence()
     {
         RecordingCorrespondenceRepository repo = new();

@@ -16,6 +16,7 @@ public sealed class GradeTeacherIdentityConfiguration : IEntityTypeConfiguration
     {
         builder.Property(e => e.TeacherId).HasColumnName("teacher_id");
         builder.Property(e => e.TeacherName).HasColumnName("teacher_name");
+        builder.Property(e => e.TeacherResolution).HasColumnName("teacher_resolution");
 
         // Legacy idx_grades_year_teacher (schema.final.sql grades): the performance
         // page filters grades per teacher for one school year.

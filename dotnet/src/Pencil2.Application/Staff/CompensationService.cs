@@ -73,6 +73,7 @@ public sealed class CompensationService : ICompensationService
     {
         AccessPolicy.Require(_actor.Current, Capability.StaffWrite);
         string year = await RequireSchoolYearAsync(ct).ConfigureAwait(false);
+        string cycle = AccessPolicy.RequireCycle(_actor.Current);
 
         // Legacy filters the year's attendance to type==='absence' within the range.
         IReadOnlyList<StaffAttendanceRecord> absences = await _attendance.QueryAsync(
@@ -89,7 +90,7 @@ public sealed class CompensationService : ICompensationService
 
             (int? teacherId, string teacherName) = ResolveIdentity(absence, year, ct);
             IReadOnlyList<StaffLesson> lessons = await _timetable.GetTeacherLessonsAsync(
-                teacherId, teacherName, year, ct).ConfigureAwait(false);
+                teacherId, teacherName, year, cycle, ct).ConfigureAwait(false);
             if (lessons.Count == 0)
             {
                 // Legacy getDetailedSessionsForDay: no timetable data or no teacher
@@ -128,7 +129,7 @@ public sealed class CompensationService : ICompensationService
                     SchoolYear = year,
                     Reason = absence.Reason,
                     Notes = absence.Notes,
-                    CycleCode = ActorCycle(),
+                    CycleCode = cycle,
                 });
             }
         }
@@ -241,14 +242,6 @@ public sealed class CompensationService : ICompensationService
         !string.IsNullOrWhiteSpace(lesson.Subject)
             ? lesson.Subject.Trim()
             : absence.Subject ?? string.Empty;
-
-    /// <summary>Compensation rows extend the legacy shape with a cycle (plan §3);
-    /// legacy itself stores none, so a cycle-less context seeds NULL.</summary>
-    private string? ActorCycle()
-    {
-        string cycle = _actor.Current.CycleCode?.Trim() ?? string.Empty;
-        return cycle.Length > 0 ? cycle : null;
-    }
 
     private DateOnly Today() => DateOnly.FromDateTime(_clock.GetLocalNow().DateTime);
 

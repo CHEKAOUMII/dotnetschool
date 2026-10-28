@@ -5,9 +5,11 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Common.Session;
 using Pencil2.App.Dashboard;
 using Pencil2.App.Navigation;
 using Pencil2.App.Settings;
+using Pencil2.App.Shell;
 using Pencil2.App.Startup;
 using Pencil2.App.Students;
 using Pencil2.App.Timetable;
@@ -16,6 +18,9 @@ using Pencil2.Application.Auth;
 using Pencil2.Application.Exams;
 using Pencil2.Application.Grades;
 using Pencil2.Application.ImportCenter;
+using Pencil2.Application.ImportCenter.Fet;
+using Pencil2.Application.ImportCenter.NotesCc;
+using Pencil2.Application.ImportCenter.Ppr;
 using Pencil2.Application.Profile;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.StageRules;
@@ -60,6 +65,12 @@ public static class AppComposition
         services.AddSingleton<Pencil2.Application.Staff.ISchoolYearProvider>(sp =>
             new StaffSchoolYearAdapter(sp.GetRequiredService<ISchoolYearProvider>()));
         services.AddSingleton<ISchoolYearActivationHooks>(sp => sp.GetRequiredService<AppSession>());
+        // The shell is created after DI, so this singleton is attached in App.xaml.cs.
+        services.AddSingleton<DestinationSwitchBridge>();
+        services.AddSingleton<IDestinationSwitcher>(sp => sp.GetRequiredService<DestinationSwitchBridge>());
+        // One-shot hand-off from the old import-center page to the one built after
+        // the one-click destination switch (design §7.2, R4.4).
+        services.AddSingleton<ImportResumeSlot>();
         return services;
     }
 
@@ -92,6 +103,7 @@ public static class AppComposition
         services.AddTransient<Pencil2.Infrastructure.Importer.LookupResolve.UnresolvedWorklistService>();
         services.AddTransient<StudentCommandService>();
         services.AddTransient<IStudentYearClear>(sp => sp.GetRequiredService<StudentCommandService>());
+        services.AddSingleton<IHolidayProvider, ConfiguredHolidayProvider>();
         services.AddTransient<AbsenceService>();
         services.AddTransient<CorrespondenceService>();
         services.AddTransient<SettingsMinService>();
@@ -99,6 +111,26 @@ public static class AppComposition
         services.AddTransient<LoginService>();
         services.AddTransient<IDashboardQuery, StudentDashboardQuery>();
         services.AddTransient<Pencil2.Application.Staff.IInspectorService, Pencil2.Application.Staff.InspectorService>();
+        services.AddTransient<Pencil2.Application.Staff.IStaffAttendanceService, Pencil2.Application.Staff.StaffAttendanceService>();
+        services.AddTransient<Pencil2.Application.Staff.ICompensationService, Pencil2.Application.Staff.CompensationService>();
+        services.AddTransient<Pencil2.App.Staff.ICompensationPrintService,
+            Pencil2.App.Staff.FlowDocumentCompensationPrintService>();
+        services.AddTransient<Pencil2.Application.Staff.IStaffSectionCatalog,
+            Pencil2.Application.Staff.StudentSectionCatalog>();
+        services.AddTransient<Pencil2.Application.Staff.IMentionIndex, Pencil2.Application.Staff.MentionIndex>();
+        services.AddTransient<Pencil2.Application.Staff.ITagNoteService, Pencil2.Application.Staff.TagNoteService>();
+        services.AddTransient<Pencil2.Application.Staff.IDailyReportService,
+            Pencil2.Application.Staff.DailyReportService>();
+        services.AddTransient<Pencil2.App.Staff.IDailyReportPrintService,
+            Pencil2.App.Staff.FlowDocumentDailyReportPrintService>();
+        services.AddTransient<Pencil2.Application.Staff.ITeacherPerformanceService,
+            Pencil2.Application.Staff.TeacherPerformanceService>();
+        services.AddTransient<Pencil2.App.Services.ICsvExportSink,
+            Pencil2.App.Services.SaveFileDialogCsvExportSink>();
+        services.AddTransient<Pencil2.App.Staff.IPerformancePrintService,
+            Pencil2.App.Staff.FlowDocumentPerformancePrintService>();
+        services.AddTransient<Pencil2.App.Teachers.ITeacherListPrintService,
+            Pencil2.App.Teachers.FlowDocumentTeacherListPrintService>();
 
         // Reference-data reads/writes + the admin/principal edit gate (Tasks 6/7).
         services.AddReferenceDataServices();
@@ -106,6 +138,8 @@ public static class AppComposition
         // Services over ports with no adapter yet (fail closed).
         services.AddTransient<TeacherService>();
         services.AddTransient<AffiliationService>();
+        services.AddTransient<Pencil2.Application.Teachers.AssignmentReviewService>();
+        services.AddTransient<Pencil2.App.Teachers.TeacherDetailViewModel>();
         services.AddTransient<ProfileTabService>();
         services.AddTransient<GradeService>();
         services.AddTransient<OrientationService>();
@@ -114,10 +148,26 @@ public static class AppComposition
         services.AddTransient<IImportReader, Pencil2.Infrastructure.ImportCenter.Readers.XlsxReader>();
         services.AddTransient<IImportReader, Pencil2.Infrastructure.ImportCenter.Readers.XlsReader>();
         services.AddTransient<IImportReader, Pencil2.Infrastructure.ImportCenter.Readers.CsvReader>();
+        services.AddTransient<IImportReader, Pencil2.Infrastructure.ImportCenter.Readers.NotesCcReader>();
+        services.AddTransient<IImportReader, Pencil2.Infrastructure.ImportCenter.Readers.PprXmlReader>();
+        services.AddTransient<IImportReader, Pencil2.Infrastructure.ImportCenter.Readers.FetReader>();
+        services.AddTransient<IImportReader, Pencil2.Infrastructure.ImportCenter.Readers.MassarAbsenceReader>();
+        services.AddTransient<INotesCcIdentityProbe, Pencil2.Infrastructure.ImportCenter.Readers.NotesCcIdentityProbe>();
         services.AddTransient<IImportValidator, StudentsValidator>();
         services.AddTransient<IImportValidator, StudentStatusValidator>();
+        services.AddTransient<IImportValidator, GradesValidator>();
+        services.AddTransient<IImportValidator, PprTeachersValidator>();
+        services.AddTransient<IImportValidator, FetTimetableValidator>();
+        services.AddTransient<IImportValidator, Pencil2.Application.ImportCenter.Absences.AbsencesValidator>();
         services.AddTransient<IImportCommitter, StudentsCommitter>();
         services.AddTransient<IImportCommitter, StudentStatusCommitter>();
+        services.AddTransient<IImportCommitter, GradesCommitter>();
+        services.AddTransient<IImportCommitter, PprTeachersCommitter>();
+        services.AddTransient<IImportCommitter, FetTimetableCommitter>();
+        services.AddTransient<IImportCommitter, Pencil2.Application.ImportCenter.Absences.AbsencesCommitter>();
+        services.AddTransient<FetTeacherMappingService>();
+        services.AddTransient<GradeImportUndoService>();
+        services.AddTransient<IGradeImportUndo>(sp => sp.GetRequiredService<GradeImportUndoService>());
         services.AddSingleton<ImportStageStore>();
         services.AddTransient<ImportPipeline>(sp =>
         {
@@ -147,6 +197,7 @@ public static class AppComposition
                 stages: sp.GetRequiredService<ImportStageStore>());
         });
         services.AddTransient<Pencil2.App.ImportCenter.ImportCenterViewModel>();
+        services.AddTransient<Pencil2.App.Absences.DailyAbsencesViewModel>();
 
         AddUnavailable<IProfileRepository>(services);
         AddUnavailable<IOrientationRepository>(services);

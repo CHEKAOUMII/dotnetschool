@@ -27,7 +27,8 @@ public sealed record ImportStage(
     ImportReviewReport Review,
     ImportContext Context,
     DateTimeOffset ExpiresAtUtc,
-    ImportStageStatus Status);
+    ImportStageStatus Status,
+    IReadOnlyDictionary<string, string?>? Metadata = null);
 
 /// <summary>
 /// Singleton stage registry. All operations are atomic; a token can be claimed by
@@ -55,7 +56,8 @@ public sealed class ImportStageStore
         string? sourceSha256,
         IReadOnlyList<ImportRow> rows,
         ImportReviewReport review,
-        ImportContext context)
+        ImportContext context,
+        IReadOnlyDictionary<string, string?>? metadata = null)
     {
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(review);
@@ -66,7 +68,7 @@ public sealed class ImportStageStore
         var token = new ImportStageToken(Guid.NewGuid().ToString("N"));
         var stage = new ImportStage(
             token, kind, fileName, sourcePath, sourceSha256, rows, review, context,
-            now.Add(_lifetime), ImportStageStatus.Pending);
+            now.Add(_lifetime), ImportStageStatus.Pending, metadata);
         if (!_stages.TryAdd(token.Id, stage))
         {
             throw new InvalidOperationException("Could not register the import stage.");
@@ -117,6 +119,20 @@ public sealed class ImportStageStore
     }
 
     /// <summary>Marks a claimed stage as used; later commits return ALREADY_COMMITTED.</summary>
+    /// <summary>Discards a stage token (e.g. when superseded or skipped during deduplication).</summary>
+    public void Discard(ImportStageToken? token)
+    {
+        if (token is null)
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            _stages.TryRemove(token.Id, out _);
+        }
+    }
+
     public void Complete(ImportStageToken token)
     {
         ArgumentNullException.ThrowIfNull(token);

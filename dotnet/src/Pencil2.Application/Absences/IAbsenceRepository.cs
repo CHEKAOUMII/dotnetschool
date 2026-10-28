@@ -16,6 +16,26 @@ public interface IAbsenceRepository
         long studentId, string schoolYear, string cycleCode, CancellationToken ct = default);
     Task<IReadOnlyList<AbsenceDto>> GetByStudentCodeAsync(
         string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default);
+    Task<IReadOnlyList<AbsenceDto>> GetByStudentCodesAsync(
+        IReadOnlyList<string> studentCodes, string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(studentCodes);
+        return DefaultGetByStudentCodesAsync(studentCodes, schoolYear, cycleCode, ct);
+    }
+
+    private async Task<IReadOnlyList<AbsenceDto>> DefaultGetByStudentCodesAsync(
+        IReadOnlyList<string> studentCodes, string schoolYear, string cycleCode, CancellationToken ct)
+    {
+        List<AbsenceDto> results = [];
+        foreach (string code in studentCodes)
+        {
+            IReadOnlyList<AbsenceDto> list = await GetByStudentCodeAsync(code, schoolYear, cycleCode, ct).ConfigureAwait(false);
+            results.AddRange(list);
+        }
+
+        return results;
+    }
+
     Task<IReadOnlyList<AbsenceDto>> GetBySectionAsync(
         string section, string schoolYear, string cycleCode, CancellationToken ct = default);
 
@@ -51,4 +71,54 @@ public interface IAbsenceRepository
     /// <summary>Distinct (student_code, month, absence_type) keys for the coverage guard.</summary>
     Task<IReadOnlyList<(string StudentCode, string Month, string AbsenceType)>> DistinctKeysByYearAsync(
         string schoolYear, string cycleCode, CancellationToken ct = default);
+
+    Task<MonthlyAbsenceImportResult> ApplyMonthlyBatchAsync(
+        string schoolYear, string cycleCode, IReadOnlyList<MonthlyAbsenceWrite> writes, CancellationToken ct = default) =>
+        throw new NotSupportedException();
+
+    Task<int> CountAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default) =>
+        Task.FromResult(0);
+
+    Task<IReadOnlyList<AbsenceDay>> ListDaysAsync(
+        string schoolYear, string cycleCode, string? section, DateOnly? targetDate, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<AbsenceDay>>(Array.Empty<AbsenceDay>());
+
+    Task<IReadOnlyList<AbsenceDay>> GetDaysByStudentCodeAsync(
+        string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<AbsenceDay>>(Array.Empty<AbsenceDay>());
+
+    Task<IReadOnlyList<AbsenceDay>> GetDaysByStudentCodesAsync(
+        IReadOnlyList<string> studentCodes, string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(studentCodes);
+        return DefaultGetDaysByStudentCodesAsync(studentCodes, schoolYear, cycleCode, ct);
+    }
+
+    private async Task<IReadOnlyList<AbsenceDay>> DefaultGetDaysByStudentCodesAsync(
+        IReadOnlyList<string> studentCodes, string schoolYear, string cycleCode, CancellationToken ct)
+    {
+        List<AbsenceDay> results = [];
+        foreach (string code in studentCodes)
+        {
+            IReadOnlyList<AbsenceDay> list = await GetDaysByStudentCodeAsync(code, schoolYear, cycleCode, ct).ConfigureAwait(false);
+            results.AddRange(list);
+        }
+
+        return results;
+    }
+
+    Task<int> SaveDailyAbsencesAsync(
+        string schoolYear, string cycleCode, string section, DateOnly absenceDate,
+        IReadOnlyList<AbsenceDay> dayRows, IReadOnlyList<string> deleteStudentCodes, CancellationToken ct = default) =>
+        throw new NotSupportedException();
+
+    Task<IReadOnlyList<ClassSessionStatus>> GetSessionStatusesAsync(
+        string schoolYear, string cycleCode, string section, DateOnly sessionDate, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<ClassSessionStatus>>(Array.Empty<ClassSessionStatus>());
+
+    Task SaveSessionStatusesAsync(
+        string schoolYear, string cycleCode, string section, DateOnly sessionDate,
+        IReadOnlyList<ClassSessionStatus> statuses, CancellationToken ct = default) =>
+        throw new NotSupportedException();
 }

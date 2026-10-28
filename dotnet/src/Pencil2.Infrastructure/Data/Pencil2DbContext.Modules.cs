@@ -6,6 +6,9 @@ using Pencil2.Domain.Identity;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Students;
 using Pencil2.Domain.Teachers;
+using GradeImportBatch = Pencil2.Domain.Grading.GradeImportBatch;
+using GradeImportChange = Pencil2.Domain.Grading.GradeImportChange;
+using GradeRecord = Pencil2.Domain.Grading.GradeRecord;
 
 namespace Pencil2.Infrastructure.Data;
 
@@ -15,6 +18,8 @@ public sealed partial class Pencil2DbContext
     public DbSet<StudentFile> StudentFiles => Set<StudentFile>();
     public DbSet<StudentMovement> StudentMovements => Set<StudentMovement>();
     public DbSet<Absence> Absences => Set<Absence>();
+    public DbSet<AbsenceDay> AbsenceDays => Set<AbsenceDay>();
+    public DbSet<ClassSessionStatus> ClassSessionStatuses => Set<ClassSessionStatus>();
     public DbSet<CorrespondenceLetter> CorrespondenceLetters => Set<CorrespondenceLetter>();
 
     public DbSet<UserAccount> Users => Set<UserAccount>();
@@ -49,6 +54,9 @@ public sealed partial class Pencil2DbContext
     #region MODEL3 (step 3 owns this region)
     public DbSet<Teacher> Teachers => Set<Teacher>();
     public DbSet<TeacherCycleAffiliation> TeacherCycleAffiliations => Set<TeacherCycleAffiliation>();
+    public DbSet<GradeRecord> Grades => Set<GradeRecord>();
+    public DbSet<GradeImportBatch> GradeImportBatches => Set<GradeImportBatch>();
+    public DbSet<GradeImportChange> GradeImportChanges => Set<GradeImportChange>();
     #endregion
 
     #region STAFF-REBUILD (staff-section rebuild plan §4.1: inspectors, staff operations,
@@ -67,6 +75,8 @@ public sealed partial class Pencil2DbContext
         modelBuilder.ApplyConfiguration(new StudentFileEntityConfiguration());
         modelBuilder.ApplyConfiguration(new StudentMovementEntityConfiguration());
         modelBuilder.ApplyConfiguration(new AbsenceEntityConfiguration());
+        modelBuilder.ApplyConfiguration(new AbsenceDayEntityConfiguration());
+        modelBuilder.ApplyConfiguration(new ClassSessionStatusEntityConfiguration());
         modelBuilder.ApplyConfiguration(new CorrespondenceLetterEntityConfiguration());
         modelBuilder.ApplyConfiguration(new UserAccountConfiguration());
         modelBuilder.ApplyConfiguration(new UserCycleAccessConfiguration());
@@ -103,6 +113,8 @@ public sealed partial class Pencil2DbContext
         modelBuilder.ApplyConfiguration(new CorrespondenceLookupIndexConfiguration());
         modelBuilder.ApplyConfiguration(new StudentLookupForeignKeyConfiguration());
         modelBuilder.ApplyConfiguration(new GradeLookupConfiguration());
+        modelBuilder.ApplyConfiguration(new GradeImportBatchConfiguration());
+        modelBuilder.ApplyConfiguration(new GradeImportChangeConfiguration());
         modelBuilder.ApplyConfiguration(new TeacherAssignmentLookupConfiguration());
         modelBuilder.ApplyConfiguration(new TeacherAffiliationLookupConfiguration());
         modelBuilder.ApplyConfiguration(new TeacherAliasLookupConfiguration());

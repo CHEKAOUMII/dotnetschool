@@ -12,6 +12,9 @@ public static class GradeValues
     public const double MinGrade = 0;
     public const double MaxGrade = 20;
 
+    /// <summary>grades.absence value for a justified absence (no mark is stored).</summary>
+    public const string JustifiedAbsence = "justified";
+
     /// <summary>
     /// Entered-vs-placeholder discriminator on the RAW value, before coercion.
     /// A genuine 0 / "0" (exam absence/cheating) is ENTERED and counts.

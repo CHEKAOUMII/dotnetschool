@@ -6,6 +6,7 @@ using Pencil2.Application.Data;
 using Pencil2.Application.Grades;
 using Pencil2.Application.Staff;
 using Pencil2.Application.ImportCenter;
+using Pencil2.Application.ImportCenter.Fet;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
 using Pencil2.Application.Teachers;
@@ -55,6 +56,8 @@ public static class Pencil2ServiceCollectionExtensions
         services.AddTransient<IStudentRepository, EfStudentRepository>();
         services.AddTransient<ITeacherRepository, EfTeacherRepository>();
         services.AddTransient<IAffiliationRepository, EfAffiliationRepository>();
+        services.AddTransient<IAssignmentReviewRepository,
+            Pencil2.Infrastructure.Repositories.EfAssignmentReviewRepository>();
 
         // Staff-section rebuild plan §4.2 adapters (async ports over the ambient unit).
         services.AddTransient<IStaffTimetableReader, Pencil2.Infrastructure.Repositories.JsonStaffTimetableReader>();
@@ -64,6 +67,9 @@ public static class Pencil2ServiceCollectionExtensions
         services.AddTransient<ITagNoteRepository, Pencil2.Infrastructure.Repositories.EfTagNoteRepository>();
         services.AddTransient<ISupportSessionReader, Pencil2.Infrastructure.Repositories.EfSupportSessionReader>();
         services.AddTransient<IGradeStore, Pencil2.Infrastructure.Repositories.EfGradeStore>();
+        services.AddTransient<IGradeImportStore, Pencil2.Infrastructure.Repositories.EfGradeImportStore>();
+        services.AddTransient<ITeacherImportStore, Pencil2.Infrastructure.Repositories.EfTeacherImportStore>();
+        services.AddTransient<ITimetableDataStore, Pencil2.Infrastructure.Repositories.EfTimetableDataStore>();
         services.AddTransient<IUnresolvedReferenceSink, EfUnresolvedReferenceStore>();
         services.AddTransient<IAliasWriter, EfAliasWriter>();
         services.AddTransient<IUnresolvedEntityWriter, EfUnresolvedEntityWriter>();
@@ -79,6 +85,7 @@ public static class Pencil2ServiceCollectionExtensions
         services.AddTransient<EfPageRoleAccessRepository>();
         services.AddTransient<IAuditReader, AuditReader>();
         services.AddTransient<IImportAuditSink, EfImportAuditSink>();
+        services.AddTransient<IImportLifecycleAuditSink, EfImportAuditSink>();
         // Task 21 / D-RF9: audit retention purge, started once from App after
         // startup under the database lifecycle gate.
         services.AddTransient<AuditRetentionService>();

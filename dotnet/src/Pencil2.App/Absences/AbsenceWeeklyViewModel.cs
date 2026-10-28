@@ -39,6 +39,7 @@ public sealed class AbsenceWeeklyViewModel : PageViewModel, IPageActivation
     private readonly string _cycleCode;
     private readonly IStudentRepository? _students;
     private readonly AbsenceService? _absences;
+    private readonly IAbsenceRepository? _absenceRepo;
     private readonly ISchoolYearProvider? _schoolYears;
 
     private DateOnly _weekStart = NextMonday(DateOnly.FromDateTime(DateTime.Today));
@@ -52,12 +53,14 @@ public sealed class AbsenceWeeklyViewModel : PageViewModel, IPageActivation
         [CycleCode] string cycleCode = "",
         IStudentRepository? students = null,
         AbsenceService? absences = null,
-        ISchoolYearProvider? schoolYears = null)
+        ISchoolYearProvider? schoolYears = null,
+        IAbsenceRepository? absenceRepo = null)
         : base(errors)
     {
         _cycleCode = cycleCode;
         _students = students;
         _absences = absences;
+        _absenceRepo = absenceRepo;
         _schoolYears = schoolYears;
         RefreshCommand = GuardedCommand(ct => ActivateAsync(ct));
     }
@@ -116,7 +119,7 @@ public sealed class AbsenceWeeklyViewModel : PageViewModel, IPageActivation
     /// </summary>
     public async Task ActivateAsync(CancellationToken ct = default)
     {
-        if (_students is null || _absences is null)
+        if (_students is null || (_absences is null && _absenceRepo is null))
         {
             return;
         }
@@ -143,8 +146,6 @@ public sealed class AbsenceWeeklyViewModel : PageViewModel, IPageActivation
     {
         IReadOnlyList<Student> students =
             await _students!.ListByYearAsync(year, _cycleCode, ct).ConfigureAwait(true);
-        IReadOnlyList<AbsenceDto> absences =
-            await _absences!.ListByYearAsync(year, ct).ConfigureAwait(true);
 
         List<(string StudentCode, string FullName)> roster = students
             .Where(s => string.IsNullOrWhiteSpace(Level)
@@ -157,19 +158,66 @@ public sealed class AbsenceWeeklyViewModel : PageViewModel, IPageActivation
 
         Dictionary<(string StudentCode, DateOnly Date), string> marks = [];
         DateOnly weekEnd = WeekStart.AddDays(SchoolDays.Count - 1);
-        foreach (AbsenceDto row in absences)
-        {
-            if (row.AbsenceDate is not { } date || date < WeekStart || date > weekEnd)
-            {
-                continue;
-            }
 
-            (string StudentCode, DateOnly Date) key = (row.StudentCode, date);
-            string mark = row.AbsenceType == AbsenceType.Justified ? JustifiedMark : UnjustifiedMark;
-            // An unjustified row wins when the same day also has a justified one.
-            if (!marks.TryGetValue(key, out string? existing) || existing == JustifiedMark)
+        // Phase C4: consume day-level absences from AbsenceDay via IAbsenceRepository or AbsenceService
+        IReadOnlyList<AbsenceDay> dayRows = [];
+        string? section = string.IsNullOrWhiteSpace(ClassName) ? null : ClassName.Trim();
+        if (_absenceRepo is not null)
+        {
+            dayRows = await _absenceRepo.ListDaysAsync(year, _cycleCode, section, null, ct).ConfigureAwait(true);
+        }
+        else if (_absences is not null)
+        {
+            dayRows = await _absences.ListDaysAsync(year, section, null, ct).ConfigureAwait(true);
+        }
+
+        HashSet<(string StudentCode, DateOnly Date)> keysFromDayRows = [];
+        if (dayRows.Count > 0)
+        {
+            foreach (AbsenceDay row in dayRows)
             {
-                marks[key] = mark;
+                DateOnly date = row.AbsenceDate;
+                if (date < WeekStart || date > weekEnd)
+                {
+                    continue;
+                }
+
+                (string StudentCode, DateOnly Date) key = (row.StudentCode, date);
+                keysFromDayRows.Add(key);
+                string mark = row.AbsenceType == AbsenceType.Justified ? JustifiedMark : UnjustifiedMark;
+                // An unjustified row wins when the same day also has a justified one.
+                if (!marks.TryGetValue(key, out string? existing) || existing == JustifiedMark)
+                {
+                    marks[key] = mark;
+                }
+            }
+        }
+
+        if (_absences is not null)
+        {
+            // Fallback for legacy dated rows in absences table that have no corresponding day row
+            IReadOnlyList<AbsenceDto> absences =
+                await _absences.ListByYearAsync(year, ct).ConfigureAwait(true);
+
+            foreach (AbsenceDto row in absences)
+            {
+                if (row.AbsenceDate is not { } date || date < WeekStart || date > weekEnd)
+                {
+                    continue;
+                }
+
+                (string StudentCode, DateOnly Date) key = (row.StudentCode, date);
+                if (keysFromDayRows.Contains(key))
+                {
+                    continue;
+                }
+
+                string mark = row.AbsenceType == AbsenceType.Justified ? JustifiedMark : UnjustifiedMark;
+                // An unjustified row wins when the same day also has a justified one.
+                if (!marks.TryGetValue(key, out string? existing) || existing == JustifiedMark)
+                {
+                    marks[key] = mark;
+                }
             }
         }
 

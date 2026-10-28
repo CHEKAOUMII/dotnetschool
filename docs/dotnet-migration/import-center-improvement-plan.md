@@ -100,9 +100,9 @@ Exit criteria: no raw enum/resx key visible; UI automation smoke test opens page
 
 | Kind | Blocked by | Notes |
 |---|---|---|
-| Grades | `IGradeStore` | Semester selector (`SEMESTER_UNRESOLVED`), `,`→`.`, range check `INVALID_GRADE`, unknown codes `UNKNOWN_STUDENT_CODES`, `ASSESSMENT_UNRESOLVED`. Port `grades-import-parser.js` + fixtures. |
-| PPR / ministry teachers (XML) | `ITeacherRepository` | XML reader; stage into teacher + alias tables. |
-| FET timetable (XML) | `ITimetableQuery` / timetable store | Port `fet-import.js`. |
+| Grades ✅ | — | **Done** — NotesCC grade import: reader, K5/assessment/cycle/semester/year mappings, preflight + destination switch, validator (`SEMESTER_UNRESOLVED`, `,`→`.`, `INVALID_GRADE`, `UNKNOWN_STUDENT_CODES`, `ASSESSMENT_UNRESOLVED`), commit/audit/undo. See `.kiro/specs/massar-notescc-grade-import/`. |
+| PPR / ministry teachers (XML) ✅ | — | **Done** — PPR XML reader, validation and teacher/alias/affiliation commit; see `ppr-fet-import-plan.md` §4. |
+| FET timetable (XML) ✅ | — | **Done** — FET parsing, validation, cycle-scoped replacement and manual teacher mapping; see `ppr-fet-import-plan.md` §§5–8. |
 | Absences | absence repository (exists) | Add `ImportKind.Absences`; reuse student-code resolution. |
 | Orientation | `IOrientationRepository` | Add `ImportKind.Orientation`; port `import-context.js`. |
 | Post-grades indicators | Grades | max / min / mean / count-without-mark preview (Attadbir `lbl_4h..8h`) — stats only. |

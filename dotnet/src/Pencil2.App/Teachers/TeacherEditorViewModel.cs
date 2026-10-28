@@ -227,9 +227,9 @@ public sealed class TeacherEditorViewModel : PageViewModel
         bool isNew = IsNew;
         int? id = _editingId;
         var upsert = TeacherFormValidation.ToUpsert(fields, SchoolYear);
-        var failure = await Task.Run(() => isNew
-            ? _teachers.Add(upsert, ct)
-            : _teachers.Update(id!.Value, upsert, ct), ct).ConfigureAwait(true);
+        var failure = isNew
+            ? await _teachers.AddAsync(upsert, ct).ConfigureAwait(true)
+            : await _teachers.UpdateAsync(id!.Value, upsert, ct).ConfigureAwait(true);
         if (failure is not null)
         {
             StatusMessage = failure.Message;

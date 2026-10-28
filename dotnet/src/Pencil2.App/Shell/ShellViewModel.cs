@@ -326,19 +326,82 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
             return;
         }
 
-        if (!await _navigation.CanLeaveAsync(ct).ConfigureAwait(true))
+        if (await SwitchDestinationAsync(null, cycleCode, ct).ConfigureAwait(true))
         {
-            // The ComboBox already moved its selection; put it back without
-            // touching the session, the persisted identity or the current page.
-            SelectedCycle = CycleOptions.FirstOrDefault(option =>
-                    string.Equals(option.CycleCode, current, StringComparison.OrdinalIgnoreCase))
-                ?? CycleOptions.FirstOrDefault(option => option.IsSelected);
             return;
         }
 
-        await _cycles.SetActiveAsync(cycleCode, ct).ConfigureAwait(true);
+        // The ComboBox already moved its selection; put it back without touching
+        // the session, the persisted identity or the current page.
+        SelectedCycle = CycleOptions.FirstOrDefault(option =>
+                string.Equals(option.CycleCode, current, StringComparison.OrdinalIgnoreCase))
+            ?? CycleOptions.FirstOrDefault(option => option.IsSelected);
+    }
+
+    /// <summary>
+    /// One-click switch for the import center: the dirty-page guard runs once, then
+    /// the year and/or cycle are changed through the session providers, the option
+    /// lists reload and the current page is navigated exactly once.
+    /// </summary>
+    public async Task<bool> SwitchDestinationAsync(
+        string? schoolYear, string? cycleCode, CancellationToken ct = default)
+    {
+        if (_isLoadingSwitchers)
+        {
+            return false;
+        }
+
+        string? targetYear = string.IsNullOrWhiteSpace(schoolYear) ? null : schoolYear.Trim();
+        string? targetCycle = string.IsNullOrWhiteSpace(cycleCode) ? null : cycleCode.Trim();
+
+        string? currentYear = _schoolYears is null
+            ? null
+            : await _schoolYears.GetActiveAsync(ct).ConfigureAwait(true);
+        string? currentCycle = _cycles is null
+            ? null
+            : await _cycles.GetActiveAsync(ct).ConfigureAwait(true);
+
+        bool changeYear = targetYear is not null
+            && _schoolYears is not null
+            && !string.Equals(currentYear, targetYear, StringComparison.OrdinalIgnoreCase);
+        bool changeCycle = targetCycle is not null
+            && _cycles is not null
+            && !string.Equals(currentCycle, targetCycle, StringComparison.OrdinalIgnoreCase);
+        if (!changeYear && !changeCycle)
+        {
+            return true;
+        }
+
+        if (!await _navigation.CanLeaveAsync(ct).ConfigureAwait(true))
+        {
+            return false;
+        }
+
+        if (changeYear)
+        {
+            // SetActiveAsync raises ActiveYearChanged; the shell reloads the list
+            // itself below, so the event-driven reload is suppressed here to
+            // avoid two overlapping LoadSchoolYearsAsync runs.
+            _isSwitchingSchoolYear = true;
+            try
+            {
+                await _schoolYears!.SetActiveAsync(targetYear!, ct).ConfigureAwait(true);
+            }
+            finally
+            {
+                _isSwitchingSchoolYear = false;
+            }
+        }
+
+        if (changeCycle)
+        {
+            await _cycles!.SetActiveAsync(targetCycle!, ct).ConfigureAwait(true);
+        }
+
+        await LoadSchoolYearsAsync(ct).ConfigureAwait(true);
         await LoadCyclesAsync(ct).ConfigureAwait(true);
         await RefreshCurrentPageAsync(ct).ConfigureAwait(true);
+        return true;
     }
 
     public async Task LoadSchoolYearsAsync(CancellationToken ct = default)
@@ -381,30 +444,14 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
             return;
         }
 
-        if (!await _navigation.CanLeaveAsync(ct).ConfigureAwait(true))
+        if (await SwitchDestinationAsync(schoolYear, null, ct).ConfigureAwait(true))
         {
-            // Nothing changes when the user keeps the dirty page: not the
-            // session, not the persisted identity year, not the page.
-            SelectedSchoolYear = current;
             return;
         }
 
-        // SetActiveAsync raises ActiveYearChanged; the shell reloads the list
-        // itself right after, so the event-driven reload is suppressed here to
-        // avoid two overlapping LoadSchoolYearsAsync runs (duplicate items and a
-        // reset re-entrancy guard).
-        _isSwitchingSchoolYear = true;
-        try
-        {
-            await _schoolYears.SetActiveAsync(schoolYear, ct).ConfigureAwait(true);
-        }
-        finally
-        {
-            _isSwitchingSchoolYear = false;
-        }
-
-        await LoadSchoolYearsAsync(ct).ConfigureAwait(true);
-        await RefreshCurrentPageAsync(ct).ConfigureAwait(true);
+        // Nothing changes when the user keeps the dirty page: not the session,
+        // not the persisted identity year, not the page.
+        SelectedSchoolYear = current;
     }
 
     /// <summary>Opens the start page after login (home, or the first page the role may see).</summary>

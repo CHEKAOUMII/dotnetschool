@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
@@ -72,22 +71,24 @@ public sealed class StudentCommandAtomicityTests
     public async Task YearClearWithPendingWorklistCompletesWithoutDatabaseLock()
     {
         await using TestDatabase db = await TestDatabase.CreateAsync();
-        var store = new EfUnresolvedReferenceStore(db.Factory, db.Scope);
-        var repo = new EfStudentRepository(db.Factory, store, db.Scope);
+        var store = new EfUnresolvedReferenceStore(db.Counting, db.Scope);
+        var repo = new EfStudentRepository(db.Counting, store, db.Scope);
         await repo.InsertAsync(NewStudent("ST-1"));
         Student student = (await repo.GetByCodeAsync("ST-1", Year, CycleCode))!;
         await store.UpsertAsync(new UnresolvedReferenceRow(
             "students", student.Id, "level", "unresolved", "L1", 1, UnresolvedStatus.Pending, null, null));
         StudentCommandService service = CreateService(db, repo);
 
-        Stopwatch elapsed = Stopwatch.StartNew();
+        // Deterministic replacement for the old "completed in under 2 s" proxy: the
+        // year clear must run on the unit's single context. A second context opened
+        // while the worklist transaction is live is what used to block on the SQLite
+        // write lock, and it shows up as an extra CreateDbContext call.
+        db.Counting.Reset();
         int deleted = await service.DeleteByYearAsync(Year);
-        elapsed.Stop();
+        int contexts = db.Counting.Created;
 
         Assert.Equal(1, deleted);
-        Assert.True(
-            elapsed.Elapsed < TimeSpan.FromSeconds(2),
-            $"year clear took {elapsed.Elapsed.TotalSeconds:0.0}s; the store leased a second connection");
+        Assert.Equal(1, contexts);
         Assert.Equal(0, await store.CountAsync(UnresolvedStatus.Pending));
         Assert.Equal(1, await store.CountAsync(UnresolvedStatus.Withdrawn));
     }
@@ -285,9 +286,11 @@ public sealed class StudentCommandAtomicityTests
     private sealed class TestDatabase : IAsyncDisposable
     {
         private TestDatabase(
-            Pencil2DbContextFactory factory, AmbientDbScope scope, EfUnitOfWork unit, string dbPath)
+            Pencil2DbContextFactory factory, CountingDbContextFactory counting,
+            AmbientDbScope scope, EfUnitOfWork unit, string dbPath)
         {
             Factory = factory;
+            Counting = counting;
             Scope = scope;
             Unit = unit;
             DbPath = dbPath;
@@ -295,11 +298,36 @@ public sealed class StudentCommandAtomicityTests
 
         public Pencil2DbContextFactory Factory { get; }
 
+        public CountingDbContextFactory Counting { get; }
+
         public AmbientDbScope Scope { get; }
 
         public EfUnitOfWork Unit { get; }
 
         public string DbPath { get; }
+
+        /// <summary>Counts every context creation so a test can prove one connection was used.</summary>
+        public sealed class CountingDbContextFactory(IDbContextFactory<Pencil2DbContext> inner)
+            : IDbContextFactory<Pencil2DbContext>
+        {
+            private int _created;
+
+            public int Created => Volatile.Read(ref _created);
+
+            public void Reset() => Interlocked.Exchange(ref _created, 0);
+
+            public Pencil2DbContext CreateDbContext()
+            {
+                Interlocked.Increment(ref _created);
+                return inner.CreateDbContext();
+            }
+
+            public Task<Pencil2DbContext> CreateDbContextAsync(CancellationToken cancellationToken = default)
+            {
+                Interlocked.Increment(ref _created);
+                return inner.CreateDbContextAsync(cancellationToken);
+            }
+        }
 
         public static async Task<TestDatabase> CreateAsync()
         {
@@ -325,8 +353,9 @@ public sealed class StudentCommandAtomicityTests
                 await context.SaveChangesAsync();
             }
 
-            var scope = new AmbientDbScope(factory);
-            return new TestDatabase(factory, scope, new EfUnitOfWork(scope), dbPath);
+            var counting = new CountingDbContextFactory(factory);
+            var scope = new AmbientDbScope(counting);
+            return new TestDatabase(factory, counting, scope, new EfUnitOfWork(scope), dbPath);
         }
 
         public ValueTask DisposeAsync()

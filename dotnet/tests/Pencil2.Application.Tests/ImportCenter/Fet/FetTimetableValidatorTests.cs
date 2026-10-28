@@ -1,0 +1,419 @@
+using System.Text.Json;
+using Pencil2.Application.Data;
+using Pencil2.Application.ImportCenter;
+using Pencil2.Application.ImportCenter.Fet;
+using Pencil2.Application.Teachers;
+using Pencil2.Domain.Grading;
+using Pencil2.Domain.Lookups;
+using Pencil2.Domain.Teachers;
+using Xunit;
+
+namespace Pencil2.Application.Tests.ImportCenter.Fet;
+
+public sealed class FetTimetableValidatorTests
+{
+    private const string Year = "2025/2026";
+    private const string Institution = "10401E";
+    private static readonly string[] ExpectedSlotRejectCodes =
+    [
+        FetTimetableErrorCodes.SlotConflict,
+        FetTimetableErrorCodes.DayUnknown,
+        FetTimetableErrorCodes.HourOutOfRange,
+        FetTimetableErrorCodes.ActivityNoTeacher,
+    ];
+    private static readonly int[] ExpectedSlotRejectRows = [2, 3, 4, 5];
+    private static readonly string[] ExpectedSummarySubjects =
+    [
+        "9999",
+        "الرياضيات",
+        "العلوم",
+        "الفيزياء",
+    ];
+    private static readonly string[] ExpectedSummaryClasses = ["TC1", "TC2", "TC3"];
+
+    private sealed class MemoryTeacherImportStore : ITeacherImportStore
+    {
+        public IReadOnlyList<Teacher> Teachers { get; set; } = Array.Empty<Teacher>();
+        public IReadOnlyList<TeacherAlias> Aliases { get; set; } = Array.Empty<TeacherAlias>();
+
+        public Task<IReadOnlyList<Teacher>> ListByYearAsync(
+            string schoolYear, CancellationToken ct = default) =>
+            Task.FromResult(Teachers);
+
+        public Task<int> AddAsync(Teacher teacher, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+
+        public Task UpdateAsync(Teacher teacher, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+
+        public Task<IReadOnlyList<TeacherAlias>> ListAliasesAsync(
+            string schoolYear, CancellationToken ct = default) =>
+            Task.FromResult(Aliases);
+
+        public Task UpsertAliasAsync(
+            int teacherId,
+            string schoolYear,
+            string aliasName,
+            string source,
+            CancellationToken ct = default) =>
+            throw new NotImplementedException();
+    }
+
+    private sealed class MemoryTimetableDataStore : ITimetableDataStore
+    {
+        public Dictionary<(string SchoolYear, string CycleCode), TimetableDataRow> Documents { get; } = new();
+
+        public string? SavedSchoolYear { get; private set; }
+        public string? SavedCycleCode { get; private set; }
+        public string? SavedJson { get; private set; }
+
+        public Task<TimetableDataRow?> GetAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult(Documents.GetValueOrDefault((schoolYear, cycleCode)));
+
+        public Task UpsertAsync(
+            string schoolYear,
+            string cycleCode,
+            string json,
+            CancellationToken ct = default)
+        {
+            SavedSchoolYear = schoolYear;
+            SavedCycleCode = cycleCode;
+            SavedJson = json;
+            Documents[(schoolYear, cycleCode)] = new TimetableDataRow
+            {
+                SchoolYear = schoolYear,
+                CycleCode = cycleCode,
+                DataJson = json,
+            };
+            return Task.CompletedTask;
+        }
+
+        public Task DeleteAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default)
+        {
+            Documents.Remove((schoolYear, cycleCode));
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class ImmediateUnitOfWork : IUnitOfWork
+    {
+        public Task ExecuteAsync(Func<CancellationToken, Task> work, CancellationToken ct = default) =>
+            work(ct);
+
+        public Task<T> ExecuteAsync<T>(Func<CancellationToken, Task<T>> work, CancellationToken ct = default) =>
+            work(ct);
+    }
+
+    private static ImportContext Context(string cycle = CycleCodes.Qualifiant) =>
+        new(Year, Institution, cycle, 7);
+
+    private sealed record FetRowSpec(int Number)
+    {
+        public string Teacher { get; init; } = "مريم العلمي";
+        public string Day { get; init; } = "الاثنين";
+        public string Period { get; init; } = "morning";
+        public string Slot { get; init; } = "H1";
+        public string Cycle { get; init; } = CycleCodes.Qualifiant;
+        public string SubjectRaw { get; init; } = "0019";
+        public string Subject { get; init; } = "الرياضيات";
+        public string ClassName { get; init; } = "TC1";
+        public string? StudentsAll { get; init; }
+    }
+
+    private static ImportRow Row(int number) => Row(new FetRowSpec(number));
+
+    private static ImportRow Row(FetRowSpec spec)
+    {
+        var values = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["teacher_raw"] = spec.Teacher,
+            ["day_ar"] = spec.Day,
+            ["period"] = spec.Period,
+            ["slot_key"] = spec.Slot,
+            ["class_cycle"] = spec.Cycle,
+            ["subject_raw"] = spec.SubjectRaw,
+            ["subject"] = spec.Subject,
+            ["class"] = spec.ClassName,
+        };
+        if (spec.StudentsAll is not null)
+        {
+            values["students_all"] = spec.StudentsAll;
+        }
+
+        return new ImportRow(spec.Number, values);
+    }
+
+    private static FetTimetableValidator Validator(
+        MemoryTimetableDataStore? timetableStore = null) =>
+        Validator(new MemoryTeacherImportStore(), timetableStore);
+
+    private static FetTimetableValidator Validator(
+        MemoryTeacherImportStore teacherStore,
+        MemoryTimetableDataStore? timetableStore = null) =>
+        new(teacherStore, timetableStore ?? new MemoryTimetableDataStore());
+
+    private static Teacher Teacher(int id, string name, string? cin = null) =>
+        new()
+        {
+            Id = id,
+            SchoolYear = Year,
+            FullName = name,
+            Cin = cin,
+        };
+
+    private static TeacherAlias Alias(int teacherId, string name) =>
+        new()
+        {
+            TeacherId = teacherId,
+            SchoolYear = Year,
+            AliasName = name,
+            AliasNormalized = name,
+        };
+
+    [Fact]
+    public async Task FiltersOtherCyclesAndAggregatesTheirSkippedSlotsIntoOneWarning()
+    {
+        FetTimetableValidator validator = Validator();
+        ImportRow[] rows =
+        [
+            Row(1),
+            Row(new FetRowSpec(2) { Teacher = "سعيد", Cycle = CycleCodes.Collegial }),
+            Row(new FetRowSpec(3) { Teacher = "منير", Cycle = "" }),
+        ];
+
+        ImportReviewReport review = await validator.ValidateAsync(rows, "sample.fet", Context());
+
+        Assert.Equal(2, review.ValidRows);
+        Assert.True(review.CanCommit);
+        Assert.Empty(review.Rejects);
+        Assert.Empty(review.UnmappableCodes);
+        RowReject skipped = Assert.Single(
+            review.Warnings,
+            warning => warning.Code == FetTimetableErrorCodes.OtherCycleSkipped);
+        Assert.Contains("1 حصة", skipped.Detail, StringComparison.Ordinal);
+        Assert.Contains(review.Warnings, warning => warning.Code == FetTimetableErrorCodes.ClassCycleUnknown);
+    }
+
+    [Fact]
+    public async Task CannotCommitWhenEveryPlacedSlotBelongsToAnotherCycle()
+    {
+        FetTimetableValidator validator = Validator();
+        ImportReviewReport review = await validator.ValidateAsync(
+            [Row(new FetRowSpec(1) { Cycle = CycleCodes.Collegial })],
+            "sample.fet",
+            Context());
+
+        Assert.Equal(0, review.ValidRows);
+        Assert.False(review.CanCommit);
+        Assert.Empty(review.Rejects);
+        Assert.Contains(review.Warnings, warning => warning.Code == FetTimetableErrorCodes.OtherCycleSkipped);
+    }
+
+    [Fact]
+    public async Task RejectsUnknownDaysOutOfRangeSlotsMissingTeachersAndLaterSlotConflicts()
+    {
+        FetTimetableValidator validator = Validator();
+        ImportRow[] rows =
+        [
+            Row(1),
+            Row(2),
+            Row(new FetRowSpec(3) { Day = "اليوم الثامن" }),
+            Row(new FetRowSpec(4) { Slot = "H9" }),
+            Row(new FetRowSpec(5) { Teacher = "" }),
+        ];
+
+        ImportReviewReport review = await validator.ValidateAsync(rows, "sample.fet", Context());
+
+        Assert.Equal(1, review.ValidRows);
+        Assert.Equal(ExpectedSlotRejectCodes, review.Rejects.Select(reject => reject.Code));
+        Assert.Equal(ExpectedSlotRejectRows, review.Rejects.Select(reject => reject.RowNumber));
+    }
+
+    [Fact]
+    public async Task AcceptsHourEightButRejectsHourNineAndUnsupportedPeriods()
+    {
+        FetTimetableValidator validator = Validator();
+        ImportRow[] rows =
+        [
+            Row(new FetRowSpec(1) { Period = "afternoon", Slot = "H8" }),
+            Row(new FetRowSpec(2) { Period = "morning", Slot = "H9" }),
+            Row(new FetRowSpec(3) { Period = "evening", Slot = "H8" }),
+        ];
+
+        ImportReviewReport review = await validator.ValidateAsync(rows, "sample.fet", Context());
+
+        Assert.Equal(1, review.ValidRows);
+        Assert.Collection(
+            review.Rejects,
+            reject =>
+            {
+                Assert.Equal(2, reject.RowNumber);
+                Assert.Equal(FetTimetableErrorCodes.HourOutOfRange, reject.Code);
+            },
+            reject =>
+            {
+                Assert.Equal(3, reject.RowNumber);
+                Assert.Equal(FetTimetableErrorCodes.HourOutOfRange, reject.Code);
+            });
+    }
+
+    [Fact]
+    public async Task WarnsWhenTheImportWillReplaceStoredData()
+    {
+        var store = new MemoryTimetableDataStore();
+        store.Documents[(Year, CycleCodes.Qualifiant)] = new TimetableDataRow
+        {
+            SchoolYear = Year,
+            CycleCode = CycleCodes.Qualifiant,
+            DataJson = "stored-json",
+        };
+        FetTimetableValidator validator = Validator(store);
+
+        ImportReviewReport review = await validator.ValidateAsync(
+            [Row(1)],
+            "sample.fet",
+            Context());
+
+        Assert.Contains(review.Warnings, warning => warning.Code == FetTimetableErrorCodes.ReplacesExisting);
+    }
+
+    [Fact]
+    public async Task WarnsWhenAFourDigitSubjectCodeWasNotTranslated()
+    {
+        FetTimetableValidator validator = Validator();
+        ImportReviewReport review = await validator.ValidateAsync(
+            [Row(new FetRowSpec(1) { SubjectRaw = "9999", Subject = "9999" })],
+            "sample.fet",
+            Context(),
+            new Dictionary<string, string?> { ["school_code"] = Institution });
+
+        Assert.Contains(review.Warnings, warning => warning.Code == FetTimetableErrorCodes.SubjectCodeUnknown);
+        Assert.Equal("9999", Assert.Single(review.UnmappableCodes));
+    }
+
+    [Fact]
+    public async Task ReportsTeacherResolutionCountsKeptAndSkippedSlotsAndDistinctLabels()
+    {
+        var teacherStore = new MemoryTeacherImportStore
+        {
+            Teachers =
+            [
+                Teacher(1, "أستاذ CIN", "M123"),
+                Teacher(2, "ليلى الإدريسي"),
+                Teacher(3, "سعيد المرابط"),
+                Teacher(4, "المرابط سعيد"),
+            ],
+            Aliases = [Alias(2, "اسم قديم")],
+        };
+        FetTimetableValidator validator = Validator(teacherStore);
+        ImportRow[] rows =
+        [
+            Row(new FetRowSpec(1) { Teacher = "M123", Slot = "H1" }),
+            Row(new FetRowSpec(2) { Teacher = "اسم قديم", Slot = "H2" }),
+            Row(new FetRowSpec(3) { Teacher = "ليلى الإدريسي", Slot = "H3", ClassName = "TC2", Subject = "الفيزياء", SubjectRaw = "0023" }),
+            Row(new FetRowSpec(4) { Teacher = "المرابط سعيد", Slot = "H4" }),
+            Row(new FetRowSpec(5)
+            {
+                Teacher = "غير معروف",
+                Period = "afternoon",
+                Slot = "H5",
+                ClassName = "TC3",
+                Subject = "9999",
+                SubjectRaw = "9999",
+            }),
+            Row(new FetRowSpec(6)
+            {
+                Teacher = "MATH01",
+                Period = "afternoon",
+                Slot = "H6",
+                Subject = "العلوم",
+                SubjectRaw = "0030",
+            }),
+            Row(new FetRowSpec(7) { Teacher = "M123", Period = "afternoon", Slot = "H7" }),
+            Row(new FetRowSpec(8) { Teacher = "معلّم سلك آخر", Cycle = CycleCodes.Collegial }),
+        ];
+
+        ImportReviewReport review = await validator.ValidateAsync(rows, "sample.fet", Context());
+        FetTimetableSummary summary = Assert.IsType<FetTimetableSummary>(review.FetSummary);
+
+        Assert.Equal(5, summary.TotalTeachers);
+        Assert.Equal(1, summary.MatchedByCin);
+        Assert.Equal(1, summary.MatchedByName);
+        Assert.Equal(1, summary.Ambiguous);
+        Assert.Equal(1, summary.Unmatched);
+        Assert.Equal(1, summary.Placeholders);
+        Assert.Equal(7, summary.KeptSlots);
+        Assert.Equal(1, summary.SkippedOtherCycleSlots);
+        Assert.Equal(ExpectedSummarySubjects, summary.Subjects);
+        Assert.Equal(ExpectedSummaryClasses, summary.Classes);
+        Assert.Equal("9999", Assert.Single(review.UnmappableCodes));
+    }
+
+    [Fact]
+    public async Task SummaryClassesIncludeAllClassesFromMultiSetActivityAndMatchCommittedClasses()
+    {
+        var teacherStore = new MemoryTeacherImportStore
+        {
+            Teachers = [Teacher(1, "مريم العلمي", "M123")],
+        };
+        var timetableStore = new MemoryTimetableDataStore();
+        FetTimetableValidator validator = Validator(teacherStore, timetableStore);
+        ImportRow[] rows =
+        [
+            Row(new FetRowSpec(1)
+            {
+                Teacher = "M123",
+                ClassName = "1BAC-1:G1",
+                StudentsAll = "1BAC-1:G1 + 1BAC-2:G1",
+            }),
+        ];
+
+        ImportReviewReport review = await validator.ValidateAsync(rows, "sample.fet", Context());
+        FetTimetableSummary summary = Assert.IsType<FetTimetableSummary>(review.FetSummary);
+
+        Assert.Equal(["1BAC-1", "1BAC-2"], summary.Classes);
+
+        var committer = new FetTimetableCommitter(
+            timetableStore,
+            teacherStore,
+            new ImmediateUnitOfWork(),
+            TimeProvider.System);
+
+        await committer.CommitAsync(rows, review, Context());
+
+        using JsonDocument document = JsonDocument.Parse(timetableStore.SavedJson!);
+        string[] committedClasses = document.RootElement
+            .GetProperty("classes")
+            .EnumerateArray()
+            .Select(element => element.GetString()!)
+            .ToArray();
+
+        Assert.Equal(summary.Classes, committedClasses);
+    }
+
+    [Fact]
+    public async Task WarnsUnknownCycleOncePerDistinctClass()
+    {
+        FetTimetableValidator validator = Validator();
+        ImportRow[] rows =
+        [
+            Row(new FetRowSpec(1) { Cycle = "", ClassName = "TC1", Slot = "H1" }),
+            Row(new FetRowSpec(2) { Cycle = "", ClassName = "TC1", Slot = "H2" }),
+            Row(new FetRowSpec(3) { Cycle = "", ClassName = "TC2", Slot = "H3" }),
+        ];
+
+        ImportReviewReport review = await validator.ValidateAsync(rows, "sample.fet", Context());
+
+        RowReject[] warnings = review.Warnings
+            .Where(warning => warning.Code == FetTimetableErrorCodes.ClassCycleUnknown)
+            .ToArray();
+
+        Assert.Equal(2, warnings.Length);
+        Assert.Equal(1, warnings[0].RowNumber);
+        Assert.Contains("TC1", warnings[0].Detail, StringComparison.Ordinal);
+        Assert.Equal(3, warnings[1].RowNumber);
+        Assert.Contains("TC2", warnings[1].Detail, StringComparison.Ordinal);
+    }
+}

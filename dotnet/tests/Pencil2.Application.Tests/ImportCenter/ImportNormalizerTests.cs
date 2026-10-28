@@ -35,6 +35,14 @@ public sealed class ImportNormalizerTests
     }
 
     [Fact]
+    public void FoldArabicConvertsDigitsAndCollapsesNonBreakingWhitespace()
+    {
+        Assert.Equal(
+            "احمد ابراهيمه 12",
+            ImportNormalizer.FoldArabic("  أَحْمَد\u00A0إِبْرَاهِيمَة ١٢ "));
+    }
+
+    [Fact]
     public void NormalizeStudentCodePreservesStringAndUppercases()
     {
         Assert.Equal("G140130899", ImportNormalizer.NormalizeStudentCode(" g140130899 "));

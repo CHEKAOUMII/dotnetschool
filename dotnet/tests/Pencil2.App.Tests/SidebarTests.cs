@@ -11,7 +11,8 @@ namespace Pencil2.App.Tests;
 [Collection(WpfUiCollectionDefinition.Name)]
 public sealed class SidebarTests
 {
-    private static ShellViewModel NewShell(string role, out PageRegistry registry)
+    private static ShellViewModel NewShell(
+        string role, out PageRegistry registry, IModuleAvailability? availability = null)
     {
         ResxLocalizer localizer = new();
         WpfMessageService messages = new(localizer);
@@ -21,7 +22,7 @@ public sealed class SidebarTests
         return new ShellViewModel(
             registry, navigation, messages, new ThemeManager(), localizer,
             new Pencil2.App.Common.Mvvm.CommandErrorSink(messages, localizer),
-            FakeModuleAvailability.UnavailablePagePorts(), null, schoolYears: null, role: role);
+            availability ?? FakeModuleAvailability.UnavailablePagePorts(), null, schoolYears: null, role: role);
     }
 
     [Fact]
@@ -75,7 +76,7 @@ public sealed class SidebarTests
         string[] hidden = [.. registry.GetAllowedPages("admin")
             .Where(id => !reachable.Contains(id, StringComparer.OrdinalIgnoreCase))];
 
-        Assert.Equal(28, hidden.Length);
+        Assert.Equal(24, hidden.Length);
         Assert.Contains("students-orientation", hidden);
         Assert.Contains("app-admin", hidden);
         Assert.Contains("settings-sync", hidden);
@@ -94,14 +95,21 @@ public sealed class SidebarTests
         Assert.DoesNotContain("student-profile-prototype", pages);
         Assert.DoesNotContain("exams-schedule", pages);
         Assert.DoesNotContain("exams-rooms", pages);
-        Assert.DoesNotContain("staff-attendance", pages);
         Assert.DoesNotContain("timetable", pages);
         Assert.DoesNotContain("reports-forms", pages);
+        Assert.Contains("absence-daily", pages);
 
         Assert.Contains("students-list", pages);
         Assert.Contains("students-status", pages);
         Assert.Contains("teachers-list", pages);
         Assert.Contains("inspectors", pages);
+        // IStaffAttendanceService is real now, so the attendance page is visible.
+        Assert.Contains("staff-attendance", pages);
+        // ICompensationService / IDailyReportService are real now.
+        Assert.Contains("compensation-tracking", pages);
+        Assert.Contains("staff-daily-report", pages);
+        // ITeacherPerformanceService is real now.
+        Assert.Contains("tracking-teachers-performance", pages);
         // IGradeStore is real now (EfGradeStore), so the grades pages are visible.
         Assert.Contains("grades-sheets", pages);
         Assert.Contains("grades-results", pages);
@@ -157,6 +165,17 @@ public sealed class SidebarTests
         await shell.NavigateCommand.ExecuteAsync("students-orientation");
 
         Assert.Contains(localizer.GetString("Nav.PageUnavailable"), toasts);
+    }
+
+    [Fact]
+    public void StaffAttendanceIsVisibleOnceItsPortAdapterIsRegistered()
+    {
+        ShellViewModel shell = NewShell("admin", out _, FakeModuleAvailability.AllAvailable());
+        string[] pages = [.. shell.Groups.SelectMany(g => g.Items).Select(i => i.PageId)];
+
+        Assert.Contains("staff-attendance", pages);
+        SidebarGroup staff = Assert.Single(shell.Groups, group => group.Id == "staff");
+        Assert.Contains(staff.Items, item => item.PageId == "staff-attendance");
     }
 
     [Fact]

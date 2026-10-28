@@ -515,5 +515,41 @@ by default, tested in both modes.
   cycle-scoped); revisit behind a setting if the owner asks.
 
 Migration shape follows D-A (additive): `0004_Inspectors`, `0005_StaffOperations`, `0006_TimetableData`,
-`0007_PerformanceInputs`; column lists verified against `schema.final.sql` (inspectors L236, staff_attendance
-L471, compensation_tracking L33, system_tags_v3 L844, support_sessions L705, timetable_data L986).
+`0007_PerformanceInputs`, `0008_AssignmentReview`, `0009_GradeTeacherResolution`; column lists verified against
+`schema.final.sql` (inspectors L236, staff_attendance L471, compensation_tracking L33, system_tags_v3 L844,
+support_sessions L705, timetable_data L986, teacher_teaching_assignments L902).
+
+- **D-AR1 (assignment review):** reuse the legacy decision columns (`decision_source`, `decided_by_user_id`,
+  `decided_at`, `confidence`) added by `0008_AssignmentReview` instead of a new review table; managers
+  (`admin`, `principal`, `developer`) confirm/reject/move, `decision_source` is `admin_decision` for admin and
+  `principal_decision` otherwise, `is_active = confidence != rejected`, and non-managers see confirmed+active
+  rows only. Unresolved grade identities are resolved through `0009_GradeTeacherResolution`
+  (`grades.teacher_resolution`): matching rows get `teacher_id`/`teacher_name`/`resolved`, and manager-review
+  assignment suggestions are created (`source='manager_review'`). The legacy `ensureTeacherAlias` write is not
+  duplicated (aliases are owned by the import/alias writer, PQ-19). Check constraints are validated in the
+  service rather than in SQLite (additive ALTER cannot add CHECK constraints without a table rebuild).
+
+## PPR/FET import decisions (D3, D5, D6; 2026-10-26)
+
+- **D3:** Institution-code mismatch or missing configured code is a visible review warning requiring explicit
+  acknowledgement before commit, never a block. A PPR school-year mismatch is a warning only.
+- **D5:** FET imports replace only the stored timetable for the imported `(school_year, cycle_code)` and require
+  confirmation when that destination already exists. Re-imports are idempotent apart from import metadata.
+- **D6:** `timetable_data` is unique by `(school_year, cycle_code)`. Migration `0011_TimetableDataCycle` backfills
+  the configured active cycle when unambiguous; imports and readers use the session cycle, and other-cycle FET
+  slots are skipped with a counted warning.
+
+## Absence import & daily tracking decisions (D1, D2; 2026-10-28)
+
+- **D1 (day save vs. monthly totals: delta rule):** When a day save changes the day rows for `(student, month, type)`:
+  - Compute `newTotal = max(0, storedTotal − oldDaySum + newDaySum)`, separately for days and for hours.
+  - Only process the types whose day sums actually changed. Never touch the other type.
+  - If there is no stored row, `newTotal = newDaySum`.
+  - If `newTotal` is 0/0, soft-delete the monthly row. Don't write a 0/0 row.
+  - This keeps Massar-imported totals, and a later Massar import still overwrites the totals ("Massar wins").
+- **D2 (migration 0012 backfill dedupe):** One `absence_days` row per `(student_code, absence_date, school_year)`:
+  - `hours` = sum, capped at 11.
+  - `is_full_day` = 1 if any source row has days ≥ 1.
+  - `absence_type` = unjustified if any source row is unjustified, otherwise justified.
+  - `reason` and `student_id` come from the lowest `id`.
+  - Migration 0012 has not been released, so edit it in place. Dev DBs that already applied it will not re-run it; the backfill SQL is idempotent (`WHERE NOT EXISTS`) and reused by the Electron DB importer and startup seeder.

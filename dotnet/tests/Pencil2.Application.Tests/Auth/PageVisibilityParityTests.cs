@@ -14,7 +14,7 @@ public sealed class PageVisibilityParityTests
     [
         "index", "students-list", "students-files", "students-register", "students-movement",
         "students-status", "students-orientation", "student-profile-prototype", "student-support",
-        "absence-students", "absence-weekly", "absence-analytics", "absence-correspondence",
+        "absence-daily", "absence-students", "absence-weekly", "absence-analytics", "absence-correspondence",
         "grades-sheets", "exam-papers", "grades-results", "results-hub", "exams-schedule",
         "exams-rooms", "exams-proctors", "exams-tests", "teachers-list", "inspectors",
         "teachers-schedule", "teachers-performance", "teachers-absence", "staff-attendance",
@@ -38,8 +38,8 @@ public sealed class PageVisibilityParityTests
     [Fact]
     public void PageVisibilityMatchesTheLegacyMatrixExceptSettingsUsers()
     {
-        Assert.Equal(47, PageIds.Length);
-        Assert.Equal(47, RoleCapabilities.PageIds.Count);
+        Assert.Equal(48, PageIds.Length);
+        Assert.Equal(48, RoleCapabilities.PageIds.Count);
 
         foreach (string role in RolesUnderTest)
         {
