@@ -21,8 +21,8 @@ public interface IAuditReader
         DateTime? toUtc = null,
         int page = 1,
         int pageSize = 50,
-        CancellationToken cancellationToken = default,
-        AuditAction? action = null);
+        AuditAction? action = null,
+        CancellationToken cancellationToken = default);
 
     /// <summary>Lists entries of several entity types (design §9: Student + Grade).</summary>
     Task<IReadOnlyList<AuditLogEntry>> ListAsync(
@@ -32,8 +32,8 @@ public interface IAuditReader
         DateTime? toUtc = null,
         int page = 1,
         int pageSize = 50,
-        CancellationToken cancellationToken = default,
-        AuditAction? action = null);
+        AuditAction? action = null,
+        CancellationToken cancellationToken = default);
 
     /// <summary>Clears DeletedAt on a soft-deleted row. Returns false when not found or not deleted.</summary>
     Task<bool> RestoreAsync(string entityType, string entityId, string? reason, CancellationToken cancellationToken = default);
@@ -66,8 +66,8 @@ public sealed class AuditReader : IAuditReader
         DateTime? toUtc = null,
         int page = 1,
         int pageSize = 50,
-        CancellationToken cancellationToken = default,
-        AuditAction? action = null) =>
+        AuditAction? action = null,
+        CancellationToken cancellationToken = default) =>
         ListCoreAsync(
             string.IsNullOrWhiteSpace(entityType) ? null : [entityType],
             entityId,
@@ -85,8 +85,8 @@ public sealed class AuditReader : IAuditReader
         DateTime? toUtc = null,
         int page = 1,
         int pageSize = 50,
-        CancellationToken cancellationToken = default,
-        AuditAction? action = null)
+        AuditAction? action = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(entityTypes);
         List<string> types = [.. entityTypes

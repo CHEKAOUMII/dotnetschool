@@ -456,6 +456,9 @@ Dated entries; G0 approval pending. Numbers D-001… are discovery-local.
   release, matching the other `Microsoft.Extensions.*` pins). The real-time sleeps in the debounce, shutdown, lifecycle,
   dashboard and shell tests were replaced with `FakeTimeProvider.Advance`, exposed command tasks or start signals, and
   `TaskDelayAllowlistTests` bans literal-argument `Task.Delay(` in every test project (allowlist empty; P2.5).
+- D-RF32: The Electron database importer runs `BackfillAbsenceDaysSql` as raw SQL after an import, the same idempotent
+  `WHERE NOT EXISTS` backfill that migration 0012 uses (absence decision D2), so imported dated absences also appear in
+  `absence_days`. It is the one raw-SQL allowance in `ElectronDbImporter` (`BulkWriteAllowlistTests`).
 
 ## Staff/students reconstruction decisions (D-A…D-E)
 

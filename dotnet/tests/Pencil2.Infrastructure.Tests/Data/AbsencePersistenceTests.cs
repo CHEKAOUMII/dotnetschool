@@ -528,9 +528,11 @@ public sealed class AbsencePersistenceTests
 
         await service.SaveSessionStatusesAsync(Year, "S1", date, updated);
 
+        // A save is the full set of marked slots for that section and day (the daily screen
+        // sends every marked slot), so a slot left out is cleared rather than kept.
         retrieved = await service.GetSessionStatusesAsync(Year, "S1", date);
-        Assert.Equal(2, retrieved.Count);
-        var slot89 = retrieved.First(s => s.Slot == "8-9");
+        ClassSessionStatus slot89 = Assert.Single(retrieved);
+        Assert.Equal("8-9", slot89.Slot);
         Assert.Equal("no_absence", slot89.Status);
     }
 

@@ -493,7 +493,8 @@ public sealed class DailyAbsencesViewModel : PageViewModel, IPageActivation
         }
         catch (AbsenceValidationException ex)
         {
-            DateValidationError = ex.Message;
+            // Shown inline: the error sink resolves the localized message without a toast.
+            DateValidationError = DescribeError(ex).Message;
         }
     }
 

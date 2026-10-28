@@ -1312,6 +1312,7 @@ public sealed class ImportCenterViewModelTests
             DateTime? toUtc = null,
             int page = 1,
             int pageSize = 50,
+            AuditAction? action = null,
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<AuditLogEntry>>(
                 [.. entries.Where(entry => entityType is null || entry.EntityType == entityType)]);
@@ -1323,6 +1324,7 @@ public sealed class ImportCenterViewModelTests
             DateTime? toUtc = null,
             int page = 1,
             int pageSize = 50,
+            AuditAction? action = null,
             CancellationToken cancellationToken = default)
         {
             RequestedEntityTypes.AddRange(entityTypes);

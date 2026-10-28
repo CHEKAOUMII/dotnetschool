@@ -27,6 +27,16 @@ public sealed class ModuleAvailabilityDriftTests
         typeof(IStageTransitionRepository),
     ];
 
+    /// <summary>
+    /// Ports a specific page uses optionally. absence-daily falls back to every slot when
+    /// the timetable is unavailable (DailyAbsencesViewModel.GetScheduledSlotsAsync), so
+    /// ITimetableQuery must not hide it, while it still gates the timetable page.
+    /// </summary>
+    private static readonly Dictionary<string, Type[]> OptionalPortsByPage = new(StringComparer.Ordinal)
+    {
+        ["absence-daily"] = [typeof(Pencil2.App.Timetable.ITimetableQuery)],
+    };
+
     [Fact]
     public void EveryPageDeclaresExactlyTheUnavailablePortsItsViewModelNeeds()
     {
@@ -36,8 +46,11 @@ public sealed class ModuleAvailabilityDriftTests
         foreach (PageViewEntry page in PageRegistrations.All)
         {
             HashSet<Type> reachable = ConstructorTypes(page.ViewModelType, depth: 1);
+            Type[] optional = OptionalPortsByPage.GetValueOrDefault(page.PageId, []);
             HashSet<Type> expected = [.. reachable
-                .Where(type => unavailable.Contains(type) && !NotPageGating.Contains(type))];
+                .Where(type => unavailable.Contains(type)
+                    && !NotPageGating.Contains(type)
+                    && !optional.Contains(type))];
             HashSet<Type> declared = [.. page.RequiredPorts];
             if (!expected.SetEquals(declared))
             {

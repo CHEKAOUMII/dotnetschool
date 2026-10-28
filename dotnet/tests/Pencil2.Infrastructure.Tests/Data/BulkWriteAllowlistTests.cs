@@ -43,7 +43,7 @@ public sealed class BulkWriteAllowlistTests
         ["src/Pencil2.Infrastructure/Importer/ElectronDbImporter.cs"] =
             new(
                 1,
-                "D2: BackfillAbsenceDaysSql backfills legacy dated absences into absence_days after import (best-effort, idempotent)."),
+                "D-RF32 (absence D2): BackfillAbsenceDaysSql backfills legacy dated absences into absence_days after import (best-effort, idempotent)."),
     };
 
     private static readonly Regex BulkWrite = new(
