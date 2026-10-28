@@ -361,3 +361,8 @@ year mismatch is advisory.
   `_teachers.xml`, resolver placeholder order, PPR scope/affiliation safety, empty `LA_*`
   translation, Massar year shape, multi-set `students_all`, source-hash stability, explicit
   confirmation at commit, migration downgrade, and FET read-back/rollback.
+
+## School architecture baseline (2026-10-28)
+
+- Task 1: clean `school-architecture` branch baseline recorded. `pwsh dotnet/build.ps1` passed with
+  2,574 tests (Domain 32, Application 1,266, Infrastructure 578, App 698), 0 warnings and 0 errors.
