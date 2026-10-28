@@ -3,6 +3,7 @@
 // The infrastructure adapter reads the active (school year, cycle) JSON store;
 // NullStaffTimetableReader preserves the legacy no-timetable fallback for compositions
 // that do not bind the database-backed reader (keep every date, no affected sections).
+using Pencil2.Application.Auth;
 using Pencil2.Application.Timetable;
 
 namespace Pencil2.Application.Staff;
@@ -56,6 +57,7 @@ public sealed class NullStaffTimetableReader : IStaffTimetableReader
 {
     public static NullStaffTimetableReader Instance { get; } = new();
 
+    [ReadOnlyOperation]
     public Task<bool> HasTimetableDataAsync(
         string schoolYear, string cycleCode, CancellationToken ct = default) =>
         Task.FromResult(false);

@@ -1,3 +1,5 @@
+using Pencil2.Application.Auth;
+
 namespace Pencil2.Application.Absences;
 
 /// <summary>
@@ -21,6 +23,7 @@ public sealed class ConfiguredHolidayProvider : IHolidayProvider
         _holidays = holidays != null ? new HashSet<DateOnly>(holidays) : [];
     }
 
+    [ReadOnlyOperation]
     public bool IsHoliday(DateOnly targetDate) => _holidays.Contains(targetDate);
 
     public ISet<DateOnly> GetHolidays() => _holidays;

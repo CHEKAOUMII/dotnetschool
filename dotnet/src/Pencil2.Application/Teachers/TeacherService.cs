@@ -126,10 +126,12 @@ public sealed class TeacherService
     }
 
     /// <summary>Header stats over the whole unfiltered scoped set (legacy `updateStats`).</summary>
+    [ReadOnlyOperation]
     public TeacherStats Stats(string schoolYear, CancellationToken ct = default) =>
         TeacherListPredicates.ComputeStats(List(schoolYear, ct));
 
     /// <summary>Review queue: blank function codes that need manual scoping.</summary>
+    [ReadOnlyOperation]
     public IReadOnlyList<TeacherListItem> ReviewQueue(string schoolYear, CancellationToken ct = default) =>
         List(schoolYear, ct).Where(t => t.NeedsReview).ToList();
 

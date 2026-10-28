@@ -8,6 +8,7 @@
 // diacritics U+0610-U+061A and U+064B-U+065F, kept block U+0600-U+06FF.
 using System.Text;
 using System.Text.RegularExpressions;
+using Pencil2.Application.Auth;
 using Pencil2.Domain.Lookups;
 
 namespace Pencil2.Application.Aliases;
@@ -193,6 +194,7 @@ public sealed class NameResolver
     /// <paramref name="allowFuzzy"/> to opt in per caller — opt-in callers
     /// treat fuzzy verdicts as suggestions, never as auto-applied matches.
     /// </summary>
+    [ReadOnlyOperation]
     public NameMatch Resolve(string? rawName, bool allowFuzzy = false)
     {
         if (string.IsNullOrEmpty(rawName))
@@ -296,6 +298,7 @@ public sealed class NameResolver
     /// <paramref name="allowFuzzy"/> is forwarded to the <see cref="Resolve"/>
     /// fallback (default off, per analysis §4).
     /// </summary>
+    [ReadOnlyOperation]
     public NameMatch ResolveWithAliases(string? rawName, IEnumerable<NameAlias>? aliases, bool allowFuzzy = false)
     {
         if (aliases is not null)

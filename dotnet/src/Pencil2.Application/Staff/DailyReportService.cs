@@ -66,6 +66,7 @@ public sealed class DailyReportService : IDailyReportService
         _compensationOptions = compensationOptions ?? new CompensationOptions();
     }
 
+    [ReadOnlyOperation]
     public async Task<DailyReportDto> BuildAsync(
         DateOnly day, bool administrative = false, CancellationToken ct = default)
     {

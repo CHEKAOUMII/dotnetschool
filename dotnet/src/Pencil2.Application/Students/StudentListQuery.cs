@@ -436,6 +436,7 @@ public sealed class StudentListQueryService : IStudentListQueryService
     }
     // --- STEP3-DERIVE-LEVEL-END ---
 
+    [ReadOnlyOperation]
     public async Task<PagedResult<StudentDto>> QueryAsync(
         StudentListFilter filter, string schoolYear, CancellationToken ct = default)
     {

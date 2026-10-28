@@ -149,6 +149,7 @@ public sealed class CompensationService : ICompensationService
     /// <see cref="CompensationPage.Total"/> is the filtered row count
     /// (<c>CountFilteredAsync</c>).
     /// </summary>
+    [ReadOnlyOperation]
     public async Task<CompensationPage> QueryAsync(CompensationFilter filter, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filter);
@@ -178,6 +179,7 @@ public sealed class CompensationService : ICompensationService
     }
 
     /// <summary>Top-3 pending teachers by (teacher, subject) count.</summary>
+    [ReadOnlyOperation]
     public async Task<IReadOnlyList<CompensationTopItem>> TopPendingTeachersAsync(
         DateOnly from, DateOnly through, CancellationToken ct = default)
     {
@@ -186,6 +188,7 @@ public sealed class CompensationService : ICompensationService
     }
 
     /// <summary>Top-3 pending sections by pending-session count.</summary>
+    [ReadOnlyOperation]
     public async Task<IReadOnlyList<CompensationTopItem>> TopPendingSectionsAsync(
         DateOnly from, DateOnly through, CancellationToken ct = default)
     {

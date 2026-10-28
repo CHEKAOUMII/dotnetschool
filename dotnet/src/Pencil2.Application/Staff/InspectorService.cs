@@ -50,6 +50,7 @@ public sealed class InspectorService : IInspectorService
 
     /// <summary>Legacy <c>applyFilters</c> + <c>renderInspectors</c>: search, then
     /// status + specialty filters, then paging with global row numbers.</summary>
+    [ReadOnlyOperation]
     public async Task<InspectorPage> QueryAsync(InspectorFilter filter, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filter);

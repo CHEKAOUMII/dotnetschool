@@ -96,6 +96,7 @@ public sealed class MentionIndex : IMentionIndex
         return limit <= 0 ? filtered.ToList() : filtered.Take(limit).ToList();
     }
 
+    [ReadOnlyOperation]
     public async Task<IReadOnlyList<MentionCandidate>> ResolveAsync(
         string text, CancellationToken ct = default)
     {

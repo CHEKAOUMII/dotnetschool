@@ -168,6 +168,7 @@ public sealed class StaffAttendanceService : IStaffAttendanceService
     /// <summary>Legacy <c>renderTable</c>: type/date filtering and paging happen in the
     /// repository; each page row carries the affected sections for its weekday/period
     /// (absence → its stored period, late → full day), normalized/deduped/sorted.</summary>
+    [ReadOnlyOperation]
     public async Task<StaffAttendancePage> QueryAsync(
         StaffAttendanceEntryFilter filter, CancellationToken ct = default)
     {
@@ -287,6 +288,7 @@ public sealed class StaffAttendanceService : IStaffAttendanceService
     }
 
     /// <summary>False shows the shared no-timetable banner (§5.3 of the rebuild plan).</summary>
+    [ReadOnlyOperation]
     public async Task<bool> HasTimetableDataAsync(CancellationToken ct = default)
     {
         string year = await RequireSchoolYearAsync(ct).ConfigureAwait(false);

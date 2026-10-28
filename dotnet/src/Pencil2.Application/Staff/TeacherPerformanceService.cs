@@ -132,6 +132,7 @@ public sealed class TeacherPerformanceService : ITeacherPerformanceService
             .ToList();
     }
 
+    [ReadOnlyOperation]
     public async Task<PerformanceAnalysis> AnalyzeAsync(PerformanceInputs inputs, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(inputs);
@@ -186,6 +187,7 @@ public sealed class TeacherPerformanceService : ITeacherPerformanceService
     /// of the injected clock). Numeric cells are emitted raw like the legacy page —
     /// CsvExporter.EscapeCell would formula-harden "+1.50" diffs, which the legacy
     /// export never does.</summary>
+    [ReadOnlyOperation]
     public async Task<(string FileName, string Content)> ExportCsvAsync(
         PerformanceInputs inputs, CancellationToken ct = default)
     {

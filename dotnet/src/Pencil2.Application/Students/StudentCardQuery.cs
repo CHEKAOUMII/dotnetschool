@@ -72,6 +72,7 @@ public sealed class StudentCardQuery : IStudentCardQuery
         _rules = rules;
     }
 
+    [ReadOnlyOperation]
     public async Task<StudentCardDto> BuildAsync(
         StudentDto student, string schoolYear, CancellationToken ct = default)
     {
