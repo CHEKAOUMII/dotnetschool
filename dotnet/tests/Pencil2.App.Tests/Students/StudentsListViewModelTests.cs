@@ -300,6 +300,7 @@ public sealed class StudentsListViewModelTests
         vm.Selected = vm.Rows.Single();
         await vm.NavigateToProfileAsync();
         Assert.Equal(["student-profile-prototype"], navigation.Pages);
+        Assert.Equal("M1", Assert.IsType<Pencil2.App.StudentProfile.StudentProfileRequest>(navigation.LastParameter).StudentCode);
 
         await vm.OpenImportCenterAsync();
         Assert.Equal(["student-profile-prototype", "settings-imports"], navigation.Pages);
@@ -574,6 +575,7 @@ public sealed class StudentsListViewModelTests
         public FakeNavigation(bool throwOnNavigate = false) => _throwOnNavigate = throwOnNavigate;
 
         public List<string> Pages { get; } = [];
+        public object? LastParameter { get; private set; }
 
         public bool CanLeaveResult { get; set; } = true;
 
@@ -600,6 +602,12 @@ public sealed class StudentsListViewModelTests
             Pages.Add(pageId);
             Navigated?.Invoke(this, pageId);
             return Task.FromResult(true);
+        }
+
+        public Task<bool> NavigateAsync(string pageId, object? parameter, CancellationToken ct = default)
+        {
+            LastParameter = parameter;
+            return NavigateAsync(pageId, ct);
         }
     }
 

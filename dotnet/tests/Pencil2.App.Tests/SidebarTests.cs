@@ -76,11 +76,11 @@ public sealed class SidebarTests
         string[] hidden = [.. registry.GetAllowedPages("admin")
             .Where(id => !reachable.Contains(id, StringComparer.OrdinalIgnoreCase))];
 
-        Assert.Equal(24, hidden.Length);
+        Assert.Equal(23, hidden.Length);
         Assert.Contains("students-orientation", hidden);
         Assert.Contains("app-admin", hidden);
         Assert.Contains("settings-sync", hidden);
-        Assert.Contains("student-profile-prototype", hidden);
+        Assert.DoesNotContain("student-profile-prototype", hidden);
         Assert.Contains("timetable", hidden);
     }
 
@@ -92,7 +92,7 @@ public sealed class SidebarTests
         ShellViewModel shell = NewShell(role, out _);
         string[] pages = [.. shell.Groups.SelectMany(g => g.Items).Select(i => i.PageId)];
 
-        Assert.DoesNotContain("student-profile-prototype", pages);
+        Assert.Contains("student-profile-prototype", pages);
         Assert.DoesNotContain("exams-schedule", pages);
         Assert.DoesNotContain("exams-rooms", pages);
         Assert.DoesNotContain("timetable", pages);
@@ -139,7 +139,7 @@ public sealed class SidebarTests
         List<string> toasts = [];
         messages.ToastRaised += (_, toast) => toasts.Add(toast.Message);
 
-        await shell.NavigateCommand.ExecuteAsync("student-profile-prototype");
+        await shell.NavigateCommand.ExecuteAsync("exams-schedule");
 
         Assert.Contains(localizer.GetString("Nav.PageUnavailable"), toasts);
         Assert.Null(shell.CurrentPageId);

@@ -16,6 +16,7 @@ public static class FetTimetableErrorCodes
     public const string TeacherAmbiguous = "FET_TEACHER_AMBIGUOUS";
     public const string TeacherPlaceholder = "FET_TEACHER_PLACEHOLDER";
     public const string SubjectCodeUnknown = "FET_SUBJECT_CODE_UNKNOWN";
+    public const string SubjectUnmatched = "FET_SUBJECT_UNMATCHED";
     public const string ClassCycleUnknown = "FET_CLASS_CYCLE_UNKNOWN";
     public const string OtherCycleSkipped = "FET_OTHER_CYCLE_SKIPPED";
     public const string ReplacesExisting = "FET_REPLACES_EXISTING";
@@ -29,13 +30,18 @@ public sealed class FetTimetableValidator : IKindImportValidator
 
     private readonly ITeacherImportStore _teacherStore;
     private readonly ITimetableDataStore _timetableStore;
+    private readonly ISubjectAliasStore? _subjectAliasStore;
 
-    public FetTimetableValidator(ITeacherImportStore teacherStore, ITimetableDataStore timetableStore)
+    public FetTimetableValidator(
+        ITeacherImportStore teacherStore,
+        ITimetableDataStore timetableStore,
+        ISubjectAliasStore? subjectAliasStore = null)
     {
         ArgumentNullException.ThrowIfNull(teacherStore);
         ArgumentNullException.ThrowIfNull(timetableStore);
         _teacherStore = teacherStore;
         _timetableStore = timetableStore;
+        _subjectAliasStore = subjectAliasStore;
     }
 
     public ImportKind Kind => ImportKind.FetTimetable;
@@ -56,7 +62,10 @@ public sealed class FetTimetableValidator : IKindImportValidator
     {
         (IReadOnlyList<Teacher> teachers, IReadOnlyList<TeacherAlias> aliases) =
             await LoadTeacherDirectoryAsync(context.SchoolYear, ct).ConfigureAwait(false);
-        var session = new ValidationSession(context, teachers, aliases);
+        IReadOnlyList<SubjectAlias> subjectAliases = _subjectAliasStore is not null
+            ? await _subjectAliasStore.ListByCycleAsync(context.CycleCode, ct).ConfigureAwait(false)
+            : [];
+        var session = new ValidationSession(context, teachers, aliases, subjectAliases);
         ValidationState state = ValidateRows(rows, session);
 
         AddOtherCycleWarning(state);
@@ -169,6 +178,7 @@ public sealed class FetTimetableValidator : IKindImportValidator
         }
 
         AddUnknownSubjectWarning(row, state);
+        AddUnmatchedSubjectWarning(row, session, state);
         state.ValidRows++;
     }
 
@@ -353,6 +363,38 @@ public sealed class FetTimetableValidator : IKindImportValidator
             $"رمز المادة «{subjectCode}» غير معروف؛ سيبقى كما هو."));
     }
 
+    private static void AddUnmatchedSubjectWarning(
+        ImportRow row,
+        ValidationSession session,
+        ValidationState state)
+    {
+        string subject = FetTimetableRowRules.ReadText(row, "subject");
+        string subjectRaw = FetTimetableRowRules.ReadText(row, "subject_raw");
+        if (subject.Length == 0)
+        {
+            subject = subjectRaw;
+        }
+
+        if (subject.Length == 0)
+        {
+            return;
+        }
+
+        if (!session.SubjectResolutionsByRaw.TryGetValue(subject, out FetSubjectResolution? res))
+        {
+            res = FetSubjectResolver.Resolve(subject, subjectRaw, session.SubjectAliases);
+            session.SubjectResolutionsByRaw[subject] = res;
+        }
+
+        if (!res.IsMatched && state.WarnedSubjectNames.Add(subject))
+        {
+            state.Warnings.Add(new RowReject(
+                row.RowNumber,
+                FetTimetableErrorCodes.SubjectUnmatched,
+                $"تعذر مطابقة المادة «{subject}»؛ يرجى مطابقتها في الخطوة 1."));
+        }
+    }
+
     private static void AddOtherCycleWarning(ValidationState state)
     {
         if (state.SkippedOtherCycle > 0)
@@ -428,12 +470,16 @@ public sealed class FetTimetableValidator : IKindImportValidator
     private sealed class ValidationSession(
         ImportContext context,
         IReadOnlyList<Teacher> teachers,
-        IReadOnlyList<TeacherAlias> aliases)
+        IReadOnlyList<TeacherAlias> aliases,
+        IReadOnlyList<SubjectAlias> subjectAliases)
     {
         public ImportContext Context { get; } = context;
         public IReadOnlyList<Teacher> Teachers { get; } = teachers;
         public IReadOnlyList<TeacherAlias> Aliases { get; } = aliases;
+        public IReadOnlyList<SubjectAlias> SubjectAliases { get; } = subjectAliases;
         public Dictionary<string, FetTeacherResolution> ResolutionsByRaw { get; } =
+            new(StringComparer.Ordinal);
+        public Dictionary<string, FetSubjectResolution> SubjectResolutionsByRaw { get; } =
             new(StringComparer.Ordinal);
     }
 
@@ -442,6 +488,7 @@ public sealed class FetTimetableValidator : IKindImportValidator
         public List<RowReject> Rejects { get; } = [];
         public List<RowReject> Warnings { get; } = [];
         public HashSet<string> WarnedTeacherNames { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> WarnedSubjectNames { get; } = new(StringComparer.Ordinal);
         public HashSet<string> WarnedUnknownCycleClasses { get; } = new(StringComparer.Ordinal);
         public HashSet<string> UnknownSubjectCodes { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, FetTeacherResolution> SummaryTeachers { get; } =

@@ -15,6 +15,7 @@
                 Command="{Binding CloseCommand}"
                 Margin="0,0,8,0"
                 AutomationProperties.Name="إغلاق بطاقة الأستاذ" />
+        <Button Style="{StaticResource Ui.Button.Toolbar}" Content="تعديل" Command="{Binding EditCommand}" Margin="0,0,8,0" AutomationProperties.Name="تعديل بيانات الأستاذ" />
         <Button Style="{StaticResource Ui.Button.DangerOutline}"
                 Content="حذف"
                 Command="{Binding DeleteCommand}"

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlcipher" />
+    <PackageReference Include="ClosedXML" />
+    <PackageReference Include="ExcelDataReader" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Pencil2.Domain\Pencil2.Domain.csproj" />
+    <ProjectReference Include="..\Pencil2.Application\Pencil2.Application.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="reference-data\*.csv" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Pencil2.Infrastructure.Tests" />
+  </ItemGroup>
+</Project>

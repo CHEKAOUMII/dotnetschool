@@ -1,0 +1,654 @@
+[23:16:18.524] NavPerf - Pencil2 navigation performance harness
+[23:16:18.534] workspace=D:\Projects\dotnetschool
+[23:16:18.534] out=D:\Projects\dotnetschool\.scratch\navperf\harness data=D:\Projects\dotnetschool\.scratch\navperf\harness\data label=debug
+[23:16:18.534] students=2000 iterations=3 e2e=True
+[23:16:20.488] SQLCipher provider verified
+[23:16:20.492] fresh database D:\Projects\dotnetschool\.scratch\navperf\harness\data\pencil2.db
+[23:16:21.409] first-run setup: initialize DB key + encrypted schema + lookups + admin
+[23:16:21.603] db key initialized (recovery key length 39, not persisted in harness)
+[23:16:33.320] admin user created: id=1 (key password-owner slot not promoted, see comment)
+[23:16:34.204] signed in as admin (admin)
+[23:16:35.893] session ready: year=2026/2027 cycle=secondary_collegial role=admin
+[23:16:36.557] seeded school identity (year=2026/2027)
+[23:16:37.283] seeded sections=10 levels=1APIC/2APIC/3APIC
+[23:16:38.767]   students 1000/2000
+[23:16:39.908]   students 2000/2000
+[23:16:41.557]   files 4000/8000
+[23:16:43.130]   files 8000/8000
+[23:16:44.430]   absences 2400/2400
+[23:16:45.198]   movements 280/280
+[23:16:45.835] db students=2000 sampleCode=NAVPERF-00000
+[23:16:45.837] host ready: db=D:\Projects\dotnetschool\.scratch\navperf\harness\data\pencil2.db year=2026/2027 cycle=secondary_collegial
+[23:16:46.049] === UI measurement phase start ===
+[23:16:46.053] === PART 1: fixed cost per EF connection open (SQLCipher key path) ===
+[23:16:46.098]   A. CreateDbContext only (no connection opened): mean=0.1 ms min=0.0 max=0.2 max-ui-stall=0.0 ms ef-opens/op=0.00
+[23:16:46.107]   B. EF Database.OpenConnectionAsync (pooled logical open; interceptor applies sqlite3_key): mean=0.4 ms min=0.3 max=0.5 max-ui-stall=0.0 ms ef-opens/op=1.00
+[23:16:50.105]   C. EF open after ClearAllPools (physical open + key + pragmas): mean=650.7 ms min=645.6 max=658.3 max-ui-stall=644.3 ms ef-opens/op=1.00
+[23:16:50.108]   D. raw SqliteConnection Open + ApplyKeyAndPragmas (pooled): mean=0.1 ms min=0.1 max=0.2 max-ui-stall=0.0 ms ef-opens/op=0.00
+[23:16:53.934]   E. raw keyed Open + ApplyKeyAndPragmas, Pooling=false (physical): mean=630.4 ms min=602.4 max=650.4 max-ui-stall=632.9 ms ef-opens/op=0.00
+[23:16:53.935]   F. control: plaintext :memory: Open (no key, no KDF): mean=0.0 ms min=0.0 max=0.1 max-ui-stall=0.0 ms ef-opens/op=0.00
+[23:16:53.938]   G. control: :memory: Open + ApplyKeyAndPragmas with 32-byte key (KDF only, no file I/O): mean=0.3 ms min=0.2 max=0.3 max-ui-stall=0.0 ms ef-opens/op=0.00
+[23:16:53.946]   H. diagnostic: raw 32-byte key via PRAGMA key=x'..' (skips PBKDF2), Pooling=false: mean=0.7 ms min=0.6 max=0.9 max-ui-stall=0.0 ms ef-opens/op=0.00
+[23:16:54.578]   I. EF ctx.Students.CountAsync (pooled logical open + key + query): mean=0.7 ms min=0.6 max=1.1 max-ui-stall=0.0 ms ef-opens/op=1.00
+[23:16:58.510]   J. EF ctx.Students.CountAsync after ClearAllPools (physical open + key + query): mean=650.7 ms min=626.2 max=663.2 max-ui-stall=659.1 ms ef-opens/op=1.00
+[23:16:58.513] === PART 1b: per-iteration traces (pool reuse vs KDF per open) ===
+[23:16:58.517]   trace T1. CreateDbContext only, no connection
+[23:16:58.520]         per-iteration: 0.0ms(0 open), 0.0ms(0 open), 0.0ms(0 open), 0.0ms(0 open), 0.0ms(0 open), 0.0ms(0 open), 0.0ms(0 open), 0.0ms(0 open), 0.0ms(0 open), 0.0ms(0 open)
+[23:16:58.520]         max-ui-stall=0.0 ms
+[23:16:58.535]   trace T2. CreateDbContext + Students.CountAsync (UI thread, the page query shape)
+[23:16:58.535]         per-iteration: 0.8ms(1 open), 0.7ms(1 open), 0.6ms(1 open), 0.6ms(1 open), 0.6ms(1 open), 0.7ms(1 open), 1.0ms(1 open), 1.1ms(1 open), 0.7ms(1 open), 1.1ms(1 open)
+[23:16:58.535]         max-ui-stall=0.0 ms
+[23:16:59.769]   trace T3. CreateDbContext + Students.ToListAsync (UI thread, 2k rows)
+[23:16:59.770]         per-iteration: 57.6ms(1 open), 43.1ms(1 open), 45.6ms(1 open), 43.0ms(1 open), 57.0ms(1 open), 36.3ms(1 open), 40.7ms(1 open), 37.4ms(1 open), 64.7ms(1 open), 34.7ms(1 open)
+[23:16:59.770]         max-ui-stall=52.0 ms
+[23:17:00.415]   trace T4. ISchoolIdentityStore.GetAsync (small read, representative page first query)
+[23:17:00.415]         per-iteration: 0.9ms(1 open), 0.5ms(1 open), 0.4ms(1 open), 0.4ms(1 open), 0.5ms(1 open), 0.5ms(1 open), 0.5ms(1 open), 0.5ms(1 open), 0.5ms(1 open), 0.5ms(1 open)
+[23:17:00.415]         max-ui-stall=0.0 ms
+[23:17:00.428]   trace T5. raw SqliteConnection Open + ApplyKeyAndPragmas, pooled
+[23:17:00.428]         per-iteration: 0.2ms(0 open), 0.2ms(0 open), 0.2ms(0 open), 0.1ms(0 open), 0.1ms(0 open), 0.1ms(0 open), 0.1ms(0 open), 0.1ms(0 open), 0.1ms(0 open), 0.1ms(0 open)
+[23:17:00.428]         max-ui-stall=0.0 ms
+[23:17:04.344]   trace T6. raw SqliteConnection Open + ApplyKeyAndPragmas, physical (ClearAllPools each)
+[23:17:04.344]         per-iteration: 635.1ms(0 open), 643.5ms(0 open), 661.7ms(0 open), 660.6ms(0 open), 643.8ms(0 open)
+[23:17:04.344]         max-ui-stall=636.7 ms
+[23:17:04.345] === PART 2: sync-under-async SQLite proof (UI thread vs Task.Run) ===
+[23:17:05.122]   UI thread: await ctx.Students.ToListAsync(): wall mean=34.5 ms max-ui-stall=94.6 ms ef-opens/run=1.00 mode=ui
+[23:17:05.126]   UI thread: await ctx.Students.CountAsync(): wall mean=0.7 ms max-ui-stall=0.0 ms ef-opens/run=1.00 mode=ui
+[23:17:05.274]   Task.Run control: ctx.Students.ToListAsync(): wall mean=41.0 ms max-ui-stall=0.8 ms ef-opens/run=1.00 mode=background
+[23:17:05.280]   Task.Run control: ctx.Students.CountAsync(): wall mean=1.0 ms max-ui-stall=0.1 ms ef-opens/run=1.00 mode=background
+[23:17:05.283] === PART 3: isolated view construction (BAML/XAML parse) ===
+[23:17:05.832]   index                        view=DashboardView                cold=496.2 ms warm-mean=10.2 ms max-ui-stall=490.2 ms (cold-stall=490.2 warm-stall=23.4)
+[23:17:06.020]   students-list                view=StudentsListView             cold=114.4 ms warm-mean=23.0 ms max-ui-stall=110.6 ms (cold-stall=110.6 warm-stall=57.5)
+[23:17:06.077]   students-register            view=StudentEditorView            cold=31.4 ms warm-mean=8.1 ms max-ui-stall=27.3 ms (cold-stall=27.3 warm-stall=20.9)
+[23:17:06.120]   students-status              view=StudentsStatusView           cold=11.8 ms warm-mean=9.9 ms max-ui-stall=1.6 ms (cold-stall=1.6 warm-stall=1.5)
+[23:17:06.159]   students-movement            view=StudentMovementsView         cold=9.8 ms warm-mean=9.3 ms max-ui-stall=9.8 ms (cold-stall=0.0 warm-stall=9.8)
+[23:17:06.171]   students-files               view=StudentFilesView             cold=3.4 ms warm-mean=2.7 ms max-ui-stall=0.0 ms (cold-stall=0.0 warm-stall=0.0)
+[23:17:06.502]   student-profile-prototype    view=StudentProfileView           cold=121.3 ms warm-mean=67.1 ms max-ui-stall=195.1 ms (cold-stall=114.4 warm-stall=195.1)
+[23:17:06.532]   settings-school              view=SchoolIdentityView           cold=9.9 ms warm-mean=6.5 ms max-ui-stall=7.3 ms (cold-stall=0.0 warm-stall=7.3)
+[23:17:06.696]   settings-imports             view=ImportCenterView             cold=37.9 ms warm-mean=39.6 ms max-ui-stall=94.0 ms (cold-stall=16.2 warm-stall=94.0)
+[23:17:06.743]   settings-users               view=UsersAdminView               cold=19.0 ms warm-mean=9.0 ms max-ui-stall=17.0 ms (cold-stall=0.0 warm-stall=17.0)
+[23:17:06.835]   settings-defaults            view=StageRulesView               cold=23.0 ms warm-mean=21.9 ms max-ui-stall=45.7 ms (cold-stall=9.3 warm-stall=45.7)
+[23:17:06.880]   absence-daily                view=DailyAbsencesView            cold=20.4 ms warm-mean=7.6 ms max-ui-stall=6.3 ms (cold-stall=6.3 warm-stall=0.0)
+[23:17:07.031]   teachers-list                view=TeachersView                 cold=54.2 ms warm-mean=30.5 ms max-ui-stall=70.9 ms (cold-stall=42.0 warm-stall=70.9)
+[23:17:07.033] === PART 4: isolated navigation stages (factory -> view -> layout -> activate) ===
+[23:17:07.309] stage window shown (1280x800, offscreen)
+[23:17:09.798]   it0 index                        vm=8.1 disposePrev=0.0 layout=159.8 activate=2203.6 (sync-prefix=712.7) settle=112.1 total=2485.7 max-ui-stall=719.1 ef-opens=3
+[23:17:09.801]         stalls-by-stage: layout=145.7ms, activate=719.1ms, settle=108.5ms
+[23:17:11.186]   it0 students-list                vm=7.9 disposePrev=0.2 layout=213.7 activate=869.4 (sync-prefix=7.1) settle=292.7 total=1384.1 max-ui-stall=283.5 ef-opens=5
+[23:17:11.186]         stalls-by-stage: layout=204.9ms, activate=283.5ms, settle=263.0ms
+[23:17:11.337]   it0 students-register            vm=2.2 disposePrev=0.4 layout=147.5 activate=0.0 (sync-prefix=0.0) settle=0.1 total=150.9 max-ui-stall=142.5 ef-opens=0
+[23:17:11.337]         stalls-by-stage: layout=142.5ms
+[23:17:11.444]   it0 students-status              vm=9.7 disposePrev=0.0 layout=96.2 activate=0.0 (sync-prefix=0.0) settle=0.1 total=106.7 max-ui-stall=82.3 ef-opens=0
+[23:17:11.444]         stalls-by-stage: vm=9.3ms, layout=82.3ms
+[23:17:11.558]   it0 students-movement            vm=0.6 disposePrev=0.0 layout=113.1 activate=0.0 (sync-prefix=0.0) settle=0.0 total=113.8 max-ui-stall=94.5 ef-opens=0
+[23:17:11.558]         stalls-by-stage: layout=94.5ms
+[23:17:11.603]   it0 students-files               vm=0.5 disposePrev=0.0 layout=44.3 activate=0.0 (sync-prefix=0.0) settle=0.1 total=45.5 max-ui-stall=38.8 ef-opens=0
+[23:17:11.603]         stalls-by-stage: layout=38.8ms
+[23:17:17.996]   it0 student-profile-prototype    vm=13.5 disposePrev=0.0 layout=155.9 activate=6163.9 (sync-prefix=6163.9) settle=57.4 total=6392.0 max-ui-stall=6197.5 ef-opens=12
+[23:17:17.996]         stalls-by-stage: vm=13.4ms, layout=147.3ms, activate=6197.5ms, settle=40.7ms
+[23:17:18.095]   it0 settings-school              vm=0.7 disposePrev=0.0 layout=75.1 activate=10.4 (sync-prefix=10.4) settle=11.6 total=97.9 max-ui-stall=53.8 ef-opens=1
+[23:17:18.095]         stalls-by-stage: layout=53.8ms, activate=17.2ms
+[23:17:22.129]   it0 settings-imports             vm=33.6 disposePrev=0.0 layout=269.7 activate=3725.4 (sync-prefix=3725.4) settle=4.9 total=4034.4 max-ui-stall=3707.5 ef-opens=10
+[23:17:22.129]         stalls-by-stage: vm=19.9ms, layout=254.7ms, activate=3707.5ms
+[23:17:22.188]   it0 settings-users               vm=1.4 disposePrev=0.2 layout=56.1 activate=0.0 (sync-prefix=0.0) settle=0.1 total=58.0 max-ui-stall=48.4 ef-opens=0
+[23:17:22.188]         stalls-by-stage: layout=48.4ms
+[23:17:30.205]   it0 settings-defaults            vm=2.6 disposePrev=0.0 layout=107.4 activate=7803.1 (sync-prefix=7803.1) settle=103.5 total=8016.8 max-ui-stall=7863.5 ef-opens=25
+[23:17:30.205]         stalls-by-stage: layout=96.8ms, activate=7863.5ms, settle=82.1ms
+[23:17:32.793]   it0 absence-daily                vm=5.3 disposePrev=0.2 layout=104.5 activate=2290.6 (sync-prefix=2290.6) settle=186.3 total=2587.9 max-ui-stall=2445.9 ef-opens=4
+[23:17:32.793]         stalls-by-stage: vm=5.0ms, layout=78.2ms, activate=2445.9ms, settle=144.8ms
+[23:17:34.426]   it0 teachers-list                vm=10.0 disposePrev=0.0 layout=146.3 activate=1472.6 (sync-prefix=7.0) settle=3.2 total=1632.2 max-ui-stall=770.9 ef-opens=4
+[23:17:34.426]         stalls-by-stage: layout=130.6ms, activate=770.9ms
+[23:17:35.224]   it1 index                        vm=0.7 disposePrev=1.0 layout=32.4 activate=728.3 (sync-prefix=1.1) settle=35.7 total=798.3 max-ui-stall=25.3 ef-opens=3
+[23:17:35.225]         stalls-by-stage: layout=24.5ms, activate=1.2ms, settle=25.3ms
+[23:17:36.170]   it1 students-list                vm=1.1 disposePrev=0.0 layout=49.5 activate=808.6 (sync-prefix=2.2) settle=85.9 total=945.2 max-ui-stall=63.5 ef-opens=5
+[23:17:36.170]         stalls-by-stage: layout=33.8ms, activate=0.8ms, settle=63.5ms
+[23:17:36.243]   it1 students-register            vm=0.4 disposePrev=0.0 layout=72.1 activate=0.0 (sync-prefix=0.0) settle=0.0 total=72.7 max-ui-stall=60.3 ef-opens=0
+[23:17:36.243]         stalls-by-stage: layout=60.3ms
+[23:17:36.291]   it1 students-status              vm=0.7 disposePrev=0.0 layout=46.7 activate=0.0 (sync-prefix=0.0) settle=0.0 total=47.8 max-ui-stall=27.7 ef-opens=0
+[23:17:36.291]         stalls-by-stage: layout=27.7ms
+[23:17:36.337]   it1 students-movement            vm=0.4 disposePrev=0.0 layout=45.1 activate=0.0 (sync-prefix=0.0) settle=0.0 total=45.9 max-ui-stall=33.3 ef-opens=0
+[23:17:36.337]         stalls-by-stage: layout=33.3ms
+[23:17:36.359]   it1 students-files               vm=0.3 disposePrev=0.0 layout=21.1 activate=0.0 (sync-prefix=0.0) settle=0.1 total=21.7 max-ui-stall=15.2 ef-opens=0
+[23:17:36.359]         stalls-by-stage: layout=15.2ms
+[23:17:39.813]   it1 student-profile-prototype    vm=1.6 disposePrev=0.0 layout=83.6 activate=3348.1 (sync-prefix=3348.1) settle=20.9 total=3454.6 max-ui-stall=3346.6 ef-opens=12
+[23:17:39.813]         stalls-by-stage: layout=79.4ms, activate=3346.6ms, settle=12.0ms
+[23:17:39.886]   it1 settings-school              vm=0.5 disposePrev=0.0 layout=36.7 activate=2.0 (sync-prefix=2.0) settle=6.1 total=72.3 max-ui-stall=56.3 ef-opens=1
+[23:17:39.886]         stalls-by-stage: view=56.3ms, layout=15.0ms, settle=4.9ms
+[23:17:42.064]   it1 settings-imports             vm=6.1 disposePrev=0.0 layout=155.8 activate=2010.4 (sync-prefix=2010.4) settle=4.0 total=2176.9 max-ui-stall=1995.2 ef-opens=10
+[23:17:42.064]         stalls-by-stage: layout=145.7ms, activate=1995.2ms, settle=2.0ms
+[23:17:42.101]   it1 settings-users               vm=0.8 disposePrev=0.0 layout=36.1 activate=0.0 (sync-prefix=0.0) settle=0.0 total=37.1 max-ui-stall=16.9 ef-opens=0
+[23:17:42.101]         stalls-by-stage: layout=16.9ms
+[23:17:48.690]   it1 settings-defaults            vm=0.4 disposePrev=0.0 layout=63.3 activate=6431.6 (sync-prefix=6431.6) settle=93.8 total=6589.2 max-ui-stall=6510.5 ef-opens=25
+[23:17:48.690]         stalls-by-stage: layout=59.7ms, activate=6510.5ms, settle=77.9ms
+[23:17:50.816]   it1 absence-daily                vm=0.7 disposePrev=0.0 layout=64.5 activate=1915.7 (sync-prefix=1915.7) settle=144.2 total=2125.2 max-ui-stall=2029.1 ef-opens=4
+[23:17:50.816]         stalls-by-stage: layout=46.4ms, activate=2029.1ms, settle=118.9ms
+[23:17:52.276]   it1 teachers-list                vm=1.9 disposePrev=0.0 layout=111.6 activate=1342.8 (sync-prefix=1.3) settle=4.3 total=1460.7 max-ui-stall=652.6 ef-opens=4
+[23:17:52.277]         stalls-by-stage: layout=89.9ms, activate=652.6ms
+[23:17:53.075]   it2 index                        vm=0.8 disposePrev=0.1 layout=35.6 activate=727.3 (sync-prefix=1.5) settle=33.9 total=797.9 max-ui-stall=29.6 ef-opens=3
+[23:17:53.075]         stalls-by-stage: layout=29.6ms, activate=1.1ms, settle=18.1ms
+[23:17:53.924]   it2 students-list                vm=1.5 disposePrev=0.0 layout=55.4 activate=693.6 (sync-prefix=1.5) settle=98.8 total=849.4 max-ui-stall=87.5 ef-opens=5
+[23:17:53.924]         stalls-by-stage: layout=54.1ms, activate=0.4ms, settle=87.5ms
+[23:17:53.999]   it2 students-register            vm=0.1 disposePrev=0.0 layout=67.6 activate=0.0 (sync-prefix=0.0) settle=0.1 total=68.5 max-ui-stall=43.1 ef-opens=0
+[23:17:53.999]         stalls-by-stage: layout=43.1ms
+[23:17:54.047]   it2 students-status              vm=0.0 disposePrev=0.0 layout=47.7 activate=0.0 (sync-prefix=0.0) settle=0.1 total=48.0 max-ui-stall=33.8 ef-opens=0
+[23:17:54.047]         stalls-by-stage: layout=33.8ms
+[23:17:54.092]   it2 students-movement            vm=0.0 disposePrev=0.0 layout=44.5 activate=0.0 (sync-prefix=0.0) settle=0.1 total=44.7 max-ui-stall=36.9 ef-opens=0
+[23:17:54.092]         stalls-by-stage: layout=36.9ms
+[23:17:54.114]   it2 students-files               vm=0.0 disposePrev=0.0 layout=22.0 activate=0.0 (sync-prefix=0.0) settle=0.1 total=22.3 max-ui-stall=17.3 ef-opens=0
+[23:17:54.115]         stalls-by-stage: layout=17.3ms
+[23:17:57.417]   it2 student-profile-prototype    vm=1.8 disposePrev=0.0 layout=72.8 activate=3166.7 (sync-prefix=3166.7) settle=61.1 total=3302.7 max-ui-stall=3178.5 ef-opens=12
+[23:17:57.417]         stalls-by-stage: layout=58.3ms, activate=3178.5ms, settle=22.7ms
+[23:17:57.489]   it2 settings-school              vm=0.0 disposePrev=0.0 layout=62.5 activate=2.8 (sync-prefix=2.8) settle=6.2 total=71.7 max-ui-stall=43.7 ef-opens=1
+[23:17:57.489]         stalls-by-stage: layout=43.7ms
+[23:17:59.623]   it2 settings-imports             vm=7.8 disposePrev=0.0 layout=137.2 activate=1925.0 (sync-prefix=1925.0) settle=3.7 total=2133.2 max-ui-stall=1915.9 ef-opens=10
+[23:17:59.623]         stalls-by-stage: vm=43.6ms, view=173.3ms, layout=132.1ms, activate=1915.9ms
+[23:17:59.669]   it2 settings-users               vm=0.6 disposePrev=0.0 layout=45.9 activate=0.0 (sync-prefix=0.0) settle=0.1 total=46.7 max-ui-stall=25.0 ef-opens=0
+[23:17:59.670]         stalls-by-stage: vm=0.7ms, layout=25.0ms
+[23:18:06.086]   it2 settings-defaults            vm=0.0 disposePrev=0.0 layout=46.9 activate=6282.1 (sync-prefix=6282.1) settle=87.1 total=6416.6 max-ui-stall=6347.8 ef-opens=25
+[23:18:06.086]         stalls-by-stage: layout=31.0ms, activate=6347.8ms, settle=78.9ms
+[23:18:08.312]   it2 absence-daily                vm=0.1 disposePrev=0.0 layout=84.9 activate=1952.7 (sync-prefix=1952.7) settle=187.3 total=2225.3 max-ui-stall=2093.0 ef-opens=4
+[23:18:08.312]         stalls-by-stage: layout=65.5ms, activate=2093.0ms, settle=161.5ms
+[23:18:09.684]   it2 teachers-list                vm=5.1 disposePrev=0.0 layout=94.0 activate=1269.1 (sync-prefix=0.9) settle=2.8 total=1371.2 max-ui-stall=621.7 ef-opens=4
+[23:18:09.684]         stalls-by-stage: layout=85.4ms, activate=621.7ms
+[23:18:09.716] stage window content cleared
+[23:18:09.719] === PART 4c: cached view/VM swap (KeepAlive page-cache simulation) ===
+[23:18:10.510]   cached page built: index
+[23:18:11.396]   cached page built: students-list
+[23:18:11.438]   cached page built: students-register
+[23:18:11.483]   cached page built: students-status
+[23:18:11.539]   cached page built: students-movement
+[23:18:11.558]   cached page built: students-files
+[23:18:11.685]   cached page built: student-profile-prototype
+[23:18:11.721]   cached page built: settings-school
+[23:18:14.988]   cached page built: settings-imports
+[23:18:15.011]   cached page built: settings-users
+[23:18:21.459]   cached page built: settings-defaults
+[23:18:23.635]   cached page built: absence-daily
+[23:18:24.944]   cached page built: teachers-list
+[23:18:24.953]   cached it0 index                        swap=8.4 max-ui-stall=5.3
+[23:18:24.965]   cached it0 students-list                swap=12.0 max-ui-stall=0.0
+[23:18:24.979]   cached it0 students-register            swap=13.7 max-ui-stall=11.7
+[23:18:24.991]   cached it0 students-status              swap=12.6 max-ui-stall=4.1
+[23:18:25.026]   cached it0 students-movement            swap=34.8 max-ui-stall=1.3
+[23:18:25.034]   cached it0 students-files               swap=7.5 max-ui-stall=0.0
+[23:18:25.045]   cached it0 student-profile-prototype    swap=11.0 max-ui-stall=0.0
+[23:18:25.062]   cached it0 settings-school              swap=16.6 max-ui-stall=15.4
+[23:18:25.081]   cached it0 settings-imports             swap=19.7 max-ui-stall=13.8
+[23:18:25.095]   cached it0 settings-users               swap=13.0 max-ui-stall=7.1
+[23:18:25.105]   cached it0 settings-defaults            swap=10.8 max-ui-stall=0.0
+[23:18:25.123]   cached it0 absence-daily                swap=17.1 max-ui-stall=14.6
+[23:18:25.138]   cached it0 teachers-list                swap=14.7 max-ui-stall=8.4
+[23:18:25.152]   cached it1 index                        swap=14.4 max-ui-stall=2.9
+[23:18:25.161]   cached it1 students-list                swap=8.8 max-ui-stall=0.0
+[23:18:25.175]   cached it1 students-register            swap=14.0 max-ui-stall=5.2
+[23:18:25.188]   cached it1 students-status              swap=13.1 max-ui-stall=0.0
+[23:18:25.197]   cached it1 students-movement            swap=8.7 max-ui-stall=6.5
+[23:18:25.205]   cached it1 students-files               swap=8.2 max-ui-stall=0.0
+[23:18:25.215]   cached it1 student-profile-prototype    swap=9.7 max-ui-stall=3.8
+[23:18:25.232]   cached it1 settings-school              swap=16.4 max-ui-stall=0.0
+[23:18:25.247]   cached it1 settings-imports             swap=15.4 max-ui-stall=14.6
+[23:18:25.262]   cached it1 settings-users               swap=14.5 max-ui-stall=7.9
+[23:18:25.274]   cached it1 settings-defaults            swap=12.2 max-ui-stall=0.1
+[23:18:25.284]   cached it1 absence-daily                swap=10.2 max-ui-stall=0.0
+[23:18:25.304]   cached it1 teachers-list                swap=19.6 max-ui-stall=8.3
+[23:18:25.315]   cached it2 index                        swap=10.2 max-ui-stall=0.0
+[23:18:25.324]   cached it2 students-list                swap=9.4 max-ui-stall=7.3
+[23:18:25.338]   cached it2 students-register            swap=14.2 max-ui-stall=1.2
+[23:18:25.350]   cached it2 students-status              swap=11.5 max-ui-stall=0.0
+[23:18:25.362]   cached it2 students-movement            swap=11.5 max-ui-stall=2.9
+[23:18:25.370]   cached it2 students-files               swap=8.7 max-ui-stall=0.0
+[23:18:25.381]   cached it2 student-profile-prototype    swap=10.1 max-ui-stall=0.9
+[23:18:25.396]   cached it2 settings-school              swap=15.3 max-ui-stall=0.0
+[23:18:25.411]   cached it2 settings-imports             swap=14.8 max-ui-stall=9.8
+[23:18:25.426]   cached it2 settings-users               swap=14.6 max-ui-stall=4.6
+[23:18:25.436]   cached it2 settings-defaults            swap=10.2 max-ui-stall=0.0
+[23:18:25.449]   cached it2 absence-daily                swap=13.3 max-ui-stall=7.1
+[23:18:25.463]   cached it2 teachers-list                swap=13.5 max-ui-stall=0.2
+[23:18:25.476] cached-swap phase done (13 pages cached)
+[23:18:25.480] === PART 5: end-to-end ShellWindow + ShellViewModel navigation ===
+[23:18:26.308] shell window shown; home page loaded before the measured loop
+[23:18:28.336]   e2e it-1 index                        executeCall=679.1 viewLoaded=679.2 activationDone=1993.3 total=2024.8 max-ui-stall=681.5 ef-opens=3
+[23:18:28.336]         stalls-by-stage: e2e-sync=681.5ms, e2e-activate=2.0ms, e2e-settle=23.4ms
+[23:18:29.189]   e2e it-1 students-list                executeCall=2.4 viewLoaded=71.7 activationDone=852.3 total=852.6 max-ui-stall=67.0 ef-opens=5
+[23:18:29.189]         stalls-by-stage: e2e-loaded=54.3ms, e2e-activate=67.0ms
+[23:18:29.254]   e2e it-1 students-register            executeCall=0.5 viewLoaded=64.3 activationDone=64.4 total=65.0 max-ui-stall=49.0 ef-opens=0
+[23:18:29.254]         stalls-by-stage: e2e-loaded=49.0ms
+[23:18:29.303]   e2e it-1 students-status              executeCall=0.6 viewLoaded=48.2 activationDone=48.2 total=48.5 max-ui-stall=32.9 ef-opens=0
+[23:18:29.303]         stalls-by-stage: e2e-loaded=32.9ms
+[23:18:29.343]   e2e it-1 students-movement            executeCall=0.5 viewLoaded=39.9 activationDone=39.9 total=40.3 max-ui-stall=32.5 ef-opens=0
+[23:18:29.343]         stalls-by-stage: e2e-loaded=32.5ms
+[23:18:29.364]   e2e it-1 students-files               executeCall=0.3 viewLoaded=19.4 activationDone=19.4 total=20.1 max-ui-stall=12.8 ef-opens=0
+[23:18:29.364]         stalls-by-stage: e2e-loaded=12.8ms
+[23:18:29.500]   e2e it-1 student-profile-prototype    executeCall=48.6 viewLoaded=134.2 activationDone=134.2 total=135.4 max-ui-stall=109.4 ef-opens=2
+[23:18:29.500]         stalls-by-stage: e2e-sync=109.4ms, e2e-loaded=67.4ms
+[23:18:29.543]   e2e it-1 settings-school              executeCall=1.6 viewLoaded=43.1 activationDone=43.1 total=43.4 max-ui-stall=40.5 ef-opens=1
+[23:18:29.543]         stalls-by-stage: e2e-loaded=40.5ms
+[23:18:33.517]   e2e it-1 settings-imports             executeCall=3845.8 viewLoaded=3973.2 activationDone=3973.2 total=3973.9 max-ui-stall=3967.2 ef-opens=10
+[23:18:33.517]         stalls-by-stage: e2e-sync=3967.2ms, e2e-loaded=115.8ms
+[23:18:33.551]   e2e it-1 settings-users               executeCall=0.3 viewLoaded=32.7 activationDone=32.7 total=33.6 max-ui-stall=14.8 ef-opens=0
+[23:18:33.551]         stalls-by-stage: e2e-loaded=14.8ms
+[23:18:39.831]   e2e it-1 settings-defaults            executeCall=6137.9 viewLoaded=6279.4 activationDone=6279.4 total=6280.0 max-ui-stall=6264.1 ef-opens=25
+[23:18:39.831]         stalls-by-stage: e2e-sync=6264.1ms, e2e-loaded=117.4ms
+[23:18:42.238]   e2e it-1 absence-daily                executeCall=1998.6 viewLoaded=2404.2 activationDone=2404.2 total=2406.0 max-ui-stall=2393.1 ef-opens=4
+[23:18:42.238]         stalls-by-stage: e2e-sync=2393.1ms, e2e-loaded=391.8ms
+[23:18:43.960]   e2e it-1 teachers-list                executeCall=2.7 viewLoaded=202.6 activationDone=1722.5 total=1722.5 max-ui-stall=720.6 ef-opens=4
+[23:18:43.961]         stalls-by-stage: e2e-loaded=194.2ms, e2e-activate=720.6ms
+[23:18:44.738]   e2e it0 index                        executeCall=1.6 viewLoaded=54.4 activationDone=777.2 total=777.8 max-ui-stall=52.1 ef-opens=3
+[23:18:44.739]         stalls-by-stage: e2e-loaded=52.1ms, e2e-activate=24.4ms
+[23:18:45.668]   e2e it0 students-list                executeCall=1.9 viewLoaded=92.6 activationDone=929.6 total=929.7 max-ui-stall=75.9 ef-opens=5
+[23:18:45.668]         stalls-by-stage: e2e-loaded=75.9ms, e2e-activate=71.9ms, e2e-settle=0.0ms
+[23:18:45.763]   e2e it0 students-register            executeCall=0.4 viewLoaded=92.6 activationDone=92.6 total=93.5 max-ui-stall=71.1 ef-opens=0
+[23:18:45.763]         stalls-by-stage: e2e-loaded=71.1ms, e2e-settle=0.1ms
+[23:18:45.807]   e2e it0 students-status              executeCall=0.4 viewLoaded=43.2 activationDone=43.2 total=43.8 max-ui-stall=21.3 ef-opens=0
+[23:18:45.807]         stalls-by-stage: e2e-loaded=21.3ms
+[23:18:45.849]   e2e it0 students-movement            executeCall=0.3 viewLoaded=41.3 activationDone=41.3 total=41.8 max-ui-stall=22.4 ef-opens=0
+[23:18:45.849]         stalls-by-stage: e2e-loaded=22.4ms
+[23:18:45.873]   e2e it0 students-files               executeCall=0.3 viewLoaded=23.7 activationDone=23.7 total=24.3 max-ui-stall=4.5 ef-opens=0
+[23:18:45.873]         stalls-by-stage: e2e-loaded=4.5ms
+[23:18:46.019]   e2e it0 student-profile-prototype    executeCall=43.8 viewLoaded=144.7 activationDone=144.7 total=145.4 max-ui-stall=121.4 ef-opens=2
+[23:18:46.019]         stalls-by-stage: e2e-sync=121.4ms, e2e-loaded=80.2ms
+[23:18:46.081]   e2e it0 settings-school              executeCall=1.6 viewLoaded=60.8 activationDone=60.8 total=61.2 max-ui-stall=49.8 ef-opens=1
+[23:18:46.081]         stalls-by-stage: e2e-loaded=49.8ms
+[23:18:49.645]   e2e it0 settings-imports             executeCall=3440.2 viewLoaded=3563.6 activationDone=3563.6 total=3564.4 max-ui-stall=3545.7 ef-opens=10
+[23:18:49.645]         stalls-by-stage: e2e-sync=3545.7ms, e2e-loaded=106.0ms
+[23:18:49.680]   e2e it0 settings-users               executeCall=0.4 viewLoaded=34.1 activationDone=34.1 total=34.9 max-ui-stall=32.0 ef-opens=0
+[23:18:49.680]         stalls-by-stage: e2e-loaded=32.0ms
+[23:18:56.386]   e2e it0 settings-defaults            executeCall=6572.3 viewLoaded=6704.8 activationDone=6704.8 total=6705.5 max-ui-stall=6682.6 ef-opens=25
+[23:18:56.386]         stalls-by-stage: e2e-sync=6682.6ms, e2e-loaded=117.2ms
+[23:18:58.586]   e2e it0 absence-daily                executeCall=1923.1 viewLoaded=2198.5 activationDone=2198.5 total=2200.1 max-ui-stall=2191.9 ef-opens=4
+[23:18:58.586]         stalls-by-stage: e2e-sync=2191.9ms, e2e-loaded=254.1ms
+[23:18:59.812]   e2e it0 teachers-list                executeCall=1.3 viewLoaded=122.5 activationDone=1225.7 total=1225.8 max-ui-stall=586.9 ef-opens=4
+[23:18:59.812]         stalls-by-stage: e2e-loaded=93.3ms, e2e-activate=586.9ms
+[23:19:00.481]   e2e it1 index                        executeCall=1.3 viewLoaded=31.6 activationDone=668.4 total=668.4 max-ui-stall=24.9 ef-opens=3
+[23:19:00.481]         stalls-by-stage: e2e-loaded=24.9ms, e2e-activate=22.2ms
+[23:19:01.313]   e2e it1 students-list                executeCall=1.9 viewLoaded=71.7 activationDone=831.8 total=831.9 max-ui-stall=66.8 ef-opens=5
+[23:19:01.313]         stalls-by-stage: e2e-loaded=53.0ms, e2e-activate=66.8ms
+[23:19:01.371]   e2e it1 students-register            executeCall=0.3 viewLoaded=57.1 activationDone=57.1 total=57.8 max-ui-stall=49.8 ef-opens=0
+[23:19:01.371]         stalls-by-stage: e2e-loaded=49.8ms
+[23:19:01.456]   e2e it1 students-status              executeCall=0.3 viewLoaded=82.9 activationDone=82.9 total=83.6 max-ui-stall=73.3 ef-opens=0
+[23:19:01.456]         stalls-by-stage: e2e-loaded=73.3ms
+[23:19:01.503]   e2e it1 students-movement            executeCall=0.3 viewLoaded=46.5 activationDone=46.5 total=46.9 max-ui-stall=37.7 ef-opens=0
+[23:19:01.503]         stalls-by-stage: e2e-loaded=37.7ms
+[23:19:01.523]   e2e it1 students-files               executeCall=0.2 viewLoaded=19.6 activationDone=19.6 total=20.0 max-ui-stall=17.4 ef-opens=0
+[23:19:01.523]         stalls-by-stage: e2e-loaded=17.4ms
+[23:19:01.630]   e2e it1 student-profile-prototype    executeCall=38.4 viewLoaded=106.3 activationDone=106.4 total=107.0 max-ui-stall=88.2 ef-opens=2
+[23:19:01.630]         stalls-by-stage: e2e-sync=88.2ms, e2e-loaded=57.3ms
+[23:19:01.685]   e2e it1 settings-school              executeCall=1.6 viewLoaded=53.9 activationDone=53.9 total=54.2 max-ui-stall=53.1 ef-opens=1
+[23:19:01.685]         stalls-by-stage: e2e-sync=53.1ms, e2e-loaded=13.2ms
+[23:19:04.990]   e2e it1 settings-imports             executeCall=3174.9 viewLoaded=3304.3 activationDone=3304.3 total=3305.2 max-ui-stall=3270.9 ef-opens=10
+[23:19:04.990]         stalls-by-stage: e2e-sync=3270.9ms, e2e-loaded=120.7ms
+[23:19:05.029]   e2e it1 settings-users               executeCall=0.3 viewLoaded=37.7 activationDone=37.7 total=38.6 max-ui-stall=36.1 ef-opens=0
+[23:19:05.029]         stalls-by-stage: e2e-loaded=36.1ms
+[23:19:11.482]   e2e it1 settings-defaults            executeCall=6316.2 viewLoaded=6451.7 activationDone=6451.7 total=6452.8 max-ui-stall=6417.0 ef-opens=25
+[23:19:11.482]         stalls-by-stage: e2e-sync=6417.0ms, e2e-loaded=124.5ms
+[23:19:13.619]   e2e it1 absence-daily                executeCall=1889.3 viewLoaded=2135.5 activationDone=2135.5 total=2136.6 max-ui-stall=2108.8 ef-opens=4
+[23:19:13.619]         stalls-by-stage: e2e-sync=2108.8ms, e2e-loaded=220.4ms
+[23:19:14.896]   e2e it1 teachers-list                executeCall=1.4 viewLoaded=99.2 activationDone=1277.3 total=1277.3 max-ui-stall=603.4 ef-opens=4
+[23:19:14.896]         stalls-by-stage: e2e-loaded=74.0ms, e2e-activate=603.4ms
+[23:19:15.594]   e2e it2 index                        executeCall=1.1 viewLoaded=56.6 activationDone=697.0 total=697.1 max-ui-stall=29.3 ef-opens=3
+[23:19:15.594]         stalls-by-stage: e2e-loaded=29.3ms, e2e-activate=28.6ms
+[23:19:16.384]   e2e it2 students-list                executeCall=13.8 viewLoaded=60.7 activationDone=790.0 total=790.2 max-ui-stall=89.3 ef-opens=5
+[23:19:16.384]         stalls-by-stage: e2e-sync=47.6ms, e2e-loaded=27.4ms, e2e-activate=89.3ms
+[23:19:16.440]   e2e it2 students-register            executeCall=0.3 viewLoaded=54.3 activationDone=54.3 total=55.9 max-ui-stall=35.6 ef-opens=0
+[23:19:16.440]         stalls-by-stage: e2e-loaded=35.6ms
+[23:19:16.484]   e2e it2 students-status              executeCall=0.3 viewLoaded=42.6 activationDone=42.6 total=43.3 max-ui-stall=41.0 ef-opens=0
+[23:19:16.484]         stalls-by-stage: e2e-loaded=41.0ms
+[23:19:16.539]   e2e it2 students-movement            executeCall=0.4 viewLoaded=54.2 activationDone=54.2 total=54.8 max-ui-stall=29.7 ef-opens=0
+[23:19:16.539]         stalls-by-stage: e2e-loaded=29.7ms
+[23:19:16.561]   e2e it2 students-files               executeCall=0.3 viewLoaded=20.8 activationDone=20.8 total=21.7 max-ui-stall=10.5 ef-opens=0
+[23:19:16.561]         stalls-by-stage: e2e-loaded=10.5ms
+[23:19:16.721]   e2e it2 student-profile-prototype    executeCall=29.9 viewLoaded=160.1 activationDone=160.1 total=160.7 max-ui-stall=113.4 ef-opens=2
+[23:19:16.722]         stalls-by-stage: e2e-sync=113.4ms, e2e-loaded=71.1ms
+[23:19:16.762]   e2e it2 settings-school              executeCall=1.2 viewLoaded=39.5 activationDone=39.5 total=39.9 max-ui-stall=9.3 ef-opens=1
+[23:19:16.762]         stalls-by-stage: e2e-loaded=9.3ms
+[23:19:19.942]   e2e it2 settings-imports             executeCall=3064.6 viewLoaded=3178.3 activationDone=3178.3 total=3179.8 max-ui-stall=3154.8 ef-opens=10
+[23:19:19.942]         stalls-by-stage: e2e-sync=3154.8ms, e2e-loaded=89.6ms
+[23:19:19.975]   e2e it2 settings-users               executeCall=0.3 viewLoaded=32.8 activationDone=32.8 total=33.3 max-ui-stall=28.9 ef-opens=0
+[23:19:19.975]         stalls-by-stage: e2e-loaded=28.9ms, e2e-settle=0.0ms
+[23:19:26.457]   e2e it2 settings-defaults            executeCall=6354.3 viewLoaded=6481.1 activationDone=6481.1 total=6482.0 max-ui-stall=6439.5 ef-opens=25
+[23:19:26.457]         stalls-by-stage: e2e-sync=6439.5ms, e2e-loaded=115.8ms
+[23:19:28.562]   e2e it2 absence-daily                executeCall=1875.5 viewLoaded=2102.6 activationDone=2102.6 total=2104.1 max-ui-stall=2098.7 ef-opens=4
+[23:19:28.562]         stalls-by-stage: e2e-sync=2098.7ms, e2e-loaded=185.0ms, e2e-settle=0.2ms
+[23:19:29.858]   e2e it2 teachers-list                executeCall=1.2 viewLoaded=128.4 activationDone=1296.4 total=1296.4 max-ui-stall=636.2 ef-opens=4
+[23:19:29.858]         stalls-by-stage: e2e-loaded=90.2ms, e2e-activate=636.2ms
+[23:19:29.889] shell window closed
+[23:19:29.957] dispatcher loop finished
+
+# NavPerf — Pencil2 page-navigation measurement
+
+Standalone harness at `dotnet/tools/NavPerf` (Release). It builds the **production DI
+container** on a throw-away data dir, provisions it exactly like `App.OnStartup`
+(first-run admin + recovery key, SQLCipher migrations, lookup seeding, login,
+`AppSession.InitializeAfterLoginAsync`, `EnsureYearRulesAsync`, page-role overrides),
+seeds a realistic dataset, then measures navigation on one real WPF UI thread.
+
+## Environment
+
+| item | value |
+|---|---|
+| measured | 2026-10-31 23:19:29 |
+| runtime | .NET 10.0.14 / Windows 10.0.26300.0 |
+| machine | LEGION052025, 16 logical CPUs |
+| build | Debug (byte-identical copy of the WIP working tree) |
+| data | `D:\Projects\dotnetschool\.scratch\navperf\harness\data\pencil2.db` |
+| seed | students=2000 (seeded 2000), files=8000, absences=2400, movements=280, sections=10, levels=1APIC/2APIC/3APIC |
+| provisioning | fresh db: key init + migrate + lookup seed + admin + LoginService in 24.7s; students seeded=2000 |
+| school year / cycle | 2026/2027 / secondary_collegial |
+| iterations | 3 (+ pre-loop warm-up navigation for the shell run) |
+| UI stall sampler | background thread posts `Dispatcher.BeginInvoke(Input)` every 20 ms; reported value = longest wait |
+
+## Headline
+
+- **New physical SQLCipher connection** (open + `sqlite3_key` + pragmas + validate): 640.5 ms mean, up to 658.3 ms.
+- **Pooled EF logical open** (already-keyed handle reused from the ADO.NET pool): 0.4 ms mean. That contrast is the KDF question squared away: the PBKDF2 cost is paid only when a *new* physical handle is created, not on every query.
+- **Warm pooled query** (`CreateDbContext` + `Students.CountAsync`): 0.7 ms mean. So the fixed DB cost is small once the pool is warm.
+- **Warm isolated navigation** (no shell): total 1355.6 ms mean, 6589.2 ms worst; longest single UI-thread stall 6510.5 ms; up to 25 EF connection(s) opened per navigation.
+- **Real ShellWindow navigation**: the `NavigateCommand.Execute` call itself blocks the UI thread for 891.2 ms mean / 6572.3 ms worst; longest UI stall over the whole navigation 1000.5 ms mean / 6682.6 ms worst.
+- **Verdict: the freeze reproduces** (>300 ms of one uninterrupted UI-thread block on real shell navigation).
+
+## Fixed DB cost per operation (measured on the UI thread)
+
+`ef-opens/op` = number of `SqlitePragmaInterceptor` applies (i.e. logical connection opens) per operation,
+counted through the key provider. `max UI stall` = longest UI-thread block during the N runs.
+
+| scenario | N | mean ms | min ms | max ms | max UI stall ms | ef-opens/op |
+|---|---:|---:|---:|---:|---:|---:|
+| A. CreateDbContext only (no connection opened) | 10 | 0.1 | 0.0 | 0.2 | 0.0 | 0.00 |
+| B. EF Database.OpenConnectionAsync (pooled logical open; interceptor applies sqlite3_key) | 10 | 0.4 | 0.3 | 0.5 | 0.0 | 1.00 |
+| C. EF open after ClearAllPools (physical open + key + pragmas) | 5 | 650.7 | 645.6 | 658.3 | 644.3 | 1.00 |
+| D. raw SqliteConnection Open + ApplyKeyAndPragmas (pooled) | 10 | 0.1 | 0.1 | 0.2 | 0.0 | 0.00 |
+| E. raw keyed Open + ApplyKeyAndPragmas, Pooling=false (physical) | 5 | 630.4 | 602.4 | 650.4 | 632.9 | 0.00 |
+| F. control: plaintext :memory: Open (no key, no KDF) | 10 | 0.0 | 0.0 | 0.1 | 0.0 | 0.00 |
+| G. control: :memory: Open + ApplyKeyAndPragmas with 32-byte key (KDF only, no file I/O) | 5 | 0.3 | 0.2 | 0.3 | 0.0 | 0.00 |
+| H. diagnostic: raw 32-byte key via PRAGMA key=x'..' (skips PBKDF2), Pooling=false | 5 | 0.7 | 0.6 | 0.9 | 0.0 | 0.00 |
+| I. EF ctx.Students.CountAsync (pooled logical open + key + query) | 10 | 0.7 | 0.6 | 1.1 | 0.0 | 1.00 |
+| J. EF ctx.Students.CountAsync after ClearAllPools (physical open + key + query) | 5 | 650.7 | 626.2 | 663.2 | 659.1 | 1.00 |
+
+## Per-iteration traces — is the KDF paid once at startup or every operation?
+
+| scenario | per-iteration results (ms; parentheses = EF logical opens in that iteration) | max UI stall ms |
+|---|---|---:|
+| T1. CreateDbContext only, no connection | 0.0 (0), 0.0 (0), 0.0 (0), 0.0 (0), 0.0 (0), 0.0 (0), 0.0 (0), 0.0 (0), 0.0 (0), 0.0 (0) | 0.0 |
+| T2. CreateDbContext + Students.CountAsync (UI thread, the page query shape) | 0.8 (1), 0.7 (1), 0.6 (1), 0.6 (1), 0.6 (1), 0.7 (1), 1.0 (1), 1.1 (1), 0.7 (1), 1.1 (1) | 0.0 |
+| T3. CreateDbContext + Students.ToListAsync (UI thread, 2k rows) | 57.6 (1), 43.1 (1), 45.6 (1), 43.0 (1), 57.0 (1), 36.3 (1), 40.7 (1), 37.4 (1), 64.7 (1), 34.7 (1) | 52.0 |
+| T4. ISchoolIdentityStore.GetAsync (small read, representative page first query) | 0.9 (1), 0.5 (1), 0.4 (1), 0.4 (1), 0.5 (1), 0.5 (1), 0.5 (1), 0.5 (1), 0.5 (1), 0.5 (1) | 0.0 |
+| T5. raw SqliteConnection Open + ApplyKeyAndPragmas, pooled | 0.2 (0), 0.2 (0), 0.2 (0), 0.1 (0), 0.1 (0), 0.1 (0), 0.1 (0), 0.1 (0), 0.1 (0), 0.1 (0) | 0.0 |
+| T6. raw SqliteConnection Open + ApplyKeyAndPragmas, physical (ClearAllPools each) | 635.1 (0), 643.5 (0), 661.7 (0), 660.6 (0), 643.8 (0) | 636.7 |
+
+## Sync-under-async SQLite proof
+
+Microsoft.Data.Sqlite "async" APIs run synchronously on the calling thread. If a page awaits one
+directly on the dispatcher thread, the UI freezes for the whole call. `Task.Run` is the control.
+
+| scenario | mode | runs | wall mean ms | max UI stall ms | ef-opens/run |
+|---|---|---:|---:|---:|---:|
+| UI thread: await ctx.Students.ToListAsync() | ui | 3 | 34.5 | 94.6 | 1.00 |
+| UI thread: await ctx.Students.CountAsync() | ui | 3 | 0.7 | 0.0 | 1.00 |
+| Task.Run control: ctx.Students.ToListAsync() | background | 3 | 41.0 | 0.8 | 1.00 |
+| Task.Run control: ctx.Students.CountAsync() | background | 3 | 1.0 | 0.1 | 1.00 |
+
+## Isolated view construction (BAML/XAML parse)
+
+| page | cold (first `Activator.CreateInstance(viewType)`) ms | warm mean ms | warm max ms | max UI stall ms | note |
+|---|---:|---:|---:|---:|---|
+| index | 496.2 | 10.2 | 11.7 | 490.2 |  |
+| students-list | 114.4 | 23.0 | 24.3 | 110.6 |  |
+| students-register | 31.4 | 8.1 | 8.8 | 27.3 |  |
+| students-status | 11.8 | 9.9 | 10.4 | 1.6 |  |
+| students-movement | 9.8 | 9.3 | 9.6 | 9.8 |  |
+| students-files | 3.4 | 2.7 | 2.8 | 0.0 |  |
+| student-profile-prototype | 121.3 | 67.1 | 71.3 | 195.1 |  |
+| settings-school | 9.9 | 6.5 | 6.8 | 7.3 |  |
+| settings-imports | 37.9 | 39.6 | 56.2 | 94.0 |  |
+| settings-users | 19.0 | 9.0 | 10.9 | 17.0 |  |
+| settings-defaults | 23.0 | 21.9 | 22.9 | 45.7 |  |
+| absence-daily | 20.4 | 7.6 | 7.9 | 6.3 |  |
+| teachers-list | 54.2 | 30.5 | 32.0 | 70.9 |  |
+
+Note: this pass runs before the navigation-stage pass, so the view types are BAML-warm there.
+The one-time cold view cost therefore shows up in this table, not in `T_layout` below.
+
+## Isolated navigation stages (single offscreen 1280x800 window, shell-like implicit DataTemplates)
+
+Per iteration: `T_vm` = registered factory (DI + VM ctor); `T_layout` = set Content + `UpdateLayout()`
++ dispatcher idle (includes template instantiation, layout, and any view-Loaded work); `T_activate` =
+`((IPageActivation)vm).ActivateAsync()` until the task completes; `T_settle` = dispatcher idle after
+activation (data-bound re-layout); `total` = all stages including the previous page's Dispose.
+The shell executes activation after navigation; here it is measured sequentially, which is close but
+not identical to production interleaving.
+
+### First navigation (iteration 0)
+
+| page | T_vm | T_disposePrev | T_layout | T_activate | T_actSync | T_settle | total | max UI stall | EF opens |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| index | 8.1 | 0.0 | 159.8 | 2203.6 | 712.7 | 112.1 | 2485.7 | 719.1 | 3 |
+| students-list | 7.9 | 0.2 | 213.7 | 869.4 | 7.1 | 292.7 | 1384.1 | 283.5 | 5 |
+| students-register | 2.2 | 0.4 | 147.5 | 0.0 | 0.0 | 0.1 | 150.9 | 142.5 | 0 |
+| students-status | 9.7 | 0.0 | 96.2 | 0.0 | 0.0 | 0.1 | 106.7 | 82.3 | 0 |
+| students-movement | 0.6 | 0.0 | 113.1 | 0.0 | 0.0 | 0.0 | 113.8 | 94.5 | 0 |
+| students-files | 0.5 | 0.0 | 44.3 | 0.0 | 0.0 | 0.1 | 45.5 | 38.8 | 0 |
+| student-profile-prototype | 13.5 | 0.0 | 155.9 | 6163.9 | 6163.9 | 57.4 | 6392.0 | 6197.5 | 12 |
+| settings-school | 0.7 | 0.0 | 75.1 | 10.4 | 10.4 | 11.6 | 97.9 | 53.8 | 1 |
+| settings-imports | 33.6 | 0.0 | 269.7 | 3725.4 | 3725.4 | 4.9 | 4034.4 | 3707.5 | 10 |
+| settings-users | 1.4 | 0.2 | 56.1 | 0.0 | 0.0 | 0.1 | 58.0 | 48.4 | 0 |
+| settings-defaults | 2.6 | 0.0 | 107.4 | 7803.1 | 7803.1 | 103.5 | 8016.8 | 7863.5 | 25 |
+| absence-daily | 5.3 | 0.2 | 104.5 | 2290.6 | 2290.6 | 186.3 | 2587.9 | 2445.9 | 4 |
+| teachers-list | 10.0 | 0.0 | 146.3 | 1472.6 | 7.0 | 3.2 | 1632.2 | 770.9 | 4 |
+
+### Iteration 1
+
+| page | T_vm | T_disposePrev | T_layout | T_activate | T_actSync | T_settle | total | max UI stall | EF opens |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| index | 0.7 | 1.0 | 32.4 | 728.3 | 1.1 | 35.7 | 798.3 | 25.3 | 3 |
+| students-list | 1.1 | 0.0 | 49.5 | 808.6 | 2.2 | 85.9 | 945.2 | 63.5 | 5 |
+| students-register | 0.4 | 0.0 | 72.1 | 0.0 | 0.0 | 0.0 | 72.7 | 60.3 | 0 |
+| students-status | 0.7 | 0.0 | 46.7 | 0.0 | 0.0 | 0.0 | 47.8 | 27.7 | 0 |
+| students-movement | 0.4 | 0.0 | 45.1 | 0.0 | 0.0 | 0.0 | 45.9 | 33.3 | 0 |
+| students-files | 0.3 | 0.0 | 21.1 | 0.0 | 0.0 | 0.1 | 21.7 | 15.2 | 0 |
+| student-profile-prototype | 1.6 | 0.0 | 83.6 | 3348.1 | 3348.1 | 20.9 | 3454.6 | 3346.6 | 12 |
+| settings-school | 0.5 | 0.0 | 36.7 | 2.0 | 2.0 | 6.1 | 72.3 | 56.3 | 1 |
+| settings-imports | 6.1 | 0.0 | 155.8 | 2010.4 | 2010.4 | 4.0 | 2176.9 | 1995.2 | 10 |
+| settings-users | 0.8 | 0.0 | 36.1 | 0.0 | 0.0 | 0.0 | 37.1 | 16.9 | 0 |
+| settings-defaults | 0.4 | 0.0 | 63.3 | 6431.6 | 6431.6 | 93.8 | 6589.2 | 6510.5 | 25 |
+| absence-daily | 0.7 | 0.0 | 64.5 | 1915.7 | 1915.7 | 144.2 | 2125.2 | 2029.1 | 4 |
+| teachers-list | 1.9 | 0.0 | 111.6 | 1342.8 | 1.3 | 4.3 | 1460.7 | 652.6 | 4 |
+
+### Iteration 2
+
+| page | T_vm | T_disposePrev | T_layout | T_activate | T_actSync | T_settle | total | max UI stall | EF opens |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| index | 0.8 | 0.1 | 35.6 | 727.3 | 1.5 | 33.9 | 797.9 | 29.6 | 3 |
+| students-list | 1.5 | 0.0 | 55.4 | 693.6 | 1.5 | 98.8 | 849.4 | 87.5 | 5 |
+| students-register | 0.1 | 0.0 | 67.6 | 0.0 | 0.0 | 0.1 | 68.5 | 43.1 | 0 |
+| students-status | 0.0 | 0.0 | 47.7 | 0.0 | 0.0 | 0.1 | 48.0 | 33.8 | 0 |
+| students-movement | 0.0 | 0.0 | 44.5 | 0.0 | 0.0 | 0.1 | 44.7 | 36.9 | 0 |
+| students-files | 0.0 | 0.0 | 22.0 | 0.0 | 0.0 | 0.1 | 22.3 | 17.3 | 0 |
+| student-profile-prototype | 1.8 | 0.0 | 72.8 | 3166.7 | 3166.7 | 61.1 | 3302.7 | 3178.5 | 12 |
+| settings-school | 0.0 | 0.0 | 62.5 | 2.8 | 2.8 | 6.2 | 71.7 | 43.7 | 1 |
+| settings-imports | 7.8 | 0.0 | 137.2 | 1925.0 | 1925.0 | 3.7 | 2133.2 | 1915.9 | 10 |
+| settings-users | 0.6 | 0.0 | 45.9 | 0.0 | 0.0 | 0.1 | 46.7 | 25.0 | 0 |
+| settings-defaults | 0.0 | 0.0 | 46.9 | 6282.1 | 6282.1 | 87.1 | 6416.6 | 6347.8 | 25 |
+| absence-daily | 0.1 | 0.0 | 84.9 | 1952.7 | 1952.7 | 187.3 | 2225.3 | 2093.0 | 4 |
+| teachers-list | 5.1 | 0.0 | 94.0 | 1269.1 | 0.9 | 2.8 | 1371.2 | 621.7 | 4 |
+
+### Warm navigation — mean of iterations 1..N per page
+
+| page | T_vm | T_layout | T_activate | T_actSync | T_settle | total | max UI stall | EF opens | activation |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| index | 0.8 | 34.0 | 727.8 | 1.3 | 34.8 | 798.1 | 29.6 | 3.0 | IPageActivation |
+| students-list | 1.3 | 52.4 | 751.1 | 1.8 | 92.3 | 897.3 | 87.5 | 5.0 | IPageActivation |
+| students-register | 0.2 | 69.9 | 0.0 | 0.0 | 0.1 | 70.6 | 60.3 | 0.0 | none (view only) |
+| students-status | 0.4 | 47.2 | 0.0 | 0.0 | 0.0 | 47.9 | 33.8 | 0.0 | none (view only) |
+| students-movement | 0.2 | 44.8 | 0.0 | 0.0 | 0.1 | 45.3 | 36.9 | 0.0 | none (view only) |
+| students-files | 0.2 | 21.6 | 0.0 | 0.0 | 0.1 | 22.0 | 17.3 | 0.0 | none (view only) |
+| student-profile-prototype | 1.7 | 78.2 | 3257.4 | 3257.4 | 41.0 | 3378.6 | 3346.6 | 12.0 | IPageActivation |
+| settings-school | 0.3 | 49.6 | 2.4 | 2.4 | 6.2 | 72.0 | 56.3 | 1.0 | IPageActivation |
+| settings-imports | 7.0 | 146.5 | 1967.7 | 1967.7 | 3.9 | 2155.0 | 1995.2 | 10.0 | IPageActivation |
+| settings-users | 0.7 | 41.0 | 0.0 | 0.0 | 0.0 | 41.9 | 25.0 | 0.0 | none (view only) |
+| settings-defaults | 0.2 | 55.1 | 6356.9 | 6356.9 | 90.4 | 6502.9 | 6510.5 | 25.0 | IPageActivation |
+| absence-daily | 0.4 | 74.7 | 1934.2 | 1934.2 | 165.8 | 2175.3 | 2093.0 | 4.0 | IPageActivation |
+| teachers-list | 3.5 | 102.8 | 1305.9 | 1.1 | 3.5 | 1416.0 | 652.6 | 4.0 | IPageActivation |
+
+Legend: `T_disposePrev` is the production `NavigationService` behaviour of disposing the replaced
+page synchronously inside the next navigation, so production adds it to that navigation's freeze.
+
+## Cached view/VM swap (KeepAlive page-cache simulation)
+
+Every page was built once (VM + view + activation) and its view instance kept alive; then
+navigations swap directly between those cached view instances (no BAML parse, no VM ctor,
+no data load). Compare with the warm uncached total above: this is the ceiling of a
+"cache pages/views" fix.
+
+| page | uncached warm total ms | uncached warm max stall ms | cached swap mean ms | cached swap max stall ms | speed-up |
+|---|---:|---:|---:|---:|---:|
+| index | 798.1 | 29.6 | 11.0 | 5.3 | 72.8x |
+| students-list | 897.3 | 87.5 | 10.1 | 7.3 | 88.8x |
+| students-register | 70.6 | 60.3 | 14.0 | 11.7 | 5.0x |
+| students-status | 47.9 | 33.8 | 12.4 | 4.1 | 3.9x |
+| students-movement | 45.3 | 36.9 | 18.3 | 6.5 | 2.5x |
+| students-files | 22.0 | 17.3 | 8.1 | 0.0 | 2.7x |
+| student-profile-prototype | 3378.6 | 3346.6 | 10.3 | 3.8 | 329.2x |
+| settings-school | 72.0 | 56.3 | 16.1 | 15.4 | 4.5x |
+| settings-imports | 2155.0 | 1995.2 | 16.6 | 14.6 | 129.7x |
+| settings-users | 41.9 | 25.0 | 14.0 | 7.9 | 3.0x |
+| settings-defaults | 6502.9 | 6510.5 | 11.1 | 0.1 | 588.2x |
+| absence-daily | 2175.3 | 2093.0 | 13.5 | 14.6 | 160.9x |
+| teachers-list | 1416.0 | 652.6 | 15.9 | 8.4 | 88.8x |
+
+## End-to-end through the real ShellWindow + ShellViewModel
+
+Constructed exactly like `App.OnStartup` (page factories registered on `INavigationService`,
+`ShellViewModel` with session/cycles/lifecycle, `DestinationSwitchBridge.Attach`, real `ShellWindow`).
+`executeCall` = time the `NavigateCommand.Execute(pageId)` call itself keeps the UI thread busy
+(dirty guard + factory + Content swap + activation synchronous prefix); this is the sharpest
+"window frozen" number. `viewLoaded` = first layout cycle in which the page view exists and IsLoaded.
+`activationDone` = `ActivatePageCommand` completed. `total` = through the post-navigation settle.
+
+### Shell warm-up navigation (before the measured loop)
+
+| page | executeCall ms | viewLoaded ms | activationDone ms | total ms | max UI stall ms | EF opens | error |
+|---|---:|---:|---:|---:|---:|---:|---|
+| index | 679.1 | 679.2 | 1993.3 | 2024.8 | 681.5 | 3 |  |
+| students-list | 2.4 | 71.7 | 852.3 | 852.6 | 67.0 | 5 |  |
+| students-register | 0.5 | 64.3 | 64.4 | 65.0 | 49.0 | 0 |  |
+| students-status | 0.6 | 48.2 | 48.2 | 48.5 | 32.9 | 0 |  |
+| students-movement | 0.5 | 39.9 | 39.9 | 40.3 | 32.5 | 0 |  |
+| students-files | 0.3 | 19.4 | 19.4 | 20.1 | 12.8 | 0 |  |
+| student-profile-prototype | 48.6 | 134.2 | 134.2 | 135.4 | 109.4 | 2 |  |
+| settings-school | 1.6 | 43.1 | 43.1 | 43.4 | 40.5 | 1 |  |
+| settings-imports | 3845.8 | 3973.2 | 3973.2 | 3973.9 | 3967.2 | 10 |  |
+| settings-users | 0.3 | 32.7 | 32.7 | 33.6 | 14.8 | 0 |  |
+| settings-defaults | 6137.9 | 6279.4 | 6279.4 | 6280.0 | 6264.1 | 25 |  |
+| absence-daily | 1998.6 | 2404.2 | 2404.2 | 2406.0 | 2393.1 | 4 |  |
+| teachers-list | 2.7 | 202.6 | 1722.5 | 1722.5 | 720.6 | 4 |  |
+
+### First shell navigation (iteration 0)
+
+| page | executeCall ms | viewLoaded ms | activationDone ms | total ms | max UI stall ms | EF opens | error |
+|---|---:|---:|---:|---:|---:|---:|---|
+| index | 1.6 | 54.4 | 777.2 | 777.8 | 52.1 | 3 |  |
+| students-list | 1.9 | 92.6 | 929.6 | 929.7 | 75.9 | 5 |  |
+| students-register | 0.4 | 92.6 | 92.6 | 93.5 | 71.1 | 0 |  |
+| students-status | 0.4 | 43.2 | 43.2 | 43.8 | 21.3 | 0 |  |
+| students-movement | 0.3 | 41.3 | 41.3 | 41.8 | 22.4 | 0 |  |
+| students-files | 0.3 | 23.7 | 23.7 | 24.3 | 4.5 | 0 |  |
+| student-profile-prototype | 43.8 | 144.7 | 144.7 | 145.4 | 121.4 | 2 |  |
+| settings-school | 1.6 | 60.8 | 60.8 | 61.2 | 49.8 | 1 |  |
+| settings-imports | 3440.2 | 3563.6 | 3563.6 | 3564.4 | 3545.7 | 10 |  |
+| settings-users | 0.4 | 34.1 | 34.1 | 34.9 | 32.0 | 0 |  |
+| settings-defaults | 6572.3 | 6704.8 | 6704.8 | 6705.5 | 6682.6 | 25 |  |
+| absence-daily | 1923.1 | 2198.5 | 2198.5 | 2200.1 | 2191.9 | 4 |  |
+| teachers-list | 1.3 | 122.5 | 1225.7 | 1225.8 | 586.9 | 4 |  |
+
+### Shell iteration 1
+
+| page | executeCall ms | viewLoaded ms | activationDone ms | total ms | max UI stall ms | EF opens | error |
+|---|---:|---:|---:|---:|---:|---:|---|
+| index | 1.3 | 31.6 | 668.4 | 668.4 | 24.9 | 3 |  |
+| students-list | 1.9 | 71.7 | 831.8 | 831.9 | 66.8 | 5 |  |
+| students-register | 0.3 | 57.1 | 57.1 | 57.8 | 49.8 | 0 |  |
+| students-status | 0.3 | 82.9 | 82.9 | 83.6 | 73.3 | 0 |  |
+| students-movement | 0.3 | 46.5 | 46.5 | 46.9 | 37.7 | 0 |  |
+| students-files | 0.2 | 19.6 | 19.6 | 20.0 | 17.4 | 0 |  |
+| student-profile-prototype | 38.4 | 106.3 | 106.4 | 107.0 | 88.2 | 2 |  |
+| settings-school | 1.6 | 53.9 | 53.9 | 54.2 | 53.1 | 1 |  |
+| settings-imports | 3174.9 | 3304.3 | 3304.3 | 3305.2 | 3270.9 | 10 |  |
+| settings-users | 0.3 | 37.7 | 37.7 | 38.6 | 36.1 | 0 |  |
+| settings-defaults | 6316.2 | 6451.7 | 6451.7 | 6452.8 | 6417.0 | 25 |  |
+| absence-daily | 1889.3 | 2135.5 | 2135.5 | 2136.6 | 2108.8 | 4 |  |
+| teachers-list | 1.4 | 99.2 | 1277.3 | 1277.3 | 603.4 | 4 |  |
+
+### Shell iteration 2
+
+| page | executeCall ms | viewLoaded ms | activationDone ms | total ms | max UI stall ms | EF opens | error |
+|---|---:|---:|---:|---:|---:|---:|---|
+| index | 1.1 | 56.6 | 697.0 | 697.1 | 29.3 | 3 |  |
+| students-list | 13.8 | 60.7 | 790.0 | 790.2 | 89.3 | 5 |  |
+| students-register | 0.3 | 54.3 | 54.3 | 55.9 | 35.6 | 0 |  |
+| students-status | 0.3 | 42.6 | 42.6 | 43.3 | 41.0 | 0 |  |
+| students-movement | 0.4 | 54.2 | 54.2 | 54.8 | 29.7 | 0 |  |
+| students-files | 0.3 | 20.8 | 20.8 | 21.7 | 10.5 | 0 |  |
+| student-profile-prototype | 29.9 | 160.1 | 160.1 | 160.7 | 113.4 | 2 |  |
+| settings-school | 1.2 | 39.5 | 39.5 | 39.9 | 9.3 | 1 |  |
+| settings-imports | 3064.6 | 3178.3 | 3178.3 | 3179.8 | 3154.8 | 10 |  |
+| settings-users | 0.3 | 32.8 | 32.8 | 33.3 | 28.9 | 0 |  |
+| settings-defaults | 6354.3 | 6481.1 | 6481.1 | 6482.0 | 6439.5 | 25 |  |
+| absence-daily | 1875.5 | 2102.6 | 2102.6 | 2104.1 | 2098.7 | 4 |  |
+| teachers-list | 1.2 | 128.4 | 1296.4 | 1296.4 | 636.2 | 4 |  |
+
+## Interpretation — top cost sources
+
+Warm per-navigation means across all measured pages (ms):
+
+| stage | mean ms | share of warm total |
+|---|---:|---:|
+| T_vm (factory + ctor) | 1.3 | 0% |
+| T_disposePrev | 0.1 | 0% |
+| T_layout (view + layout) | 62.9 | 5% |
+| T_activate (page load total) | 1254.1 | 93% |
+|   of which T_activateSync (blocks UI before first yield) | 1040.2 | 77% |
+| T_settle (data re-layout) | 33.7 | 2% |
+| **warm total** | **1355.6** | 100% |
+
+Top 3 sources, ranked by measured share of the warm navigation:
+
+1. **T_activate avg 1254.1 ms** (worst `settings-defaults` 6431.6 ms); 1040.2 ms of it is the synchronous prefix of the `ActivateAsync()` call itself, i.e. UI-thread block before the page's first yield. Pages doing DB work directly on the dispatcher thread pay the full query here; pages that wrap the query in `Task.Run` (students-list, index) hide most of it.
+2. **T_layout avg 62.9 ms** (worst `settings-imports` 155.8 ms) — WPF builds the page view (BAML), applies implicit DataTemplate and styles, measures/arranges the whole page. First iteration averages 130.0 ms; cold one-time view construction averages 73.3 ms (isolated pass).
+3. **T_settle avg 33.7 ms** — the second layout pass after the data arrives (items controls realize rows, bindings evaluate). This is also UI-blocking and is easy to miss when only `ActivateAsync` wall time is measured.
+
+Fixed DB cost per navigation:
+
+- Warm navigations open a mean of **4.92 EF connection(s)** (logical opens; the
+  `SqlitePragmaInterceptor` runs the SQLCipher key path on each of them).
+- A pooled logical open costs **0.4 ms**; a new physical encrypted handle
+  costs **650.7 ms** (PBKDF2). The measured per-navigation DB tax is therefore
+  ~**2.1 ms** from connection opens, not ~3203.2 ms.
+  If pooling were defeated per operation (each navigation creating fresh physical handles), the same
+  page work would cost hundreds of ms of KDF per navigation — see the physical-open row and the
+  per-iteration traces for whether that is happening.
+
+Worst warm page by isolated total: `settings-defaults` 6589.2 ms (vm 0.4, layout 63.3, activate 6431.6, settle 93.8, 25 EF opens).
+
+## Validity caveats
+
+- **Harness, not the shipped exe**: same WIP working-tree sources and the exact production DI container,
+  but built from a copy of the tree under `.scratch/navperf/harness/build/repo` (the sandbox denies
+  writes inside `dotnet/**`; only IntermediateOutputPath differs, sources are byte-identical).
+- **Synthetic data**: ~2,000 students + files/absences/movements. Relative costs are representative,
+  absolute view/layout times vary with window size, DPI, fonts and theme state.
+- **Offscreen windows**: both the stage window and the ShellWindow are 1280x800 and positioned off
+  screen, so WPF does full layout/render but no compositor/present cost is attributed to DWM.
+- **Stage order**: view-construction pass runs before the navigation pass, so navigation `T_layout` is
+  BAML-warm; the one-time cold cost is reported separately in the view table.
+- **Activation ordering**: the shell starts activation from the `Navigated` event while layout is still
+  pending; the isolated pass measures layout then activation sequentially. The end-to-end table is the
+  authoritative interleaving.
+- **Profile page**: `student-profile-prototype` is measured with a `StudentProfileRequest` for the first
+  seeded student (the isolated pass); the shell path uses no parameter, like a plain sidebar click.
+- **First shell iteration** for `index` follows the warm-up `NavigateHomeAsync`, so it is a second
+  navigation to that page; the per-page deltas elsewhere are first-vs-subsequent.
+- **No production source, test or solution file was modified.**
+
+
+
+[23:19:30.029] results written to D:\Projects\dotnetschool\.scratch\navperf\harness\results-debug.md (json: D:\Projects\dotnetschool\.scratch\navperf\harness\results-debug.json)
+[23:19:30.032] NavPerf exit 0

@@ -9,6 +9,9 @@ using Pencil2.Application.Students;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
 using Pencil2.Domain.Students;
+using Serilog;
+using Serilog.Core;
+using Serilog.Events;
 using Xunit;
 
 namespace Pencil2.App.Tests;
@@ -19,11 +22,33 @@ public sealed class AppSessionTests
     {
         public SchoolIdentity Current { get; set; } = SchoolIdentity.Defaults;
         public int SaveCalls { get; private set; }
+        public bool ThrowOnGet { get; set; }
+        public Func<CancellationToken, Task<SchoolIdentity>>? ReadOverride { get; set; }
+        public Func<SchoolIdentity, CancellationToken, Task>? SaveOverride { get; set; }
 
-        public Task<SchoolIdentity> GetAsync(CancellationToken ct = default) => Task.FromResult(Current);
+        public Task<SchoolIdentity> GetAsync(CancellationToken ct = default)
+        {
+            if (ThrowOnGet)
+            {
+                throw new InvalidOperationException("Store read failure");
+            }
+
+            if (ReadOverride is not null)
+            {
+                return ReadOverride(ct);
+            }
+
+            return Task.FromResult(Current);
+        }
+
 
         public Task SaveAsync(SchoolIdentity identity, CancellationToken ct = default)
         {
+            if (SaveOverride is not null)
+            {
+                return SaveOverride(identity, ct);
+            }
+
             Current = identity;
             SaveCalls++;
             return Task.CompletedTask;
@@ -85,6 +110,12 @@ public sealed class AppSessionTests
         public SettableTimeProvider(DateTimeOffset now) => _now = now;
         public override DateTimeOffset GetUtcNow() => _now;
         public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
+
+    private sealed class CollectingSink : ILogEventSink
+    {
+        public List<LogEvent> Events { get; } = new();
+        public void Emit(LogEvent logEvent) => Events.Add(logEvent);
     }
 
     [Fact]
@@ -220,6 +251,77 @@ public sealed class AppSessionTests
     }
 
     [Fact]
+    public async Task InFlightStoreReadCannotOverwriteSessionYearSwitch()
+    {
+        SessionContext session = new();
+        session.SignIn(new SessionUser(2, "teacher", "teacher@school.test", "teacher"));
+        FakeSchoolIdentityStore store = new()
+        {
+            Current = SchoolIdentity.Defaults with { SchoolYear = "2025/2026" }
+        };
+        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), () => store);
+        ISchoolYearProvider provider = appSession;
+        await appSession.InitializeAfterLoginAsync();
+
+        TaskCompletionSource started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<SchoolIdentity> read = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        store.ReadOverride = _ =>
+        {
+            started.TrySetResult();
+            return read.Task;
+        };
+        Task<string?> pending = provider.GetActiveAsync();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await provider.SetActiveAsync("2024/2025");
+        read.SetResult(store.Current with { SchoolYear = "2023/2024" });
+
+        Assert.Equal("2024/2025", await pending.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal("2024/2025", appSession.ActiveSchoolYear);
+    }
+
+    [Fact]
+    public async Task ReadStartedDuringAdminSaveCannotRevertCompletedSwitch()
+    {
+        SessionContext session = new();
+        session.SignIn(new SessionUser(1, "admin", "admin@school.test", "admin"));
+        FakeSchoolIdentityStore store = new()
+        {
+            Current = SchoolIdentity.Defaults with { SchoolYear = "2025/2026" }
+        };
+        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), () => store);
+        ISchoolYearProvider provider = appSession;
+        await appSession.InitializeAfterLoginAsync();
+
+        TaskCompletionSource saveStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource finishSave = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        SchoolIdentity previousIdentity = store.Current;
+        store.SaveOverride = async (identity, _) =>
+        {
+            saveStarted.TrySetResult();
+            await finishSave.Task;
+            store.Current = identity;
+        };
+        Task switching = provider.SetActiveAsync("2024/2025");
+        await saveStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        TaskCompletionSource readStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<SchoolIdentity> finishRead = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        store.ReadOverride = _ =>
+        {
+            readStarted.TrySetResult();
+            return finishRead.Task;
+        };
+        Task<string?> pending = provider.GetActiveAsync();
+        await readStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        finishSave.SetResult();
+        await switching.WaitAsync(TimeSpan.FromSeconds(10));
+        finishRead.SetResult(previousIdentity);
+
+        Assert.Equal("2024/2025", await pending.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal("2024/2025", appSession.ActiveSchoolYear);
+    }
+
+    [Fact]
     public async Task SetActiveSchoolYearFiresActiveYearChangedEvent()
     {
         SessionContext session = new();
@@ -310,6 +412,47 @@ public sealed class AppSessionTests
         string? active = await provider.GetActiveAsync();
         Assert.Equal("2027/2028", active);
         Assert.Equal("2027/2028", appSession.ActiveSchoolYear);
+    }
+
+    [Fact]
+    public async Task GetActiveSchoolYearLogsWarningWhenIdentityStoreFails()
+    {
+        var collectingSink = new CollectingSink();
+        var prevLogger = Log.Logger;
+        Log.Logger = new LoggerConfiguration()
+            .MinimumLevel.Verbose()
+            .WriteTo.Sink(collectingSink)
+            .CreateLogger();
+
+        try
+        {
+            SessionContext session = new();
+            session.SignIn(new SessionUser(1, "admin", "admin@school.test", "admin"));
+
+            FakeSchoolIdentityStore store = new()
+            {
+                Current = SchoolIdentity.Defaults with { SchoolYear = "2024/2025" }
+            };
+
+            AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), () => store);
+            await appSession.InitializeAfterLoginAsync();
+            Assert.Equal("2024/2025", appSession.ActiveSchoolYear);
+
+            store.ThrowOnGet = true;
+
+            ISchoolYearProvider provider = appSession;
+            string? active = await provider.GetActiveAsync();
+
+            Assert.Equal("2024/2025", active);
+            LogEvent warningEvent = Assert.Single(collectingSink.Events, e => e.Level == LogEventLevel.Warning);
+            Assert.Contains("Failed to read identity store", warningEvent.MessageTemplate.Text, StringComparison.Ordinal);
+            Assert.NotNull(warningEvent.Exception);
+            Assert.IsType<InvalidOperationException>(warningEvent.Exception);
+        }
+        finally
+        {
+            Log.Logger = prevLogger;
+        }
     }
 
     [Fact]

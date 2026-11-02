@@ -7,6 +7,7 @@ using Pencil2.App.Tests.TestSupport;
 using Pencil2.Application.Auth;
 using Pencil2.Application.SettingsMin;
 using Pencil2.UI.Theming;
+using System.Windows.Threading;
 using Xunit;
 
 namespace Pencil2.App.Tests;
@@ -79,6 +80,7 @@ public sealed class ShellViewModelTests
             _navigate = navigate;
 
         public List<string> NavigatedPages { get; } = [];
+        public object? LastParameter { get; private set; }
         public string? CurrentPageId { get; private set; }
         public object? CurrentViewModel { get; private set; }
         public IReadOnlyCollection<string> RegisteredPageIds { get; } = [];
@@ -87,6 +89,7 @@ public sealed class ShellViewModelTests
         public event EventHandler<string>? Navigated;
 
         public void RegisterFactory(string pageId, Func<object> viewModelFactory) { }
+        public void SetCurrentViewModel(object viewModel) => CurrentViewModel = viewModel;
 
         public Task<bool> CanLeaveAsync(CancellationToken ct = default)
         {
@@ -108,6 +111,35 @@ public sealed class ShellViewModelTests
             Navigated?.Invoke(this, pageId);
             return true;
         }
+
+        public Task<bool> NavigateAsync(string pageId, object? parameter, CancellationToken ct = default)
+        {
+            LastParameter = parameter;
+            return NavigateAsync(pageId, ct);
+        }
+    }
+
+    private sealed class ParameterPage(object parameter) : INavigationTarget
+    {
+        public object? NavigationParameter { get; private set; } = parameter;
+        public void SetNavigationParameter(object? value) => NavigationParameter = value;
+    }
+
+    [Fact]
+    public async Task SwitchingCyclePreservesStudentNavigationParameter()
+    {
+        ResxLocalizer localizer = new();
+        TrackingNavigationService navigation = new();
+        TrackingCycleProvider cycles = new();
+        TrackingSchoolYearProvider years = new();
+        ShellViewModel vm = NewShell(new PageRegistry(), navigation, new WpfMessageService(localizer), localizer, cycles, years);
+        await vm.LoadCyclesAsync();
+        await vm.LoadSchoolYearsAsync();
+        await vm.NavigateCommand.ExecuteAsync("students-list");
+        var request = new Pencil2.App.StudentProfile.StudentProfileRequest("M42");
+        navigation.SetCurrentViewModel(new ParameterPage(request));
+        await vm.SwitchCycleAsync("secondary_qualifiant");
+        Assert.Same(request, navigation.LastParameter);
     }
 
     [Fact]
@@ -559,6 +591,84 @@ public sealed class ShellViewModelTests
         Assert.NotNull(navigation.CurrentViewModel);
         Assert.Same(navigation.CurrentViewModel, vm.CurrentContent);
         Assert.Equal("students-list", vm.CurrentPageId);
+    }
+
+    [Fact]
+    public async Task NavigationReturnsAndRenderPriorityRunsBeforeSynchronousActivation()
+    {
+        await WpfTestApp.Run(async () =>
+        {
+            ResxLocalizer localizer = new();
+            WpfMessageService messages = new(localizer);
+            NavigationService navigation = new(messages, localizer);
+            List<string> order = [];
+            var page = new RecordingActivationPage(() => order.Add("activate"));
+            navigation.RegisterFactory("first", () => page);
+            using ShellViewModel vm = NewShell(new PageRegistry(), navigation, messages, localizer);
+
+            Task navigationTask = vm.NavigateCommand.ExecuteAsync("first");
+            Assert.True(navigationTask.IsCompletedSuccessfully);
+            Assert.Same(page, vm.CurrentContent);
+            Assert.Empty(order);
+
+            _ = Dispatcher.CurrentDispatcher.BeginInvoke(
+                DispatcherPriority.Render, new Action(() => order.Add("render")));
+            await vm.ActivatePageCommand.ExecutionTask!.WaitAsync(TimeSpan.FromSeconds(10));
+
+            Assert.Equal(["render", "activate"], order);
+        });
+    }
+
+    [Fact]
+    public async Task SupersededQueuedActivationNeverStarts()
+    {
+        await WpfTestApp.Run(async () =>
+        {
+            ResxLocalizer localizer = new();
+            WpfMessageService messages = new(localizer);
+            NavigationService navigation = new(messages, localizer);
+            List<string> activations = [];
+            navigation.RegisterFactory("first", () => new RecordingActivationPage(() => activations.Add("first")));
+            navigation.RegisterFactory("second", () => new RecordingActivationPage(() => activations.Add("second")));
+            using ShellViewModel vm = NewShell(new PageRegistry(), navigation, messages, localizer);
+
+            await vm.NavigateCommand.ExecuteAsync("first");
+            Task firstActivation = vm.ActivatePageCommand.ExecutionTask!;
+            await vm.NavigateCommand.ExecuteAsync("second");
+            Task secondActivation = vm.ActivatePageCommand.ExecutionTask!;
+
+            await Task.WhenAll(firstActivation, secondActivation).WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(["second"], activations);
+        });
+    }
+
+    private sealed class RecordingActivationPage(Action activate) : IPageActivation
+    {
+        public Task ActivateAsync(CancellationToken ct = default)
+        {
+            activate();
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task OneActivationFailureRaisesOneToast()
+    {
+        ResxLocalizer localizer = new();
+        WpfMessageService messages = new(localizer);
+        NavigationService navigation = new(messages, localizer);
+        navigation.RegisterFactory("first", () => new FailingActivationPage());
+        using ShellViewModel vm = NewShell(new PageRegistry(), navigation, messages, localizer);
+        List<(string Message, MessageSeverity Severity)> toasts = [];
+        messages.ToastRaised += (_, toast) => toasts.Add(toast);
+        await vm.NavigateCommand.ExecuteAsync("first");
+        await WaitUntilIdleAsync(vm);
+        Assert.Single(toasts);
+    }
+
+    private sealed class FailingActivationPage : IPageActivation
+    {
+        public Task ActivateAsync(CancellationToken ct = default) => Task.FromException(new InvalidOperationException("activation failure"));
     }
 
     [Fact]

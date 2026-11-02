@@ -13,6 +13,9 @@ public interface IBackupService
     /// <summary>Creates an encrypted backup + manifest, rotates old ones. Safe to call on exit.</summary>
     Task<BackupManifest> CreateBackupAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>Creates an encrypted backup with reason + manifest, rotates old ones.</summary>
+    Task<BackupManifest> CreateBackupAsync(BackupReason reason, CancellationToken cancellationToken = default);
+
     /// <summary>Validates key, manifest hash, integrity_check and schema version. Never mutates.</summary>
     Task<BackupValidationResult> ValidateBackupAsync(string backupPath, CancellationToken cancellationToken = default);
 
@@ -20,4 +23,7 @@ public interface IBackupService
     Task RestoreBackupAsync(string backupPath, CancellationToken cancellationToken = default);
 
     IReadOnlyList<BackupManifest> ListBackups();
+
+    /// <summary>Sweeps leftover .restore-* staging files from an interrupted restore.</summary>
+    void SweepStaleRestoreStaging();
 }

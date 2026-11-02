@@ -89,6 +89,28 @@ public sealed class NavigationGuardTests
     }
 
     [Fact]
+    public async Task BackAsksBeforeLeavingDirtyPage()
+    {
+        FakeMessages messages = new() { ConfirmAnswer = false };
+        NavigationService navigation = new(messages, new ResxLocalizer());
+        navigation.RegisterFactory("previous", () => new object());
+        navigation.RegisterFactory("profile", () => new DirtyPage());
+        Assert.False(navigation.CanGoBack);
+        await navigation.NavigateAsync("previous");
+        Assert.False(navigation.CanGoBack);
+        await navigation.NavigateAsync("profile");
+        Assert.True(navigation.CanGoBack);
+
+        Assert.False(await navigation.GoBackAsync());
+        Assert.Equal("profile", navigation.CurrentPageId);
+        Assert.Equal(1, messages.ConfirmCalls);
+        messages.ConfirmAnswer = true;
+        Assert.True(await navigation.GoBackAsync());
+        Assert.Equal("previous", navigation.CurrentPageId);
+        Assert.Equal(2, messages.ConfirmCalls);
+    }
+
+    [Fact]
     public async Task DirtyPageCanLeaveAsksForConfirmationAndDecliningStaysPut()
     {
         FakeMessages messages = new();

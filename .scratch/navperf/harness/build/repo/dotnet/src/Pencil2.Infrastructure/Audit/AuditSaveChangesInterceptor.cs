@@ -1,0 +1,438 @@
+// F15: writes audit_log rows inside the same transaction + enforces soft delete.
+// - EntityState.Deleted on ISoftDeletable is converted to a DeletedAt update (never a SQL DELETE).
+// - Only IAudited entities (core tables) get audit rows; AuditLogEntry itself is skipped.
+// - Optional per-operation reason via WithReason (AsyncLocal, e.g. restore/import flows).
+// - Task 6: the interceptor owns the write transaction and saves twice. The first
+//   save inserts/updates entities; audit rows are built afterwards so a Created
+//   row receives the real generated key instead of EF's temporary value. A
+//   failure in the second save rolls the first one back.
+
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Storage;
+using Pencil2.Domain.Common;
+
+namespace Pencil2.Infrastructure.Audit;
+
+public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
+{
+    /// <summary>Guard for the two nested SaveChanges calls made by this interceptor.</summary>
+    private static readonly AsyncLocal<bool> SavingWithAudit = new();
+
+    private static readonly AsyncLocal<string?> AmbientReason = new();
+
+    private readonly TimeProvider _clock;
+    private readonly ICurrentUser _currentUser;
+
+    public AuditSaveChangesInterceptor(TimeProvider clock, ICurrentUser currentUser)
+    {
+        _clock = clock;
+        _currentUser = currentUser;
+    }
+
+    public static IDisposable WithReason(string? reason)
+    {
+        string? previous = AmbientReason.Value;
+        AmbientReason.Value = reason;
+        return new RestoreOnDispose(previous);
+    }
+
+    public override InterceptionResult<int> SavingChanges(
+        DbContextEventData eventData,
+        InterceptionResult<int> result)
+    {
+        if (eventData.Context is null || SavingWithAudit.Value)
+        {
+            return base.SavingChanges(eventData, result);
+        }
+
+        List<AuditPlan> plans = Capture(eventData.Context);
+        if (plans.Count == 0)
+        {
+            return base.SavingChanges(eventData, result);
+        }
+
+        int written = SaveWithAudit(eventData.Context, plans);
+        return InterceptionResult<int>.SuppressWithResult(written);
+    }
+
+    public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+        DbContextEventData eventData,
+        InterceptionResult<int> result,
+        CancellationToken cancellationToken = default)
+    {
+        if (eventData.Context is null || SavingWithAudit.Value)
+        {
+            return await base.SavingChangesAsync(eventData, result, cancellationToken).ConfigureAwait(false);
+        }
+
+        List<AuditPlan> plans = Capture(eventData.Context);
+        if (plans.Count == 0)
+        {
+            return await base.SavingChangesAsync(eventData, result, cancellationToken).ConfigureAwait(false);
+        }
+
+        int written = await SaveWithAuditAsync(eventData.Context, plans, cancellationToken)
+            .ConfigureAwait(false);
+        return InterceptionResult<int>.SuppressWithResult(written);
+    }
+
+    private static int SaveWithAudit(DbContext context, List<AuditPlan> plans)
+    {
+        SavingWithAudit.Value = true;
+        try
+        {
+            IDbContextTransaction? owned = context.Database.CurrentTransaction is null
+                ? context.Database.BeginTransaction()
+                : null;
+            try
+            {
+                int entityCount = context.SaveChanges();
+                AddAuditRows(context, plans);
+                int auditCount = context.SaveChanges();
+                owned?.Commit();
+                return entityCount + auditCount;
+            }
+            catch
+            {
+                Rollback(owned);
+                throw;
+            }
+            finally
+            {
+                owned?.Dispose();
+            }
+        }
+        finally
+        {
+            SavingWithAudit.Value = false;
+        }
+    }
+
+    private static async Task<int> SaveWithAuditAsync(
+        DbContext context,
+        List<AuditPlan> plans,
+        CancellationToken cancellationToken)
+    {
+        SavingWithAudit.Value = true;
+        try
+        {
+            IDbContextTransaction? owned = context.Database.CurrentTransaction is null
+                ? await context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false)
+                : null;
+            try
+            {
+                int entityCount = await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                AddAuditRows(context, plans);
+                int auditCount = await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                if (owned is not null)
+                {
+                    await owned.CommitAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                return entityCount + auditCount;
+            }
+            catch
+            {
+                await RollbackAsync(owned).ConfigureAwait(false);
+                throw;
+            }
+            finally
+            {
+                if (owned is not null)
+                {
+                    await owned.DisposeAsync().ConfigureAwait(false);
+                }
+            }
+        }
+        finally
+        {
+            SavingWithAudit.Value = false;
+        }
+    }
+
+    private static void Rollback(IDbContextTransaction? transaction)
+    {
+        if (transaction is null)
+        {
+            return;
+        }
+
+        try
+        {
+            transaction.Rollback();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Data.Common.DbException
+            or ObjectDisposedException)
+        {
+            // Best effort: preserve the original write failure.
+        }
+    }
+
+    private static async Task RollbackAsync(IDbContextTransaction? transaction)
+    {
+        if (transaction is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await transaction.RollbackAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Data.Common.DbException
+            or ObjectDisposedException)
+        {
+            // Best effort: preserve the original write failure.
+        }
+    }
+
+    private List<AuditPlan> Capture(DbContext context)
+    {
+        var now = _clock.GetUtcNow().UtcDateTime;
+        long? actor = _currentUser.UserId;
+        string? reason = AmbientReason.Value;
+        var plans = new List<AuditPlan>();
+
+        foreach (var entry in context.ChangeTracker.Entries().ToList())
+        {
+            if (entry.Entity is AuditLogEntry)
+            {
+                continue;
+            }
+
+            // Hard DELETE on a soft-deletable entity becomes a DeletedAt update.
+            // Convert first, then stamp: a Deleted entry is skipped by stamping,
+            // which used to leave UpdatedAt at its pre-delete value.
+            if (entry.State == EntityState.Deleted && entry.Entity is ISoftDeletable)
+            {
+                entry.State = EntityState.Modified;
+                entry.Property(nameof(AuditableEntity.DeletedAt)).CurrentValue = now;
+            }
+
+            StampTimestamps(entry, now);
+
+            if (entry.Entity is not IAudited)
+            {
+                continue;
+            }
+
+            var action = Classify(entry);
+            if (action == null)
+            {
+                continue;
+            }
+
+            plans.Add(new AuditPlan(
+                entry,
+                action.Value,
+                entry.Entity.GetType().Name,
+                EntityIdOf(entry),
+                (entry.Entity as ICycleScoped)?.CycleCode,
+                Snapshot(entry, original: true, action.Value),
+                Snapshot(entry, original: false, action.Value),
+                actor,
+                reason,
+                now));
+        }
+
+        return plans;
+    }
+
+    private static void AddAuditRows(DbContext context, List<AuditPlan> plans)
+    {
+        if (plans.Count == 0)
+        {
+            return;
+        }
+
+        var rows = new List<AuditLogEntry>(plans.Count);
+        foreach (AuditPlan plan in plans)
+        {
+            // Added entities get their database key during the first save; read
+            // the post-save value (and snapshot) instead of EF's temporary key.
+            bool created = plan.Action == AuditAction.Created;
+            string entityId = created ? EntityIdOf(plan.Entry) : plan.EntityId;
+            string? afterJson = created
+                ? Snapshot(plan.Entry, original: false, plan.Action)
+                : plan.AfterJson;
+
+            rows.Add(new AuditLogEntry
+            {
+                UtcAt = plan.UtcAt,
+                ActorUserId = plan.ActorUserId,
+                Action = plan.Action,
+                EntityType = plan.EntityType,
+                EntityId = entityId,
+                CycleCode = plan.CycleCode,
+                BeforeJson = plan.BeforeJson,
+                AfterJson = afterJson,
+                Reason = plan.Reason,
+            });
+        }
+
+        context.AddRange(rows);
+    }
+
+    private static void StampTimestamps(EntityEntry entry, DateTime now)
+    {
+        if (entry.State == EntityState.Added)
+        {
+            SetIfDefault(entry, nameof(AuditableEntity.CreatedAt), now);
+            SetIfDefault(entry, nameof(AuditableEntity.UpdatedAt), now);
+        }
+        else if (entry.State == EntityState.Modified)
+        {
+            SetIfPresent(entry, nameof(AuditableEntity.UpdatedAt), now);
+        }
+    }
+
+    private static void SetIfDefault(EntityEntry entry, string name, DateTime now)
+    {
+        if (entry.Metadata.FindProperty(name)?.ClrType == typeof(DateTime)
+            && entry.Property(name).CurrentValue is DateTime current
+            && current == default)
+        {
+            entry.Property(name).CurrentValue = now;
+        }
+    }
+
+    private static void SetIfPresent(EntityEntry entry, string name, DateTime now)
+    {
+        if (entry.Metadata.FindProperty(name)?.ClrType == typeof(DateTime))
+        {
+            entry.Property(name).CurrentValue = now;
+        }
+    }
+
+    private static AuditAction? Classify(EntityEntry entry)
+    {
+        switch (entry.State)
+        {
+            case EntityState.Added:
+                return AuditAction.Created;
+            case EntityState.Deleted:
+                return AuditAction.Deleted; // transient (non-soft-deletable) audited entity
+            case EntityState.Modified:
+                if (entry.Entity is ISoftDeletable)
+                {
+                    var prop = entry.Property(nameof(AuditableEntity.DeletedAt));
+                    var before = (DateTime?)prop.OriginalValue;
+                    var after = (DateTime?)prop.CurrentValue;
+                    if (before == null && after != null)
+                    {
+                        return AuditAction.Deleted;
+                    }
+
+                    if (before != null && after == null)
+                    {
+                        return AuditAction.Restored;
+                    }
+                }
+
+                return AuditAction.Updated;
+            case EntityState.Unchanged:
+            case EntityState.Detached:
+            default:
+                return null;
+        }
+    }
+
+    private static string EntityIdOf(EntityEntry entry)
+    {
+        // Task 7: composite keys (user_id|cycle_code, page_key|role) use every
+        // key property in metadata order so audit rows stay addressable.
+        var key = entry.Metadata.FindPrimaryKey();
+        if (key is null)
+        {
+            return "?";
+        }
+
+        return string.Join(
+            "|",
+            key.Properties.Select(p => entry.Property(p.Name).CurrentValue?.ToString() ?? "?"));
+    }
+
+    private static string? Snapshot(EntityEntry entry, bool original, AuditAction action)
+    {
+        if (original && action == AuditAction.Created)
+        {
+            return null;
+        }
+
+        if (!original && action == AuditAction.Deleted)
+        {
+            return null;
+        }
+
+        // Task 21 / D-RF9: Modified rows (including soft deletes and restores)
+        // store only the changed columns plus every key column, so an edit does
+        // not duplicate the whole entity into the audit log twice.
+        if (entry.State == EntityState.Modified)
+        {
+            return DiffSnapshot(entry, original);
+        }
+
+        var values = new SortedDictionary<string, object?>(StringComparer.Ordinal);
+        foreach (var prop in entry.Properties)
+        {
+            values[prop.Metadata.Name] = prop.Metadata.IsAuditRedacted()
+                ? AuditRedaction.Mask
+                : original ? prop.OriginalValue : prop.CurrentValue;
+        }
+
+        return JsonSerializer.Serialize(values);
+    }
+
+    private static string DiffSnapshot(EntityEntry entry, bool original)
+    {
+        var primaryKey = entry.Metadata.FindPrimaryKey();
+        var keyNames = primaryKey is null
+            ? new HashSet<string>(StringComparer.Ordinal)
+            : primaryKey.Properties.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+
+        var values = new SortedDictionary<string, object?>(StringComparer.Ordinal);
+        foreach (var prop in entry.Properties)
+        {
+            if (!keyNames.Contains(prop.Metadata.Name)
+                && Equals(prop.OriginalValue, prop.CurrentValue))
+            {
+                continue;
+            }
+
+            values[prop.Metadata.Name] = prop.Metadata.IsAuditRedacted()
+                ? AuditRedaction.Mask
+                : original ? prop.OriginalValue : prop.CurrentValue;
+        }
+
+        return JsonSerializer.Serialize(values);
+    }
+
+    private sealed record AuditPlan(
+        EntityEntry Entry,
+        AuditAction Action,
+        string EntityType,
+        string EntityId,
+        string? CycleCode,
+        string? BeforeJson,
+        string? AfterJson,
+        long? ActorUserId,
+        string? Reason,
+        DateTime UtcAt);
+
+    private sealed class RestoreOnDispose(string? previous) : IDisposable
+    {
+        private bool _disposed;
+
+        public void Dispose()
+        {
+            if (!_disposed)
+            {
+                AmbientReason.Value = previous;
+                _disposed = true;
+            }
+        }
+    }
+}

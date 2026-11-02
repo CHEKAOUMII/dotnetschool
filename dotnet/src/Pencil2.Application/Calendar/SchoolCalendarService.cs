@@ -74,7 +74,7 @@ public sealed class SchoolCalendarService
 
         string year = schoolYear.Trim();
         SchoolYearCalendar? existing = await _repo.GetByYearAsync(year, ct).ConfigureAwait(false);
-        if (existing?.ClosedAt.HasValue == true)
+        if (existing?.ClosedAt.HasValue == true && !existing.ReopenUntil.HasValue)
         {
             return existing;
         }

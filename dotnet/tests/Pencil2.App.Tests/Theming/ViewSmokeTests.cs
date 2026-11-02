@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -92,6 +93,41 @@ public sealed class ViewSmokeTests
     {
         using TestHost host = new();
         WpfTestApp.Run(() => AssertImportCenterHeaderUsesViewModelText(host));
+    }
+
+    [Fact]
+    public void ImportCenterDetailPanelsAreCreatedOnlyWhileNeeded()
+    {
+        WpfTestApp.Run(() =>
+        {
+            ImportSectionsState state = new();
+            ImportCenterView view = new() { DataContext = state };
+            ContentControl[] sections =
+            [
+                Assert.IsType<ContentControl>(view.FindName("GradesBatchSection")),
+                Assert.IsType<ContentControl>(view.FindName("AbsencesBatchSection")),
+                Assert.IsType<ContentControl>(view.FindName("ReviewSection")),
+                Assert.IsType<ContentControl>(view.FindName("FetMappingSection")),
+                Assert.IsType<ContentControl>(view.FindName("DepartedStudentsSection")),
+                Assert.IsType<ContentControl>(view.FindName("RecentImportsSection"))
+            ];
+
+            Layout(view);
+            Assert.All(sections, section => Assert.Null(section.ContentTemplate));
+
+            state.SetVisible(true);
+            Layout(view);
+            Assert.All(sections, section =>
+            {
+                Assert.Same(state, section.Content);
+                Assert.NotNull(section.ContentTemplate);
+                Assert.NotEmpty(FindVisualChildren<Border>(section));
+            });
+
+            state.SetVisible(false);
+            Layout(view);
+            Assert.All(sections, section => Assert.Null(section.ContentTemplate));
+        });
     }
 
     [Fact]
@@ -295,6 +331,28 @@ public sealed class ViewSmokeTests
         element.UpdateLayout();
     }
 
+    private sealed class ImportSectionsState : INotifyPropertyChanged
+    {
+        public event PropertyChangedEventHandler? PropertyChanged;
+        public bool HasBatch { get; private set; }
+        public bool HasAbsenceBatch { get; private set; }
+        public bool HasReview { get; private set; }
+        public bool IsMappingPanelVisible { get; private set; }
+        public bool HasDepartedStudents { get; private set; }
+        public bool IsRecentImportsExpanded { get; set; }
+
+        public void SetVisible(bool visible)
+        {
+            HasBatch = visible;
+            HasAbsenceBatch = visible;
+            HasReview = visible;
+            IsMappingPanelVisible = visible;
+            HasDepartedStudents = visible;
+            IsRecentImportsExpanded = visible;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
+        }
+    }
+
     private static void AssertImportCenterHeaderUsesViewModelText(TestHost host)
     {
         host.Services.GetRequiredService<SessionContext>()
@@ -316,13 +374,14 @@ public sealed class ViewSmokeTests
     private static void AssertHistoryKindHeader(ImportCenterView view, string expectedHeader)
     {
         Expander expander = Assert.IsType<Expander>(view.FindName("RecentImportsExpander"));
-        expander.IsExpanded = true;
         var window = new Window { Content = view, Width = 1280, Height = 800 };
         try
         {
             window.Show();
+            expander.SetCurrentValue(Expander.IsExpandedProperty, true);
             window.UpdateLayout();
-            var grid = Assert.IsType<DataGrid>(view.FindName("RecentImportsGrid"));
+            Assert.True(((ImportCenterViewModel)view.DataContext).IsRecentImportsExpanded);
+            DataGrid grid = Assert.Single(FindVisualChildren<DataGrid>(expander));
             DataGridColumn column = grid.Columns[4];
             DataGridColumnHeader header = FindHistoryKindHeader(grid, column);
             Assert.Contains(

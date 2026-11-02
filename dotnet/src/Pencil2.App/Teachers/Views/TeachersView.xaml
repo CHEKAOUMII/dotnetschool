@@ -6,11 +6,12 @@
              xmlns:ui="urn:pencil2-ui"
              FlowDirection="RightToLeft"
              FontFamily="{DynamicResource Pencil.FontMain}">
-  <ui:PageScaffold Title="الأساتذة"
+  <ui:PageScaffold Title="قائمة الأساتذة"
                    Subtitle="بحث وتصفية ومتابعة قائمة الأساتذة وحالات الفائض"
                    Badge="{Binding SchoolYear}">
     <ui:PageScaffold.Actions>
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <Button Style="{StaticResource Ui.Button.Primary}" Content="إضافة أستاذ" Command="{Binding AddTeacherCommand}" Margin="0,0,8,0" AutomationProperties.Name="إضافة أستاذ" />
         <Button Style="{StaticResource Ui.Button.Toolbar}"
                 Command="{Binding OpenImportCommand}"
                 Margin="0,0,8,0"
@@ -31,12 +32,6 @@
             <TextBlock Text="طباعة" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
-        <Button Style="{StaticResource Ui.Button.Ghost}"
-                Command="{Binding ClearFiltersCommand}"
-                Content="مسح التصفية"
-                Margin="0,0,8,0"
-                AutomationProperties.Name="مسح كل الفلاتر"
-                ToolTip="مسح البحث وكل الفلاتر المحددة" />
         <Button Style="{StaticResource Ui.Button.Toolbar}"
                 Command="{Binding RefreshCommand}"
                 AutomationProperties.Name="تحديث قائمة الأساتذة"
@@ -58,13 +53,6 @@
                         Placeholder="الاسم، رقم التأجير، الهاتف، رقم البطاقة…"
                         DelayMs="0"
                         AutomationProperties.Name="البحث في قائمة الأساتذة" />
-        </ui:FormField>
-
-        <ui:FormField Label="السنة الدراسية" Width="120" Margin="0,0,12,12">
-          <TextBox Text="{Binding SchoolYear, UpdateSourceTrigger=PropertyChanged}"
-                   FlowDirection="LeftToRight"
-                   ToolTip="YYYY/YYYY"
-                   AutomationProperties.Name="السنة الدراسية" />
         </ui:FormField>
 
         <ui:FormField Label="النوع" Width="120" Margin="0,0,12,12">
@@ -107,12 +95,13 @@
                     AutomationProperties.Name="تصفية حسب الوظيفة" />
         </ui:FormField>
 
-        <ui:FormField Label="النطاق" Width="190" Margin="0,0,12,12">
-          <CheckBox Content="قائمة المراجعة فقط"
+        <ui:FormField Label="المراجعة" Width="270" Margin="0,0,12,12">
+          <CheckBox Content="عرض الأساتذة الذين يحتاجون مراجعة التعيين"
                     IsChecked="{Binding ShowReviewQueueOnly}"
                     VerticalAlignment="Center"
                     AutomationProperties.Name="عرض قائمة المراجعة فقط" />
         </ui:FormField>
+        <Button Style="{StaticResource Ui.Button.Ghost}" Content="مسح التصفية" Command="{Binding ClearFiltersCommand}" VerticalAlignment="Center" AutomationProperties.Name="مسح كل الفلاتر" />
       </WrapPanel>
     </ui:PageScaffold.Filters>
 
@@ -127,6 +116,8 @@
                        AutomationProperties.Name="ترقيم صفحات الأساتذة" />
     </ui:PageScaffold.Footer>
 
+    <ui:DetailDrawer IsOpen="{Binding IsEditorOpen}" Title="بيانات الأستاذ" DrawerWidth="720">
+      <ui:DetailDrawer.Content>
     <ui:DetailDrawer IsOpen="{Binding Detail.IsOpen}"
                      Title="{Binding Detail.FullName}"
                      DrawerWidth="520">
@@ -176,7 +167,7 @@
       </UniformGrid>
 
       <Border Grid.Row="1" Style="{StaticResource Ui.Card}" Margin="0,0,0,12"
-              Visibility="{Binding CanReviewGrades, Converter={StaticResource Ui.BoolToVisibility}}">
+              Visibility="{Binding HasUnresolvedGroups, Converter={StaticResource Ui.BoolToVisibility}}">
         <StackPanel>
           <DockPanel LastChildFill="False" Margin="0,0,0,8">
             <TextBlock Text="مطابقات النقط غير المحسومة" Style="{StaticResource Ui.Text.Subtitle}" />
@@ -184,7 +175,7 @@
               <TextBlock Text="الأستاذ المستهدف" Style="{StaticResource Ui.Text.Label}"
                          VerticalAlignment="Center" Margin="0,0,8,0" />
               <ComboBox ItemsSource="{Binding ResolveTeacherOptions}"
-                        DisplayMemberPath="FullName"
+                        DisplayMemberPath="FullName" IsEditable="True" IsTextSearchEnabled="True"
                         SelectedItem="{Binding SelectedResolveTeacher}"
                         Width="240"
                         AutomationProperties.Name="اختيار الأستاذ المستهدف للمطابقة" />
@@ -339,12 +330,12 @@
             <DataGridTemplateColumn CanUserSort="False" Width="88" Header="إجراء">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
-                  <Button Style="{StaticResource Ui.Button.DangerOutline}"
-                          Content="حذف"
-                          Command="{Binding DataContext.DeleteRowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                  <Button Style="{StaticResource Ui.Button.Toolbar}"
+                          Content="عرض"
+                          Command="{Binding DataContext.OpenRowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                           CommandParameter="{Binding}"
-                          ToolTip="حذف الأستاذ"
-                          AutomationProperties.Name="حذف الأستاذ" />
+                          ToolTip="عرض بطاقة الأستاذ"
+                          AutomationProperties.Name="عرض بطاقة الأستاذ" />
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
@@ -356,6 +347,9 @@
       <ui:DetailDrawer.DrawerContent>
         <teachers:TeacherDetailView DataContext="{Binding Detail}" />
       </ui:DetailDrawer.DrawerContent>
+    </ui:DetailDrawer>
+      </ui:DetailDrawer.Content>
+      <ui:DetailDrawer.DrawerContent><teachers:TeacherEditorView DataContext="{Binding Editor}" /></ui:DetailDrawer.DrawerContent>
     </ui:DetailDrawer>
   </ui:PageScaffold>
 </UserControl>

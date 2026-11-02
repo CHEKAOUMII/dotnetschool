@@ -198,4 +198,44 @@ public sealed class StudentEditorValidationTests
             Assert.Contains("التلميذ غير موجود", prompts.Toasts);
         }
     }
+
+    [Fact]
+    public async Task StudentEditorShowsConflictBannerOnConcurrentChange()
+    {
+        (TestHost host, string year, string cycle) = await SignedInHostAsync();
+        using (host)
+        {
+            var repo = host.Services.GetRequiredService<IStudentRepository>();
+            long id = await repo.InsertAsync(new Student
+            {
+                Code = "CONC1",
+                FullName = "طالب للتجربة",
+                Gender = "ذكر",
+                Section = "S1",
+                Level = "L1",
+                SchoolName = "School",
+                SchoolYear = year,
+                CycleCode = cycle,
+            });
+
+            var prompts = new StubPrompts();
+            var vm = CreateVm(host, cycle, prompts);
+            vm.SchoolYear = year;
+            await vm.BeginEditAsync(id);
+
+            // Concurrent modification in background:
+            await repo.UpdateFieldsAsync(id, cycle, new Dictionary<string, object?> { ["full_name"] = "تعديل خارجي" });
+
+            vm.FullName = "تعديل محلي";
+            await vm.SaveAsync();
+
+            Assert.True(vm.HasConflict);
+            Assert.Contains("جلسة أخرى", vm.ConflictMessage);
+
+            // Now test ReloadCommand
+            await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)vm.ReloadCommand).ExecuteAsync(null);
+            Assert.False(vm.HasConflict);
+            Assert.Equal("تعديل خارجي", vm.FullName);
+        }
+    }
 }

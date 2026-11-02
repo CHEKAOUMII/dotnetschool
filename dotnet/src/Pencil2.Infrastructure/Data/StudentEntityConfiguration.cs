@@ -32,7 +32,7 @@ public sealed class StudentEntityConfiguration : IEntityTypeConfiguration<Studen
         builder.Property(e => e.RegistrationType).HasColumnName("registration_type");
         builder.Property(e => e.CycleCode).HasColumnName("cycle_code");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at");
-        builder.Property(e => e.UpdatedAt).HasColumnName("updated_at");
+        builder.Property(e => e.UpdatedAt).HasColumnName("updated_at").IsConcurrencyToken();
         builder.Property(e => e.DeletedAt).HasColumnName("deleted_at");
         builder.HasIndex(e => new { e.Code, e.SchoolYear }).IsUnique().HasFilter("deleted_at IS NULL");
         // (school_year, cycle_code) removed at merge: leftmost-subsumed by the

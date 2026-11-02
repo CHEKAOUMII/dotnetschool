@@ -32,6 +32,18 @@
                       Title="تعذر الحفظ"
                       Message="راجع الحقول المحددة أدناه ثم أعد المحاولة." />
 
+          <ui:InfoBar Severity="Danger"
+                      Title="تعارض في التعديل"
+                      Message="{Binding ConflictMessage}"
+                      Visibility="{Binding HasConflict, Converter={StaticResource Ui.BoolToVisibility}}"
+                      IsClosable="False"
+                      Margin="0,0,0,12">
+            <Button Content="إعادة التحميل"
+                    Command="{Binding ReloadCommand}"
+                    Style="{StaticResource Ui.Button.Toolbar}"
+                    Margin="0,8,0,0" />
+          </ui:InfoBar>
+
           <Border Style="{StaticResource Ui.Card}">
             <StackPanel>
               <TextBlock Text="بيانات الأستاذ" Style="{StaticResource Ui.Text.Subtitle}"

@@ -9,7 +9,9 @@ using Pencil2.App.ImportCenter;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Tests.TestDoubles;
+using Pencil2.App.Tests.TestSupport;
 using Pencil2.Application.Auth;
+using Pencil2.Application.Data;
 using Pencil2.Application.Grades;
 using Pencil2.Application.ImportCenter;
 using Pencil2.Application.ImportCenter.Fet;
@@ -17,11 +19,14 @@ using Pencil2.Application.ImportCenter.NotesCc;
 using Pencil2.Infrastructure.Audit;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
+using Pencil2.Application.Teachers;
 using Pencil2.App.Settings;
 using Pencil2.App.Students;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
+using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Students;
+using Pencil2.Domain.Teachers;
 using Serilog;
 using Xunit;
 
@@ -29,6 +34,122 @@ namespace Pencil2.App.Tests.ImportCenter;
 
 public sealed class ImportCenterViewModelTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ActivationKeepsDispatcherResponsiveDuringSynchronousIdentityReadAndCancelsLateUpdates(bool failAfterRelease)
+    {
+        using TestHost host = new();
+        using BlockingIdentityStore identity = new() { FailAfterRelease = failAfterRelease };
+        using CancellationTokenSource cancellation = new();
+        ImportCenterViewModel? vm = null;
+        Task? activation = null;
+        int uiThread = 0;
+        List<int> notificationThreads = [];
+
+        Task start = Task.Run(() => WpfTestApp.Run(() =>
+        {
+            uiThread = Environment.CurrentManagedThreadId;
+            vm = new ImportCenterViewModel(
+                host.Services.GetRequiredService<ImportPipeline>(),
+                host.Services.GetRequiredService<IStudentRepository>(),
+                host.Services.GetRequiredService<IStudentYearClear>(),
+                identity,
+                host.Services.GetRequiredService<IActorProvider>(),
+                host.Services.GetRequiredService<IAuditReader>(),
+                host.Services.GetRequiredService<IUserPrompts>(),
+                host.Services.GetRequiredService<ILocalizer>(),
+                host.Services.GetRequiredService<ISchoolYearProvider>(),
+                new RecordingErrorSink());
+            vm.PropertyChanged += (_, _) => notificationThreads.Add(Environment.CurrentManagedThreadId);
+            activation = vm.ActivateAsync(cancellation.Token);
+        }));
+
+        try
+        {
+            await identity.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await start.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.NotEqual(uiThread, identity.ThreadId);
+            Assert.False(activation!.IsCompleted);
+            await Task.Run(() => WpfTestApp.Run(() => Assert.True(vm!.IsBusy)))
+                .WaitAsync(TimeSpan.FromSeconds(10));
+            cancellation.Cancel();
+        }
+        finally
+        {
+            identity.Release();
+        }
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => activation!);
+        WpfTestApp.Run(() =>
+        {
+            Assert.Equal(string.Empty, vm!.Context.SchoolYear);
+            Assert.False(vm.IsBusy);
+            Assert.All(notificationThreads, thread => Assert.Equal(uiThread, thread));
+            vm.Dispose();
+        });
+    }
+
+    private sealed class BlockingIdentityStore : ISchoolIdentityStore, IDisposable
+    {
+        private readonly ManualResetEventSlim _release = new();
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public int ThreadId { get; private set; }
+        public bool FailAfterRelease { get; init; }
+
+        public Task<SchoolIdentity> GetAsync(CancellationToken ct = default)
+        {
+            ThreadId = Environment.CurrentManagedThreadId;
+            Started.TrySetResult();
+            if (!_release.Wait(TimeSpan.FromSeconds(30), CancellationToken.None))
+            {
+                throw new TimeoutException("Identity read was not released.");
+            }
+
+            if (FailAfterRelease)
+            {
+                throw new InvalidOperationException("The read failed after cancellation.");
+            }
+
+            return Task.FromResult(SchoolIdentity.Defaults);
+        }
+
+        public Task SaveAsync(SchoolIdentity identity, CancellationToken ct = default) => Task.CompletedTask;
+        public void Release() => _release.Set();
+        public void Dispose() => _release.Dispose();
+    }
+
+    [Fact]
+    public async Task IdentityReadFailureIsDisplayedAndDisablesImportCards()
+    {
+        using TestHost host = new();
+        using var vm = new ImportCenterViewModel(
+            host.Services.GetRequiredService<ImportPipeline>(),
+            host.Services.GetRequiredService<IStudentRepository>(),
+            host.Services.GetRequiredService<IStudentYearClear>(),
+            new FailingIdentityStore(),
+            host.Services.GetRequiredService<IActorProvider>(),
+            host.Services.GetRequiredService<IAuditReader>(),
+            host.Services.GetRequiredService<IUserPrompts>(),
+            host.Services.GetRequiredService<ILocalizer>(),
+            host.Services.GetRequiredService<ISchoolYearProvider>(),
+            new RecordingErrorSink());
+
+        await vm.RefreshStateAsync();
+
+        Assert.Equal("Import_Failed", vm.StatusKey);
+        Assert.Equal(host.Services.GetRequiredService<ILocalizer>().GetString("Import_Error_DESTINATION_CONTEXT_UNAVAILABLE"),
+            vm.FailureMessage);
+        Assert.All(vm.Cards, card => Assert.False(card.IsEnabled));
+    }
+
+    private sealed class FailingIdentityStore : ISchoolIdentityStore
+    {
+        public Task<SchoolIdentity> GetAsync(CancellationToken ct = default) =>
+            throw new InvalidOperationException("Identity read failed.");
+        public Task SaveAsync(SchoolIdentity identity, CancellationToken ct = default) => Task.CompletedTask;
+    }
+
     [Fact]
     public void GuardAppCompositionRegistersConfiguredImportPipeline()
     {
@@ -255,6 +376,7 @@ public sealed class ImportCenterViewModelTests
         await vm.RefreshStateAsync();
 
         vm.SelectedCard = vm.Cards.Single(card => card.Kind == ImportKind.FetTimetable);
+        await vm.FetMappingsLoad!;
         vm.SetPreviewForTesting(new ImportReviewReport(
             ImportKind.FetTimetable,
             "solved.fet",
@@ -313,6 +435,7 @@ public sealed class ImportCenterViewModelTests
         var vm = (ImportCenterViewModel)PageViewModelFactory.Create(host.Services, typeof(ImportCenterViewModel));
         await vm.RefreshStateAsync();
         vm.SelectedCard = vm.Cards.Single(card => card.Kind == ImportKind.FetTimetable);
+        await vm.FetMappingsLoad!;
         FetTimetableSummary summary = new()
         {
             TotalTeachers = 6,
@@ -352,6 +475,140 @@ public sealed class ImportCenterViewModelTests
         Assert.False(vm.HasFetSummary);
     }
 
+    [Fact]
+    public async Task FetRowsAreCreatedOnSelectionAndSavedMappingsRefreshTheCard()
+    {
+        using TestHost host = await CreateSignedInHostAsync();
+        host.Services.GetRequiredService<DatabaseLifecycle>().MarkOpen();
+        string year = (await host.Services.GetRequiredService<ISchoolYearProvider>().GetActiveAsync())!;
+        ITeacherImportStore teachers = host.Services.GetRequiredService<ITeacherImportStore>();
+        int teacherId = await teachers.AddAsync(new Teacher
+        {
+            SchoolYear = year,
+            FullName = "مدرسة رياضيات",
+            SpecialtySubject = "الرياضيات",
+            Source = "agent_xml"
+        });
+        const string timetable = """
+        {
+          "version": 2,
+          "teachers": [
+            { "key": "tafwij:FET-A", "name": "tafwij:FET-A", "displayName": "FET-A",
+              "sourceName": "FET-A", "sourceDisplayName": "FET-A", "teacherId": null,
+              "teacherName": null, "matchStatus": "unmatched", "candidateTeacherIds": [] }
+          ],
+          "teacherMetaByKey": {
+            "tafwij:FET-A": {
+              "key": "tafwij:FET-A", "name": "tafwij:FET-A", "displayName": "FET-A",
+              "sourceName": "FET-A", "sourceDisplayName": "FET-A", "teacherId": null,
+              "teacherName": null, "matchStatus": "unmatched", "candidateTeacherIds": []
+            }
+          },
+          "timetables": {
+            "tafwij:FET-A": { "Monday": { "morning": {
+              "H1": { "subject": "الرياضيات", "students": "TC-1", "room": "" }
+            } } }
+          },
+          "unresolvedTeacherKeys": ["tafwij:FET-A"]
+        }
+        """;
+        await host.Services.GetRequiredService<ITimetableDataStore>()
+            .UpsertAsync(year, CycleCodes.Collegial, timetable);
+        ITimetableDataStore timetableStore = host.Services.GetRequiredService<ITimetableDataStore>();
+        IActorProvider actor = host.Services.GetRequiredService<IActorProvider>();
+        ISchoolYearProvider years = host.Services.GetRequiredService<ISchoolYearProvider>();
+        Pencil2.Application.Staff.ISchoolYearProvider staffYears =
+            host.Services.GetRequiredService<Pencil2.Application.Staff.ISchoolYearProvider>();
+        IUnitOfWork unit = host.Services.GetRequiredService<IUnitOfWork>();
+        IImportLifecycleAuditSink audit = host.Services.GetRequiredService<IImportLifecycleAuditSink>();
+        CountingSubjectAliasStore aliases = new(host.Services.GetRequiredService<ISubjectAliasStore>());
+        RecordingErrorSink errors = new();
+        FetSubjectMappingService subjectMappings = new(aliases, teachers, timetableStore, staffYears, actor, unit, audit);
+        FetTeacherMappingService teacherMappings = new(teachers, timetableStore, staffYears, actor, unit, audit, aliases);
+
+        await WpfTestApp.Run(async () =>
+        {
+            using var vm = new ImportCenterViewModel(
+                host.Services.GetRequiredService<ImportPipeline>(),
+                host.Services.GetRequiredService<IStudentRepository>(),
+                host.Services.GetRequiredService<IStudentYearClear>(),
+                host.Services.GetRequiredService<ISchoolIdentityStore>(),
+                actor,
+                host.Services.GetRequiredService<IAuditReader>(),
+                host.Services.GetRequiredService<IUserPrompts>(),
+                host.Services.GetRequiredService<ILocalizer>(),
+                years,
+                errors,
+                teacherImportStore: teachers,
+                timetableDataStore: timetableStore,
+                fetTeacherMappingService: teacherMappings,
+                fetSubjectMappingService: subjectMappings,
+                databaseLifecycle: host.Services.GetRequiredService<DatabaseLifecycle>());
+            await vm.RefreshStateAsync();
+            ImportTypeCardViewModel card = vm.Cards.Single(item => item.Kind == ImportKind.FetTimetable);
+            Assert.Equal(1, card.RecordCount);
+            Assert.Empty(vm.FetMappings);
+            Assert.Empty(vm.FetSubjectMappings);
+            Assert.Equal(0, aliases.ListCalls);
+
+            vm.SelectedCard = card;
+            Task supersededLoad = vm.FetMappingsLoad!;
+            await aliases.FirstStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            vm.SelectedCard = vm.Cards.Single(item => item.Kind == ImportKind.PprTeachers);
+            await vm.RefreshStateAsync().WaitAsync(TimeSpan.FromSeconds(30));
+            aliases.FirstResult.SetException(new InvalidOperationException("Superseded mapping failure."));
+            await supersededLoad.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Empty(errors.Reported);
+            Assert.Empty(vm.FetMappings);
+            Assert.False(vm.IsMappingPanelVisible);
+
+            vm.SelectedCard = card;
+            await vm.FetMappingsLoad!.WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.Equal(3, aliases.ListCalls);
+            FetTeacherMappingItem row = Assert.Single(vm.FetMappings);
+            Assert.True(vm.IsMappingPanelVisible);
+            Assert.True(vm.IsUnresolvedBannerVisible);
+            Assert.Contains(row.CandidateOptionsView.Cast<FetTeacherCandidateOption>(), item => item.TeacherId == teacherId);
+
+            int commandChanges = 0;
+            vm.SaveMappingsCommand.CanExecuteChanged += (_, _) => commandChanges++;
+            row.SelectedTeacherId = teacherId;
+            Assert.True(vm.SaveMappingsCommand.CanExecute(null));
+            Assert.True(commandChanges > 0);
+            await ((IAsyncRelayCommand)vm.SaveMappingsCommand).ExecuteAsync(null);
+
+            Assert.Empty(vm.FetMappings);
+            Assert.Equal(1, card.RecordCount);
+            Assert.False(vm.SaveMappingsCommand.CanExecute(null));
+            await vm.RefreshStateAsync();
+            Assert.Empty(vm.FetMappings);
+        });
+    }
+
+    private sealed class CountingSubjectAliasStore(ISubjectAliasStore inner) : ISubjectAliasStore
+    {
+        private int _listCalls;
+        public int ListCalls => Volatile.Read(ref _listCalls);
+        public TaskCompletionSource FirstStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<IReadOnlyList<SubjectAlias>> FirstResult { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<IReadOnlyList<SubjectAlias>> ListByCycleAsync(string cycleCode, CancellationToken ct = default)
+        {
+            if (Interlocked.Increment(ref _listCalls) == 1)
+            {
+                FirstStarted.TrySetResult();
+                return FirstResult.Task;
+            }
+
+            return inner.ListByCycleAsync(cycleCode, ct);
+        }
+
+        public Task UpsertAsync(string cycleCode, string rawAlias, string subjectCode, string source = "manual:fet",
+            CancellationToken ct = default) =>
+            inner.UpsertAsync(cycleCode, rawAlias, subjectCode, source, ct);
+    }
+
     private const string Password = "Adm1n-passw0rd!";
 
     private static async Task<TestHost> CreateSignedInHostAsync()
@@ -361,6 +618,7 @@ public sealed class ImportCenterViewModelTests
             .CreateInitialAdminAsync("admin", string.Empty, Password);
         Assert.True((await host.Services.GetRequiredService<LoginService>().LoginAsync("admin", Password)).Succeeded);
         await host.Services.GetRequiredService<AppSession>().InitializeAfterLoginAsync();
+        host.Services.GetRequiredService<DatabaseLifecycle>().MarkOpen();
         return host;
     }
 
@@ -525,6 +783,38 @@ public sealed class ImportCenterViewModelTests
 
         Assert.Equal("Import_Committed", vm.StatusKey);
         Assert.Null(vm.FailureMessage);
+    }
+
+    [Fact]
+    public async Task CommitAsyncClearsStageTokenAndDisablesCanCommit()
+    {
+        using TestHost host = await CreateSignedInHostAsync();
+        ISchoolYearProvider yearProvider = host.Services.GetRequiredService<ISchoolYearProvider>();
+        await yearProvider.SetActiveAsync("2026/2027");
+
+        ImportCenterViewModel vm = (ImportCenterViewModel)PageViewModelFactory.Create(host.Services, typeof(ImportCenterViewModel));
+        await vm.RefreshStateAsync();
+
+        vm.SelectedCard = vm.Cards.First(c => c.Kind == ImportKind.MassarStudents);
+        vm.SetPreviewForTesting(
+            new ImportReviewReport(
+                ImportKind.MassarStudents, "test.xlsx", 1, 1, Array.Empty<RowReject>(), Array.Empty<string>(), CanCommit: true),
+            [new ImportRow(1, new Dictionary<string, string?>
+            {
+                ["code"] = "G155049847",
+                ["full_name"] = "تلميذ اختبار",
+                ["level"] = "الأولى إعدادي",
+            })]);
+
+        Assert.True(vm.CanCommit);
+        Assert.True(vm.Review?.CanCommit);
+
+        await vm.CommitAsync(default);
+
+        Assert.Equal("Import_Committed", vm.StatusKey);
+        Assert.Null(vm.StageTokenForTesting);
+        Assert.False(vm.Review?.CanCommit);
+        Assert.False(vm.CanCommit);
     }
 
     [Fact]
@@ -986,6 +1276,9 @@ public sealed class ImportCenterViewModelTests
 
         await vm.RefreshStateAsync();
 
+        Assert.Empty(audit.RequestedEntityTypes);
+        vm.IsRecentImportsExpanded = true;
+        await vm.RecentImportsLoad!;
         Assert.Equal(["Student", "Grade", "Absence", "ImportRun"], audit.RequestedEntityTypes);
         Assert.Equal(2, vm.RecentImports.Count);
         RecentImportItem grade = vm.RecentImports.First(item => item.IsGrade);
@@ -996,8 +1289,91 @@ public sealed class ImportCenterViewModelTests
         await ((IAsyncRelayCommand)vm.UndoGradeImportCommand).ExecuteAsync(grade);
 
         Assert.Equal(("2024/2025", 7), Assert.Single(undo.Undone));
+        Assert.Equal(2, audit.RequestedEntityTypes.Count / 4);
+        Assert.False(vm.RecentImports.First(item => item.IsGrade).CanUndo);
         Assert.Equal("Import_UndoDone", vm.StatusKey);
         Assert.Contains(prompts.Toasts, toast => toast.Contains("تم التراجع"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NewerHistoryRefreshWinsOverAnOlderInFlightLoad(bool olderLoadFails)
+    {
+        using TestHost host = await CreateSignedInHostAsync();
+        GatedAuditReader audit = new();
+        RecordingErrorSink errors = new();
+        await WpfTestApp.Run(async () =>
+        {
+            using var vm = new ImportCenterViewModel(
+                host.Services.GetRequiredService<ImportPipeline>(),
+                host.Services.GetRequiredService<IStudentRepository>(),
+                host.Services.GetRequiredService<IStudentYearClear>(),
+                host.Services.GetRequiredService<ISchoolIdentityStore>(),
+                host.Services.GetRequiredService<IActorProvider>(),
+                audit,
+                host.Services.GetRequiredService<IUserPrompts>(),
+                host.Services.GetRequiredService<ILocalizer>(),
+                host.Services.GetRequiredService<ISchoolYearProvider>(),
+                errors);
+            await vm.RefreshStateAsync();
+            vm.IsRecentImportsExpanded = true;
+            Task firstLoad = vm.RecentImportsLoad!;
+            await audit.FirstStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+            await vm.RefreshStateAsync().WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.Equal(2, Assert.Single(vm.RecentImports).Entry.Id);
+            if (olderLoadFails)
+            {
+                audit.FirstResult.SetException(new InvalidOperationException("Superseded history failure."));
+            }
+            else
+            {
+                audit.FirstResult.SetResult([new AuditLogEntry { Id = 1, EntityType = "Student" }]);
+            }
+            await firstLoad.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(2, Assert.Single(vm.RecentImports).Entry.Id);
+            Assert.Empty(errors.Reported);
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DisposingPageCancelsAnInFlightHistoryLoad(bool failAfterDispose)
+    {
+        using TestHost host = new();
+        GatedAuditReader audit = new();
+        RecordingErrorSink errors = new();
+        await WpfTestApp.Run(async () =>
+        {
+            var vm = new ImportCenterViewModel(
+                host.Services.GetRequiredService<ImportPipeline>(),
+                host.Services.GetRequiredService<IStudentRepository>(),
+                host.Services.GetRequiredService<IStudentYearClear>(),
+                host.Services.GetRequiredService<ISchoolIdentityStore>(),
+                host.Services.GetRequiredService<IActorProvider>(),
+                audit,
+                host.Services.GetRequiredService<IUserPrompts>(),
+                host.Services.GetRequiredService<ILocalizer>(),
+                host.Services.GetRequiredService<ISchoolYearProvider>(),
+                errors);
+            vm.IsRecentImportsExpanded = true;
+            Task load = vm.RecentImportsLoad!;
+            await audit.FirstStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            vm.Dispose();
+            if (failAfterDispose)
+            {
+                audit.FirstResult.SetException(new InvalidOperationException("Late history failure."));
+            }
+            else
+            {
+                audit.FirstResult.SetResult([new AuditLogEntry { Id = 1, EntityType = "Student" }]);
+            }
+            await load.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Empty(vm.RecentImports);
+            Assert.Empty(errors.Reported);
+        });
     }
 
     [Fact]
@@ -1036,6 +1412,8 @@ public sealed class ImportCenterViewModelTests
             gradeUndo: undo);
 
         await vm.RefreshStateAsync();
+        vm.IsRecentImportsExpanded = true;
+        await vm.RecentImportsLoad!;
         RecentImportItem grade = Assert.Single(vm.RecentImports);
         await ((IAsyncRelayCommand)vm.UndoGradeImportCommand).ExecuteAsync(grade);
 
@@ -1337,6 +1715,41 @@ public sealed class ImportCenterViewModelTests
             Task.FromResult(false);
     }
 
+    private sealed class GatedAuditReader : IAuditReader
+    {
+        private int _calls;
+        public TaskCompletionSource FirstStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<IReadOnlyList<AuditLogEntry>> FirstResult { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<AuditLogEntry?> GetAsync(int id, CancellationToken cancellationToken = default) =>
+            Task.FromResult<AuditLogEntry?>(null);
+
+        public Task<IReadOnlyList<AuditLogEntry>> ListAsync(
+            string? entityType = null, string? entityId = null, DateTime? fromUtc = null,
+            DateTime? toUtc = null, int page = 1, int pageSize = 50, AuditAction? action = null,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<AuditLogEntry>> ListAsync(
+            IReadOnlyCollection<string> entityTypes, string? entityId = null, DateTime? fromUtc = null,
+            DateTime? toUtc = null, int page = 1, int pageSize = 50, AuditAction? action = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Increment(ref _calls) == 1)
+            {
+                FirstStarted.TrySetResult();
+                return FirstResult.Task;
+            }
+
+            return Task.FromResult<IReadOnlyList<AuditLogEntry>>(
+                [new AuditLogEntry { Id = 2, EntityType = "Student" }]);
+        }
+
+        public Task<bool> RestoreAsync(
+            string entityType, string entityId, string? reason, CancellationToken cancellationToken = default) =>
+            Task.FromResult(false);
+    }
+
     private sealed class FakeGradeImportUndo : IGradeImportUndo
     {
         public GradeUndoResult Result { get; set; } = new(true, 7, 0, 0);
@@ -1352,7 +1765,8 @@ public sealed class ImportCenterViewModelTests
 
         public Task<IReadOnlySet<int>> ListUndoableAsync(
             string schoolYear, IReadOnlyCollection<int> batchIds, CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlySet<int>>(batchIds.ToHashSet());
+            Task.FromResult<IReadOnlySet<int>>(batchIds.Where(id =>
+                !Undone.Contains((schoolYear, id)) || !Result.Undone).ToHashSet());
     }
 
     private sealed class TrackingYearProvider : ISchoolYearProvider

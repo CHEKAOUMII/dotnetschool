@@ -1,0 +1,129 @@
+{
+  "schemaVersion": 1,
+  "ok": false,
+  "command": "finalize",
+  "status": "fail",
+  "type": "architecture",
+  "quality": "showcase",
+  "startedAt": "2026-10-29T22:42:20.097Z",
+  "specification": {
+    "path": "D:\\Projects\\dotnetschool\\.archify\\architecture-codebase-20261029-224015\\candidate.json",
+    "sha256": "325235f52b4dca3e5751a7cec497823d5ef46fb0b08145eb89ba33074ffc30e1",
+    "bytes": 2670
+  },
+  "artifact": {
+    "path": "D:\\Projects\\dotnetschool\\.archify\\architecture-codebase-20261029-224015\\codebase.html"
+  },
+  "stages": {
+    "validate": {
+      "status": "fail",
+      "exitCode": 1,
+      "durationMs": null,
+      "command": [
+        "C:\\Program Files\\nodejs\\node.exe",
+        "C:\\Users\\cheka\\.agents\\skills\\archify\\bin\\archify.mjs",
+        "deliver",
+        "architecture",
+        "D:\\Projects\\dotnetschool\\.archify\\architecture-codebase-20261029-224015\\candidate.json",
+        "D:\\Projects\\dotnetschool\\.archify\\architecture-codebase-20261029-224015\\codebase.html",
+        "--quality",
+        "showcase",
+        "--repo-root",
+        "D:\\Projects\\dotnetschool",
+        "--json"
+      ],
+      "receipt": {
+        "schemaVersion": 1,
+        "ok": false,
+        "command": "deliver",
+        "receiptId": "7ba5adc3-799c-4459-994f-846fab2f001f",
+        "stage": "render",
+        "type": "architecture",
+        "input": "D:\\Projects\\dotnetschool\\.archify\\architecture-codebase-20261029-224015\\candidate.json",
+        "output": "D:\\Projects\\dotnetschool\\.archify\\architecture-codebase-20261029-224015\\codebase.html",
+        "error": "Evidence repository must have an origin remote.",
+        "diagnostics": [
+          {
+            "code": "repository-evidence/git-command",
+            "severity": "error",
+            "message": "Evidence repository must have an origin remote.",
+            "subject": {
+              "surface": "repository-evidence"
+            },
+            "evidence": {
+              "gitArgs": [
+                "remote",
+                "get-url",
+                "origin"
+              ],
+              "exitCode": 2
+            },
+            "supportedFixes": [
+              "use the intended local Git repository and verify its origin and revision"
+            ]
+          }
+        ],
+        "provenance": "absent",
+        "update": {
+          "status": "unavailable",
+          "installedVersion": null,
+          "availableVersion": null,
+          "releaseNotes": null,
+          "checkedAt": null,
+          "source": null,
+          "noticeRequired": false,
+          "noticeText": null,
+          "reason": "disabled"
+        }
+      },
+      "execution": "embedded-in-deliver"
+    },
+    "deliver": {
+      "status": "not-run",
+      "execution": "blocked-by-validate"
+    }
+  },
+  "browserCheck": {
+    "requested": true,
+    "ran": false
+  },
+  "diagnostics": [
+    {
+      "code": "repository-evidence/git-command",
+      "severity": "error",
+      "message": "Evidence repository must have an origin remote.",
+      "subject": {
+        "surface": "repository-evidence"
+      },
+      "evidence": {
+        "gitArgs": [
+          "remote",
+          "get-url",
+          "origin"
+        ],
+        "exitCode": 2
+      },
+      "supportedFixes": [
+        "use the intended local Git repository and verify its origin and revision"
+      ]
+    }
+  ],
+  "evidence": {
+    "receipt": "D:\\Projects\\dotnetschool\\.archify\\architecture-codebase-20261029-224015\\codebase.finalize.json",
+    "summaryReceipt": "D:\\Projects\\dotnetschool\\.archify\\architecture-codebase-20261029-224015\\codebase.finalize-summary.json"
+  },
+  "visualReview": "not-requested",
+  "failedStage": "validate",
+  "finishedAt": "2026-10-29T22:42:21.594Z",
+  "durationMs": 1496,
+  "update": {
+    "status": "current",
+    "installedVersion": "3.2.0",
+    "availableVersion": "3.2.0",
+    "releaseNotes": null,
+    "checkedAt": "2026-10-29T22:40:37.597Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  }
+}

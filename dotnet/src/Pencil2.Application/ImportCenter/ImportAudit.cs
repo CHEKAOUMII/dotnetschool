@@ -36,4 +36,12 @@ public interface IImportLifecycleAuditSink
         string cycleCode,
         long actorUserId,
         CancellationToken ct = default);
+
+    Task RecordFetSubjectMappingsSavedAsync(
+        int mappingCount,
+        string schoolYear,
+        string cycleCode,
+        long actorUserId,
+        CancellationToken ct = default) =>
+        Task.CompletedTask;
 }

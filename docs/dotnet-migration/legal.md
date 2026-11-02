@@ -68,5 +68,5 @@ behavior reference only.
 | Eligibility | Individual / organization with < $1M gross annual revenue |
 | Date checked | 2026-10-28 |
 | Permitted scope | PDF generation and 300+ DPI rasterization for Moroccan school management |
-| Gate status | PASSED spike verification (Task 5); visual review pending owner sign-off |
+| Gate status | Pending: revised visual/print sign-off and Arabic search/copy verification. Extraction returns presentation forms; owner decision required before adopting a fallback. |
 

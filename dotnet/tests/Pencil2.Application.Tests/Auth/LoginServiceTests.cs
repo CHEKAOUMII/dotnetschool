@@ -102,7 +102,7 @@ public sealed class LoginServiceTests
         FakeCredentialStore store = new()
         {
             User = Admin with { MustChangePassword = true },
-            ById = Admin,
+            ById = Admin with { MustChangePassword = true },
         };
         FakeKeySlot slot = new(store) { Owner = 7 };
         RecordingUnit unit = new(store);
@@ -130,7 +130,7 @@ public sealed class LoginServiceTests
         FakeCredentialStore store = new()
         {
             User = Admin with { MustChangePassword = true },
-            ById = Admin,
+            ById = Admin with { MustChangePassword = true },
         };
         FakeKeySlot slot = new(store) { Owner = 7 };
         SessionContext session = new();
@@ -153,7 +153,7 @@ public sealed class LoginServiceTests
         FakeCredentialStore store = new()
         {
             User = Admin with { MustChangePassword = true },
-            ById = Admin,
+            ById = Admin with { MustChangePassword = true },
         };
         SessionContext session = new();
         LoginService service = new(
@@ -167,6 +167,112 @@ public sealed class LoginServiceTests
         Assert.Equal([7], store.AttemptRegistrations);
         Assert.Empty(store.UpdatedPasswords);
         Assert.Null(session.Current);
+    }
+
+    [Fact]
+    public async Task PasswordChangeReportsPromotionFailure()
+    {
+        FakeCredentialStore store = new()
+        {
+            User = Admin with { MustChangePassword = true },
+            ById = Admin with { MustChangePassword = true },
+        };
+        FakeKeySlot slot = new(store) { Owner = 7, FailPromote = true };
+        RecordingUnit unit = new(store);
+        SessionContext session = new();
+        Exception? reportedEx = null;
+        long reportedUserId = 0;
+        Action<Exception, long> reporter = (ex, uid) =>
+        {
+            reportedEx = ex;
+            reportedUserId = uid;
+        };
+
+        LoginService service = new(
+            new SpyHasher(), store, session, TimeProvider.System, slot, unit,
+            reportPromotionFailure: reporter);
+
+        LoginResult result = await service.CompletePasswordChangeAsync(
+            7, "Old-passw0rd!", "New-passw0rd!");
+
+        Assert.True(result.Succeeded);
+        Assert.NotNull(reportedEx);
+        Assert.Equal("simulated promotion failure", reportedEx.Message);
+        Assert.Equal(7L, reportedUserId);
+    }
+
+    [Fact]
+    public async Task PasswordChangeIsRefusedWithoutMustChangeFlag()
+    {
+        FakeCredentialStore store = new()
+        {
+            User = Admin with { MustChangePassword = false },
+            ById = Admin with { MustChangePassword = false },
+        };
+        SessionContext session = new();
+        SpyHasher hasher = new();
+        LoginService service = new(hasher, store, session, TimeProvider.System);
+
+        LoginResult result = await service.CompletePasswordChangeAsync(
+            7, "Old-passw0rd!", "New-passw0rd!");
+
+        Assert.False(result.Succeeded);
+        Assert.Equal("INVALID_CREDENTIALS", result.ErrorCode);
+        Assert.Equal(0, hasher.VerifyCount);
+        Assert.Empty(store.UpdatedPasswords);
+        Assert.Null(session.Current);
+    }
+
+    [Fact]
+    public async Task PasswordChangeIsRefusedWhileLocked()
+    {
+        long now = 100_000L;
+        FakeCredentialStore store = new()
+        {
+            User = Admin with { MustChangePassword = true },
+            ById = Admin with { MustChangePassword = true },
+            Attempts = new LockoutPolicy.AttemptRecord(5, now + 60_000L, now),
+        };
+        SessionContext session = new();
+        SpyHasher hasher = new();
+        LoginService service = new(
+            hasher, store, session,
+            new FixedTime(DateTimeOffset.FromUnixTimeMilliseconds(now + 1000)));
+
+        LoginResult result = await service.CompletePasswordChangeAsync(
+            7, "Old-passw0rd!", "New-passw0rd!");
+
+        Assert.False(result.Succeeded);
+        Assert.Equal("LOCKED_OUT", result.ErrorCode);
+        Assert.True(result.RetryAfterMs > 0);
+        Assert.Equal(0, hasher.VerifyCount);
+        Assert.Empty(store.UpdatedPasswords);
+        Assert.Null(session.Current);
+    }
+
+    [Fact]
+    public async Task PasswordChangeFailureCountsTowardLockout()
+    {
+        long now = 100_000L;
+        FakeCredentialStore store = new()
+        {
+            User = Admin with { MustChangePassword = true },
+            ById = Admin with { MustChangePassword = true },
+        };
+        SessionContext session = new();
+        SpyHasher hasher = new() { AcceptPassword = false };
+        LoginService service = new(
+            hasher, store, session,
+            new FixedTime(DateTimeOffset.FromUnixTimeMilliseconds(now)));
+
+        LoginResult result = await service.CompletePasswordChangeAsync(
+            7, "Wrong-passw0rd!", "New-passw0rd!");
+
+        Assert.False(result.Succeeded);
+        Assert.Equal("INVALID_CREDENTIALS", result.ErrorCode);
+        Assert.Equal([7], store.AttemptRegistrations);
+        Assert.NotNull(store.Attempts);
+        Assert.Equal(1, store.Attempts.Attempts);
     }
 
     private static LoginService Create(
@@ -226,19 +332,26 @@ public sealed class LoginServiceTests
         public Task<UserCredential?> FindByIdAsync(long userId, CancellationToken ct = default) =>
             Task.FromResult(ById);
 
+        public LockoutPolicy.AttemptRecord? Attempts { get; set; }
+
         public Task<LockoutPolicy.AttemptRecord?> GetAttemptsAsync(
             long userId, CancellationToken ct = default) =>
-            Task.FromResult<LockoutPolicy.AttemptRecord?>(null);
+            Task.FromResult(Attempts);
 
         public Task SaveAttemptsAsync(
-            long userId, LockoutPolicy.AttemptRecord? record, CancellationToken ct = default) =>
-            Task.CompletedTask;
+            long userId, LockoutPolicy.AttemptRecord? record, CancellationToken ct = default)
+        {
+            Attempts = record;
+            return Task.CompletedTask;
+        }
 
         public Task<LockoutPolicy.AttemptRecord> RegisterFailedAttemptAsync(
             long userId, long nowMs, CancellationToken ct = default)
         {
             AttemptRegistrations.Add(userId);
-            return Task.FromResult(new LockoutPolicy.AttemptRecord(1, 0, nowMs));
+            long count = (Attempts?.Attempts ?? 0) + 1;
+            Attempts = new LockoutPolicy.AttemptRecord(count, 0, nowMs);
+            return Task.FromResult(Attempts);
         }
 
         public Task UpdatePasswordHashAsync(
@@ -284,10 +397,17 @@ public sealed class LoginServiceTests
             return Task.FromResult(userId == Owner);
         }
 
+        public bool FailPromote { get; set; }
+
         public Task<bool> PromoteStagedPasswordAsync(
             long userId, CancellationToken ct = default)
         {
             store.Calls.Add("slot:promote");
+            if (FailPromote)
+            {
+                throw new InvalidOperationException("simulated promotion failure");
+            }
+
             Promoted.Add(userId);
             return Task.FromResult(userId == Owner);
         }
@@ -315,5 +435,9 @@ public sealed class LoginServiceTests
                 store.Calls.Add("unit:end");
             }
         }
+    }
+    private sealed class FixedTime(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
     }
 }

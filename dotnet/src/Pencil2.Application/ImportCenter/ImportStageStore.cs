@@ -118,8 +118,7 @@ public sealed class ImportStageStore
         }
     }
 
-    /// <summary>Marks a claimed stage as used; later commits return ALREADY_COMMITTED.</summary>
-    /// <summary>Discards a stage token (e.g. when superseded or skipped during deduplication).</summary>
+    /// <summary>Discards a stage unless a commit is in progress.</summary>
     public void Discard(ImportStageToken? token)
     {
         if (token is null)
@@ -129,10 +128,15 @@ public sealed class ImportStageStore
 
         lock (_gate)
         {
-            _stages.TryRemove(token.Id, out _);
+            if (_stages.TryGetValue(token.Id, out ImportStage? stage)
+                && stage.Status != ImportStageStatus.Committing)
+            {
+                _stages.TryRemove(token.Id, out _);
+            }
         }
     }
 
+    /// <summary>Marks a claimed stage as used; later commits return ALREADY_COMMITTED.</summary>
     public void Complete(ImportStageToken token)
     {
         ArgumentNullException.ThrowIfNull(token);
@@ -161,11 +165,14 @@ public sealed class ImportStageStore
 
     private void PurgeExpired(DateTimeOffset now)
     {
-        foreach (var (id, stage) in _stages)
+        lock (_gate)
         {
-            if (stage.Status != ImportStageStatus.Committing && stage.ExpiresAtUtc <= now)
+            foreach (var (id, stage) in _stages)
             {
-                _stages.TryRemove(id, out _);
+                if (stage.Status != ImportStageStatus.Committing && stage.ExpiresAtUtc <= now)
+                {
+                    _stages.TryRemove(id, out _);
+                }
             }
         }
     }

@@ -52,9 +52,11 @@ public abstract class PageViewModel : ObservableObject, IDirtyAware, IDisposable
 
     public virtual string DirtyMessageKey => "Nav.UnsavedMessage";
 
-    protected void MarkDirty() => IsDirty = true;
+    protected internal void MarkDirty() => IsDirty = true;
 
-    protected void MarkClean() => IsDirty = false;
+    protected internal void MarkClean() => IsDirty = false;
+
+    protected internal void ClearDirty() => MarkClean();
 
     protected void ReportError(Exception exception) => _errorSink.Report(exception);
 

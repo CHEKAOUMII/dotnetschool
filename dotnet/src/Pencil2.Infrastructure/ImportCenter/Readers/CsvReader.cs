@@ -8,6 +8,11 @@ public sealed class CsvReader : IImportReader
 {
     private static readonly string[] LineSeparators = new[] { "\r\n", "\r", "\n" };
 
+    static CsvReader()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+    }
+
     public bool CanRead(string fileName)
     {
         string ext = System.IO.Path.GetExtension(fileName);
@@ -90,15 +95,31 @@ public sealed class CsvReader : IImportReader
 
     private static async Task<List<IReadOnlyList<string?>>> ParseCsvFileAsync(string path, CancellationToken ct)
     {
-        // Try UTF8 first
-        string text;
-        try
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+
+        byte[] bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
+        if (bytes.Length == 0)
         {
-            text = await File.ReadAllTextAsync(path, Encoding.UTF8, ct).ConfigureAwait(false);
+            return new List<IReadOnlyList<string?>>();
         }
-        catch
+
+        string text = Encoding.UTF8.GetString(bytes);
+        if (text.Contains('\uFFFD'))
         {
-            text = await File.ReadAllTextAsync(path, Encoding.Default, ct).ConfigureAwait(false);
+            Encoding win1256 = Encoding.GetEncoding(1256, new EncoderReplacementFallback("\uFFFD"), new DecoderReplacementFallback("\uFFFD"));
+            text = win1256.GetString(bytes);
+        }
+
+        if (text.Contains('\uFFFD') || text.Contains('\0'))
+        {
+            throw new ImportValidationException(
+                ImportErrorCodes.CsvInvalidEncoding,
+                "The CSV file encoding is not recognized or contains invalid characters.");
+        }
+
+        if (text.StartsWith('\uFEFF'))
+        {
+            text = text[1..];
         }
 
         if (string.IsNullOrWhiteSpace(text))

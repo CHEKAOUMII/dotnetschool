@@ -35,6 +35,7 @@ public sealed class DailyReportService : IDailyReportService
     private readonly ISchoolYearProvider _schoolYears;
     private readonly DailyReportOptions _options;
     private readonly CompensationOptions _compensationOptions;
+    private readonly Action<Exception, DateOnly, int>? _reportSeedFailure;
 
     public DailyReportService(
         IStaffAttendanceRepository attendance,
@@ -45,7 +46,8 @@ public sealed class DailyReportService : IDailyReportService
         IActorProvider actor,
         ISchoolYearProvider schoolYears,
         DailyReportOptions? options = null,
-        CompensationOptions? compensationOptions = null)
+        CompensationOptions? compensationOptions = null,
+        Action<Exception, DateOnly, int>? reportSeedFailure = null)
     {
         ArgumentNullException.ThrowIfNull(attendance);
         ArgumentNullException.ThrowIfNull(timetable);
@@ -64,6 +66,7 @@ public sealed class DailyReportService : IDailyReportService
         _schoolYears = schoolYears;
         _options = options ?? new DailyReportOptions();
         _compensationOptions = compensationOptions ?? new CompensationOptions();
+        _reportSeedFailure = reportSeedFailure;
     }
 
     [ReadOnlyOperation]
@@ -291,9 +294,10 @@ public sealed class DailyReportService : IDailyReportService
             {
                 throw;
             }
-            catch (Exception)
+            catch (Exception ex)
             {
                 // Legacy warns and keeps rendering the report when the auto-save fails.
+                _reportSeedFailure?.Invoke(ex, day, sessions.Count);
             }
         }
 

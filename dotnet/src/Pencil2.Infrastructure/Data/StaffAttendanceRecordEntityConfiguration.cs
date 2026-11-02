@@ -27,10 +27,10 @@ public sealed class StaffAttendanceRecordEntityConfiguration : IEntityTypeConfig
         builder.Property(e => e.AttendanceDate).HasColumnName("attendance_date").IsRequired();
         builder.Property(e => e.Type).HasColumnName("type").IsRequired().HasConversion(
             v => AttendanceTypeCodes.Format(v),
-            v => AttendanceTypeCodes.Parse(v) ?? AttendanceType.Absence);
+            v => ParseAttendanceType(v));
         builder.Property(e => e.AbsencePeriod).HasColumnName("absence_period").IsRequired().HasConversion(
             v => AbsencePeriodCodes.Format(v),
-            v => AbsencePeriodCodes.Parse(v) ?? AbsencePeriod.FullDay);
+            v => ParseAbsencePeriod(v));
         builder.Property(e => e.ArrivalTime).HasColumnName("arrival_time");
         builder.Property(e => e.LateDuration).HasColumnName("late_duration");
         builder.Property(e => e.Reason).HasColumnName("reason");
@@ -44,4 +44,10 @@ public sealed class StaffAttendanceRecordEntityConfiguration : IEntityTypeConfig
         // one non-unique lookup index per the rebuild plan (no DB unique key).
         builder.HasIndex(e => new { e.SchoolYear, e.AttendanceDate });
     }
+
+    private static AttendanceType ParseAttendanceType(string? v) =>
+        AttendanceTypeCodes.Parse(v) ?? throw new InvalidOperationException($"Invalid staff attendance type: '{v}'");
+
+    private static AbsencePeriod ParseAbsencePeriod(string? v) =>
+        AbsencePeriodCodes.Parse(v) ?? throw new InvalidOperationException($"Invalid staff absence period: '{v}'");
 }

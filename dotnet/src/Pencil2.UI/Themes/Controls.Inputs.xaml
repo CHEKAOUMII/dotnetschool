@@ -229,6 +229,13 @@
     <Setter Property="ScrollViewer.CanContentScroll" Value="True" />
     <Setter Property="FocusVisualStyle" Value="{x:Null}" />
     <Setter Property="Validation.ErrorTemplate" Value="{StaticResource Ui.EmptyErrorTemplate}" />
+    <Setter Property="ItemsPanel">
+      <Setter.Value>
+        <ItemsPanelTemplate>
+          <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained" />
+        </ItemsPanelTemplate>
+      </Setter.Value>
+    </Setter>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ComboBox">
@@ -278,7 +285,8 @@
                         BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="1"
                         CornerRadius="{DynamicResource Pencil.RadiusSm}">
                   <ScrollViewer SnapsToDevicePixels="True">
-                    <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained" />
+                    <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"
+                                    SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
                   </ScrollViewer>
                 </Border>
               </Grid>

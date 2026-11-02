@@ -220,6 +220,11 @@
     </Setter>
   </Style>
 
+  <Style x:Key="Ui.DataGrid.StretchHeader" TargetType="DataGridColumnHeader"
+         BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+
   <Style TargetType="DataGridRowHeader">
     <Setter Property="Background" Value="{DynamicResource Pencil.SurfaceAlt}" />
     <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMuted}" />
@@ -367,15 +372,10 @@
       <Setter.Value>
         <ControlTemplate TargetType="DataGrid">
           <Grid SnapsToDevicePixels="True">
-            <Border x:Name="Mask" Background="White" Visibility="Hidden"
-                    CornerRadius="{DynamicResource Pencil.RadiusMd}" />
             <Border Background="{TemplateBinding Background}"
                     BorderBrush="{TemplateBinding BorderBrush}"
                     BorderThickness="{TemplateBinding BorderThickness}"
                     CornerRadius="{DynamicResource Pencil.RadiusMd}">
-              <Border.OpacityMask>
-                <VisualBrush Visual="{Binding ElementName=Mask}" />
-              </Border.OpacityMask>
               <ScrollViewer x:Name="DG_ScrollViewer" Focusable="False"
                             Template="{StaticResource Ui.DataGridScrollViewerTemplate}">
                 <ItemsPresenter SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />

@@ -123,6 +123,26 @@ public sealed class ShutdownCoordinatorTests
     }
 
     [Fact]
+    public async Task ExitBackupTokenIsCancelledWhenTheBoundExpires()
+    {
+        var backupTcs = new TaskCompletionSource<BackupManifest>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var backup = new FakeBackupService(ct =>
+        {
+            ct.Register(() => backupTcs.TrySetCanceled(ct));
+            return backupTcs.Task;
+        });
+
+        var logged = new List<Exception>();
+        ShutdownCoordinator coordinator = new(backup, _ => { }, logged.Add);
+
+        await coordinator.RequestCloseAsync(() => { }, TimeSpan.FromMilliseconds(50));
+
+        Assert.True(backup.LastToken.IsCancellationRequested);
+        Assert.Single(logged);
+        Assert.IsType<TimeoutException>(logged[0]);
+    }
+
+    [Fact]
     public async Task CloseAfterRestoreDoesNotStartAnotherBackup()
     {
         var lifecycle = new DatabaseLifecycle();
@@ -321,12 +341,21 @@ public sealed class ShutdownCoordinatorTests
     private sealed class FakeBackupService(Func<CancellationToken, Task<BackupManifest>> create) : IBackupService
     {
         public int CreateCalls;
+        public BackupReason? LastReason;
+        public CancellationToken LastToken;
 
         public TaskCompletionSource Started { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public Task<BackupManifest> CreateBackupAsync(CancellationToken cancellationToken = default)
+        public Task<BackupManifest> CreateBackupAsync(CancellationToken cancellationToken = default) =>
+            CreateBackupAsync(BackupReason.Routine, cancellationToken);
+
+        public Task<BackupManifest> CreateBackupAsync(
+            BackupReason reason = BackupReason.Routine,
+            CancellationToken cancellationToken = default)
         {
+            LastReason = reason;
+            LastToken = cancellationToken;
             Interlocked.Increment(ref CreateCalls);
             Started.TrySetResult();
             return create(cancellationToken);
@@ -339,5 +368,7 @@ public sealed class ShutdownCoordinatorTests
             throw new NotSupportedException();
 
         public IReadOnlyList<BackupManifest> ListBackups() => throw new NotSupportedException();
+
+        public void SweepStaleRestoreStaging() { }
     }
 }

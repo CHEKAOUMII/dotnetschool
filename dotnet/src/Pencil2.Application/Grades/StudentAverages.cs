@@ -20,8 +20,24 @@ public sealed record StudentAveragesResult(
 public sealed record ResultMetadata(
     string Status, bool OfficialExportBlocked, IReadOnlyList<GradingContext> MissingCoefficients, string? Code = null);
 
+public sealed record TermSubjectAverages(
+    IReadOnlyDictionary<string, double> Values, bool Incomplete, string? Code);
+
 public static class StudentAverages
 {
+    public static TermSubjectAverages ComputeTermSubjectAverages(
+        IEnumerable<GradeRecord> grades, int semester, string? branch, GradingContextInput? context)
+    {
+        if (semester is not (1 or 2))
+        {
+            throw new ArgumentOutOfRangeException(nameof(semester));
+        }
+        List<GradeRecord> entered = grades.Where(g => TrySemester(g.Semester) == semester && GradeValues.IsGradeEntered(g.Grade)).ToList();
+        var (averages, _, code) = BuildSubjectAverages(entered, branch, context);
+        return new TermSubjectAverages(averages.ToDictionary(x => x.Subject, x => x.Avg, StringComparer.Ordinal),
+            code is not null, code);
+    }
+
     public static TermAverageResult ComputeTermAverage(
         IEnumerable<GradeRecord> termGrades, string? branch, GradingContextInput? context)
     {

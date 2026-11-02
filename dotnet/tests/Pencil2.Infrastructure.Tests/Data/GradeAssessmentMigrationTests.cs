@@ -80,7 +80,8 @@ public sealed class GradeAssessmentMigrationTests
 
             await using (Pencil2DbContext db = factory.CreateDbContext())
             {
-                await db.Database.MigrateAsync();
+                IMigrator migrator = db.Database.GetService<IMigrator>();
+                await migrator.MigrateAsync(GradeMigration);
                 IReadOnlyList<string> applied = (await db.Database.GetAppliedMigrationsAsync()).ToList();
                 Assert.Contains(GradeMigration, applied);
 

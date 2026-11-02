@@ -120,7 +120,7 @@ public sealed class AbsencesViewModel : PageViewModel, IPageActivation
         var rows = new List<AbsenceDay>();
         foreach (var (s, e) in merged)
         {
-            foreach (var day in AbsenceRanges.Expand(s, e, holidays ?? AbsenceRanges.Holidays))
+            foreach (var day in AbsenceRanges.Expand(s, e, holidays))
             {
                 rows.Add(new AbsenceDay
                 {

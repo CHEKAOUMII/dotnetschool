@@ -372,12 +372,83 @@ year mismatch is advisory.
 - Task 3: single-instance mutex scoped to SHA-256 hash of normalized data folder path (Global\\Pencil2_SingleInstance_v2_{hash});
   treats UnauthorizedAccessException as a second instance. App tests updated and passing (703 tests).
 - Task 4: write-by-default authorization scanning implemented in ApplicationAuthorizationArchitectureTests. Read prefix allowlist (Get, List, Count, Find, Load, Preview, Validate, Search) + [ReadOnlyOperation] attribute. Verified that all Application write methods call AccessPolicy.Require, AcademicWriteGuard.Require, or allowed private helpers. Solution test suite: 2,596 passed (Domain 32, Application 1,282, Infrastructure 579, App 703).
-- Task 5: Arabic PDF spike and license record completed. QuestPDF 2026.9.1 verified under Community License v3.0 (owner CHEKAOUMI). Spike tool at `dotnet/tools/PdfSpike` generated A4 PDF (71 KB) and 300 DPI PNG (740 KB) demonstrating correct Arabic text shaping, Lam-Alef ligatures, diacritics/tashkeel, RTL tables, and Unicode isolates (`\u2066` / `\u2069`). License basis recorded in `legal.md` (D-SA10); ready for Phase 4 adoption pending owner visual sign-off.
+- Task 5: Arabic PDF spike revised after owner feedback. Mixed runs, dates, rank, and grade display were corrected (D-SA13); the revised PDF and physical printout await owner sign-off before Phase 4.
 - Task 6: School-year calendar data (D-SA1). Implemented `SchoolYearCalendar` domain record and pure `SchoolYearStateEvaluator` with August rollover rule, clock rollback lock, and reopen window expiry. Added additive migration `0013_SchoolYears` adding `school_years` table and `SchoolYearRow` entity configuration. Implemented `ISchoolYearCalendarRepository` / `EfSchoolYearCalendarRepository` and `ISchoolCalendar` snapshot ports. Migration upgrade and reversibility verified in `SchoolYearsMigrationTests`. Full domain evaluation tests passed in `SchoolYearStateEvaluatorTests`.
 - Task 7: Write gate with the closed-year rule, on grades and absences (D-SA11, D-SA2). Implemented `IAcademicWriteGuard` / `AcademicWriteGuard` enforcing capabilities, actor cycle, and closed year (`YEAR_CLOSED`). Routed all writes in `GradeService`, `GradeImportUndoService`, and `AbsenceService` through `_guard.Require(...)`. Updated `GradesValidator` and `AbsencesValidator` to evaluate each row and reject closed-year rows in import previews. Updated `GradesSheetsViewModel` and `DailyAbsencesViewModel` to evaluate read-only state and disable saves on closed years. Verified with 2,639 tests green across all 4 projects (Domain 53, Application 1,295, Infrastructure 581, App 710), 0 warnings and 0 errors.
 - Task 8: Closed-year rule in the remaining services and imports (D-SA2). Routed year-scoped writes in `StudentCommandService`, `CorrespondenceService`, `ProfileTabService`, `OrientationService`, `StageTransitionService`, `TeacherService`, `StaffRecordsService`, `CompensationService`, and `StaffAttendanceService` through `AcademicWriteGuard`. `ImportPipeline` previews report `YEAR_CLOSED` as a blocking reject and commits refuse. Extended `BulkWriteAllowlistTests` to direct ADO.NET `CommandText` writes. Verified with 2,697 tests green across all 4 projects (Domain 53, Application 1,345, Infrastructure 589, App 710), 0 warnings and 0 errors.
 - Task 9: Backstop, close, reopen, and expiry (D-SA1, D-SA2). Both `SaveChanges` overrides call the new `ClosedYearBackstop`, refusing year-scoped writes to closed years with `YEAR_CLOSED` (fail closed with no snapshot; `school_years` allowlisted). New `SchoolCalendarService` with `ReopenYearAsync`/`CloseYearAsync` (`YearReopen`, granted to principal) and `UpdateYearDatesAsync` (`SchoolSettingsWrite`, `YEAR_DATES_LOCKED` on closed years). Snapshot loads and sign-in persist reopen expiry and natural close. Verified with 2,731 tests green across all 4 projects (Domain 53, Application 1,366, Infrastructure 601, App 711), 0 warnings and 0 errors.
 
+## Fundamentals fixes (D-SF*) — 2026-11-01
+
+Full execution of `docs/dotnet-migration/fundamentals-fixes-plan.md` (Tasks 1–24, decisions `D-SF1` through `D-SF21`):
+
+- **Tasks 1–4: Backup ordering, tiered retention, bounded exit, and artifact cleanup (`D-SF1`, `D-SF2`).**
+  - Added monotonic `Sequence` to `BackupManifest` and ordered rotation by `(Sequence desc, FileName desc)`.
+  - Implemented tiered backup retention: 10 recent sets, 14 daily sets, and 3 pre-migration sets (`KeepDailyDays = 14`, `KeepPreMigration = 3`), bounded to <= 28 x DB size.
+  - Added cancellation tokens to exit backups with 30s timeout.
+  - Automated stale-file cleanup: `SweepStaleArtifacts()` sweeps `.db.partial`, `.tmp`, and orphan sidecars before backups; `SweepStaleRestoreStaging()` removes `.restore-*` at startup before DB open.
+- **Task 5: Audit retention floor and range bounds (`D-SF3`).**
+  - Added 365-day retention floor (`MinRetentionDays = 365`). Clamped imported/stored values in `1..364` to 365.
+  - `SettingsMinService.SetAsync` validates `systemLogsRetentionDays` in `365..3650` with code `SETTING_OUT_OF_RANGE`.
+- **Tasks 6, 7, 12: Observability, startup backfill retry, and first-login hardening (`D-SF4`, `D-SF8`).**
+  - Importer backfill failures recorded in `ImportReport.PostCommitWarnings` by stable error code.
+  - Absence days backfill extracted to `AbsenceDayBackfill.RunAsync` and executed idempotently at every startup.
+  - Password slot promotion failures wired to `Serilog.Log.Error`.
+  - `CompletePasswordChangeAsync` requires `user.MustChangePassword == true` and evaluates `LockoutPolicy.EvaluateLoginAttempt`.
+- **Tasks 8 & 9: Optimistic concurrency tokens on profile tabs and editors (`D-SF5`).**
+  - Configured `UpdatedAt` as `.IsConcurrencyToken()` on `StudentProfileData`, `Student`, and `Teacher`.
+  - Stamped timestamps truncated to whole milliseconds in `AuditSaveChangesInterceptor` to align with SQLite `.fffZ` storage.
+  - Added migration `0015_ConcurrencyTokens`.
+  - Profile tabs track loaded `UpdatedAt` and detect conflicts, offering *Reload tab* or *Overwrite*.
+  - Student and teacher editors detect conflicts and offer *Reload*.
+- **Task 10: Absence cycle resolution and backfill (`D-SF6`).**
+  - Added migration `0016_AbsenceCycleBackfill` backfilling missing `cycle_code` from active student records.
+  - `SqliteImportTarget` resolves cycle from matching student enrollment or rejects with `CYCLE_UNRESOLVED`.
+- **Task 11: One grade-band rule SSOT (`D-SF7`).**
+  - Added `GradeBands` in `Pencil2.Domain.Grading` (`Classify` on `GradeValues.Round2(value)`). Text and colour badges agree on `9.996`.
+  - `StudentGradeBands.Classify` and `TeacherPerformanceService.BuildDistribution` delegate to `GradeBands.Classify`.
+- **Tasks 13–16, 18: UI data-loss prevention, dirty guards, student names, and clocks (`D-SF9`–`D-SF13`, `D-SF19`).**
+  - `GradesSheetsViewModel` saves dirty rows only, validates batch atomicity, populates `StudentName`, and classifies errors through `DescribeError(ex)`.
+  - In-page rebuilds and navigation guarded by `IDirtyAware` confirmation prompts in `GradesSheetsViewModel` and `DailyAbsencesViewModel`.
+  - Daily absences clearable legacy hours (`ClearLegacyHours`) and generation-guarded roster loads (`_loadGeneration`).
+  - School identity validates school year with `StudentValidation.RequireSchoolYear` before writing to identity store.
+  - One domain age rule in `StudentAge.AgeAt` and one local clock injected into App ViewModels.
+  - WPF numeric input bindings respect current UI culture decimal commas (`FrameworkElement.LanguageProperty`).
+- **Task 17: Grade unique indexes, audit & soft-delete (`D-SF15`).**
+  - Added migration `0017_GradesAuditAndLegacyUniqueness`.
+  - `GradeRecord` implements `IAudited`, `ISoftDeletable`, `ICycleScoped` (`created_at`, `updated_at`, `deleted_at`).
+  - Partial unique indexes filter `AND deleted_at IS NULL` on active new-key and legacy-key shapes.
+  - `EfGradeStore.DeleteAsync` soft-deletes and writes `audit_log` entry with reason.
+  - `GradeService.DeleteAsync` refuses foreign cycle deletions with `FORBIDDEN`.
+  - `EfGradeStore.SaveCoreAsync` handles concurrent legacy-key insert collision by in-place reload and retry.
+- **Tasks 19–21: Concurrency, encoding, and field preservation (`D-SF14`, `D-SF16`, `D-SF17`).**
+  - Atomic monthly absence updates by holding SQLite write lock before reading totals.
+  - CSV encoding detection with `Windows-1256` fallback and `\uFFFD` rejection.
+  - Student re-import preserves existing `RegistrationType`.
+- **Task 22: Persisted school holidays and worklist authorization (`D-SF18`, `D-SF20`).**
+  - Added migration `0018_SchoolHolidays` creating `school_holidays` table (`SchoolHolidayRow`).
+  - Implemented `DatabaseHolidayProvider` querying persisted holidays; removed mutable static `AbsenceRanges.Holidays`.
+  - Enforced `Capability.ImportWrite` authorization and session actor username tracking in `UnresolvedWorklistService`.
+- **Task 23: Correctness and observability batch (`D-SF21`).**
+  - `UserAdminService` last-admin unit of work with `LAST_ADMIN` code.
+  - `DailyReportService` compensation seed failure callback.
+  - `StudentCommands.cs` validates `"status"` edits against `StudentStatusCodes.IsValid`, rejecting invalid with `INVALID_STATUS`.
+  - `StaffRecordsService.DeleteAbsenceAsync` awaits active school year.
+  - `StaffAttendanceRecordEntityConfiguration` throws `InvalidOperationException` on unknown enum text.
+  - `AuditReader.RestoreAsync` safely inspects primary key properties.
+  - `ImportCenterViewModel.CommitAsync` clears stage token and disables `CanCommit`.
+  - `Session.cs` logs warning on identity-store read failures.
+- **Task 24: Documentation close-out and full test verification.**
+  - Full verification via `pwsh dotnet/build.ps1` green: 2,941 tests (Domain 74, Application 1,425, Infrastructure 662, App 780), 0 warnings and 0 errors under `-warnaserror` (Release configuration).
+  - All decisions recorded in `decisions.md` (`D-SF1` through `D-SF21`) and all findings marked resolved in `software-fundamentals-review-2026-10-31.md`.
+
 ## Release notes
 
+- **Optimistic concurrency protection:** Editing student records, teacher records, or student profile tabs now warns the user if another user or import modified the record concurrently. Profile tabs provide an explicit choice to either *Reload tab* (discarding local changes) or *Overwrite* with local edits.
+- **Accidental edit protection:** Grade sheets and daily absence registers now mark the screen as modified immediately upon changing marks or attendance slots. Navigating away or changing date/section prompts for confirmation before discarding unsaved edits.
+- **Student names on grade sheets:** The grade sheet screen now displays student full names alongside student codes for easier reference.
+- **Clearable legacy absence hours:** Imported absence hours can now be cleared or updated directly from the daily absence register.
+- **Persisted school holidays:** School holiday dates are now persistently stored in the school database and respected by daily absence validation and certificate range calculations.
+- **Arabic and French decimal input:** Numeric fields in grade sheets and stage rules now correctly accept both commas and periods as decimal separators according to the system language.
+- **Robust backup retention:** Automated backups are now preserved using a 3-tier retention policy (10 newest backups, 14 daily snapshots, and 3 pre-migration safety points), preventing recent backups from being overwritten during rapid restarts or system clock rollbacks.
 - **Closed school years are read-only:** Once an academic year closes (after its end date or when explicitly closed by the principal), all modifications to its grades, attendance records, and imports are blocked across the UI, import pipeline, and services with `YEAR_CLOSED` («الموسم الدراسي مغلق ولا يقبل التعديل.»). Task 8 extends the block to students, correspondence, profiles, orientation, teachers, and staff records. Task 9 locks closed-year start/end dates (`YEAR_DATES_LOCKED`) and lets the principal close a year or reopen it briefly with a reason.

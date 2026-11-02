@@ -132,6 +132,32 @@ public sealed class EfImportAuditSink : IImportAuditSink, IImportLifecycleAuditS
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
     }
 
+    public async Task RecordFetSubjectMappingsSavedAsync(
+        int mappingCount,
+        string schoolYear,
+        string cycleCode,
+        long actorUserId,
+        CancellationToken ct = default)
+    {
+        var entry = new AuditLogEntry
+        {
+            UtcAt = _clock.GetUtcNow().UtcDateTime,
+            ActorUserId = actorUserId,
+            Action = AuditAction.Updated,
+            EntityType = "FetSubjectMapping",
+            EntityId = schoolYear,
+            CycleCode = cycleCode,
+            BeforeJson = null,
+            AfterJson = JsonSerializer.Serialize(new { mappingCount }),
+            Reason = "FET subject mappings saved",
+        };
+
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
+        db.AuditLog.Add(entry);
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+    }
+
     public async Task RecordFetTimetableClearedAsync(
         string schoolYear,
         string cycleCode,

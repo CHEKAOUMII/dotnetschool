@@ -7,6 +7,7 @@
 
 using System.Globalization;
 using Pencil2.Application.Auth;
+using Pencil2.Domain.Grading;
 using Pencil2.Domain.Students;
 
 namespace Pencil2.Application.Students;
@@ -77,31 +78,16 @@ public enum StudentGradeBand
 
 public static class StudentGradeBands
 {
-    /// <summary>Thresholds: ≥16 excellent, ≥14 good, ≥12 average, ≥10 pass, else poor.</summary>
-    public static StudentGradeBand Classify(double value)
-    {
-        if (value >= 16)
+    /// <summary>Thresholds: ≥16 excellent, ≥14 good, ≥12 average, ≥10 pass, else poor. Delegates to domain GradeBands (D-SF7).</summary>
+    public static StudentGradeBand Classify(double value) =>
+        GradeBands.Classify(value) switch
         {
-            return StudentGradeBand.Excellent;
-        }
-
-        if (value >= 14)
-        {
-            return StudentGradeBand.Good;
-        }
-
-        if (value >= 12)
-        {
-            return StudentGradeBand.Average;
-        }
-
-        if (value >= 10)
-        {
-            return StudentGradeBand.Pass;
-        }
-
-        return StudentGradeBand.Poor;
-    }
+            GradeBand.Excellent => StudentGradeBand.Excellent,
+            GradeBand.Good => StudentGradeBand.Good,
+            GradeBand.Average => StudentGradeBand.Average,
+            GradeBand.Pass => StudentGradeBand.Pass,
+            _ => StudentGradeBand.Poor,
+        };
 }
 
 /// <summary>One students-list query: filters + sort + page (empty string = "all").</summary>

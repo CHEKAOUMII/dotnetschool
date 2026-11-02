@@ -38,6 +38,23 @@ public sealed class MvvmArchitectureTests
         @"(?:new\s+[A-Za-z0-9_.]*(?:Failure|Result)\b|\bDetails\s*[:=])[^;]*?\b(?:ex|exception)\.Message\b",
         RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.Singleline);
 
+    private static readonly Regex DirectClockAccess = new(
+        @"\bDateTime\.(?:Now|UtcNow)\b",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly Regex DirectDiagnosticsAccess = new(
+        @"\b(?:System\.Diagnostics\.)?Trace\.[A-Za-z0-9_]+\b|\bDebug\.Write(?:Line)?\b",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly Dictionary<string, Allowance> DirectClockAllowlist = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["src/Pencil2.App/ImportCenter/ImportCenterViewModel.cs"] =
+            new(1, "L3: ImportCenter default export CSV file name; separated from clock pass."),
+    };
+
+    private static readonly Dictionary<string, Allowance> DirectDiagnosticsAllowlist =
+        new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Hand-written ICommand types. Empty since Task 17 removed the last kits.</summary>
     private static readonly Dictionary<string, Allowance> CommandAllowlist = new(StringComparer.OrdinalIgnoreCase);
 
@@ -155,6 +172,30 @@ public sealed class MvvmArchitectureTests
             RawExceptionMessageAllowlist,
             _ => string.Empty);
         Assert.True(offenders.Count == 0, Describe("raw exception message accesses", offenders));
+    }
+
+    [Fact]
+    public void NoDirectClockAccessInApp()
+    {
+        List<string> offenders = Scan(
+            "direct clock access",
+            DirectClockAccess,
+            DirectClockAllowlist,
+            _ => string.Empty,
+            projects: ["Pencil2.App"]);
+        Assert.True(offenders.Count == 0, Describe("direct clock accesses (use TimeProvider)", offenders));
+    }
+
+    [Fact]
+    public void NoDirectDiagnosticsInSource()
+    {
+        List<string> offenders = Scan(
+            "direct diagnostics access",
+            DirectDiagnosticsAccess,
+            DirectDiagnosticsAllowlist,
+            _ => string.Empty,
+            projects: ["Pencil2.App", "Pencil2.Application", "Pencil2.Domain", "Pencil2.Infrastructure"]);
+        Assert.True(offenders.Count == 0, Describe("Trace/Debug diagnostics accesses (use Serilog/callbacks)", offenders));
     }
 
     [Fact]

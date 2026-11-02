@@ -36,6 +36,7 @@ public sealed record ImportReport(
     IReadOnlyList<TableImportResult> Tables,
     IReadOnlyList<ImportReject> Rejects)
 {
+    public IReadOnlyList<string> PostCommitWarnings { get; init; } = [];
     public long TotalSourceRows => Tables.Sum(t => t.SourceRows);
     public long TotalImportedRows => Tables.Sum(t => t.ImportedRows);
     public long TotalRejectedRows => Rejects.Count;

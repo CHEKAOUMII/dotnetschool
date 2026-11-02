@@ -81,6 +81,24 @@ public sealed class ImportStageTokenTests : IDisposable
         }
     }
 
+    private sealed class PausedCommitter : IImportCommitter
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Continue { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public ImportKind Kind => ImportKind.MassarStudents;
+
+        public async Task<ImportCommitResult> CommitAsync(
+            IReadOnlyList<ImportRow> validRows, ImportReviewReport review, ImportContext context,
+            CancellationToken ct = default)
+        {
+            Started.TrySetResult();
+            await Continue.Task.WaitAsync(ct);
+            return new ImportCommitResult(
+                Kind, review.FileName, validRows.Count, 0, Array.Empty<RowReject>(), ImportSaveState.FullySaved);
+        }
+    }
+
     private sealed class AuditSink : IImportAuditSink
     {
         public int Calls { get; private set; }
@@ -116,7 +134,7 @@ public sealed class ImportStageTokenTests : IDisposable
         new("2025/2026", "INST1", "collegial", 1);
 
     private static ImportPipeline Pipeline(
-        Validator validator, Committer committer, AuditSink? audit = null, ImportStageStore? stages = null) =>
+        Validator validator, IImportCommitter committer, AuditSink? audit = null, ImportStageStore? stages = null) =>
         new(
             [new Reader()],
             [validator],
@@ -222,6 +240,70 @@ public sealed class ImportStageTokenTests : IDisposable
             Assert.NotNull(stage);
             Assert.Null(error);
         }
+    }
+
+    [Fact]
+    public async Task ActiveCommitSurvivesExpiryCleanupAndRejectsConcurrentCommit()
+    {
+        var clock = new FixedClock(new DateTimeOffset(2026, 10, 24, 9, 0, 0, TimeSpan.Zero));
+        var store = new ImportStageStore(clock);
+        var committer = new PausedCommitter();
+        ImportPipeline pipeline = Pipeline(new Validator(), committer, stages: store);
+        ImportPreview preview = await pipeline.PreviewAsync(ImportKind.MassarStudents, _path, Context());
+        Assert.NotNull(preview.Token);
+
+        Task<(ImportCommitResult? Result, ImportFailure? Failure)> first = pipeline.CommitAsync(preview.Token);
+        await committer.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        clock.Now = clock.Now.AddMinutes(31);
+        await pipeline.PreviewAsync(ImportKind.MassarStudents, _path, Context());
+        var (_, concurrentFailure) = await pipeline.CommitAsync(preview.Token);
+        Assert.Equal(ImportErrorCodes.AlreadyCommitted, concurrentFailure?.Code);
+
+        committer.Continue.SetResult();
+        var (committed, failure) = await first;
+        Assert.Null(failure);
+        Assert.NotNull(committed);
+        var (_, secondFailure) = await pipeline.CommitAsync(preview.Token);
+        Assert.Equal(ImportErrorCodes.AlreadyCommitted, secondFailure?.Code);
+    }
+
+    [Fact]
+    public async Task CancelledCommitCanBeRetriedBeforeExpiry()
+    {
+        var committer = new PausedCommitter();
+        ImportPipeline pipeline = Pipeline(new Validator(), committer);
+        ImportPreview preview = await pipeline.PreviewAsync(ImportKind.MassarStudents, _path, Context());
+        Assert.NotNull(preview.Token);
+        using var cancellation = new CancellationTokenSource();
+
+        Task<(ImportCommitResult? Result, ImportFailure? Failure)> first = pipeline.CommitAsync(preview.Token, cancellation.Token);
+        await committer.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+
+        committer.Continue.SetResult();
+        var (committed, failure) = await pipeline.CommitAsync(preview.Token);
+        Assert.Null(failure);
+        Assert.NotNull(committed);
+    }
+
+    [Fact]
+    public async Task DiscardDuringCommitDoesNotEraseCompletedStage()
+    {
+        var committer = new PausedCommitter();
+        ImportPipeline pipeline = Pipeline(new Validator(), committer);
+        ImportPreview preview = await pipeline.PreviewAsync(ImportKind.MassarStudents, _path, Context());
+        Assert.NotNull(preview.Token);
+
+        Task<(ImportCommitResult? Result, ImportFailure? Failure)> first = pipeline.CommitAsync(preview.Token);
+        await committer.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        pipeline.DiscardStage(preview.Token);
+        committer.Continue.SetResult();
+        var (committed, failure) = await first;
+        Assert.Null(failure);
+        Assert.NotNull(committed);
+        var (_, secondFailure) = await pipeline.CommitAsync(preview.Token);
+        Assert.Equal(ImportErrorCodes.AlreadyCommitted, secondFailure?.Code);
     }
 
     [Fact]

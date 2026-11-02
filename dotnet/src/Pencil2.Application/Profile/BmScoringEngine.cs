@@ -351,7 +351,7 @@ public static class BmScoringEngine
 
     private static double Clamp100(double x) => Math.Min(Math.Max(x, 0), 100);
 
-    private static double Round2(double x) => Math.Round(x * 100, MidpointRounding.AwayFromZero) / 100;
+    internal static double Round2(double x) => Math.Round(x * 100, MidpointRounding.AwayFromZero) / 100;
 
     private static int Lookup(Dictionary<string, int> table, object? value) =>
         value is string s && table.TryGetValue(s, out int pts) ? pts : 0;

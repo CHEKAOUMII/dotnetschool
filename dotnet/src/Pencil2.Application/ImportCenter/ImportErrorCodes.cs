@@ -77,6 +77,7 @@ public static class ImportErrorCodes
     public const string FetClassCycleUnknown = "FET_CLASS_CYCLE_UNKNOWN";
     public const string FetOtherCycleSkipped = "FET_OTHER_CYCLE_SKIPPED";
     public const string FetReplacesExisting = "FET_REPLACES_EXISTING";
+    public const string CsvInvalidEncoding = "CSV_INVALID_ENCODING";
     public const string DestinationContextUnavailable = "DESTINATION_CONTEXT_UNAVAILABLE";
     public const string DestinationYearMissing = "DESTINATION_YEAR_MISSING";
     public const string DestinationCycleMissing = "DESTINATION_CYCLE_MISSING";

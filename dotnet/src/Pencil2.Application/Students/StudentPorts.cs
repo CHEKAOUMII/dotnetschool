@@ -30,6 +30,9 @@ public interface IStudentRepository
     Task<Student?> GetByCodeAsync(
         string code, string schoolYear, string cycleCode, CancellationToken ct = default);
 
+    Task<IReadOnlyList<Student>> ListEnrollmentsByCodeAsync(
+        string code, string cycleCode, CancellationToken ct = default) => throw new NotSupportedException();
+
     Task<Student?> GetByIdAsync(long id, string cycleCode, CancellationToken ct = default);
 
     Task<IReadOnlyList<Student>> SearchAsync(
@@ -52,6 +55,11 @@ public interface IStudentRepository
     Task<int> UpdateFieldsAsync(
         long id, string cycleCode, IReadOnlyDictionary<string, object?> fields,
         CancellationToken ct = default);
+
+    Task<int> UpdateFieldsAsync(
+        long id, string cycleCode, IReadOnlyDictionary<string, object?> fields,
+        DateTime? expectedUpdatedAt,
+        CancellationToken ct = default) => UpdateFieldsAsync(id, cycleCode, fields, ct);
 
     /// <summary>Soft delete: sets DeletedAt (audit interceptor writes the audit row).</summary>
     /// <returns>Number of rows soft-deleted (0 or 1).</returns>

@@ -123,6 +123,29 @@ public sealed class EmptyOptionConverter : IValueConverter
         Binding.DoNothing;
 }
 
+/// <summary>
+/// Level code (1APIC, TCS, 2BAC…) → full Arabic level name, e.g. "الأولى إعدادي مسار دولي".
+/// Unknown codes and values that are already names pass through unchanged; an empty
+/// value falls back to the ConverterParameter (the "all levels" option label).
+/// </summary>
+public sealed class LevelNameConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        string text = (value as string ?? string.Empty).Trim();
+        if (text.Length == 0)
+        {
+            return parameter as string ?? "—";
+        }
+
+        string name = Pencil2.Application.ImportCenter.MassarTemplateMatcher.NormalizeLevel(text);
+        return name.Length == 0 ? text : name;
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        Binding.DoNothing;
+}
+
 /// <summary>Sort header glyph: ▲ / ▼ for the active column, empty otherwise.</summary>
 public sealed class SortGlyphConverter : IMultiValueConverter
 {

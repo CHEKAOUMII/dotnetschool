@@ -716,4 +716,228 @@ public sealed class DailyAbsencesViewModelTests
         Assert.Equal(start.AddDays(1), days[1].AbsenceDate);
         Assert.Equal(end, days[2].AbsenceDate);
     }
+    private sealed class FakeMessages : IMessageService
+    {
+        public bool ConfirmAnswer { get; set; } = true;
+        public int ConfirmCalls { get; private set; }
+        public ConfirmRequest? LastRequest { get; private set; }
+
+        public Task<ConfirmResult> ConfirmAsync(ConfirmRequest request, CancellationToken ct = default)
+        {
+            ConfirmCalls++;
+            LastRequest = request;
+            return Task.FromResult(new ConfirmResult(ConfirmAnswer, null, false));
+        }
+
+        public void Toast(string message, MessageSeverity severity = MessageSeverity.Info) { }
+        public ILoadingHandle Loading(string message) => throw new NotImplementedException();
+        public Task<int> ActionAsync(ActionRequest request, CancellationToken ct = default) => throw new NotImplementedException();
+        public void ReportValidation(IEnumerable<FieldValidation> issues) { }
+        public event EventHandler<(string Message, MessageSeverity Severity)>? ToastRaised { add { } remove { } }
+        public event EventHandler<IReadOnlyList<FieldValidation>>? ValidationReported { add { } remove { } }
+    }
+
+    [Fact]
+    public async Task EditingRowOrSlotMarksPageDirty()
+    {
+        FakeStudentRepository students = new();
+        students.Students.Add(MakeStudent("S1", "أحمد", "1AC", "1AC-1"));
+
+        FakeAbsenceRepository repo = new();
+        AbsenceService service = CreateService(repo);
+        RecordingErrorSink sink = new();
+
+        DailyAbsencesViewModel vm = new(service, sink, students, new FakeYearProvider(), cycleCode: Cycle);
+        vm.Date = new DateOnly(2025, 10, 6);
+        await vm.ActivateAsync();
+        await vm.LoadRosterAsync();
+
+        Assert.False(vm.IsDirty);
+        var student = Assert.Single(vm.Students);
+
+        // Check a slot
+        student.Slots[0].IsChecked = true;
+        Assert.True(student.IsDirty);
+        Assert.True(vm.IsDirty);
+
+        vm.ClearDirty();
+        Assert.False(vm.IsDirty);
+
+        // Full day toggle
+        student.IsFullDay = true;
+        Assert.True(vm.IsDirty);
+
+        vm.ClearDirty();
+        student.AbsenceType = AbsenceType.Justified;
+        Assert.True(vm.IsDirty);
+
+        vm.ClearDirty();
+        student.Reason = "مبرر طبي";
+        Assert.True(vm.IsDirty);
+
+        vm.ClearDirty();
+        vm.SessionSlots[0].NotHeld = true;
+        Assert.True(vm.IsDirty);
+    }
+
+    [Fact]
+    public async Task ChangingDateWithDirtyEditsPromptsAndCancellingRevertsDateWithoutReload()
+    {
+        FakeStudentRepository students = new();
+        students.Students.Add(MakeStudent("S1", "أحمد", "1AC", "1AC-1"));
+
+        FakeAbsenceRepository repo = new();
+        AbsenceService service = CreateService(repo);
+        RecordingErrorSink sink = new();
+        FakeMessages messages = new() { ConfirmAnswer = false };
+
+        DailyAbsencesViewModel vm = new(service, sink, students, new FakeYearProvider(), cycleCode: Cycle, messages: messages);
+        DateOnly originalDate = new(2025, 10, 6);
+        DateOnly newDate = new(2025, 10, 7);
+        vm.Date = originalDate;
+        await vm.ActivateAsync();
+        await vm.LoadRosterAsync();
+
+        vm.Students[0].Slots[0].IsChecked = true;
+        Assert.True(vm.IsDirty);
+
+        // Attempt date change, refused by user
+        vm.Date = newDate;
+
+        Assert.Equal(1, messages.ConfirmCalls);
+        Assert.Equal(originalDate, vm.Date);
+        Assert.True(vm.IsDirty);
+        Assert.True(vm.Students[0].Slots[0].IsChecked);
+
+        // Allow confirmation
+        messages.ConfirmAnswer = true;
+        vm.Date = newDate;
+
+        Assert.Equal(2, messages.ConfirmCalls);
+        Assert.Equal(newDate, vm.Date);
+        Assert.False(vm.IsDirty);
+    }
+
+    [Fact]
+    public async Task ChangingSectionWithDirtyEditsPromptsAndCancellingRevertsSectionWithoutReload()
+    {
+        FakeStudentRepository students = new();
+        students.Students.Add(MakeStudent("S1", "أحمد", "1AC", "1AC-1"));
+        students.Students.Add(MakeStudent("S2", "فاطمة", "1AC", "1AC-2"));
+
+        FakeAbsenceRepository repo = new();
+        AbsenceService service = CreateService(repo);
+        RecordingErrorSink sink = new();
+        FakeMessages messages = new() { ConfirmAnswer = false };
+
+        DailyAbsencesViewModel vm = new(service, sink, students, new FakeYearProvider(), cycleCode: Cycle, messages: messages);
+        vm.Date = new DateOnly(2025, 10, 6);
+        await vm.ActivateAsync();
+        await vm.LoadRosterAsync();
+
+        Assert.Equal("1AC-1", vm.SelectedSection);
+        vm.Students[0].Slots[0].IsChecked = true;
+        Assert.True(vm.IsDirty);
+
+        // Attempt section change, cancelled by user
+        vm.SelectedSection = "1AC-2";
+
+        Assert.Equal(1, messages.ConfirmCalls);
+        Assert.Equal("1AC-1", vm.SelectedSection);
+        Assert.True(vm.IsDirty);
+        Assert.Equal("S1", vm.Students[0].StudentCode);
+
+        // Confirm
+        messages.ConfirmAnswer = true;
+        vm.SelectedSection = "1AC-2";
+
+        Assert.Equal(2, messages.ConfirmCalls);
+        Assert.Equal("1AC-2", vm.SelectedSection);
+        Assert.False(vm.IsDirty);
+    }
+
+    [Fact]
+    public async Task ClearingLegacyHoursZeroesHoursAndRoutesIntoDeleteCodesOnSave()
+    {
+        FakeStudentRepository students = new();
+        students.Students.Add(MakeStudent("S1", "أحمد", "1AC", "1AC-1"));
+
+        DateOnly date = new(2025, 10, 6);
+        FakeAbsenceRepository repo = new();
+        repo.DayRows.Add(new AbsenceDay
+        {
+            StudentCode = "S1",
+            SchoolYear = Year,
+            AbsenceDate = date,
+            Hours = 2.0,
+            Slots = "",
+            IsFullDay = false,
+            AbsenceType = AbsenceType.Unjustified,
+        });
+
+        AbsenceService service = CreateService(repo);
+        RecordingErrorSink sink = new();
+
+        DailyAbsencesViewModel vm = new(service, sink, students, new FakeYearProvider(), cycleCode: Cycle);
+        vm.Date = date;
+        await vm.ActivateAsync();
+        await vm.LoadRosterAsync();
+
+        Assert.Single(vm.Students);
+        var row = vm.Students[0];
+        Assert.Equal(2.0, row.LegacyHours);
+        Assert.True(row.HasLegacyHours);
+        Assert.False(row.IsDirty);
+        Assert.False(vm.IsDirty);
+
+        // Clear legacy hours
+        row.ClearLegacyHours();
+        Assert.Equal(0, row.LegacyHours);
+        Assert.False(row.HasLegacyHours);
+        Assert.True(row.IsDirty);
+        Assert.True(vm.IsDirty);
+
+        await vm.SaveAsync();
+
+        Assert.Empty(repo.SavedDayRows);
+        Assert.Single(repo.SavedDeleteCodes);
+        Assert.Equal("S1", repo.SavedDeleteCodes[0]);
+        Assert.False(row.IsDirty);
+        Assert.False(vm.IsDirty);
+
+        // Saving a second time without edits is no-op
+        repo.SavedDeleteCodes.Clear();
+        await vm.SaveAsync();
+        Assert.Empty(repo.SavedDeleteCodes);
+    }
+
+    [Fact]
+    public async Task OverlappingLoadsOnlyPopulateNewestSectionData()
+    {
+        FakeStudentRepository students = new();
+        students.Students.Add(MakeStudent("S1", "أحمد", "1AC", "1AC-1"));
+        students.Students.Add(MakeStudent("S2", "فاطمة", "1AC", "1AC-2"));
+
+        FakeAbsenceRepository repo = new();
+        AbsenceService service = CreateService(repo);
+        RecordingErrorSink sink = new();
+
+        DailyAbsencesViewModel vm = new(service, sink, students, new FakeYearProvider(), cycleCode: Cycle);
+        vm.Date = new DateOnly(2025, 10, 6);
+        await vm.ActivateAsync();
+
+        // Start first load for 1AC-1
+        vm.SelectedSection = "1AC-1";
+        var task1 = vm.LoadRosterAsync();
+
+        // Rapidly switch to 1AC-2 and load
+        vm.SelectedSection = "1AC-2";
+        var task2 = vm.LoadRosterAsync();
+
+        await Task.WhenAll(task1, task2);
+
+        // Must strictly contain 1AC-2 student (S2)
+        var student = Assert.Single(vm.Students);
+        Assert.Equal("S2", student.StudentCode);
+    }
 }

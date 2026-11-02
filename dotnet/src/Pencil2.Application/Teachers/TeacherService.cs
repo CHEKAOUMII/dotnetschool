@@ -70,6 +70,7 @@ public interface ITeacherRepository
     Teacher? Find(int id, CancellationToken ct = default);
     int Add(Teacher teacher, CancellationToken ct = default);
     void Update(Teacher teacher, CancellationToken ct = default);
+    void Update(Teacher teacher, DateTime? expectedUpdatedAt, CancellationToken ct = default) => Update(teacher, ct);
     void SoftDelete(int id, CancellationToken ct = default);
     int SoftDeleteByYear(string schoolYear, CancellationToken ct = default);
 }
@@ -164,7 +165,7 @@ public sealed class TeacherService
         return null;
     }
 
-    public TeacherFailure? Update(int id, TeacherUpsert upsert, CancellationToken ct = default)
+    public TeacherFailure? Update(int id, TeacherUpsert upsert, DateTime? expectedUpdatedAt, CancellationToken ct = default)
     {
         _guard.Require(AcademicWriteIntent.ForYear(Capability.TeachersWrite, upsert.SchoolYear));
         var failure = Validate(upsert);
@@ -192,9 +193,12 @@ public sealed class TeacherService
         existing.Phone = BlankToNull(upsert.Phone);
         existing.Email = BlankToNull(upsert.Email);
         existing.UpdatedAt = _clock.GetUtcNow().UtcDateTime;
-        _repo.Update(existing, ct);
+        _repo.Update(existing, expectedUpdatedAt, ct);
         return null;
     }
+
+    public TeacherFailure? Update(int id, TeacherUpsert upsert, CancellationToken ct = default) =>
+        Update(id, upsert, null, ct);
 
     public TeacherFailure? Delete(int id, CancellationToken ct = default)
     {
@@ -219,8 +223,12 @@ public sealed class TeacherService
         ExecuteWriteAsync(token => Add(upsert, token), ct);
 
     public Task<TeacherFailure?> UpdateAsync(
+        int id, TeacherUpsert upsert, DateTime? expectedUpdatedAt, CancellationToken ct = default) =>
+        ExecuteWriteAsync(token => Update(id, upsert, expectedUpdatedAt, token), ct);
+
+    public Task<TeacherFailure?> UpdateAsync(
         int id, TeacherUpsert upsert, CancellationToken ct = default) =>
-        ExecuteWriteAsync(token => Update(id, upsert, token), ct);
+        ExecuteWriteAsync(token => Update(id, upsert, null, token), ct);
 
     public Task<TeacherFailure?> DeleteAsync(int id, CancellationToken ct = default) =>
         ExecuteWriteAsync(token => Delete(id, token), ct);

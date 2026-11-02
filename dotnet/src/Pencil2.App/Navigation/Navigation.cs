@@ -187,6 +187,13 @@ public interface IPageActivation
     Task ActivateAsync(CancellationToken ct = default);
 }
 
+/// <summary>Receives navigation context before the shell activates a page.</summary>
+public interface INavigationTarget
+{
+    object? NavigationParameter { get; }
+    void SetNavigationParameter(object? parameter);
+}
+
 /// <summary>Implemented by view-models with unsaved edits; blocks navigation until confirmed.</summary>
 public interface IDirtyAware
 {
@@ -201,6 +208,7 @@ public interface INavigationService
 
     /// <summary>The view-model rendered by the shell, or null before the first navigation.</summary>
     object? CurrentViewModel { get; }
+    bool CanGoBack => false;
 
     /// <summary>Page ids that have a registered view-model factory (everything else cannot navigate).</summary>
     IReadOnlyCollection<string> RegisteredPageIds { get; }
@@ -215,6 +223,8 @@ public interface INavigationService
     Task<bool> CanLeaveAsync(CancellationToken ct = default);
 
     Task<bool> NavigateAsync(string pageId, CancellationToken ct = default);
+    Task<bool> NavigateAsync(string pageId, object? parameter, CancellationToken ct = default) => NavigateAsync(pageId, ct);
+    Task<bool> GoBackAsync(CancellationToken ct = default) => Task.FromResult(false);
 }
 
 /// <summary>One row in the top-bar stage switcher.</summary>
@@ -238,6 +248,7 @@ public sealed class NavigationService : INavigationService
     private readonly Services.IMessageService _messages;
     private readonly Services.ILocalizer _localizer;
     private readonly Dictionary<string, Func<object>> _factories = new(StringComparer.OrdinalIgnoreCase);
+    private (string PageId, object? Parameter)? _previous;
 
     public NavigationService(Services.IMessageService messages, Services.ILocalizer localizer)
     {
@@ -246,6 +257,7 @@ public sealed class NavigationService : INavigationService
     }
 
     public string? CurrentPageId { get; private set; }
+    public bool CanGoBack => _previous is not null;
 
     public object? CurrentViewModel { get; private set; }
 
@@ -270,7 +282,9 @@ public sealed class NavigationService : INavigationService
         return true;
     }
 
-    public Task<bool> NavigateAsync(string pageId, CancellationToken ct = default)
+    public Task<bool> NavigateAsync(string pageId, CancellationToken ct = default) => NavigateAsync(pageId, null, ct);
+
+    public Task<bool> NavigateAsync(string pageId, object? parameter, CancellationToken ct = default)
     {
         string id = PageRegistry.NormalizePageId(pageId);
         if (!_factories.TryGetValue(id, out var factory))
@@ -279,7 +293,16 @@ public sealed class NavigationService : INavigationService
         }
 
         object? previous = CurrentViewModel;
-        CurrentViewModel = factory();
+        object next = factory();
+        if (next is INavigationTarget target)
+        {
+            target.SetNavigationParameter(parameter);
+        }
+        if (CurrentPageId is not null && !string.Equals(CurrentPageId, id, StringComparison.OrdinalIgnoreCase))
+        {
+            _previous = (CurrentPageId, (previous as INavigationTarget)?.NavigationParameter);
+        }
+        CurrentViewModel = next;
         CurrentPageId = id;
         Navigated?.Invoke(this, id);
 
@@ -291,6 +314,15 @@ public sealed class NavigationService : INavigationService
         }
 
         return Task.FromResult(true);
+    }
+
+    public async Task<bool> GoBackAsync(CancellationToken ct = default)
+    {
+        if (_previous is not { } previous || !await CanLeaveAsync(ct).ConfigureAwait(true))
+        {
+            return false;
+        }
+        return await NavigateAsync(previous.PageId, previous.Parameter, ct).ConfigureAwait(true);
     }
 }
 

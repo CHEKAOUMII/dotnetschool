@@ -217,7 +217,7 @@ public sealed class TeacherPerformanceServiceTests
     }
 
     [Fact]
-    public async Task DistributionKeepsTheLegacyUnbinnedGaps()
+    public async Task DistributionCountsEveryGradeOnce()
     {
         FakeGradeStore grades = new();
         double[] values = [9.99, 10, 11.99, 12, 13.99, 14, 15.99, 16, 20];
@@ -230,10 +230,12 @@ public sealed class TeacherPerformanceServiceTests
 
         PerformanceDistribution distribution = analysis.Distribution;
         Assert.Equal(2, distribution.Excellent); // 16, 20
-        Assert.Equal(1, distribution.Good);      // 14
-        Assert.Equal(1, distribution.Fair);      // 12
-        Assert.Equal(1, distribution.Acceptable); // 10
-        Assert.Equal(0, distribution.Insufficient); // 9.99 is below the 9.99 floor
+        Assert.Equal(2, distribution.Good);      // 14, 15.99
+        Assert.Equal(2, distribution.Fair);      // 12, 13.99
+        Assert.Equal(2, distribution.Acceptable); // 10, 11.99
+        Assert.Equal(1, distribution.Insufficient); // 9.99
+        int total = distribution.Excellent + distribution.Good + distribution.Fair + distribution.Acceptable + distribution.Insufficient;
+        Assert.Equal(values.Length, total);
     }
 
     [Fact]

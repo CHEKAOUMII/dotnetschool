@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "ok": false,
+  "command": "finalize",
+  "status": "fail",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "D:\\Projects\\dotnetschool\\.archify\\architecture-codebase-20261029-224015\\candidate.json",
+    "sha256": "325235f52b4dca3e5751a7cec497823d5ef46fb0b08145eb89ba33074ffc30e1",
+    "bytes": 2670
+  },
+  "artifact": {
+    "path": "D:\\Projects\\dotnetschool\\.archify\\architecture-codebase-20261029-224015\\codebase.html"
+  },
+  "gates": {
+    "validate": "fail",
+    "deliver": "not-run",
+    "check": "not-run",
+    "browser-check": "not-run"
+  },
+  "failedStage": "validate",
+  "diagnostics": [
+    {
+      "code": "repository-evidence/git-command",
+      "severity": "error",
+      "message": "Evidence repository must have an origin remote.",
+      "subject": {
+        "surface": "repository-evidence"
+      },
+      "evidence": {
+        "gitArgs": [
+          "remote",
+          "get-url",
+          "origin"
+        ],
+        "exitCode": 2
+      },
+      "supportedFixes": [
+        "use the intended local Git repository and verify its origin and revision"
+      ]
+    }
+  ],
+  "diagnosticSummary": {
+    "total": 1,
+    "shown": 1,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "D:\\Projects\\dotnetschool\\.archify\\architecture-codebase-20261029-224015\\codebase.finalize.json",
+    "summaryReceipt": "D:\\Projects\\dotnetschool\\.archify\\architecture-codebase-20261029-224015\\codebase.finalize-summary.json"
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.2.0",
+    "availableVersion": "3.2.0",
+    "releaseNotes": null,
+    "checkedAt": "2026-10-29T22:40:37.597Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 1496,
+  "browserCheck": {
+    "requested": true,
+    "ran": false
+  },
+  "nextAction": {
+    "action": "edit-in-place",
+    "candidate": "D:\\Projects\\dotnetschool\\.archify\\architecture-codebase-20261029-224015\\candidate.json",
+    "constraint": "Preserve unaffected semantics and geometry; apply each diagnostic's supportedFixes, or the fix its message names, and do not replace the whole candidate.",
+    "then": "finalize-once"
+  }
+}

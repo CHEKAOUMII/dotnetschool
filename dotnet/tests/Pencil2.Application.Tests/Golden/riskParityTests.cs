@@ -37,7 +37,9 @@ public sealed class RiskParityTests
         JsonElement input = cases[caseIndex].GetProperty("input");
         JsonElement expected = cases[caseIndex].GetProperty("output");
         RiskInputs riskInputs = ToRiskInputs(input);
-        RiskAssessment actual = StudentRiskEngine.Compute(riskInputs);
+        // Golden fixtures describe the legacy five-axis weights; D-SP7 changes the defaults.
+        RiskConfig legacy = new() { WeightA = 0.30, WeightB = 0.30, WeightC = 0.15, WeightD = 0.15, WeightE = 0.10, WeightF = 0 };
+        RiskAssessment actual = StudentRiskEngine.Compute(riskInputs, legacy);
         AssertAssessmentEqual(expected, actual, caseIndex);
     }
 

@@ -1,0 +1,37 @@
+# Pencil2 navigation perf audit - SQLCipher micro-benchmark
+# Throwaway measurement: loads the app's production e_sqlcipher.dll directly,
+# builds a scratch encrypted DB (2k students / 10k variant), and times KDF +
+# per-connection pragma/validation + representative page queries.
+# No production code was modified and no .NET build/run was performed.
+
+bench_dir=D:\Projects\dotnetschool\.scratch\navperf\bench
+utc=2026-10-31T22:54:33.1252952Z
+sqlcipher_version=4.5.2 community
+
+encrypted_db_bytes=1155072
+plain_db_bytes=1146880
+
+TIMING	fresh_connection_open_key_validate	n=8	median_ms=675.993	min_ms=604.817	max_ms=730.827	mean_ms=657.157
+TIMING	repeat_sqlite3_key_on_live_keyed_handle	n=8	median_ms=0.136	min_ms=0.081	max_ms=0.161	mean_ms=0.130
+TIMING	repeat_sqlite3_key_only	n=8	median_ms=0.069	min_ms=0.047	max_ms=0.080	mean_ms=0.063
+TIMING	per_query_open_key_pragmas_validate(no data query)	n=8	median_ms=641.308	min_ms=595.889	max_ms=670.450	mean_ms=633.516
+TIMING	per_query_cycle_fresh_handle(key+pragmas+validate+roster)	n=8	median_ms=649.351	min_ms=603.998	max_ms=679.076	mean_ms=642.179
+TIMING	per_query_cycle_pooled_handle(key+pragmas+validate+roster)	n=8	median_ms=2.698	min_ms=1.428	max_ms=693.810	mean_ms=88.982
+TIMING	per_query_pooled_no_key(pragmas+validate+roster)	n=8	median_ms=2.393	min_ms=1.488	max_ms=2.908	mean_ms=2.247
+TIMING	q_students_roster_2000_rows	n=10	median_ms=2.231	min_ms=1.743	max_ms=2.485	mean_ms=2.127
+TIMING	q_students_count_year_cycle	n=10	median_ms=0.065	min_ms=0.056	max_ms=0.164	mean_ms=0.089
+TIMING	q_students_by_code	n=10	median_ms=0.413	min_ms=0.282	max_ms=0.445	mean_ms=0.379
+TIMING	q_school_identity_all	n=10	median_ms=0.015	min_ms=0.014	max_ms=0.027	mean_ms=0.017
+TIMING	q_users_all	n=10	median_ms=0.030	min_ms=0.025	max_ms=0.043	mean_ms=0.032
+TIMING	q_audit_recent	n=10	median_ms=0.587	min_ms=0.550	max_ms=0.646	mean_ms=0.587
+TIMING	q_ruleset_active	n=10	median_ms=0.035	min_ms=0.033	max_ms=0.066	mean_ms=0.041
+TIMING	q_coefficients_by_ruleset_cycle	n=10	median_ms=0.030	min_ms=0.022	max_ms=0.041	mean_ms=0.030
+TIMING	q_profile_tabs	n=10	median_ms=0.025	min_ms=0.022	max_ms=0.037	mean_ms=0.026
+TIMING	q_pragmas_only	n=10	median_ms=0.006	min_ms=0.006	max_ms=0.008	mean_ms=0.007
+TIMING	q_validate_sqlite_master	n=10	median_ms=0.012	min_ms=0.011	max_ms=0.029	mean_ms=0.014
+TIMING	plain_q_students_roster_2000_rows	n=10	median_ms=2.311	min_ms=1.344	max_ms=2.886	mean_ms=2.198
+TIMING	plain_per_query_cycle_fresh_handle(pragmas+validate+roster)	n=8	median_ms=4.973	min_ms=4.025	max_ms=7.525	mean_ms=5.174
+TIMING	q_students_roster_10000_rows	n=5	median_ms=61.173	min_ms=57.527	max_ms=62.464	mean_ms=60.359
+TIMING	q_students_count_10000	n=5	median_ms=0.246	min_ms=0.236	max_ms=0.339	mean_ms=0.261
+encrypted_10k_db_bytes=4440064
+

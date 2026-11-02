@@ -104,12 +104,41 @@ public sealed class GradeServiceTests
         Assert.Null(store.LastRecord);
     }
 
+    [Fact]
+    public async Task DeleteRefusesARecordFromAnotherCycle()
+    {
+        var store = new RecordingGradeStore
+        {
+            StoredRecord = new GradeRecord
+            {
+                Id = 42,
+                SchoolYear = "2025/2026",
+                CycleCode = CycleCodes.Qualifiant,
+                StudentCode = "S1",
+                Subject = "MATH",
+                Grade = 15,
+            },
+        };
+        var service = new GradeService(store, new StubActorProvider(Teacher));
+
+        AuthorizationException error =
+            await Assert.ThrowsAsync<AuthorizationException>(() => service.DeleteAsync(42, "test reason"));
+
+        Assert.Equal(AuthorizationErrorCodes.Forbidden, error.Code);
+        Assert.Null(store.LastDeletedId);
+    }
+
     private sealed class RecordingGradeStore : IGradeStore
     {
         public GradeFilter? LastFilter { get; private set; }
         public string? LastStudentCycle { get; private set; }
         public GradeRecord? LastRecord { get; private set; }
         public string? LastActor { get; private set; }
+        public GradeRecord? StoredRecord { get; set; }
+        public int? LastDeletedId { get; private set; }
+
+        public Task<GradeRecord?> FindByIdAsync(int id, CancellationToken ct = default) =>
+            Task.FromResult(StoredRecord);
 
         public Task<GradePage> ListAsync(GradeFilter filter, CancellationToken ct = default)
         {
@@ -156,7 +185,10 @@ public sealed class GradeServiceTests
         }
 
         public Task DeleteAsync(
-            int id, string? actor, string? reason, CancellationToken ct = default) =>
-            Task.CompletedTask;
+            int id, string? actor, string? reason, CancellationToken ct = default)
+        {
+            LastDeletedId = id;
+            return Task.CompletedTask;
+        }
     }
 }

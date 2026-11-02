@@ -15,6 +15,7 @@
   <data name="Errors.FORBIDDEN" xml:space="preserve"><value>Vous n'avez pas la permission d'effectuer cette opération.</value></data>
   <data name="Errors.CYCLE_REQUIRED" xml:space="preserve"><value>Le cycle d'enseignement n'est pas défini pour cette opération.</value></data>
   <data name="Errors.YEAR_CLOSED" xml:space="preserve"><value>L'année scolaire est clôturée et ne peut plus être modifiée.</value></data>
+  <data name="Errors.SETTING_OUT_OF_RANGE" xml:space="preserve"><value>La durée de conservation des journaux doit être comprise entre 365 et 3650 jours.</value></data>
   <data name="Nav.AccessDenied" xml:space="preserve"><value>Vous n’avez pas accès à cette page.</value></data>
   <data name="Nav.PageUnavailable" xml:space="preserve"><value>Cette page n’est pas encore disponible dans cette version.</value></data>
   <data name="Nav.UnsavedTitle" xml:space="preserve"><value>Modifications non enregistrées</value></data>
@@ -99,9 +100,30 @@
   <data name="Import_Fet_Mapping_AutomationName" xml:space="preserve"><value>Association de l’enseignant FET : {0}</value></data>
   <data name="Import_Fet_Mapping_Context" xml:space="preserve"><value>Matières : {0} ; classes : {1}</value></data>
   <data name="Import_Fet_CandidateGroup_Automatic" xml:space="preserve"><value>Association automatique</value></data>
-  <data name="Import_Fet_CandidateGroup_Other" xml:space="preserve"><value>Autre</value></data>
+  <data name="Import_Fet_CandidateGroup_Suggested" xml:space="preserve"><value>Suggéré</value></data>
   <data name="Import_Fet_CandidateGroup_SameSubject" xml:space="preserve"><value>Même matière : {0}</value></data>
+  <data name="Import_Fet_CandidateGroup_Unclassified" xml:space="preserve"><value>Enseignants sans matière définie</value></data>
+  <data name="Import_Fet_CandidateGroup_Other" xml:space="preserve"><value>Autre</value></data>
   <data name="Import_Fet_CandidateGroup_Subject" xml:space="preserve"><value>Matière : {0}</value></data>
+  <data name="Import_Fet_Step1_Tab" xml:space="preserve"><value>1 Associer les matières ({0} restantes)</value></data>
+  <data name="Import_Fet_Step2_Tab" xml:space="preserve"><value>2 Associer les enseignants ({0} restants)</value></data>
+  <data name="Import_Fet_Step1_Title" xml:space="preserve"><value>Association des matières FET</value></data>
+  <data name="Import_Fet_Step1_Description" xml:space="preserve"><value>Associez les noms de matières de FET aux matières officielles de Massar. Le choix sera enregistré pour le cycle.</value></data>
+  <data name="Import_Fet_Step1_Confirm" xml:space="preserve"><value>Enregistrer l'association des matières</value></data>
+  <data name="Import_Fet_Step1_Saved" xml:space="preserve"><value>Associations des matières enregistrées.</value></data>
+  <data name="Import_Fet_Step1_MatchedExpander" xml:space="preserve"><value>Afficher les matières associées ({0})</value></data>
+  <data name="Import_Fet_Step1_CatalogGroup_Institution" xml:space="preserve"><value>Matières enseignées dans l'établissement</value></data>
+  <data name="Import_Fet_Step1_CatalogGroup_Other" xml:space="preserve"><value>Autres matières</value></data>
+  <data name="Import_Fet_Step1_Status_Suggested" xml:space="preserve"><value>Suggéré</value></data>
+  <data name="Import_Fet_Step1_Context" xml:space="preserve"><value>{0} séance(s) · {1} enseignant(s)</value></data>
+  <data name="Import_Fet_Step1_Context_SingleTeacher" xml:space="preserve"><value>{0} séance(s) · 1 enseignant</value></data>
+  <data name="Import_Fet_Step1_ContextHeader" xml:space="preserve"><value>Séances / Enseignants</value></data>
+  <data name="Import_Fet_Step2_SubjectHeader" xml:space="preserve"><value>Matière</value></data>
+  <data name="Import_Fet_Step2_UnresolvedSubjectsWarning" xml:space="preserve"><value>Certaines matières ne sont pas encore associées ; il est recommandé de les associer à l'étape 1 pour affiner la liste des enseignants.</value></data>
+  <data name="Import_Fet_Step2_ShowAllTeachers" xml:space="preserve"><value>Afficher tous les enseignants</value></data>
+  <data name="Import_Fet_Step2_TemporaryNotice" xml:space="preserve"><value>Nom temporaire dans FET</value></data>
+  <data name="Import_Fet_Step2_SuggestedBadge" xml:space="preserve"><value>Suggéré</value></data>
+  <data name="Import_Fet_Step2_DuplicateTeacherWarning" xml:space="preserve"><value>Le même enseignant est sélectionné pour plusieurs lignes. Veuillez choisir un enseignant différent.</value></data>
   <data name="Import_Fet_UnresolvedBanner" xml:space="preserve"><value>Enseignants sans association : {0}</value></data>
   <data name="Import_Fet_MappingSaved" xml:space="preserve"><value>Associations des enseignants enregistrées.</value></data>
   <data name="Import_Fet_MappingConflict" xml:space="preserve"><value>Impossible d’enregistrer l’association : l’enseignant FET « {0} » est déjà associé à « {1} » dans une autre correspondance.</value></data>
@@ -184,6 +206,7 @@
   <data name="Import_Error_SEMESTER_UNRESOLVED" xml:space="preserve"><value>Semestre non identifié dans le fichier.</value></data>
   <data name="Import_Error_SUBJECT_UNRESOLVED" xml:space="preserve"><value>Matière non identifiée dans le fichier.</value></data>
   <data name="Import_Error_FILE_READ_ERROR" xml:space="preserve"><value>Erreur de lecture du fichier. Vérifiez qu'il n'est pas endommagé ou ouvert ailleurs.</value></data>
+  <data name="Import_Error_CSV_INVALID_ENCODING" xml:space="preserve"><value>Encodage du fichier CSV non reconnu ou invalide.</value></data>
   <data name="Import_Error_INVALID_FILE_STRUCTURE" xml:space="preserve"><value>Structure du fichier invalide ou colonnes manquantes.</value></data>
   <data name="Import_Error_EMPTY_FILE" xml:space="preserve"><value>Le fichier est vide ou ne contient aucune ligne de données.</value></data>
   <data name="Import_Error_STUDENT_IMPORT_INVALID" xml:space="preserve"><value>Échec de vérification du fichier des élèves.</value></data>

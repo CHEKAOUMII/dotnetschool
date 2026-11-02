@@ -1,0 +1,11 @@
+Captured 2026-11-01. Production SqliteConnectionFactory, synthetic one-row fixture.
+Pool warmed by fixture creation. No user database or credentials read.
+
+encrypted=False, pass=1, repeated_opens=20, elapsed_ms=4.7, synchronous_setups=20/20
+encrypted=False, pass=2, repeated_opens=20, elapsed_ms=1.1, synchronous_setups=20/20
+encrypted=False, pass=3, repeated_opens=20, elapsed_ms=1.0, synchronous_setups=20/20
+encrypted=False, retained_connection_queries=20, elapsed_ms=0.4
+encrypted=True, pass=1, repeated_opens=20, elapsed_ms=3.9, synchronous_setups=20/20
+encrypted=True, pass=2, repeated_opens=20, elapsed_ms=4.5, synchronous_setups=20/20
+encrypted=True, pass=3, repeated_opens=20, elapsed_ms=4.2, synchronous_setups=20/20
+encrypted=True, retained_connection_queries=20, elapsed_ms=0.3

@@ -44,10 +44,10 @@ public sealed class StudentDashboardQuery : IDashboardQuery
 
     private List<AgeBucket> BuildAges(IReadOnlyList<Student> rows)
     {
-        int currentYear = _clock.GetUtcNow().Year;
+        DateOnly today = DateOnly.FromDateTime(_clock.GetLocalNow().DateTime);
         return rows
             .Where(s => s.BirthDate.HasValue)
-            .GroupBy(s => currentYear - s.BirthDate!.Value.Year)
+            .GroupBy(s => StudentAge.AgeAt(s.BirthDate!.Value, today))
             .OrderBy(g => g.Key)
             .Select(g =>
             {

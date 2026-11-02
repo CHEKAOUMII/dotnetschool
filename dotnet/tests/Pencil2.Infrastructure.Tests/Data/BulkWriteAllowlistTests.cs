@@ -40,10 +40,10 @@ public sealed class BulkWriteAllowlistTests
                 1,
                 "D-RF9: the retention purge is the one allowlisted audit_log bulk delete; it runs chunked "
                     + "in one transaction and records itself as a single Purged audit row."),
-        ["src/Pencil2.Infrastructure/Importer/ElectronDbImporter.cs"] =
+        ["src/Pencil2.Infrastructure/Data/Absences/AbsenceDayBackfill.cs"] =
             new(
                 1,
-                "D-RF32 (absence D2): BackfillAbsenceDaysSql backfills legacy dated absences into absence_days after import (best-effort, idempotent)."),
+                "D-RF32 (absence D2) / D-SF4: BackfillAbsenceDaysSql backfills legacy dated absences into absence_days (best-effort, idempotent, run on import and startup)."),
     };
 
     /// <summary>
@@ -54,8 +54,8 @@ public sealed class BulkWriteAllowlistTests
     {
         ["src/Pencil2.Infrastructure/Importer/SqliteImportTarget.cs"] =
             new(
-                2,
-                "D-SA2: direct ADO.NET writes in SqliteImportTarget bypass SaveChanges for bulk staging"),
+                3,
+                "D-SA2/D-SP1: importer bulk staging and legacy profile merge bypass SaveChanges"),
         ["src/Pencil2.Infrastructure/Repositories/EfIdentityStores.cs"] =
             new(
                 2,

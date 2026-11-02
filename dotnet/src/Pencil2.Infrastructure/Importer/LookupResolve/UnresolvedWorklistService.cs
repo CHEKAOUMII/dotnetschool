@@ -4,6 +4,7 @@
 // accepting without a suggestion, without the required scope, or for a reviewed
 // row throws; cycles have no alias table (inference, not aliases).
 using System.Globalization;
+using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
 using Pencil2.Domain.Lookups;
 
@@ -35,6 +36,7 @@ public sealed class UnresolvedWorklistService
     private readonly IUnresolvedReferenceSink _sink;
     private readonly IAliasWriter _aliases;
     private readonly IUnitOfWork _unit;
+    private readonly IActorProvider _actor;
     private readonly Func<CancellationToken, Task<int>>? _reResolve;
     private readonly TimeProvider _clock;
     private readonly IUnresolvedEntityWriter? _entityWriter;
@@ -43,6 +45,7 @@ public sealed class UnresolvedWorklistService
         IUnresolvedReferenceSink sink,
         IAliasWriter aliases,
         IUnitOfWork unit,
+        IActorProvider? actor = null,
         Func<CancellationToken, Task<int>>? reResolve = null,
         TimeProvider? clock = null,
         IUnresolvedEntityWriter? entityWriter = null)
@@ -51,6 +54,7 @@ public sealed class UnresolvedWorklistService
         _sink = sink;
         _aliases = aliases;
         _unit = unit;
+        _actor = actor ?? new WorklistDefaultActorProvider();
         _reResolve = reResolve;
         _clock = clock ?? TimeProvider.System;
         _entityWriter = entityWriter;
@@ -77,9 +81,14 @@ public sealed class UnresolvedWorklistService
     /// (0 when no re-resolve callback is wired).
     /// </summary>
     public async Task<int> AcceptSuggestionAsync(
-        string entityType, long entityRowId, string columnName, string reviewedBy,
+        string entityType, long entityRowId, string columnName, string? reviewedBy = null,
         string? scopeCycle = null, CancellationToken ct = default)
     {
+        AccessPolicy.Require(_actor.Current, Capability.ImportWrite);
+        string reviewer = !string.IsNullOrWhiteSpace(reviewedBy)
+            ? reviewedBy
+            : (!string.IsNullOrWhiteSpace(_actor.Current.Username) ? _actor.Current.Username : "system");
+
         return await _unit.ExecuteAsync(async token =>
         {
             UnresolvedReferenceRow row =
@@ -126,18 +135,23 @@ public sealed class UnresolvedWorklistService
                     .ConfigureAwait(false);
             await _sink.MarkReviewedAsync(
                 entityType, entityRowId, columnName, UnresolvedStatus.Accepted,
-                reviewedBy, _clock.GetUtcNow().UtcDateTime, token).ConfigureAwait(false);
+                reviewer, _clock.GetUtcNow().UtcDateTime, token).ConfigureAwait(false);
             return applied + await ReResolveAsync(token).ConfigureAwait(false);
         }, ct).ConfigureAwait(false);
     }
 
     public async Task RejectAsync(
-        string entityType, long entityRowId, string columnName, string reviewedBy, CancellationToken ct = default)
+        string entityType, long entityRowId, string columnName, string? reviewedBy = null, CancellationToken ct = default)
     {
+        AccessPolicy.Require(_actor.Current, Capability.ImportWrite);
+        string reviewer = !string.IsNullOrWhiteSpace(reviewedBy)
+            ? reviewedBy
+            : (!string.IsNullOrWhiteSpace(_actor.Current.Username) ? _actor.Current.Username : "system");
+
         await RequirePendingAsync(entityType, entityRowId, columnName, ct).ConfigureAwait(false);
         await _sink.MarkReviewedAsync(
             entityType, entityRowId, columnName, UnresolvedStatus.Rejected,
-            reviewedBy, _clock.GetUtcNow().UtcDateTime, ct).ConfigureAwait(false);
+            reviewer, _clock.GetUtcNow().UtcDateTime, ct).ConfigureAwait(false);
     }
 
     /// <summary>Withdraws pending rows when the owner is soft-deleted (parent wires this).</summary>
@@ -184,5 +198,13 @@ public sealed class UnresolvedWorklistService
             throw new InvalidOperationException(
                 $"Accepting {entityType}/{entityRowId}/{columnName} requires the {scopeName} scope (owner-row context); refusing to guess.");
         }
+    }
+
+    private sealed class WorklistDefaultActorProvider : IActorProvider
+    {
+        private static readonly ActorContext DefaultContext =
+            new(1, string.Empty, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin }, "system");
+
+        public ActorContext Current => DefaultContext;
     }
 }

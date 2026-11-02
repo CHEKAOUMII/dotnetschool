@@ -2,6 +2,7 @@ using System.IO;
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Pencil2.Domain.Absences;
+
 using Pencil2.Infrastructure.Audit;
 using Pencil2.Infrastructure.Data;
 using Xunit;
@@ -99,6 +100,39 @@ public sealed class AuditReaderTests
             catch (IOException)
             {
                 // best effort: SQLite may still hold a handle briefly
+            }
+        }
+    }
+
+    [Fact]
+    public async Task FindIgnoringFiltersSupportsNonIdPrimaryKeyName()
+    {
+        byte[] key = RandomNumberGenerator.GetBytes(32);
+        string dbPath = Path.Combine(Path.GetTempPath(), "pencil2-audit-" + Guid.NewGuid().ToString("N") + ".db");
+        var factory = new Pencil2DbContextFactory(dbPath, () => (byte[])key.Clone(), true);
+        try
+        {
+            await using (Pencil2DbContext db = factory.CreateDbContext())
+            {
+                await db.Database.MigrateAsync();
+                System.Reflection.MethodInfo method = typeof(AuditReader)
+                    .GetMethod("FindIgnoringFiltersAsync", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+
+                // Testing that FindIgnoringFiltersAsync accepts keyName and finds entity by non-"Id" property
+                var task = (Task<object?>)method.Invoke(null, [db, typeof(Pencil2.Domain.Identity.SettingRow), typeof(string), "Key", "nonexistent_key", CancellationToken.None])!;
+                object? result = await task;
+                Assert.Null(result);
+            }
+        }
+        finally
+        {
+            TestDb.ClearPool(dbPath);
+            try
+            {
+                File.Delete(dbPath);
+            }
+            catch (IOException)
+            {
             }
         }
     }

@@ -5,6 +5,7 @@
 using System.Windows.Input;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.Application.Students;
+using Pencil2.Domain.Common;
 using Pencil2.Domain.Students;
 
 namespace Pencil2.App.Students;
@@ -18,6 +19,8 @@ public sealed class StudentEditorViewModel : PageViewModel
     private readonly StudentCommandService _commands;
     private readonly IUserPrompts _prompts;
     private long? _editingId;
+    private DateTime? _loadedUpdatedAt;
+    private string? _conflictMessage;
 
     public StudentEditorViewModel(
         StudentQueryService queries, StudentCommandService commands, IUserPrompts prompts,
@@ -29,10 +32,26 @@ public sealed class StudentEditorViewModel : PageViewModel
         _prompts = prompts;
         SaveCommand = GuardedCommand(ct => SaveAsync(ct));
         NewCommand = GuardedCommand(_ => { BeginNew(SchoolYear); return Task.CompletedTask; });
+        ReloadCommand = GuardedCommand(ct => _editingId.HasValue ? BeginEditAsync(_editingId.Value, ct) : Task.CompletedTask, () => !IsBusy && _editingId.HasValue);
     }
 
     public ICommand SaveCommand { get; }
     public ICommand NewCommand { get; }
+    public ICommand ReloadCommand { get; }
+
+    public string? ConflictMessage
+    {
+        get => _conflictMessage;
+        private set
+        {
+            if (SetProperty(ref _conflictMessage, value))
+            {
+                OnPropertyChanged(nameof(HasConflict));
+            }
+        }
+    }
+
+    public bool HasConflict => !string.IsNullOrEmpty(_conflictMessage);
 
     public bool IsNew => _editingId is null;
 
@@ -149,6 +168,8 @@ public sealed class StudentEditorViewModel : PageViewModel
     public void BeginNew(string schoolYear)
     {
         _editingId = null;
+        _loadedUpdatedAt = null;
+        ConflictMessage = null;
         SchoolYear = schoolYear;
         Code = FullName = string.Empty;
         FamilyName = BirthDate = BirthPlace = Gender = Section = Level = SchoolName = Status = RegistrationType = null;
@@ -178,6 +199,8 @@ public sealed class StudentEditorViewModel : PageViewModel
             }
 
             _editingId = id;
+            _loadedUpdatedAt = student.UpdatedAt;
+            ConflictMessage = null;
             Code = student.Code;
             FullName = student.FullName;
             FamilyName = student.FamilyName;
@@ -229,11 +252,17 @@ public sealed class StudentEditorViewModel : PageViewModel
                     ["status"] = BlankToNull(Status),
                     ["registration_type"] = BlankToNull(RegistrationType),
                 };
-                var (success, error, _) = await _commands.UpdateAsync(_editingId.Value, fields, ct);
+                var (success, error, _) = await _commands.UpdateAsync(_editingId.Value, fields, _loadedUpdatedAt, ct);
                 if (!success) { _prompts.Toast(error ?? "تعذر الحفظ", isError: true); return; }
                 _prompts.Toast("تم حفظ التعديلات");
             }
+            ConflictMessage = null;
             MarkClean();
+        }
+        catch (BusinessRuleException bre) when (string.Equals(bre.Code, "CONCURRENT_CHANGE", StringComparison.Ordinal))
+        {
+            ConflictMessage = "تم تعديل بيانات التلميذ في جلسة أخرى؛ يرجى إعادة التحميل.";
+            _prompts.Toast("تعذر الحفظ لوجود تعارض في البيانات", isError: true);
         }
         catch (Exception ex) { ReportError(ex); }
     }

@@ -183,26 +183,26 @@ public sealed class AuditRetentionTests
             var clock = new FixedTime(DateTimeOffset.UtcNow.AddHours(1));
             var scope = new AmbientDbScope(factory);
             var settings = new EfSettingsStore(factory, scope);
-            await settings.SetAsync(AllowedSettingsKeys.SystemLogsRetentionDays, "10");
+            await settings.SetAsync(AllowedSettingsKeys.SystemLogsRetentionDays, "400");
             var service = new AuditRetentionService(scope, settings, clock);
 
-            var elevenDays = new AuditLogEntry
+            var fourHundredOneDays = new AuditLogEntry
             {
-                UtcAt = clock.GetUtcNow().UtcDateTime.AddDays(-11),
+                UtcAt = clock.GetUtcNow().UtcDateTime.AddDays(-401),
                 Action = AuditAction.Updated,
                 EntityType = "Student",
                 EntityId = "old",
             };
-            var nineDays = new AuditLogEntry
+            var threeHundredNinetyNineDays = new AuditLogEntry
             {
-                UtcAt = clock.GetUtcNow().UtcDateTime.AddDays(-9),
+                UtcAt = clock.GetUtcNow().UtcDateTime.AddDays(-399),
                 Action = AuditAction.Updated,
                 EntityType = "Student",
                 EntityId = "new",
             };
             await using (Pencil2DbContext db = factory.CreateDbContext())
             {
-                db.AuditLog.AddRange(elevenDays, nineDays);
+                db.AuditLog.AddRange(fourHundredOneDays, threeHundredNinetyNineDays);
                 await db.SaveChangesAsync();
             }
 
@@ -219,13 +219,63 @@ public sealed class AuditRetentionTests
         }
     }
 
+    [Fact]
+    public async Task PurgeWithStoredValueOneKeepsRowsYoungerThanAYear()
+    {
+        string dbPath = NewDbPath();
+        Pencil2DbContextFactory factory = Factory(dbPath);
+        try
+        {
+            await MigrateAsync(factory);
+            var clock = new FixedTime(DateTimeOffset.UtcNow.AddHours(1));
+            var scope = new AmbientDbScope(factory);
+            var settings = new EfSettingsStore(factory, scope);
+            await settings.SetAsync(AllowedSettingsKeys.SystemLogsRetentionDays, "1");
+            var service = new AuditRetentionService(scope, settings, clock);
+
+            var olderThanAYear = new AuditLogEntry
+            {
+                UtcAt = clock.GetUtcNow().UtcDateTime.AddDays(-366),
+                Action = AuditAction.Updated,
+                EntityType = "Student",
+                EntityId = "old",
+            };
+            var youngerThanAYear = new AuditLogEntry
+            {
+                UtcAt = clock.GetUtcNow().UtcDateTime.AddDays(-300),
+                Action = AuditAction.Updated,
+                EntityType = "Student",
+                EntityId = "young",
+            };
+            await using (Pencil2DbContext db = factory.CreateDbContext())
+            {
+                db.AuditLog.AddRange(olderThanAYear, youngerThanAYear);
+                await db.SaveChangesAsync();
+            }
+
+            int purged = await service.PurgeAsync();
+
+            Assert.Equal(1, purged);
+            await using Pencil2DbContext verify = factory.CreateDbContext();
+            Assert.False(await verify.AuditLog.AsNoTracking().AnyAsync(a => a.EntityId == "old"));
+            Assert.True(await verify.AuditLog.AsNoTracking().AnyAsync(a => a.EntityId == "young"));
+        }
+        finally
+        {
+            Cleanup(dbPath);
+        }
+    }
+
     [Theory]
-    [InlineData(null, AuditRetentionService.DefaultRetentionDays)]
-    [InlineData("", AuditRetentionService.DefaultRetentionDays)]
-    [InlineData("abc", AuditRetentionService.DefaultRetentionDays)]
-    [InlineData("0", AuditRetentionService.DefaultRetentionDays)]
-    [InlineData("-5", AuditRetentionService.DefaultRetentionDays)]
-    [InlineData("10", 10)]
+    [InlineData("0", 730)]
+    [InlineData("1", 365)]
+    [InlineData("364", 365)]
+    [InlineData("365", 365)]
+    [InlineData("730", 730)]
+    [InlineData("", 730)]
+    [InlineData("abc", 730)]
+    [InlineData(null, 730)]
+    [InlineData("-5", 730)]
     [InlineData("3650", 3650)]
     public void UnsetOrInvalidRetentionFallsBackToTheDefault(string? configured, int expected) =>
         Assert.Equal(expected, AuditRetentionService.ResolveRetentionDays(configured));

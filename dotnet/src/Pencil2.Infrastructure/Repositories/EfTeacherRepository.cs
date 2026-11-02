@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Pencil2.Application.Teachers;
+using Pencil2.Domain.Common;
 using Pencil2.Domain.Teachers;
 using Pencil2.Infrastructure.Data;
 
@@ -51,13 +52,28 @@ public sealed class EfTeacherRepository : ITeacherRepository
         return teacher.Id;
     }
 
-    public void Update(Teacher teacher, CancellationToken ct = default)
+    public void Update(Teacher teacher, CancellationToken ct = default) =>
+        Update(teacher, null, ct);
+
+    public void Update(Teacher teacher, DateTime? expectedUpdatedAt, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(teacher);
         using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
         context.Teachers.Update(teacher);
-        context.SaveChanges();
+        if (expectedUpdatedAt.HasValue)
+        {
+            context.Entry(teacher).Property(t => t.UpdatedAt).OriginalValue = expectedUpdatedAt.Value;
+        }
+
+        try
+        {
+            context.SaveChanges();
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            throw new BusinessRuleException("تم تعديل بيانات الأستاذ في جلسة أخرى", "CONCURRENT_CHANGE", ex);
+        }
     }
 
     public void SoftDelete(int id, CancellationToken ct = default)

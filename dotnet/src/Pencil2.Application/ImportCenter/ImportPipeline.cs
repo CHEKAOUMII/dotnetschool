@@ -139,7 +139,7 @@ public sealed class ImportTemplateException : Exception
 }
 
 /// <summary>A reader failure with a stable import contract code.</summary>
-public sealed class ImportReadException : Exception
+public class ImportReadException : Exception
 {
     public ImportReadException(string code, string message)
         : base(message)
@@ -697,86 +697,89 @@ public sealed class ImportPipeline
                 claimError ?? ImportErrorCodes.StageExpired, ImportSaveState.NoneSaved, null, Array.Empty<string>()));
         }
 
-        AcademicWriteDecision commitDecision = _guard.Evaluate(
-            AcademicWriteIntent.ForYear(Capability.ImportWrite, stage.Context.SchoolYear));
-        if (commitDecision.IsRefused && commitDecision.Code == AcademicWriteGuardErrorCodes.YearClosed)
-        {
-            return (null, new ImportFailure(
-                AcademicWriteGuardErrorCodes.YearClosed,
-                ImportSaveState.NoneSaved,
-                stage.FileName,
-                [commitDecision.Reason ?? AcademicWriteGuard.DefaultYearClosedReason]));
-        }
-
         bool used = false;
         try
         {
-            if (!await SourceMatchesStageAsync(stage, ct).ConfigureAwait(false))
+            AcademicWriteDecision commitDecision = _guard.Evaluate(
+                AcademicWriteIntent.ForYear(Capability.ImportWrite, stage.Context.SchoolYear));
+            if (commitDecision.IsRefused && commitDecision.Code == AcademicWriteGuardErrorCodes.YearClosed)
             {
                 return (null, new ImportFailure(
-                    ImportErrorCodes.SourceChanged, ImportSaveState.NoneSaved,
-                    stage.FileName, Array.Empty<string>()));
+                    AcademicWriteGuardErrorCodes.YearClosed,
+                    ImportSaveState.NoneSaved,
+                    stage.FileName,
+                    [commitDecision.Reason ?? AcademicWriteGuard.DefaultYearClosedReason]));
             }
 
-            if (!stage.Review.CanCommit)
+            try
             {
-                return (null, BlockedReviewFailure(stage.Review));
-            }
-
-            var committer = _committers.FirstOrDefault(c => c.Kind == stage.Kind);
-            if (committer is null)
-            {
-                return (null, new ImportFailure(
-                    ImportErrorCodes.ImportUnavailable, ImportSaveState.NoneSaved,
-                    stage.FileName, Array.Empty<string>()));
-            }
-
-            ImportContext commitContext = stage.Context with { ChangesConfirmed = changesConfirmed };
-            ImportCommitResult? result;
-            ImportFailure? failure;
-            if (_auditSink is null)
-            {
-                (result, failure) = await CommitValidatedAsync(
-                    committer, stage, commitContext, ct).ConfigureAwait(false);
-            }
-            else
-            {
-                result = null;
-                failure = null;
-                await _unitOfWork!.ExecuteAsync(async unitToken =>
+                if (!await SourceMatchesStageAsync(stage, ct).ConfigureAwait(false))
                 {
-                    (ImportCommitResult? committed, ImportFailure? denied) =
-                        await CommitValidatedAsync(committer, stage, commitContext, unitToken).ConfigureAwait(false);
-                    result = committed;
-                    failure = denied;
-                }, ct).ConfigureAwait(false);
-            }
+                    return (null, new ImportFailure(
+                        ImportErrorCodes.SourceChanged, ImportSaveState.NoneSaved,
+                        stage.FileName, Array.Empty<string>()));
+                }
 
-            if (failure is not null)
+                if (!stage.Review.CanCommit)
+                {
+                    return (null, BlockedReviewFailure(stage.Review));
+                }
+
+                var committer = _committers.FirstOrDefault(c => c.Kind == stage.Kind);
+                if (committer is null)
+                {
+                    return (null, new ImportFailure(
+                        ImportErrorCodes.ImportUnavailable, ImportSaveState.NoneSaved,
+                        stage.FileName, Array.Empty<string>()));
+                }
+
+                ImportContext commitContext = stage.Context with { ChangesConfirmed = changesConfirmed };
+                ImportCommitResult? result;
+                ImportFailure? failure;
+                if (_auditSink is null)
+                {
+                    (result, failure) = await CommitValidatedAsync(
+                        committer, stage, commitContext, ct).ConfigureAwait(false);
+                }
+                else
+                {
+                    result = null;
+                    failure = null;
+                    await _unitOfWork!.ExecuteAsync(async unitToken =>
+                    {
+                        (ImportCommitResult? committed, ImportFailure? denied) =
+                            await CommitValidatedAsync(committer, stage, commitContext, unitToken).ConfigureAwait(false);
+                        result = committed;
+                        failure = denied;
+                    }, ct).ConfigureAwait(false);
+                }
+
+                if (failure is not null)
+                {
+                    return (null, failure);
+                }
+
+                _stages.Complete(token);
+                used = true;
+                return (result, null);
+            }
+            catch (OperationCanceledException)
             {
-                return (null, failure);
+                throw;
             }
-
-            _stages.Complete(token);
-            used = true;
-            return (result, null);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (ImportCommitException ex)
-        {
-            // The committer refused with a contract code (e.g. an unconfirmed grade
-            // change). Never collapse it into the generic rollback code.
-            return (null, new ImportFailure(
-                ex.Code, ImportSaveState.NoneSaved, stage.FileName, FailureDetails(ex)));
-        }
-        catch (Exception ex) when (IsExpectedFailure(ex))
-        {
-            return (null, new ImportFailure(
-                ImportErrorCodes.ImportRollback, ImportSaveState.NoneSaved,
-                stage.FileName, FailureDetails(ex)));
+            catch (ImportCommitException ex)
+            {
+                // The committer refused with a contract code (e.g. an unconfirmed grade
+                // change). Never collapse it into the generic rollback code.
+                return (null, new ImportFailure(
+                    ex.Code, ImportSaveState.NoneSaved, stage.FileName, FailureDetails(ex)));
+            }
+            catch (Exception ex) when (IsExpectedFailure(ex))
+            {
+                return (null, new ImportFailure(
+                    ImportErrorCodes.ImportRollback, ImportSaveState.NoneSaved,
+                    stage.FileName, FailureDetails(ex)));
+            }
         }
         finally
         {

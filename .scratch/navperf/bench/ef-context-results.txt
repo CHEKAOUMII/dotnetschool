@@ -1,0 +1,19 @@
+# Throwaway EF-layer probe using the app's production assemblies (Pencil2DbContextFactory,
+# SqlitePragmaInterceptor, AmbientDbScope, EfSettingsStore) against a scratch SQLCipher DB.
+# No production edits, no .NET build.
+
+factory_created=True
+cold_CreateDbContext_ms=196.04
+cold_first_query_EfSettingsStore.GetAsync_ms=2301.80  (model build + first new physical connection KDF)
+
+warm_CreateDbContext median=0.15 min=0.11 max=1.50
+
+warm_EfSettingsStore.GetAsync median=1.95 min=1.52 max=80.18
+
+warm_EfSchoolIdentityStore.GetAsync median=0.94 min=0.75 max=685.98
+
+simulated_11_op_activation median=16.72 min=11.86 max=17.11
+
+simulated_11_op_activation_ADO_only median=4.93 min=3.70 max=22.43
+model_instance_same_ref_1_2=True 2_3=True
+

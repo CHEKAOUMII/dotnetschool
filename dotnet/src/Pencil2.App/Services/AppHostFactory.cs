@@ -21,12 +21,16 @@ namespace Pencil2.App.Services;
 public sealed record Pencil2Options(
     string DbPath,
     bool EncryptionEnabled,
-    int BackupKeepCount)
+    int BackupKeepCount,
+    int BackupKeepDays = 14,
+    int BackupKeepPreMigration = 3)
 {
     public static Pencil2Options FromConfiguration(IConfiguration config) => new(
         config["DbPath"] ?? DefaultDbPath(),
         config.GetValue("Encryption:Enabled", true),
-        config.GetValue("Backup:Keep", 10));
+        config.GetValue("Backup:Keep", 10),
+        config.GetValue("Backup:KeepDays", 14),
+        config.GetValue("Backup:KeepPreMigration", 3));
 
     /// <summary>Folder holding the DB, key file and backups (derived from <see cref="DbPath"/>).</summary>
     public string DataDir => Path.GetDirectoryName(Path.GetFullPath(DbPath)) ?? DataDirectory();
@@ -50,7 +54,14 @@ public static class AppHostFactory
         SqliteConnectionFactory.EnsureInitialized();
 
         var host = Host.CreateDefaultBuilder(args)
-            .ConfigureAppConfiguration(config => config.AddJsonFile("appsettings.json", optional: true, reloadOnChange: true))
+            .ConfigureAppConfiguration(config =>
+            {
+                config.AddJsonFile("appsettings.json", optional: true, reloadOnChange: true);
+                if (args is { Length: > 0 })
+                {
+                    config.AddCommandLine(args);
+                }
+            })
             // N16: fail at startup, in every environment, when the graph is
             // incomplete or a singleton captures a scoped service.
             .UseDefaultServiceProvider((_, options) => ConfigureProviderValidation(options))
@@ -130,7 +141,12 @@ public static class AppHostFactory
             options.DbPath,
             options.DataDir,
             () => keySource.Key,
-            new BackupOptions { KeepCount = options.BackupKeepCount },
+            new BackupOptions
+            {
+                KeepCount = options.BackupKeepCount,
+                KeepDailyDays = options.BackupKeepDays,
+                KeepPreMigration = options.BackupKeepPreMigration,
+            },
             provider.GetRequiredService<TimeProvider>(),
             Path.Combine(options.DataDir, encryptionOptions.KeyFileName),
             recoveryPrompt: provider.GetRequiredService<IRecoveryKeyPrompt>()));

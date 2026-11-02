@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Pencil2.Application.Data;
 using Pencil2.Application.SettingsMin;
 
@@ -15,7 +14,9 @@ public sealed class SessionContext
 
     public SessionUser? Current
     {
-        get { lock (_gate)
+        get
+        {
+            lock (_gate)
             {
                 return _current;
             }
@@ -102,6 +103,7 @@ public sealed class LoginService
     private readonly TimeProvider _clock;
     private readonly IDatabaseKeyPasswordSlot? _keySlot;
     private readonly IUnitOfWork? _unit;
+    private readonly Action<Exception, long>? _reportPromotionFailure;
 
     public LoginService(
         IPasswordHasher hasher,
@@ -109,7 +111,8 @@ public sealed class LoginService
         SessionContext session,
         TimeProvider clock,
         IDatabaseKeyPasswordSlot? keySlot = null,
-        IUnitOfWork? unit = null)
+        IUnitOfWork? unit = null,
+        Action<Exception, long>? reportPromotionFailure = null)
     {
         _hasher = hasher;
         _store = store;
@@ -117,6 +120,7 @@ public sealed class LoginService
         _clock = clock;
         _keySlot = keySlot;
         _unit = unit;
+        _reportPromotionFailure = reportPromotionFailure;
     }
 
     public async Task<LoginResult> LoginAsync(string userName, string password, CancellationToken ct = default)
@@ -200,9 +204,27 @@ public sealed class LoginService
             return Fail("INVALID_CREDENTIALS", InvalidCredentialsMessage);
         }
 
+        if (!user.MustChangePassword)
+        {
+            return Fail("INVALID_CREDENTIALS", InvalidCredentialsMessage);
+        }
+
+        long nowMs = _clock.GetUtcNow().ToUnixTimeMilliseconds();
+        var attempts = await _store.GetAttemptsAsync(user.Id, ct).ConfigureAwait(false);
+        var evaluation = LockoutPolicy.EvaluateLoginAttempt(attempts, nowMs);
+        if (!evaluation.Allowed)
+        {
+            return new LoginResult(false, null, "LOCKED_OUT", "الحساب مقفل مؤقتا بسبب محاولات فاشلة", evaluation.RetryAfterMs);
+        }
+
+        if (evaluation.Expired)
+        {
+            attempts = null;
+            await _store.SaveAttemptsAsync(user.Id, null, ct).ConfigureAwait(false);
+        }
+
         if (!_hasher.Verify(oldPassword ?? string.Empty, user.PasswordHash))
         {
-            long nowMs = _clock.GetUtcNow().ToUnixTimeMilliseconds();
             await _store.RegisterFailedAttemptAsync(userId, nowMs, ct).ConfigureAwait(false);
             return Fail("INVALID_CREDENTIALS", InvalidCredentialsMessage);
         }
@@ -244,7 +266,7 @@ public sealed class LoginService
             }
             catch (Exception ex)
             {
-                Trace.TraceError("DB-key password slot promotion failed: {0}", ex);
+                _reportPromotionFailure?.Invoke(ex, userId);
             }
         }
 

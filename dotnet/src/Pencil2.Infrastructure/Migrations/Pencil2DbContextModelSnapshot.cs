@@ -278,6 +278,51 @@ namespace Pencil2.Infrastructure.Migrations
                     b.ToTable("correspondence", (string)null);
                 });
 
+            modelBuilder.Entity("Pencil2.Domain.Absences.SchoolHolidayRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DeletedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<DateOnly>("HolidayDate")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("holiday_date");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("label");
+
+                    b.Property<string>("SchoolYear")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("school_year");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SchoolYear", "HolidayDate")
+                        .IsUnique()
+                        .HasDatabaseName("ix_school_holidays_school_year_holiday_date")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("school_holidays", (string)null);
+                });
+
             modelBuilder.Entity("Pencil2.Domain.Calendar.SchoolYearRow", b =>
                 {
                     b.Property<int>("Id")
@@ -480,10 +525,19 @@ namespace Pencil2.Infrastructure.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("assessment");
 
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
                     b.Property<string>("CycleCode")
                         .IsRequired()
                         .HasColumnType("TEXT")
                         .HasColumnName("cycle_code");
+
+                    b.Property<string>("DeletedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("deleted_at");
 
                     b.Property<double?>("Grade")
                         .HasColumnType("REAL")
@@ -548,6 +602,11 @@ namespace Pencil2.Infrastructure.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("teacher_resolution");
 
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CycleCode");
@@ -562,9 +621,15 @@ namespace Pencil2.Infrastructure.Migrations
 
                     b.HasIndex("SchoolYear", "CycleCode", "SubjectCode", "Semester");
 
+                    b.HasIndex("SchoolYear", "StudentCode", "Subject", "Semester")
+                        .IsUnique()
+                        .HasDatabaseName("ix_grades_legacy_active")
+                        .HasFilter("subject_code IS NULL AND deleted_at IS NULL");
+
                     b.HasIndex("SchoolYear", "StudentCode", "SubjectCode", "Assessment", "Semester")
                         .IsUnique()
-                        .HasFilter("subject_code IS NOT NULL AND assessment IS NOT NULL");
+                        .HasDatabaseName("ix_grades_identity_active")
+                        .HasFilter("subject_code IS NOT NULL AND assessment IS NOT NULL AND deleted_at IS NULL");
 
                     b.ToTable("grades", (string)null);
                 });
@@ -1913,6 +1978,134 @@ namespace Pencil2.Infrastructure.Migrations
                     b.ToTable("unresolved_reference", (string)null);
                 });
 
+            modelBuilder.Entity("Pencil2.Domain.Profile.StudentProfileData", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CycleCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cycle_code");
+
+                    b.Property<string>("DataJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("data_json");
+
+                    b.Property<string>("DeletedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("SchoolYear")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("school_year");
+
+                    b.Property<string>("StudentCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("student_code");
+
+                    b.Property<int>("StudentId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("student_id");
+
+                    b.Property<string>("TabKey")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("tab_key");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsConcurrencyToken()
+
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StudentId");
+
+                    b.HasIndex("StudentCode", "TabKey", "SchoolYear")
+                        .IsUnique()
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("student_profile_data", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_profile_tab_key", "tab_key IN ('economic','social','health','followup','guidance')");
+                        });
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Profile.StudentRiskSnapshot", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DeletedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("RiskLevel")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("risk_level");
+
+                    b.Property<long?>("RiskScore")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("risk_score");
+
+                    b.Property<string>("SchoolYear")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("school_year");
+
+                    b.Property<string>("StudentCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("student_code");
+
+                    b.Property<int>("StudentId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("student_id");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StudentId");
+
+                    b.HasIndex("StudentCode", "SchoolYear")
+                        .IsUnique()
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("student_risk_snapshot", (string)null);
+                });
+
             modelBuilder.Entity("Pencil2.Domain.Students.Student", b =>
                 {
                     b.Property<int>("Id")
@@ -1999,6 +2192,8 @@ namespace Pencil2.Infrastructure.Migrations
                         .HasColumnName("status");
 
                     b.Property<string>("UpdatedAt")
+                        .IsConcurrencyToken()
+
                         .IsRequired()
                         .HasColumnType("TEXT")
                         .HasColumnName("updated_at");
@@ -2644,6 +2839,8 @@ namespace Pencil2.Infrastructure.Migrations
                         .HasColumnName("subject");
 
                     b.Property<string>("UpdatedAt")
+                        .IsConcurrencyToken()
+
                         .IsRequired()
                         .HasColumnType("TEXT")
                         .HasColumnName("updated_at");
@@ -2714,15 +2911,15 @@ namespace Pencil2.Infrastructure.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("id");
 
-                    b.Property<string>("DataJson")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("data_json");
-
                     b.Property<string>("CycleCode")
                         .IsRequired()
                         .HasColumnType("TEXT")
                         .HasColumnName("cycle_code");
+
+                    b.Property<string>("DataJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("data_json");
 
                     b.Property<string>("SchoolYear")
                         .IsRequired()
@@ -3027,6 +3224,24 @@ namespace Pencil2.Infrastructure.Migrations
                         .HasForeignKey("Section", "CycleCode", "SchoolYear")
                         .HasPrincipalKey("SectionCode", "CycleCode", "SchoolYear")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Profile.StudentProfileData", b =>
+                {
+                    b.HasOne("Pencil2.Domain.Students.Student", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Profile.StudentRiskSnapshot", b =>
+                {
+                    b.HasOne("Pencil2.Domain.Students.Student", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Pencil2.Domain.Students.Student", b =>

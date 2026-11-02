@@ -5,6 +5,7 @@ using Pencil2.Domain.Absences;
 using Pencil2.Domain.Calendar;
 using Pencil2.Domain.Identity;
 using Pencil2.Domain.Lookups;
+using Pencil2.Domain.Profile;
 using Pencil2.Domain.Students;
 using Pencil2.Domain.Teachers;
 using GradeImportBatch = Pencil2.Domain.Grading.GradeImportBatch;
@@ -15,6 +16,8 @@ namespace Pencil2.Infrastructure.Data;
 
 public sealed partial class Pencil2DbContext
 {
+    public DbSet<StudentProfileData> StudentProfileData => Set<StudentProfileData>();
+    public DbSet<StudentRiskSnapshot> StudentRiskSnapshots => Set<StudentRiskSnapshot>();
     public DbSet<Student> Students => Set<Student>();
     public DbSet<StudentFile> StudentFiles => Set<StudentFile>();
     public DbSet<StudentMovement> StudentMovements => Set<StudentMovement>();
@@ -22,6 +25,7 @@ public sealed partial class Pencil2DbContext
     public DbSet<AbsenceDay> AbsenceDays => Set<AbsenceDay>();
     public DbSet<ClassSessionStatus> ClassSessionStatuses => Set<ClassSessionStatus>();
     public DbSet<CorrespondenceLetter> CorrespondenceLetters => Set<CorrespondenceLetter>();
+    public DbSet<SchoolHolidayRow> SchoolHolidays => Set<SchoolHolidayRow>();
 
     public DbSet<UserAccount> Users => Set<UserAccount>();
     public DbSet<UserCycleAccessRow> UserCycleAccess => Set<UserCycleAccessRow>();
@@ -73,6 +77,8 @@ public sealed partial class Pencil2DbContext
 
     static partial void ConfigureModuleEntities(ModelBuilder modelBuilder)
     {
+        modelBuilder.ApplyConfiguration(new StudentProfileDataConfiguration());
+        modelBuilder.ApplyConfiguration(new StudentRiskSnapshotConfiguration());
         modelBuilder.ApplyConfiguration(new StudentEntityConfiguration());
         modelBuilder.ApplyConfiguration(new StudentFileEntityConfiguration());
         modelBuilder.ApplyConfiguration(new StudentMovementEntityConfiguration());
@@ -87,6 +93,7 @@ public sealed partial class Pencil2DbContext
         modelBuilder.ApplyConfiguration(new PageRoleAccessConfiguration());
         modelBuilder.ApplyConfiguration(new LoginAttemptConfiguration());
         modelBuilder.ApplyConfiguration(new SchoolYearEntityConfiguration());
+        modelBuilder.ApplyConfiguration(new SchoolHolidayConfiguration());
 
         #region LOOKUPS-2A (step 2a owns this region)
         modelBuilder.ApplyConfiguration(new Lookups.CycleEntityConfiguration());

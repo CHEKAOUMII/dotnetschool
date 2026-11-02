@@ -6,7 +6,6 @@
 // create/disable, role assignment, page access and cycle access, including the
 // last-usable-cycle guard (a user must keep at least one usable cycle).
 
-using System.Diagnostics;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Common;
 using Pencil2.Application.Data;
@@ -101,13 +100,15 @@ public sealed class UserAdminService
     private readonly IDatabaseKeyPasswordSlot? _keySlot;
     private readonly IPasswordHasher? _hasher;
     private readonly IUnitOfWork? _unit;
+    private readonly Action<Exception, long>? _reportPromotionFailure;
 
     public UserAdminService(
         IUserAdminStore store,
         IActorProvider actor,
         IDatabaseKeyPasswordSlot? keySlot = null,
         IPasswordHasher? hasher = null,
-        IUnitOfWork? unit = null)
+        IUnitOfWork? unit = null,
+        Action<Exception, long>? reportPromotionFailure = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(actor);
@@ -116,6 +117,7 @@ public sealed class UserAdminService
         _keySlot = keySlot;
         _hasher = hasher;
         _unit = unit;
+        _reportPromotionFailure = reportPromotionFailure;
     }
 
     public async Task<IReadOnlyList<UserAdminDto>> ListAsync(CancellationToken ct = default)
@@ -179,7 +181,7 @@ public sealed class UserAdminService
                     && await CountActiveAdminsAsync(token).ConfigureAwait(false) <= 1)
                 {
                     throw new ApplicationValidationException(
-                        "لا يمكن تغيير دور آخر مدير نشط في التطبيق");
+                        "لا يمكن تغيير دور آخر مدير نشط في التطبيق", "LAST_ADMIN");
                 }
 
                 await _store.SetRoleAsync(id, nextRole, token).ConfigureAwait(false);
@@ -218,7 +220,7 @@ public sealed class UserAdminService
                     && await CountActiveAdminsAsync(token).ConfigureAwait(false) <= 1)
                 {
                     throw new ApplicationValidationException(
-                        "لا يمكن تعطيل آخر مدير نشط في التطبيق");
+                        "لا يمكن تعطيل آخر مدير نشط في التطبيق", "LAST_ADMIN");
                 }
 
                 await _store.SetDisabledAsync(id, disabled, token).ConfigureAwait(false);
@@ -316,7 +318,7 @@ public sealed class UserAdminService
             }
             catch (Exception ex)
             {
-                Trace.TraceError("DB-key password slot promotion failed: {0}", ex);
+                _reportPromotionFailure?.Invoke(ex, id);
             }
         }
 

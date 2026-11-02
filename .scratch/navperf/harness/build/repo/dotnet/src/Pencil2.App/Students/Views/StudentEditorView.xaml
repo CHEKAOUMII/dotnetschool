@@ -1,0 +1,185 @@
+<UserControl x:Class="Pencil2.App.Students.Views.StudentEditorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="urn:pencil2-ui"
+             FlowDirection="RightToLeft"
+             FontFamily="{DynamicResource Pencil.FontMain}">
+  <ui:PageScaffold Title="{Binding Title}"
+                   Subtitle="أدخل بيانات التلميذ ثم احفظ التغييرات">
+    <ui:PageScaffold.Actions>
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <Button Style="{StaticResource Ui.Button.Toolbar}"
+                Command="{Binding NewCommand}"
+                Margin="0,0,8,0"
+                AutomationProperties.Name="تسجيل تلميذ جديد"
+                ToolTip="بدء نموذج تسجيل تلميذ جديد">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{x:Static ui:Icons.Add}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+            <TextBlock Text="إضافة" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Style="{StaticResource Ui.Button.Primary}"
+                Command="{Binding SaveCommand}"
+                IsDefault="True"
+                AutomationProperties.Name="حفظ بيانات التلميذ">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{x:Static ui:Icons.Save}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+            <TextBlock Text="حفظ" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </ui:PageScaffold.Actions>
+
+    <ui:StateView Mode="Overlay"
+                  IsBusy="{Binding IsBusy}"
+                  BusyText="جارٍ حفظ بيانات التلميذ…">
+      <ScrollViewer VerticalScrollBarVisibility="Auto"
+                    HorizontalScrollBarVisibility="Disabled">
+        <StackPanel MaxWidth="720" HorizontalAlignment="Stretch" Margin="0,0,0,24">
+          <ui:InfoBar Severity="Danger"
+                      Title="تعذر الحفظ"
+                      Message="{Binding ValidationError}"
+                      Visibility="{Binding ValidationError, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
+                      IsClosable="False"
+                      Margin="0,0,0,12" />
+
+          <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,12">
+            <StackPanel>
+              <TextBlock Text="البيانات الشخصية" Style="{StaticResource Ui.Text.Subtitle}"
+                         Margin="0,0,0,12" />
+
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <ui:FormField Grid.Row="0" Grid.Column="0"
+                              Label="الرمز"
+                              IsRequired="True"
+                              Margin="0,0,12,12">
+                  <TextBox Text="{Binding Code, UpdateSourceTrigger=PropertyChanged}"
+                           FlowDirection="LeftToRight"
+                           AutomationProperties.Name="رمز التلميذ" />
+                </ui:FormField>
+
+                <ui:FormField Grid.Row="0" Grid.Column="1"
+                              Label="الاسم الكامل"
+                              IsRequired="True"
+                              Margin="0,0,0,12">
+                  <TextBox Text="{Binding FullName, UpdateSourceTrigger=PropertyChanged}"
+                           AutomationProperties.Name="الاسم الكامل للتلميذ" />
+                </ui:FormField>
+
+                <ui:FormField Grid.Row="1" Grid.Column="0"
+                              Label="النسب"
+                              Margin="0,0,12,12">
+                  <TextBox Text="{Binding FamilyName, UpdateSourceTrigger=PropertyChanged}"
+                           AutomationProperties.Name="نسب التلميذ" />
+                </ui:FormField>
+
+                <ui:FormField Grid.Row="1" Grid.Column="1"
+                              Label="تاريخ الازدياد"
+                              Hint="DD/MM/YYYY"
+                              Margin="0,0,0,12">
+                  <TextBox Text="{Binding BirthDate, UpdateSourceTrigger=PropertyChanged}"
+                           FlowDirection="LeftToRight"
+                           AutomationProperties.Name="تاريخ ازدياد التلميذ" />
+                </ui:FormField>
+
+                <ui:FormField Grid.Row="2" Grid.Column="0"
+                              Label="مكان الازدياد"
+                              Margin="0,0,12,12">
+                  <TextBox Text="{Binding BirthPlace, UpdateSourceTrigger=PropertyChanged}"
+                           AutomationProperties.Name="مكان ازدياد التلميذ" />
+                </ui:FormField>
+
+                <ui:FormField Grid.Row="2" Grid.Column="1"
+                              Label="الجنس"
+                              Margin="0,0,0,12">
+                  <ComboBox ItemsSource="{Binding GenderChoices}"
+                            DisplayMemberPath="Label"
+                            SelectedValuePath="Value"
+                            SelectedValue="{Binding Gender, UpdateSourceTrigger=PropertyChanged}"
+                            AutomationProperties.Name="جنس التلميذ" />
+                </ui:FormField>
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <Border Style="{StaticResource Ui.Card}">
+            <StackPanel>
+              <TextBlock Text="التمدرس" Style="{StaticResource Ui.Text.Subtitle}"
+                         Margin="0,0,0,12" />
+
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <ui:FormField Grid.Row="0" Grid.Column="0"
+                              Label="السنة الدراسية"
+                              IsRequired="True"
+                              Hint="YYYY/YYYY"
+                              Margin="0,0,12,12">
+                  <TextBox Text="{Binding SchoolYear, UpdateSourceTrigger=PropertyChanged}"
+                           FlowDirection="LeftToRight"
+                           AutomationProperties.Name="السنة الدراسية" />
+                </ui:FormField>
+
+                <ui:FormField Grid.Row="0" Grid.Column="1"
+                              Label="القسم"
+                              Margin="0,0,0,12">
+                  <TextBox Text="{Binding Section, UpdateSourceTrigger=PropertyChanged}"
+                           AutomationProperties.Name="قسم التلميذ" />
+                </ui:FormField>
+
+                <ui:FormField Grid.Row="1" Grid.Column="0"
+                              Label="المستوى"
+                              Margin="0,0,12,12">
+                  <TextBox Text="{Binding Level, UpdateSourceTrigger=PropertyChanged}"
+                           AutomationProperties.Name="مستوى التلميذ" />
+                </ui:FormField>
+
+                <ui:FormField Grid.Row="1" Grid.Column="1"
+                              Label="المؤسسة"
+                              Margin="0,0,0,12">
+                  <TextBox Text="{Binding SchoolName, UpdateSourceTrigger=PropertyChanged}"
+                           AutomationProperties.Name="مؤسسة التلميذ" />
+                </ui:FormField>
+
+                <ui:FormField Grid.Row="2" Grid.Column="0"
+                              Label="الوضعية"
+                              Margin="0,0,12,12">
+                  <ComboBox ItemsSource="{Binding StatusChoices}"
+                            DisplayMemberPath="Label"
+                            SelectedValuePath="Value"
+                            SelectedValue="{Binding Status, UpdateSourceTrigger=PropertyChanged}"
+                            AutomationProperties.Name="وضعية التلميذ" />
+                </ui:FormField>
+
+                <ui:FormField Grid.Row="2" Grid.Column="1"
+                              Label="نوع التسجيل"
+                              Margin="0,0,0,12">
+                  <TextBox Text="{Binding RegistrationType, UpdateSourceTrigger=PropertyChanged}"
+                           AutomationProperties.Name="نوع تسجيل التلميذ" />
+                </ui:FormField>
+              </Grid>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+    </ui:StateView>
+  </ui:PageScaffold>
+</UserControl>

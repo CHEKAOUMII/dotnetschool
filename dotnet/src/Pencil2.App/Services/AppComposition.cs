@@ -30,6 +30,7 @@ using Pencil2.Domain.Common;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Infrastructure.Repositories;
 using Pencil2.Infrastructure.Reporting;
+using Serilog;
 
 namespace Pencil2.App.Services;
 
@@ -101,17 +102,22 @@ public static class AppComposition
             sp.GetService<IGradeStore>(),
             sp.GetService<IStageRuleSetStore>()));
         services.AddTransient<IStudentListPrintService, FlowDocumentStudentListPrintService>();
+        services.AddTransient<Pencil2.App.StudentProfile.IStudentProfilePrintService, Pencil2.App.StudentProfile.StudentProfilePrintService>();
         // Unresolved-reference worklist (re-resolve callback unwired: no runtime
         // re-import API exists; Accept/Reject/Refresh are fully functional).
         services.AddTransient<Pencil2.Infrastructure.Importer.LookupResolve.UnresolvedWorklistService>();
         services.AddTransient<StudentCommandService>();
         services.AddTransient<IStudentYearClear>(sp => sp.GetRequiredService<StudentCommandService>());
-        services.AddSingleton<IHolidayProvider, ConfiguredHolidayProvider>();
+        services.AddSingleton<IHolidayProvider, Pencil2.Infrastructure.Data.DatabaseHolidayProvider>();
         services.AddTransient<AbsenceService>();
         services.AddTransient<CorrespondenceService>();
         services.AddTransient<SettingsMinService>();
-        services.AddTransient<UserAdminService>();
-        services.AddTransient<LoginService>();
+        Action<Exception, long> reportPromotionFailure = static (ex, userId) =>
+            Log.Error(ex, "DB-key password slot promotion failed for user {UserId}", userId);
+        services.AddTransient<UserAdminService>(sp =>
+            ActivatorUtilities.CreateInstance<UserAdminService>(sp, reportPromotionFailure));
+        services.AddTransient<LoginService>(sp =>
+            ActivatorUtilities.CreateInstance<LoginService>(sp, reportPromotionFailure));
         services.AddTransient<IDashboardQuery, StudentDashboardQuery>();
         services.AddTransient<Pencil2.Application.Staff.IInspectorService, Pencil2.Application.Staff.InspectorService>();
         services.AddTransient<Pencil2.Application.Staff.IStaffAttendanceService, Pencil2.Application.Staff.StaffAttendanceService>();
@@ -122,8 +128,11 @@ public static class AppComposition
             Pencil2.Application.Staff.StudentSectionCatalog>();
         services.AddTransient<Pencil2.Application.Staff.IMentionIndex, Pencil2.Application.Staff.MentionIndex>();
         services.AddTransient<Pencil2.Application.Staff.ITagNoteService, Pencil2.Application.Staff.TagNoteService>();
-        services.AddTransient<Pencil2.Application.Staff.IDailyReportService,
-            Pencil2.Application.Staff.DailyReportService>();
+        Action<Exception, DateOnly, int> reportSeedFailure = static (ex, date, count) =>
+            Log.Warning(ex, "Daily report compensation seed failed for {Date} ({Count} rows)", date, count);
+        services.AddTransient<Pencil2.Application.Staff.IDailyReportService>(sp =>
+            ActivatorUtilities.CreateInstance<Pencil2.Application.Staff.DailyReportService>(sp, reportSeedFailure));
+
         services.AddTransient<Pencil2.App.Staff.IDailyReportPrintService,
             Pencil2.App.Staff.FlowDocumentDailyReportPrintService>();
         services.AddTransient<Pencil2.Application.Staff.ITeacherPerformanceService,
@@ -143,7 +152,9 @@ public static class AppComposition
         services.AddTransient<AffiliationService>();
         services.AddTransient<Pencil2.Application.Teachers.AssignmentReviewService>();
         services.AddTransient<Pencil2.App.Teachers.TeacherDetailViewModel>();
+        services.AddTransient<Pencil2.App.Teachers.TeacherEditorViewModel>();
         services.AddTransient<ProfileTabService>();
+        services.AddTransient<IStudentProfileQuery, StudentProfileQuery>();
         services.AddTransient<GradeService>();
         services.AddTransient<OrientationService>();
         services.AddTransient<StageTransitionService>();
@@ -169,6 +180,7 @@ public static class AppComposition
         services.AddTransient<IImportCommitter, FetTimetableCommitter>();
         services.AddTransient<IImportCommitter, Pencil2.Application.ImportCenter.Absences.AbsencesCommitter>();
         services.AddTransient<FetTeacherMappingService>();
+        services.AddTransient<FetSubjectMappingService>();
         services.AddTransient<GradeImportUndoService>();
         services.AddTransient<IGradeImportUndo>(sp => sp.GetRequiredService<GradeImportUndoService>());
         services.AddSingleton<ImportStageStore>();
@@ -203,7 +215,6 @@ public static class AppComposition
         services.AddTransient<Pencil2.App.ImportCenter.ImportCenterViewModel>();
         services.AddTransient<Pencil2.App.Absences.DailyAbsencesViewModel>();
 
-        AddUnavailable<IProfileRepository>(services);
         AddUnavailable<IOrientationRepository>(services);
         AddUnavailable<IStageTransitionRepository>(services);
         // IGradeStore is real now (EfGradeStore, registered by the Infrastructure layer).

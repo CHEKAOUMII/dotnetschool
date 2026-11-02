@@ -10,16 +10,27 @@ using Pencil2.Domain.Profile;
 
 namespace Pencil2.Application.Profile;
 
-public sealed record ProfileTabRow(string TabKey, string DataJson, string? UpdatedBy);
+public sealed record ProfileTabRow(string TabKey, string DataJson, string? UpdatedBy, DateTime UpdatedAt = default);
 
 public sealed record SaveTabRequest(
     string StudentCode,
     string SchoolYear,
     string TabKey,
     string RawDataJson,
-    string? UpdatedBy);
+    string? UpdatedBy,
+    DateTime? ExpectedUpdatedAt = null);
 
-public sealed record SaveTabResult(bool Ok, string? Error);
+public enum SaveTabStatus
+{
+    Saved,
+    UnknownStudent,
+    ForeignCycle,
+    Conflict
+}
+
+public sealed record SaveTabOutcome(SaveTabStatus Status, DateTime? UpdatedAt);
+
+public sealed record SaveTabResult(bool Ok, string? Error, string? Code = null, DateTime? UpdatedAt = null);
 
 public sealed record SaveRiskSnapshotRequest(
     string StudentCode,
@@ -30,17 +41,17 @@ public sealed record SaveRiskSnapshotRequest(
 
 public interface IProfileRepository
 {
-    IReadOnlyList<ProfileTabRow> ListTabs(string studentCode, string schoolYear, string cycleCode,
+    Task<IReadOnlyList<ProfileTabRow>> ListTabsAsync(string studentCode, string schoolYear, string cycleCode,
         CancellationToken ct = default);
 
     /// <summary>
     /// Upsert keyed by (student_code, tab_key, school_year) scoped to cycle_code.
-    /// Returns false when the row belongs to another cycle (no write).
+    /// Returns conflict when expectedUpdatedAt mismatches the live row.
     /// </summary>
-    bool SaveTab(string studentCode, string schoolYear, string cycleCode, string tabKey,
-        string sanitizedDataJson, string? updatedBy, CancellationToken ct = default);
+    Task<SaveTabOutcome> SaveTabAsync(string studentCode, string schoolYear, string cycleCode, string tabKey,
+        string sanitizedDataJson, string? updatedBy, DateTime? expectedUpdatedAt = null, CancellationToken ct = default);
 
-    void SaveRiskSnapshot(string studentCode, string schoolYear, long? riskScore,
+    Task SaveRiskSnapshotAsync(string studentCode, string schoolYear, string cycleCode, long? riskScore,
         string? riskLevel, string? updatedBy, CancellationToken ct = default);
 }
 
@@ -166,7 +177,7 @@ public sealed class ProfileTabService
         _guard = guard ?? new AcademicWriteGuard(actor, () => PermissiveSchoolYearCalendarSnapshot.Instance);
     }
 
-    public IReadOnlyList<ProfileTabRow> GetAllTabs(string studentCode, string schoolYear, string cycleCode,
+    public Task<IReadOnlyList<ProfileTabRow>> GetAllTabsAsync(string studentCode, string schoolYear, string cycleCode,
         CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(studentCode);
@@ -182,10 +193,10 @@ public sealed class ProfileTabService
             throw new AuthorizationException(AuthorizationErrorCodes.Forbidden, string.Empty);
         }
 
-        return _repo.ListTabs(studentCode, schoolYear, actorCycle, ct);
+        return _repo.ListTabsAsync(studentCode, schoolYear, actorCycle, ct);
     }
 
-    public SaveTabResult SaveTab(SaveTabRequest request, CancellationToken ct = default)
+    public async Task<SaveTabResult> SaveTabAsync(SaveTabRequest request, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(request.StudentCode);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.SchoolYear);
@@ -198,18 +209,24 @@ public sealed class ProfileTabService
             return result;
         }
 
-        bool written = _repo.SaveTab(request.StudentCode, request.SchoolYear, cycleCode,
-            request.TabKey, sanitized, request.UpdatedBy, ct);
-        return written
-            ? new SaveTabResult(true, null)
-            : new SaveTabResult(false, "ملف التلميذ لا ينتمي إلى السلك التعليمي النشط");
+        SaveTabOutcome outcome = await _repo.SaveTabAsync(request.StudentCode, request.SchoolYear, cycleCode,
+            request.TabKey, sanitized, request.UpdatedBy, request.ExpectedUpdatedAt, ct).ConfigureAwait(false);
+
+        return outcome.Status switch
+        {
+            SaveTabStatus.Saved => new SaveTabResult(true, null, null, outcome.UpdatedAt),
+            SaveTabStatus.Conflict => new SaveTabResult(false, "تم تعديل هذه البيانات في جلسة أخرى", "CONCURRENT_CHANGE"),
+            SaveTabStatus.UnknownStudent => new SaveTabResult(false, "التلميذ غير مسجل في السلك أو السنة المحددين"),
+            SaveTabStatus.ForeignCycle => new SaveTabResult(false, "ملف التلميذ لا ينتمي إلى السلك التعليمي النشط"),
+            _ => new SaveTabResult(false, "فشل الحفظ")
+        };
     }
 
-    public void SaveRiskSnapshot(SaveRiskSnapshotRequest request, CancellationToken ct = default)
+    public Task SaveRiskSnapshotAsync(SaveRiskSnapshotRequest request, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(request.StudentCode);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.SchoolYear);
-        _guard.Require(AcademicWriteIntent.ForYear(Capability.ProfileWrite, request.SchoolYear));
+        string cycleCode = _guard.Require(AcademicWriteIntent.ForYear(Capability.ProfileWrite, request.SchoolYear));
 
         // JS: Math.round(score), null when not finite; level truncated to 50 chars.
         long? score = double.IsFinite(request.RiskScore)
@@ -218,7 +235,7 @@ public sealed class ProfileTabService
         string? level = request.RiskLevel is not null && request.RiskLevel.Length > 50
             ? request.RiskLevel[..50]
             : request.RiskLevel;
-        _repo.SaveRiskSnapshot(request.StudentCode, request.SchoolYear, score, level,
+        return _repo.SaveRiskSnapshotAsync(request.StudentCode, request.SchoolYear, cycleCode, score, level,
             request.UpdatedBy, ct);
     }
 }

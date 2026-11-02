@@ -17,19 +17,22 @@ public sealed class StudentsStatusViewModel : PageViewModel
     private readonly StudentCommandService _commands;
     private readonly IStudentStatusExcelExporter _exporter;
     private readonly IUserPrompts _prompts;
+    private readonly TimeProvider _clock;
     private readonly IAsyncRelayCommand _exportCommand;
     private readonly IAsyncRelayCommand _applyStatusCommand;
 
     public StudentsStatusViewModel(
         StudentQueryService queries, StudentCommandService commands,
         IStudentStatusExcelExporter exporter, IUserPrompts prompts,
-        ICommandErrorSink errors, IModuleAvailability availability)
+        ICommandErrorSink errors, IModuleAvailability availability,
+        TimeProvider? clock = null)
         : base(errors)
     {
         _queries = queries;
         _commands = commands;
         _exporter = exporter;
         _prompts = prompts;
+        _clock = clock ?? TimeProvider.System;
         CanExport = availability.IsAvailable(typeof(IStudentStatusExcelExporter));
         LoadCommand = GuardedCommand(ct => LoadAsync(ct));
         _exportCommand = GuardedCommand(ct => ExportAsync(ct), () => CanExport && Rows.Count > 0);
@@ -116,7 +119,7 @@ public sealed class StudentsStatusViewModel : PageViewModel
     {
         var dialog = new Microsoft.Win32.SaveFileDialog
         {
-            FileName = DefaultExportFileName("الوضعية الدراسية"),
+            FileName = DefaultExportFileName("الوضعية الدراسية", _clock),
             Filter = "Excel files (*.xlsx)|*.xlsx",
             DefaultExt = ".xlsx",
             AddExtension = true,
@@ -127,8 +130,8 @@ public sealed class StudentsStatusViewModel : PageViewModel
         }
     }
 
-    public static string DefaultExportFileName(string tabLabel) =>
-        $"الوضعية_الدراسية_{tabLabel}_{DateTime.UtcNow:yyyy-MM-dd}.xlsx";
+    public static string DefaultExportFileName(string tabLabel, TimeProvider? clock = null) =>
+        $"الوضعية_الدراسية_{tabLabel}_{(clock ?? TimeProvider.System).GetLocalNow():yyyy-MM-dd}.xlsx";
 
     public async Task LoadAsync(CancellationToken ct = default)
     {

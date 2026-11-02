@@ -433,21 +433,21 @@
             <WrapPanel Orientation="Horizontal">
               <ui:FormField Label="القيمة الجديدة" Width="160" Margin="0,0,12,12"
                             Visibility="{Binding IsValueEdit, Converter={StaticResource Ui.BoolToVisibility}}">
-                <TextBox Text="{Binding ActiveEdit.Value, UpdateSourceTrigger=PropertyChanged}"
+                <TextBox Text="{Binding ActiveEdit.Value, UpdateSourceTrigger=PropertyChanged, ValidatesOnExceptions=True}"
                          FlowDirection="LeftToRight"
                          AutomationProperties.Name="القيمة الجديدة" />
               </ui:FormField>
 
               <ui:FormField Label="نسبة الفروض %" Width="180" Margin="0,0,12,12"
                             Visibility="{Binding IsWeightEdit, Converter={StaticResource Ui.BoolToVisibility}}">
-                <TextBox Text="{Binding ActiveEdit.ExamWeightPercent, UpdateSourceTrigger=PropertyChanged}"
+                <TextBox Text="{Binding ActiveEdit.ExamWeightPercent, UpdateSourceTrigger=PropertyChanged, ValidatesOnExceptions=True}"
                          FlowDirection="LeftToRight"
                          AutomationProperties.Name="نسبة الفروض من مائة" />
               </ui:FormField>
 
               <ui:FormField Label="نسبة الأنشطة %" Width="180" Margin="0,0,12,12"
                             Visibility="{Binding IsWeightEdit, Converter={StaticResource Ui.BoolToVisibility}}">
-                <TextBox Text="{Binding ActiveEdit.ActivityWeightPercent, UpdateSourceTrigger=PropertyChanged}"
+                <TextBox Text="{Binding ActiveEdit.ActivityWeightPercent, UpdateSourceTrigger=PropertyChanged, ValidatesOnExceptions=True}"
                          FlowDirection="LeftToRight"
                          AutomationProperties.Name="نسبة الأنشطة من مائة" />
               </ui:FormField>

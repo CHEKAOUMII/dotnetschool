@@ -192,9 +192,9 @@ public static class Program
             row.RelativeItem(3).AlignLeft().Column(leftCol =>
             {
                 leftCol.Item().Text("الموسم الدراسي: \u20662026/2027\u2069").FontSize(8.5f).Bold();
-                leftCol.Item().Text("\u2066القسم 3APIC-2\u2069").FontSize(8.5f).Bold();
+                leftCol.Item().Text("القسم: \u20663APIC-2\u2069").FontSize(8.5f).Bold();
                 leftCol.Item().Text("رمز المؤسسة: \u206604281M\u2069").FontSize(8);
-                leftCol.Item().Text("تاريخ الإصدار: 28 أكتوبر 2026").FontSize(8);
+                leftCol.Item().Text("تاريخ الإصدار: \u206628/10/2026\u2069").FontSize(8);
             });
         });
     }
@@ -218,7 +218,7 @@ public static class Program
                     c.Item().Text(t =>
                     {
                         t.Span("تاريخ ومكان الازدياد: ");
-                        t.Span("15 مارس 2011 بالدار البيضاء");
+                        t.Span("\u206615/03/2011\u2069 بالدار البيضاء");
                     });
                 });
 
@@ -246,7 +246,7 @@ public static class Program
                     c.Item().Text(t =>
                     {
                         t.Span("القسم: ").Bold();
-                        t.Span("\u2066القسم 3APIC-2\u2069").Bold();
+                        t.Span("\u20663APIC-2\u2069").Bold();
                     });
                 });
             });
@@ -264,7 +264,7 @@ public static class Program
                 text.Justify();
                 text.Span("شهادة الإدارة: ").Bold().FontColor(Colors.Blue.Darken2);
                 text.Span("يشهد مدير المؤسسة التعليمية بأن التلميذ المسجل أعلاه يتابع دراسته بانتظام واجتهاد في ");
-                text.Span("\u2066القسم 3APIC-2\u2069").Bold();
+                text.Span("القسم \u20663APIC-2\u2069").Bold();
                 text.Span(" خلال الموسم الدراسي ");
                 text.Span("\u20662026/2027\u2069").Bold();
                 text.Span("، وحصل في مادة الرياضيات على معدل ");
@@ -364,11 +364,11 @@ public static class Program
 
                 AddBodyCell(Subject, center: false, bold: true);
                 AddBodyCell(Coeff.ToString(CultureInfo.InvariantCulture));
-                AddBodyCell(CC1);
-                AddBodyCell(CC2);
-                AddBodyCell(Exam);
+                AddBodyCell($"\u2066{CC1}\u2069");
+                AddBodyCell($"\u2066{CC2}\u2069");
+                AddBodyCell($"\u2066{Exam}\u2069");
                 AddBodyCell(Avg, bold: true, customColor: Colors.Blue.Darken3);
-                AddBodyCell(Rank);
+                AddBodyCell($"\u2066{Rank}\u2069");
                 AddBodyCell(Note, center: false);
             }
 
@@ -384,9 +384,9 @@ public static class Program
                     summaryRow.RelativeItem(3).AlignCenter().Text(t =>
                     {
                         t.Span("المعدل العام للدورة: ").Bold();
-                        t.Span("\u206615,57\u2069 / 20").FontSize(9.5f).Bold().FontColor(Colors.Green.Darken3);
+                        t.Span("\u206615,54/20\u2069").FontSize(9.5f).Bold().FontColor(Colors.Green.Darken3);
                     });
-                    summaryRow.RelativeItem(2).AlignCenter().Text("الرتبة: \u20662 / 38\u2069").FontSize(8.5f).Bold();
+                    summaryRow.RelativeItem(2).AlignCenter().Text("الرتبة: \u20662/38\u2069").FontSize(8.5f).Bold();
                     summaryRow.RelativeItem(3).AlignCenter().Text("قرار المجلس: تشجيع مع لوحة شرف").FontSize(8.5f).Bold().FontColor(Colors.Blue.Darken2);
                 });
         });
@@ -408,7 +408,7 @@ public static class Program
             {
                 col.Item().AlignCenter().Text("ملاحظات وقرار مجلس القسم").FontSize(8.5f).Bold();
                 col.Item().PaddingTop(4).AlignCenter().Text("تلميذ مجد ذو سيرة حسنة، يرجى مواصلة نفس الجهد.").FontSize(8);
-                col.Item().PaddingTop(12).AlignCenter().Text("تاريخ المداولة: 2026/10/28").FontSize(7.5f).FontColor(Colors.Grey.Darken1);
+                col.Item().PaddingTop(12).AlignCenter().Text("تاريخ المداولة: \u206628/10/2026\u2069").FontSize(7.5f).FontColor(Colors.Grey.Darken1);
             });
 
             row.ConstantItem(15);
@@ -416,7 +416,7 @@ public static class Program
             row.RelativeItem().Border(0.8f).BorderColor(Colors.Grey.Lighten2).Padding(6).Column(col =>
             {
                 col.Item().AlignCenter().Text("خاتم وتوقيع رئيس المؤسسة").FontSize(8.5f).Bold();
-                col.Item().PaddingTop(4).AlignCenter().Text("السيد المدير: CHEKAOUMI").FontSize(8).Bold();
+                col.Item().PaddingTop(4).AlignCenter().Text("السيد المدير: \u2066CHEKAOUMI\u2069").FontSize(8).Bold();
                 col.Item().PaddingTop(16).AlignCenter().Text("ثانوية ابن رشد التأهيلية").FontSize(7.5f).FontColor(Colors.Grey.Darken1);
             });
         });

@@ -28,6 +28,7 @@ public sealed class GradeAssessmentBackfillTests
                     "MATHEMATIQUES",
                     "MATHEMATIQUES (فرض 1)",
                     "LANGUE ANGLAISE",
+                    "ANGLAIS",
                     "الرياضيات (الأنشطة المندمجة)",
                     "علوم الحياة والأرض (فرض ٤)",
                     "مادة مجهولة",
@@ -40,7 +41,7 @@ public sealed class GradeAssessmentBackfillTests
                     Row("S1", "MATHEMATIQUES (فرض 2)"),
                     Row("S2", "MATHEMATIQUES"),
                     Row("S3", "LANGUE ANGLAISE"),
-                    Row("S3", "LANGUE ANGLAISE"),
+                    Row("S3", "ANGLAIS"),
                     Row("S4", "الرياضيات (الأنشطة المندمجة)"),
                     Row("S5", "علوم الحياة والأرض (فرض ٤)"),
                     Row("S6", "مادة مجهولة"),
@@ -140,10 +141,10 @@ public sealed class GradeAssessmentBackfillTests
         {
             await using (Pencil2DbContext db = await OpenAsync(dbPath))
             {
-                await SeedLookupsAsync(db, "الرياضيات (فرض 3)");
+                await SeedLookupsAsync(db, "الرياضيات (فرض 3)", "MATHEMATIQUES (فرض 3)");
                 db.Grades.AddRange(
                     Row("S20", "الرياضيات (فرض 3)"),
-                    Row("S20", "الرياضيات (فرض 3)"));
+                    Row("S20", "MATHEMATIQUES (فرض 3)"));
                 await db.SaveChangesAsync();
             }
 

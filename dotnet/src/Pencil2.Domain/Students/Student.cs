@@ -138,3 +138,28 @@ public sealed class StudentValidationException : UserFacingException
 
     public override string? Code { get; }
 }
+
+/// <summary>SF4: Canonical domain student age calculation.</summary>
+public static class StudentAge
+{
+    /// <summary>
+    /// Computes student age in full years on a given date.
+    /// Accurately handles leap day birthdays (Feb 29): in a non-leap year,
+    /// the birthday is considered reached on March 1.
+    /// </summary>
+    public static int AgeAt(DateOnly birthDate, DateOnly on)
+    {
+        if (birthDate > on)
+        {
+            return 0;
+        }
+
+        int age = on.Year - birthDate.Year;
+        if (birthDate.Month > on.Month || (birthDate.Month == on.Month && birthDate.Day > on.Day))
+        {
+            age--;
+        }
+
+        return age;
+    }
+}

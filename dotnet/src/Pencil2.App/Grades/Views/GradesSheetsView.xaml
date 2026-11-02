@@ -20,6 +20,7 @@
         </Button>
         <Button Style="{StaticResource Ui.Button.Primary}"
                 Command="{Binding SaveCommand}"
+                IsEnabled="{Binding CanSave}"
                 AutomationProperties.Name="حفظ نقط كشف النقط">
           <StackPanel Orientation="Horizontal">
             <TextBlock Text="{x:Static ui:Icons.Save}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
@@ -79,7 +80,7 @@
                 AutoGenerateColumns="False"
                 CanUserAddRows="False"
                 CanUserDeleteRows="False"
-                IsReadOnly="False"
+                IsReadOnly="{Binding IsReadOnly}"
                 SelectionMode="Single"
                 AutomationProperties.Name="جدول إدخال النقط">
         <DataGrid.Columns>
@@ -96,7 +97,7 @@
                               IsReadOnly="True"
                               ElementStyle="{StaticResource Ui.Text.Body}" />
           <DataGridTextColumn Header="النقطة"
-                              Binding="{Binding Grade, UpdateSourceTrigger=PropertyChanged}"
+                              Binding="{Binding Grade, UpdateSourceTrigger=PropertyChanged, ValidatesOnExceptions=True}"
                               IsReadOnly="False" Width="120"
                               ElementStyle="{StaticResource Ui.Cell.Number}">
             <DataGridTextColumn.EditingElementStyle>

@@ -12,8 +12,8 @@
 // - Q9/PQ-P2: teachers/tags/compensation are NOT cycle-filtered — only grades are
 //   (grades:getAll is cycle-scoped via resolveCycleForRequest); name matching
 //   mitigates.
-// - gradeBands leave [9.99,10), [11.99,12), [13.99,14), [15.99,16) un-binned
-//   (band.max is exclusive except the 20 band's +0.001) — faithful port.
+// - D-SF7: gradeBands previously left [9.99,10), [11.99,12), [13.99,14), [15.99,16) un-binned;
+//   BuildDistribution now classifies via GradeBands.Classify so every grade is counted once.
 // - the trend tie-break uses the grade row Id (insertion order) because the rebuilt
 //   grades table carries no created_at column (legacy orders by created_at).
 using System.Globalization;
@@ -507,33 +507,30 @@ public sealed class TeacherPerformanceService : ITeacherPerformanceService
     }
 
     /// <summary>gradeBands doughnut distribution (renderTeacherDistributionChart).
-    /// Band maxima are exclusive except the 20 band (+0.001), exactly like the
-    /// legacy filter — values in [9.99,10), [11.99,12), [13.99,14), [15.99,16)
-    /// land in no bin (preserved quirk).</summary>
+    /// Classifies via GradeBands.Classify so every grade is counted in its canonical band (D-SF7).</summary>
     internal static PerformanceDistribution BuildDistribution(IEnumerable<double> grades)
     {
         int excellent = 0, good = 0, fair = 0, acceptable = 0, insufficient = 0;
         foreach (double grade in grades)
         {
-            if (grade >= 16 && grade < 20.001)
+            switch (GradeBands.Classify(grade))
             {
-                excellent++;
-            }
-            else if (grade >= 14 && grade < 15.99)
-            {
-                good++;
-            }
-            else if (grade >= 12 && grade < 13.99)
-            {
-                fair++;
-            }
-            else if (grade >= 10 && grade < 11.99)
-            {
-                acceptable++;
-            }
-            else if (grade >= 0 && grade < 9.99)
-            {
-                insufficient++;
+                case GradeBand.Excellent:
+                    excellent++;
+                    break;
+                case GradeBand.Good:
+                    good++;
+                    break;
+                case GradeBand.Average:
+                    fair++;
+                    break;
+                case GradeBand.Pass:
+                    acceptable++;
+                    break;
+                case GradeBand.Poor:
+                default:
+                    insufficient++;
+                    break;
             }
         }
 

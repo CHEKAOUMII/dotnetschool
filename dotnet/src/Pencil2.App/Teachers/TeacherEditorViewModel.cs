@@ -10,6 +10,7 @@ using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Services;
 using Pencil2.Application.Teachers;
+using Pencil2.Domain.Common;
 
 namespace Pencil2.App.Teachers;
 
@@ -27,7 +28,10 @@ public sealed class TeacherEditorViewModel : PageViewModel
     private readonly IAsyncRelayCommand _saveCommand;
     private readonly IRelayCommand _cancelCommand;
     private readonly IRelayCommand _newCommand;
+    private readonly IAsyncRelayCommand _reloadCommand;
     private int? _editingId;
+    private DateTime? _loadedUpdatedAt;
+    private string? _conflictMessage;
     private string _snapshotName = string.Empty;
     private TeacherFormFields _snapshot = new(string.Empty, null, null, null, null, null);
     private string? _statusMessage;
@@ -59,6 +63,8 @@ public sealed class TeacherEditorViewModel : PageViewModel
         CancelCommand = _cancelCommand;
         _newCommand = GuardedSyncCommand(() => BeginNew(SchoolYear), () => !IsBusy);
         NewCommand = _newCommand;
+        _reloadCommand = GuardedCommand(ct => _editingId.HasValue ? BeginEditAsync(_editingId.Value, ct) : Task.CompletedTask, () => !IsBusy && _editingId.HasValue);
+        ReloadCommand = _reloadCommand;
     }
 
     /// <summary>Raised after a successful save. TeacherId is null for creates
@@ -71,6 +77,23 @@ public sealed class TeacherEditorViewModel : PageViewModel
 
     public ICommand NewCommand { get; }
 
+    public ICommand ReloadCommand { get; }
+
+    public string? ConflictMessage
+    {
+        get => _conflictMessage;
+        private set
+        {
+            if (SetProperty(ref _conflictMessage, value))
+            {
+                OnPropertyChanged(nameof(HasConflict));
+                _reloadCommand.NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    public bool HasConflict => !string.IsNullOrEmpty(_conflictMessage);
+
     public bool IsNew => _editingId is null;
 
     public string Title => IsNew ? "إضافة أستاذ" : $"تعديل: {_snapshotName}";
@@ -78,11 +101,12 @@ public sealed class TeacherEditorViewModel : PageViewModel
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
-        if (e.PropertyName is null or nameof(IsBusy) or nameof(IsDirty))
+        if (e.PropertyName is null or nameof(IsBusy) or nameof(IsDirty) or nameof(HasConflict))
         {
             _saveCommand.NotifyCanExecuteChanged();
             _cancelCommand.NotifyCanExecuteChanged();
             _newCommand.NotifyCanExecuteChanged();
+            _reloadCommand.NotifyCanExecuteChanged();
         }
     }
 
@@ -166,6 +190,8 @@ public sealed class TeacherEditorViewModel : PageViewModel
     public void BeginNew(string schoolYear)
     {
         _editingId = null;
+        _loadedUpdatedAt = null;
+        ConflictMessage = null;
         _snapshotName = string.Empty;
         _snapshot = new TeacherFormFields(string.Empty, null, null, null, null, null);
         _schoolYear = schoolYear ?? string.Empty;
@@ -190,6 +216,8 @@ public sealed class TeacherEditorViewModel : PageViewModel
         }
 
         _editingId = teacher.Id;
+        _loadedUpdatedAt = teacher.UpdatedAt;
+        ConflictMessage = null;
         _snapshotName = teacher.FullName;
         _snapshot = new TeacherFormFields(
             teacher.FullName, teacher.Ppr, teacher.Subject,
@@ -227,24 +255,35 @@ public sealed class TeacherEditorViewModel : PageViewModel
         bool isNew = IsNew;
         int? id = _editingId;
         var upsert = TeacherFormValidation.ToUpsert(fields, SchoolYear);
-        var failure = isNew
-            ? await _teachers.AddAsync(upsert, ct).ConfigureAwait(true)
-            : await _teachers.UpdateAsync(id!.Value, upsert, ct).ConfigureAwait(true);
-        if (failure is not null)
+        try
         {
-            StatusMessage = failure.Message;
-            _messages?.Toast(failure.Message, MessageSeverity.Error);
+            var failure = isNew
+                ? await _teachers.AddAsync(upsert, ct).ConfigureAwait(true)
+                : await _teachers.UpdateAsync(id!.Value, upsert, _loadedUpdatedAt, ct).ConfigureAwait(true);
+            if (failure is not null)
+            {
+                StatusMessage = failure.Message;
+                _messages?.Toast(failure.Message, MessageSeverity.Error);
+                return false;
+            }
+
+            _snapshot = fields;
+            _snapshotName = upsert.FullName;
+            ConflictMessage = null;
+            MarkClean();
+            StatusMessage = "تم الحفظ";
+            _messages?.Toast("تم الحفظ", MessageSeverity.Success);
+            OnPropertyChanged(nameof(Title));
+            Saved?.Invoke(this, new TeacherSavedEventArgs(id, isNew));
+            return true;
+        }
+        catch (BusinessRuleException bre) when (string.Equals(bre.Code, "CONCURRENT_CHANGE", StringComparison.Ordinal))
+        {
+            ConflictMessage = "تم تعديل بيانات الأستاذ في جلسة أخرى؛ يرجى إعادة التحميل.";
+            StatusMessage = "تعذر الحفظ لوجود تعارض في البيانات";
+            _messages?.Toast("تعذر الحفظ لوجود تعارض في البيانات", MessageSeverity.Error);
             return false;
         }
-
-        _snapshot = fields;
-        _snapshotName = upsert.FullName;
-        MarkClean();
-        StatusMessage = "تم الحفظ";
-        _messages?.Toast("تم الحفظ", MessageSeverity.Success);
-        OnPropertyChanged(nameof(Title));
-        Saved?.Invoke(this, new TeacherSavedEventArgs(id, isNew));
-        return true;
     }
 
     /// <summary>Restores the last loaded/saved values (legacy cancel behavior).</summary>

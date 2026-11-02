@@ -1,0 +1,10 @@
+[23:34:05.508] NavPerf - Pencil2 navigation performance harness
+[23:34:05.518] workspace=D:\Projects\dotnetschool
+[23:34:05.518] out=D:\Projects\dotnetschool\.scratch\navperf\harness data=D:\Projects\dotnetschool\.scratch\navperf\harness\data label=combined
+[23:34:05.518] students=2000 iterations=3 e2e=True
+[23:34:05.624] loaded D:\Projects\dotnetschool\.scratch\navperf\harness\results-release.json (39 nav samples, 52 e2e samples)
+[23:34:05.626] loaded D:\Projects\dotnetschool\.scratch\navperf\harness\results-debug.json (39 nav samples, 52 e2e samples)
+[23:34:05.627] loaded D:\Projects\dotnetschool\.scratch\navperf\harness\results-reconcile.json (6 nav samples, 0 e2e samples)
+[23:34:05.768] combined compact measurements written to D:\Projects\dotnetschool\.scratch\navperf\measurements.md
+[23:34:05.788] combined results.md + raw.txt written to D:\Projects\dotnetschool\.scratch\navperf\harness
+[23:34:05.788] combined report written

@@ -14,7 +14,7 @@ public static class StudentRiskEngine
     private static readonly string[] FragileStatuses = ["poor", "vpoor"];
     private static readonly string[] SupportPrograms = ["tayssir", "scholarship", "boarding", "meal", "transport"];
 
-    private static double Round2(double x) => Math.Round(x * 100, MidpointRounding.AwayFromZero) / 100;
+    internal static double Round2(double x) => Math.Round(x * 100, MidpointRounding.AwayFromZero) / 100;
 
     // JS number-to-string uses '.' decimals; force invariant culture for golden parity.
     private static string Fmt(double x) => x.ToString(CultureInfo.InvariantCulture);
@@ -45,21 +45,26 @@ public static class StudentRiskEngine
         var present = criteria.Where(x => x.Level.HasValue).Select(x => x.Level!.Value).ToList();
         var layer1Level = present.Count > 0 ? present.Max() : RiskLevel.Normal;
 
-        // Layer 2: weighted composite.
-        double composite = Round2(
-            config.WeightA * a.Score + config.WeightB * b.Score + config.WeightC * c.Score +
-            config.WeightD * d.Score + config.WeightE * e.Score);
-        var layer2Level = composite >= config.CompositeCriticalFrom ? RiskLevel.Critical
-            : composite >= config.CompositeRiskFrom ? RiskLevel.Risk
-            : RiskLevel.Normal;
-
+        // Guidance contributes only when a stream and its live alignment are available.
+        bool guidanceApplies = inputs.Guidance.Applicable && IsNum(inputs.Guidance.AlignmentScore)
+            && !string.IsNullOrWhiteSpace(inputs.Guidance.Stream);
+        double baseWeight = config.WeightA + config.WeightB + config.WeightC + config.WeightD + config.WeightE;
+        double scale = guidanceApplies ? 1 : (baseWeight > 0 ? 1 / baseWeight : 0);
+        double wa = config.WeightA * scale;
+        double wb = config.WeightB * scale;
+        double wc = config.WeightC * scale;
+        double wd = config.WeightD * scale;
+        double we = config.WeightE * scale;
+        double wf = guidanceApplies ? config.WeightF : 0;
+        double guidanceScore = guidanceApplies ? Clamp100(100 - inputs.Guidance.AlignmentScore!.Value) : 0;
+        RiskLevel? guidanceLevel = guidanceApplies ? CompositeLevel(guidanceScore, config) : null;
+        double composite = Round2(wa * a.Score + wb * b.Score + wc * c.Score + wd * d.Score + we * e.Score + wf * guidanceScore);
+        RiskLevel layer2Level = CompositeLevel(composite, config);
         var finalLevel = (RiskLevel)Math.Max((int)layer1Level, (int)layer2Level);
-
-        var layer2 = new RiskLayer2(
-            composite, layer2Level, RiskLevelLabels.Label(layer2Level),
-            WithWeight(a, config.WeightA), WithWeight(b, config.WeightB),
-            WithWeight(c, config.WeightC), WithWeight(d, config.WeightD),
-            WithWeight(e, config.WeightE));
+        var guidance = new RiskAxisScore(Round2(guidanceScore), wf, guidanceLevel,
+            guidanceApplies ? $"نسبة الانسجام {Fmt(Round2(Clamp100(inputs.Guidance.AlignmentScore!.Value)))}%" : "غير منطبق");
+        var layer2 = new RiskLayer2(composite, layer2Level, RiskLevelLabels.Label(layer2Level),
+            WithWeight(a, wa), WithWeight(b, wb), WithWeight(c, wc), WithWeight(d, wd), WithWeight(e, we), guidance);
 
         return new RiskAssessment(
             new RiskLayer1(layer1Level, RiskLevelLabels.Label(layer1Level), criteria),
@@ -67,6 +72,10 @@ public static class StudentRiskEngine
             new RiskFinal(finalLevel, RiskLevelLabels.Label(finalLevel), composite),
             RecommendationFor(finalLevel));
     }
+
+    private static RiskLevel CompositeLevel(double score, RiskConfig config) =>
+        score >= config.CompositeCriticalFrom ? RiskLevel.Critical
+        : score >= config.CompositeRiskFrom ? RiskLevel.Risk : RiskLevel.Normal;
 
     private static RiskAxisScore WithWeight((RiskLevel? Level, double Score, string Detail) axis, double weight) =>
         new(Round2(axis.Score), weight, axis.Level, axis.Detail);

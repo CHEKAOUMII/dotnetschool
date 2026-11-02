@@ -192,4 +192,28 @@ public sealed class StudentsValidatorTests
         Assert.Equal(1, report.ValidRows);
         Assert.Empty(report.Rejects);
     }
+
+    [Fact]
+    public async Task ValidateAsyncRejectsStudentWithReplacementCharacterInName()
+    {
+        var repo = new FakeStudentRepo();
+        var validator = new StudentsValidator(repo);
+        var context = new ImportContext(SchoolYear: "2025/2026", InstitutionCode: "INST1", CycleCode: "college", ActorUserId: 1);
+
+        var rows = new List<ImportRow>
+        {
+            new(1, new Dictionary<string, string?>
+            {
+                ["code"] = "G140130899",
+                ["full_name"] = "محمد \uFFFD أحمد",
+                ["level"] = "1APIC",
+            }),
+        };
+
+        var report = await validator.ValidateAsync(rows, "test.csv", context);
+
+        Assert.False(report.CanCommit);
+        var reject = Assert.Single(report.Rejects);
+        Assert.Equal("INVALID_STUDENT_NAME", reject.Code);
+    }
 }

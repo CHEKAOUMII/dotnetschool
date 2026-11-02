@@ -6,6 +6,7 @@ using System.Collections.ObjectModel;
 using System.Windows.Input;
 using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
+using Pencil2.Application.Auth;
 using Pencil2.Infrastructure.Importer.LookupResolve;
 
 namespace Pencil2.App.UnresolvedWorklist;
@@ -26,6 +27,7 @@ public sealed class UnresolvedWorklistItemViewModel
 public sealed class UnresolvedWorklistViewModel : PageViewModel
 {
     private readonly UnresolvedWorklistService _service;
+    private readonly IActorProvider? _actor;
     private long _pendingCount;
     private string _statusMessage = string.Empty;
 
@@ -34,10 +36,14 @@ public sealed class UnresolvedWorklistViewModel : PageViewModel
     private readonly CommunityToolkit.Mvvm.Input.IAsyncRelayCommand<object?> _rejectCommand;
     private readonly CommunityToolkit.Mvvm.Input.IAsyncRelayCommand _reResolveCommand;
 
-    public UnresolvedWorklistViewModel(UnresolvedWorklistService service, ICommandErrorSink errors)
+    public UnresolvedWorklistViewModel(
+        UnresolvedWorklistService service,
+        ICommandErrorSink errors,
+        IActorProvider? actor = null)
         : base(errors)
     {
         _service = service;
+        _actor = actor;
         _refreshCommand = GuardedCommand(_ => RefreshAsync(), () => !IsBusy);
         RefreshCommand = _refreshCommand;
         _acceptCommand = GuardedCommand<object?>(
@@ -135,9 +141,12 @@ public sealed class UnresolvedWorklistViewModel : PageViewModel
         using IDisposable busy = BeginBusy();
         try
         {
+            string actorName = !string.IsNullOrWhiteSpace(_actor?.Current.Username)
+                ? _actor.Current.Username
+                : Environment.UserName;
             int reResolved = await _service.AcceptSuggestionAsync(
                 item.EntityType, item.EntityRowId, item.ColumnName,
-                Environment.UserName, scopeCycle: item.ScopeCycle).ConfigureAwait(true);
+                actorName, scopeCycle: item.ScopeCycle).ConfigureAwait(true);
             StatusMessage = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"تم القبول وإعادة المطابقة ({reResolved}).");
             await RefreshCoreAsync().ConfigureAwait(true);
         }
@@ -161,8 +170,11 @@ public sealed class UnresolvedWorklistViewModel : PageViewModel
         using IDisposable busy = BeginBusy();
         try
         {
+            string actorName = !string.IsNullOrWhiteSpace(_actor?.Current.Username)
+                ? _actor.Current.Username
+                : Environment.UserName;
             await _service.RejectAsync(
-                item.EntityType, item.EntityRowId, item.ColumnName, Environment.UserName).ConfigureAwait(true);
+                item.EntityType, item.EntityRowId, item.ColumnName, actorName).ConfigureAwait(true);
             StatusMessage = "تم الرفض.";
             await RefreshCoreAsync().ConfigureAwait(true);
         }

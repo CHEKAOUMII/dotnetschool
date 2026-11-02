@@ -1,0 +1,2049 @@
+{
+  "OpenCosts": [
+    {
+      "Name": "A. CreateDbContext only (no connection opened)",
+      "N": 10,
+      "MeanMs": 0.07098,
+      "MinMs": 0.0318,
+      "MaxMs": 0.1647,
+      "MaxStallMs": 0,
+      "OpensPerOp": 0
+    },
+    {
+      "Name": "B. EF Database.OpenConnectionAsync (pooled logical open; interceptor applies sqlite3_key)",
+      "N": 10,
+      "MeanMs": 0.41346,
+      "MinMs": 0.2772,
+      "MaxMs": 0.6149,
+      "MaxStallMs": 0,
+      "OpensPerOp": 1
+    },
+    {
+      "Name": "C. EF open after ClearAllPools (physical open \u002B key \u002B pragmas)",
+      "N": 5,
+      "MeanMs": 655.33082,
+      "MinMs": 638.263,
+      "MaxMs": 681.2563,
+      "MaxStallMs": 678.1916,
+      "OpensPerOp": 1
+    },
+    {
+      "Name": "D. raw SqliteConnection Open \u002B ApplyKeyAndPragmas (pooled)",
+      "N": 10,
+      "MeanMs": 0.17746,
+      "MinMs": 0.1206,
+      "MaxMs": 0.2823,
+      "MaxStallMs": 0,
+      "OpensPerOp": 0
+    },
+    {
+      "Name": "E. raw keyed Open \u002B ApplyKeyAndPragmas, Pooling=false (physical)",
+      "N": 5,
+      "MeanMs": 610.89852,
+      "MinMs": 591.7075,
+      "MaxMs": 646.2383,
+      "MaxStallMs": 645.7761,
+      "OpensPerOp": 0
+    },
+    {
+      "Name": "F. control: plaintext :memory: Open (no key, no KDF)",
+      "N": 10,
+      "MeanMs": 0.047560000000000005,
+      "MinMs": 0.0424,
+      "MaxMs": 0.0537,
+      "MaxStallMs": 0,
+      "OpensPerOp": 0
+    },
+    {
+      "Name": "G. control: :memory: Open \u002B ApplyKeyAndPragmas with 32-byte key (KDF only, no file I/O)",
+      "N": 5,
+      "MeanMs": 0.13354,
+      "MinMs": 0.1266,
+      "MaxMs": 0.1429,
+      "MaxStallMs": 0,
+      "OpensPerOp": 0
+    },
+    {
+      "Name": "H. diagnostic: raw 32-byte key via PRAGMA key=x\u0027..\u0027 (skips PBKDF2), Pooling=false",
+      "N": 5,
+      "MeanMs": 0.5704,
+      "MinMs": 0.4255,
+      "MaxMs": 0.8251,
+      "MaxStallMs": 0,
+      "OpensPerOp": 0
+    },
+    {
+      "Name": "I. EF ctx.Students.CountAsync (pooled logical open \u002B key \u002B query)",
+      "N": 10,
+      "MeanMs": 0.7704000000000002,
+      "MinMs": 0.5168,
+      "MaxMs": 1.3239,
+      "MaxStallMs": 0,
+      "OpensPerOp": 1
+    },
+    {
+      "Name": "J. EF ctx.Students.CountAsync after ClearAllPools (physical open \u002B key \u002B query)",
+      "N": 5,
+      "MeanMs": 647.9001599999999,
+      "MinMs": 619.7628,
+      "MaxMs": 690.2259,
+      "MaxStallMs": 668.6811,
+      "OpensPerOp": 1
+    }
+  ],
+  "PerIteration": [
+    {
+      "Name": "T1. CreateDbContext only, no connection",
+      "IterationsMs": [
+        0.0231,
+        0.0519,
+        0.0367,
+        0.021,
+        0.025,
+        0.0352,
+        0.0179,
+        0.0165,
+        0.0164,
+        0.0169
+      ],
+      "OpensPerIteration": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "MaxStallMs": 0
+    },
+    {
+      "Name": "T2. CreateDbContext \u002B Students.CountAsync (UI thread, the page query shape)",
+      "IterationsMs": [
+        0.7278,
+        0.7082,
+        0.5838,
+        0.5193,
+        0.5294,
+        0.628,
+        0.5147,
+        1.8072,
+        0.9884,
+        0.737
+      ],
+      "OpensPerIteration": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "MaxStallMs": 0.3542
+    },
+    {
+      "Name": "T3. CreateDbContext \u002B Students.ToListAsync (UI thread, 2k rows)",
+      "IterationsMs": [
+        47.0868,
+        40.0401,
+        45.2318,
+        37.3507,
+        49.6702,
+        39.3073,
+        38.6161,
+        26.9365,
+        54.1468,
+        36.9266
+      ],
+      "OpensPerIteration": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "MaxStallMs": 46.0506
+    },
+    {
+      "Name": "T4. ISchoolIdentityStore.GetAsync (small read, representative page first query)",
+      "IterationsMs": [
+        0.686,
+        0.6717,
+        0.4785,
+        0.4702,
+        0.5116,
+        0.5462,
+        0.797,
+        0.5072,
+        0.5236,
+        0.4747
+      ],
+      "OpensPerIteration": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "MaxStallMs": 0
+    },
+    {
+      "Name": "T5. raw SqliteConnection Open \u002B ApplyKeyAndPragmas, pooled",
+      "IterationsMs": [
+        0.0859,
+        0.0905,
+        0.0845,
+        0.0849,
+        0.0808,
+        0.0786,
+        0.0801,
+        0.0812,
+        0.0947,
+        0.0801
+      ],
+      "OpensPerIteration": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "MaxStallMs": 0
+    },
+    {
+      "Name": "T6. raw SqliteConnection Open \u002B ApplyKeyAndPragmas, physical (ClearAllPools each)",
+      "IterationsMs": [
+        642.0154,
+        647.0279,
+        652.7443,
+        697.159,
+        687.9016
+      ],
+      "OpensPerIteration": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "MaxStallMs": 677.9729
+    }
+  ],
+  "SyncProofs": [
+    {
+      "Name": "UI thread: await ctx.Students.ToListAsync()",
+      "Runs": 3,
+      "MeanMs": 32.436299999999996,
+      "MaxStallMs": 74.3368,
+      "OpensPerRun": 1,
+      "Mode": "ui"
+    },
+    {
+      "Name": "UI thread: await ctx.Students.CountAsync()",
+      "Runs": 3,
+      "MeanMs": 0.3960333333333333,
+      "MaxStallMs": 0,
+      "OpensPerRun": 1,
+      "Mode": "ui"
+    },
+    {
+      "Name": "Task.Run control: ctx.Students.ToListAsync()",
+      "Runs": 3,
+      "MeanMs": 36.246766666666666,
+      "MaxStallMs": 1.9649,
+      "OpensPerRun": 1,
+      "Mode": "background"
+    },
+    {
+      "Name": "Task.Run control: ctx.Students.CountAsync()",
+      "Runs": 3,
+      "MeanMs": 0.6161333333333333,
+      "MaxStallMs": 0,
+      "OpensPerRun": 1,
+      "Mode": "background"
+    }
+  ],
+  "ViewCosts": [
+    {
+      "PageId": "index",
+      "ColdMs": 410.5313,
+      "WarmMeanMs": 9.876233333333333,
+      "WarmMaxMs": 11.6991,
+      "MaxStallMs": 387.1042,
+      "Error": null
+    },
+    {
+      "PageId": "students-list",
+      "ColdMs": 105.8253,
+      "WarmMeanMs": 23.0856,
+      "WarmMaxMs": 24.096,
+      "MaxStallMs": 80.9557,
+      "Error": null
+    },
+    {
+      "PageId": "students-register",
+      "ColdMs": 27.638,
+      "WarmMeanMs": 7.445466666666666,
+      "WarmMaxMs": 8.7509,
+      "MaxStallMs": 4.4786,
+      "Error": null
+    },
+    {
+      "PageId": "students-status",
+      "ColdMs": 14.0092,
+      "WarmMeanMs": 11.724066666666667,
+      "WarmMaxMs": 15.0443,
+      "MaxStallMs": 15.2902,
+      "Error": null
+    },
+    {
+      "PageId": "students-movement",
+      "ColdMs": 9.7121,
+      "WarmMeanMs": 9.0802,
+      "WarmMaxMs": 9.272,
+      "MaxStallMs": 22.6116,
+      "Error": null
+    },
+    {
+      "PageId": "students-files",
+      "ColdMs": 3.882,
+      "WarmMeanMs": 3.0058333333333334,
+      "WarmMaxMs": 3.1373,
+      "MaxStallMs": 4.747,
+      "Error": null
+    },
+    {
+      "PageId": "student-profile-prototype",
+      "ColdMs": 117.2531,
+      "WarmMeanMs": 58.3692,
+      "WarmMaxMs": 58.9518,
+      "MaxStallMs": 150.6011,
+      "Error": null
+    },
+    {
+      "PageId": "settings-school",
+      "ColdMs": 9.764,
+      "WarmMeanMs": 6.303033333333334,
+      "WarmMaxMs": 8.3417,
+      "MaxStallMs": 7.9225,
+      "Error": null
+    },
+    {
+      "PageId": "settings-imports",
+      "ColdMs": 53.6997,
+      "WarmMeanMs": 36.94083333333333,
+      "WarmMaxMs": 47.8779,
+      "MaxStallMs": 90.1991,
+      "Error": null
+    },
+    {
+      "PageId": "settings-users",
+      "ColdMs": 18.1539,
+      "WarmMeanMs": 5.510000000000001,
+      "WarmMaxMs": 6.0901,
+      "MaxStallMs": 16.2584,
+      "Error": null
+    },
+    {
+      "PageId": "settings-defaults",
+      "ColdMs": 22.2956,
+      "WarmMeanMs": 19.13873333333333,
+      "WarmMaxMs": 19.4373,
+      "MaxStallMs": 54.3187,
+      "Error": null
+    },
+    {
+      "PageId": "absence-daily",
+      "ColdMs": 20.3643,
+      "WarmMeanMs": 7.889500000000001,
+      "WarmMaxMs": 8.8566,
+      "MaxStallMs": 24.4368,
+      "Error": null
+    },
+    {
+      "PageId": "teachers-list",
+      "ColdMs": 43.0573,
+      "WarmMeanMs": 29.995666666666665,
+      "WarmMaxMs": 33.1594,
+      "MaxStallMs": 70.7608,
+      "Error": null
+    }
+  ],
+  "NavStages": [
+    {
+      "PageId": "index",
+      "Iteration": 0,
+      "VmMs": 6.4016,
+      "DisposePrevMs": 0.0002,
+      "LayoutMs": 159.888,
+      "ActivateMs": 2079.1723,
+      "ActivateSyncMs": 754.7551,
+      "SettleMs": 87.3135,
+      "TotalMs": 2333.9968,
+      "MaxStallMs": 746.5492,
+      "EfOpens": 3,
+      "HasActivation": true,
+      "Error": null
+    },
+    {
+      "PageId": "students-list",
+      "Iteration": 0,
+      "VmMs": 6.4745,
+      "DisposePrevMs": 0.1573,
+      "LayoutMs": 170.3509,
+      "ActivateMs": 834.6564,
+      "ActivateSyncMs": 9.0065,
+      "SettleMs": 229.0998,
+      "TotalMs": 1240.9063,
+      "MaxStallMs": 215.2149,
+      "EfOpens": 5,
+      "HasActivation": true,
+      "Error": null
+    },
+    {
+      "PageId": "students-register",
+      "Iteration": 0,
+      "VmMs": 2.9002,
+      "DisposePrevMs": 0.2751,
+      "LayoutMs": 108.1638,
+      "ActivateMs": 0.0003,
+      "ActivateSyncMs": 0,
+      "SettleMs": 0.0354,
+      "TotalMs": 111.6771,
+      "MaxStallMs": 94.0294,
+      "EfOpens": 0,
+      "HasActivation": false,
+      "Error": null
+    },
+    {
+      "PageId": "students-status",
+      "Iteration": 0,
+      "VmMs": 8.5161,
+      "DisposePrevMs": 0.022,
+      "LayoutMs": 77.8413,
+      "ActivateMs": 0.0003,
+      "ActivateSyncMs": 0,
+      "SettleMs": 0.904,
+      "TotalMs": 87.6982,
+      "MaxStallMs": 58.2101,
+      "EfOpens": 0,
+      "HasActivation": false,
+      "Error": null
+    },
+    {
+      "PageId": "students-movement",
+      "Iteration": 0,
+      "VmMs": 0.5011,
+      "DisposePrevMs": 0.0206,
+      "LayoutMs": 105.1862,
+      "ActivateMs": 0.0003,
+      "ActivateSyncMs": 0,
+      "SettleMs": 0.0727,
+      "TotalMs": 105.8891,
+      "MaxStallMs": 96.5528,
+      "EfOpens": 0,
+      "HasActivation": false,
+      "Error": null
+    },
+    {
+      "PageId": "students-files",
+      "Iteration": 0,
+      "VmMs": 0.3139,
+      "DisposePrevMs": 0.0203,
+      "LayoutMs": 39.0555,
+      "ActivateMs": 0.0002,
+      "ActivateSyncMs": 0,
+      "SettleMs": 0.056,
+      "TotalMs": 39.5514,
+      "MaxStallMs": 36.8527,
+      "EfOpens": 0,
+      "HasActivation": false,
+      "Error": null
+    },
+    {
+      "PageId": "student-profile-prototype",
+      "Iteration": 0,
+      "VmMs": 11.1279,
+      "DisposePrevMs": 0.0254,
+      "LayoutMs": 128.1344,
+      "ActivateMs": 5542.158,
+      "ActivateSyncMs": 5542.1576,
+      "SettleMs": 29.8851,
+      "TotalMs": 5711.7208,
+      "MaxStallMs": 5536.7555,
+      "EfOpens": 12,
+      "HasActivation": true,
+      "Error": null
+    },
+    {
+      "PageId": "settings-school",
+      "Iteration": 0,
+      "VmMs": 0.5327,
+      "DisposePrevMs": 0.015,
+      "LayoutMs": 47.6665,
+      "ActivateMs": 8.7197,
+      "ActivateSyncMs": 8.719,
+      "SettleMs": 8.1571,
+      "TotalMs": 65.349,
+      "MaxStallMs": 23.7604,
+      "EfOpens": 1,
+      "HasActivation": true,
+      "Error": null
+    },
+    {
+      "PageId": "settings-imports",
+      "Iteration": 0,
+      "VmMs": 23.6196,
+      "DisposePrevMs": 0.0141,
+      "LayoutMs": 229.9788,
+      "ActivateMs": 2702.0673,
+      "ActivateSyncMs": 2702.0667,
+      "SettleMs": 4.8282,
+      "TotalMs": 2960.6887,
+      "MaxStallMs": 2676.9988,
+      "EfOpens": 10,
+      "HasActivation": true,
+      "Error": null
+    },
+    {
+      "PageId": "settings-users",
+      "Iteration": 0,
+      "VmMs": 1.1731,
+      "DisposePrevMs": 0.1435,
+      "LayoutMs": 35.9784,
+      "ActivateMs": 0.0001,
+      "ActivateSyncMs": 0,
+      "SettleMs": 0.0341,
+      "TotalMs": 37.4855,
+      "MaxStallMs": 7.1499,
+      "EfOpens": 0,
+      "HasActivation": false,
+      "Error": null
+    },
+    {
+      "PageId": "settings-defaults",
+      "Iteration": 0,
+      "VmMs": 2.3582,
+      "DisposePrevMs": 0.0264,
+      "LayoutMs": 74.9765,
+      "ActivateMs": 6633.2396,
+      "ActivateSyncMs": 6633.2392,
+      "SettleMs": 104.4768,
+      "TotalMs": 6815.2589,
+      "MaxStallMs": 6715.9711,
+      "EfOpens": 25,
+      "HasActivation": true,
+      "Error": null
+    },
+    {
+      "PageId": "absence-daily",
+      "Iteration": 0,
+      "VmMs": 4.8595,
+      "DisposePrevMs": 0.1655,
+      "LayoutMs": 105.0286,
+      "ActivateMs": 1989.5847,
+      "ActivateSyncMs": 1989.5843,
+      "SettleMs": 146.1801,
+      "TotalMs": 2246.0135,
+      "MaxStallMs": 2112.0818,
+      "EfOpens": 4,
+      "HasActivation": true,
+      "Error": null
+    },
+    {
+      "PageId": "teachers-list",
+      "Iteration": 0,
+      "VmMs": 7.7909,
+      "DisposePrevMs": 0.0342,
+      "LayoutMs": 121.2596,
+      "ActivateMs": 1373.0721,
+      "ActivateSyncMs": 5.9559,
+      "SettleMs": 3.9572,
+      "TotalMs": 1506.2992,
+      "MaxStallMs": 692.1725,
+      "EfOpens": 4,
+      "HasActivation": true,
+      "Error": null
+    },
+    {
+      "PageId": "index",
+      "Iteration": 1,
+      "VmMs": 2.2124,
+      "DisposePrevMs": 1.115,
+      "LayoutMs": 33.1737,
+      "ActivateMs": 678.473,
+      "ActivateSyncMs": 1.4205,
+      "SettleMs": 34.4717,
+      "TotalMs": 749.6647,
+      "MaxStallMs": 31.4932,
+      "EfOpens": 3,
+      "HasActivation": true,
+      "Error": null
+    },
+    {
+      "PageId": "students-list",
+      "Iteration": 1,
+      "VmMs": 1,
+      "DisposePrevMs": 0.0472,
+      "LayoutMs": 47.1791,
+      "ActivateMs": 687.4934,
+      "ActivateSyncMs": 1.8962,
+      "SettleMs": 113.2438,
+      "TotalMs": 849.1034,
+      "MaxStallMs": 100.814,
+      "EfOpens": 5,
+      "HasActivation": true,
+      "Error": null
+    },
+    {
+      "PageId": "students-register",
+      "Iteration": 1,
+      "VmMs": 0.4628,
+      "DisposePrevMs": 0.0215,
+      "LayoutMs": 50.5731,
+      "ActivateMs": 0.0003,
+      "ActivateSyncMs": 0,
+      "SettleMs": 0.0613,
+      "TotalMs": 51.5979,
+      "MaxStallMs": 32.7262,
+      "EfOpens": 0,
+      "HasActivation": false,
+      "Error": null
+    },
+    {
+      "PageId": "students-status",
+      "Iteration": 1,
+      "VmMs": 2.9925,
+      "DisposePrevMs": 0.0112,
+      "LayoutMs": 57.6656,
+      "ActivateMs": 0.0003,
+      "ActivateSyncMs": 0,
+      "SettleMs": 0.1535,
+      "TotalMs": 61.1645,
+      "MaxStallMs": 52.0737,
+      "EfOpens": 0,
+      "HasActivation": false,
+      "Error": null
+    },
+    {
+      "PageId": "students-movement",
+      "Iteration": 1,
+      "VmMs": 2.0247,
+      "DisposePrevMs": 0.005,
+      "LayoutMs": 42.3119,
+      "ActivateMs": 0.0003,
+      "ActivateSyncMs": 0,
+      "SettleMs": 0.0634,
+      "TotalMs": 44.7433,
+      "MaxStallMs": 33.4668,
+      "EfOpens": 0,
+      "HasActivation": false,
+      "Error": null
+    },
+    {
+      "PageId": "students-files",
+      "Iteration": 1,
+      "VmMs": 1.0851,
+      "DisposePrevMs": 0.0048,
+      "LayoutMs": 20.0791,
+      "ActivateMs": 0.0004,
+      "ActivateSyncMs": 0,
+      "SettleMs": 0.0915,
+      "TotalMs": 21.664,
+      "MaxStallMs": 17.0357,
+      "EfOpens": 0,
+      "HasActivation": false,
+      "Error": null
+    },
+    {
+      "PageId": "student-profile-prototype",
+      "Iteration": 1,
+      "VmMs": 1.745,
+      "DisposePrevMs": 0.0029,
+      "LayoutMs": 72.824,
+      "ActivateMs": 3322.2296,
+      "ActivateSyncMs": 3322.2296,
+      "SettleMs": 113.8255,
+      "TotalMs": 3510.8135,
+      "MaxStallMs": 3324.4483,
+      "EfOpens": 12,
+      "HasActivation": true,
+      "Error": null
+    },
+    {
+      "PageId": "settings-school",
+      "Iteration": 1,
+      "VmMs": 1.3397,
+      "DisposePrevMs": 0.004,
+      "LayoutMs": 59.9187,
+      "ActivateMs": 2.5218,
+      "ActivateSyncMs": 2.5217,
+      "SettleMs": 7.1487,
+      "TotalMs": 71.0433,
+      "MaxStallMs": 50.1219,
+      "EfOpens": 1,
+      "HasActivation": true,
+      "Error": null
+    },
+    {
+      "PageId": "settings-imports",
+      "Iteration": 1,
+      "VmMs": 9.2255,
+      "DisposePrevMs": 0.0209,
+      "LayoutMs": 150.9392,
+      "ActivateMs": 1977.897,
+      "ActivateSyncMs": 1977.897,
+      "SettleMs": 4.1736,
+      "TotalMs": 2142.7075,
+      "MaxStallMs": 1975.6113,
+      "EfOpens": 10,
+      "HasActivation": true,
+      "Error": null
+    },
+    {
+      "PageId": "settings-users",
+      "Iteration": 1,
+      "VmMs": 2.7545,
+      "DisposePrevMs": 0.0198,
+      "LayoutMs": 36.8438,
+      "ActivateMs": 0.0002,
+      "ActivateSyncMs": 0,
+      "SettleMs": 0.0341,
+      "TotalMs": 39.7661,
+      "MaxStallMs": 34.943,
+      "EfOpens": 0,
+      "HasActivation": false,
+      "Error": null
+    },
+    {
+      "PageId": "settings-defaults",
+      "Iteration": 1,
+      "VmMs": 0.413,
+      "DisposePrevMs": 0.0104,
+      "LayoutMs": 65.713,
+      "ActivateMs": 6128.6817,
+      "ActivateSyncMs": 6128.6815,
+      "SettleMs": 84.9018,
+      "TotalMs": 6279.7975,
+      "MaxStallMs": 6184.7158,
+      "EfOpens": 25,
+      "HasActivation": true,
+      "Error": null
+    },
+    {
+      "PageId": "absence-daily",
+      "Iteration": 1,
+      "VmMs": 5.0492,
+      "DisposePrevMs": 0.0208,
+      "LayoutMs": 68.2617,
+      "ActivateMs": 2013.471,
+      "ActivateSyncMs": 2013.471,
+      "SettleMs": 148.8388,
+      "TotalMs": 2235.9891,
+      "MaxStallMs": 2128.4077,
+      "EfOpens": 4,
+      "HasActivation": true,
+      "Error": null
+    },
+    {
+      "PageId": "teachers-list",
+      "Iteration": 1,
+      "VmMs": 1.988,
+      "DisposePrevMs": 0.0209,
+      "LayoutMs": 123.7386,
+      "ActivateMs": 1460.3959,
+      "ActivateSyncMs": 1.1416,
+      "SettleMs": 4.6051,
+      "TotalMs": 1591.4654,
+      "MaxStallMs": 739.3627,
+      "EfOpens": 4,
+      "HasActivation": true,
+      "Error": null
+    },
+    {
+      "PageId": "index",
+      "Iteration": 2,
+      "VmMs": 1.2932,
+      "DisposePrevMs": 0.0846,
+      "LayoutMs": 34.3874,
+      "ActivateMs": 862.8976,
+      "ActivateSyncMs": 1.0907,
+      "SettleMs": 38.2629,
+      "TotalMs": 937.0893,
+      "MaxStallMs": 29.6137,
+      "EfOpens": 3,
+      "HasActivation": true,
+      "Error": null
+    },
+    {
+      "PageId": "students-list",
+      "Iteration": 2,
+      "VmMs": 3.4502,
+      "DisposePrevMs": 0.0039,
+      "LayoutMs": 60.6064,
+      "ActivateMs": 894.5353,
+      "ActivateSyncMs": 12.2883,
+      "SettleMs": 107.0519,
+      "TotalMs": 1065.8741,
+      "MaxStallMs": 89.3934,
+      "EfOpens": 5,
+      "HasActivation": true,
+      "Error": null
+    },
+    {
+      "PageId": "students-register",
+      "Iteration": 2,
+      "VmMs": 0.0352,
+      "DisposePrevMs": 0.0044,
+      "LayoutMs": 97.5044,
+      "ActivateMs": 0.0003,
+      "ActivateSyncMs": 0,
+      "SettleMs": 0.051,
+      "TotalMs": 97.6985,
+      "MaxStallMs": 49.8292,
+      "EfOpens": 0,
+      "HasActivation": false,
+      "Error": null
+    },
+    {
+      "PageId": "students-status",
+      "Iteration": 2,
+      "VmMs": 0.0394,
+      "DisposePrevMs": 0.0067,
+      "LayoutMs": 56.5859,
+      "ActivateMs": 0.0004,
+      "ActivateSyncMs": 0,
+      "SettleMs": 0.0577,
+      "TotalMs": 57.0816,
+      "MaxStallMs": 39.8241,
+      "EfOpens": 0,
+      "HasActivation": false,
+      "Error": null
+    },
+    {
+      "PageId": "students-movement",
+      "Iteration": 2,
+      "VmMs": 0.0448,
+      "DisposePrevMs": 0.0038,
+      "LayoutMs": 44.1401,
+      "ActivateMs": 0.0004,
+      "ActivateSyncMs": 0,
+      "SettleMs": 0.0616,
+      "TotalMs": 44.3985,
+      "MaxStallMs": 23.7807,
+      "EfOpens": 0,
+      "HasActivation": false,
+      "Error": null
+    },
+    {
+      "PageId": "students-files",
+      "Iteration": 2,
+      "VmMs": 0.0307,
+      "DisposePrevMs": 0.0059,
+      "LayoutMs": 23.7983,
+      "ActivateMs": 0.0003,
+      "ActivateSyncMs": 0,
+      "SettleMs": 0.2599,
+      "TotalMs": 24.2103,
+      "MaxStallMs": 6.8535,
+      "EfOpens": 0,
+      "HasActivation": false,
+      "Error": null
+    },
+    {
+      "PageId": "student-profile-prototype",
+      "Iteration": 2,
+      "VmMs": 4.5156,
+      "DisposePrevMs": 0.0045,
+      "LayoutMs": 80.5681,
+      "ActivateMs": 3583.8439,
+      "ActivateSyncMs": 3583.8438,
+      "SettleMs": 30.6213,
+      "TotalMs": 3700.0892,
+      "MaxStallMs": 3593.4709,
+      "EfOpens": 12,
+      "HasActivation": true,
+      "Error": null
+    },
+    {
+      "PageId": "settings-school",
+      "Iteration": 2,
+      "VmMs": 0.0302,
+      "DisposePrevMs": 0.0026,
+      "LayoutMs": 38.5463,
+      "ActivateMs": 1.826,
+      "ActivateSyncMs": 1.8257,
+      "SettleMs": 5.7974,
+      "TotalMs": 46.3251,
+      "MaxStallMs": 37.1735,
+      "EfOpens": 1,
+      "HasActivation": true,
+      "Error": null
+    },
+    {
+      "PageId": "settings-imports",
+      "Iteration": 2,
+      "VmMs": 19.726,
+      "DisposePrevMs": 0.0041,
+      "LayoutMs": 143.5365,
+      "ActivateMs": 2079.1803,
+      "ActivateSyncMs": 2079.1802,
+      "SettleMs": 3.7809,
+      "TotalMs": 2246.6973,
+      "MaxStallMs": 2071.7623,
+      "EfOpens": 10,
+      "HasActivation": true,
+      "Error": null
+    },
+    {
+      "PageId": "settings-users",
+      "Iteration": 2,
+      "VmMs": 1.3787,
+      "DisposePrevMs": 0.0057,
+      "LayoutMs": 35.7035,
+      "ActivateMs": 0.0003,
+      "ActivateSyncMs": 0,
+      "SettleMs": 0.0467,
+      "TotalMs": 37.2778,
+      "MaxStallMs": 28.459,
+      "EfOpens": 0,
+      "HasActivation": false,
+      "Error": null
+    },
+    {
+      "PageId": "settings-defaults",
+      "Iteration": 2,
+      "VmMs": 0.035,
+      "DisposePrevMs": 0.0025,
+      "LayoutMs": 58.2618,
+      "ActivateMs": 6595.6979,
+      "ActivateSyncMs": 6595.6978,
+      "SettleMs": 97.5379,
+      "TotalMs": 6751.696,
+      "MaxStallMs": 6675.4702,
+      "EfOpens": 25,
+      "HasActivation": true,
+      "Error": null
+    },
+    {
+      "PageId": "absence-daily",
+      "Iteration": 2,
+      "VmMs": 0.0811,
+      "DisposePrevMs": 0.0141,
+      "LayoutMs": 67.3399,
+      "ActivateMs": 2000.4902,
+      "ActivateSyncMs": 2000.4902,
+      "SettleMs": 203.4111,
+      "TotalMs": 2271.4493,
+      "MaxStallMs": 2150.349,
+      "EfOpens": 4,
+      "HasActivation": true,
+      "Error": null
+    },
+    {
+      "PageId": "teachers-list",
+      "Iteration": 2,
+      "VmMs": 10.6513,
+      "DisposePrevMs": 0.0031,
+      "LayoutMs": 95.471,
+      "ActivateMs": 1300.332,
+      "ActivateSyncMs": 0.9752,
+      "SettleMs": 2.4239,
+      "TotalMs": 1409.0054,
+      "MaxStallMs": 654.2486,
+      "EfOpens": 4,
+      "HasActivation": true,
+      "Error": null
+    }
+  ],
+  "E2e": [
+    {
+      "PageId": "index",
+      "Iteration": -1,
+      "SyncExecuteMs": 711.288,
+      "CommandCompleteMs": 711.394,
+      "ViewLoadedMs": 711.4683,
+      "ActivationDoneMs": 2060.3364,
+      "TotalMs": 2093.7574,
+      "MaxStallMs": 707.4811,
+      "EfOpens": 3,
+      "Error": null
+    },
+    {
+      "PageId": "students-list",
+      "Iteration": -1,
+      "SyncExecuteMs": 2.0545,
+      "CommandCompleteMs": 2.0559,
+      "ViewLoadedMs": 74.6782,
+      "ActivationDoneMs": 803.2838,
+      "TotalMs": 803.3611,
+      "MaxStallMs": 63.7822,
+      "EfOpens": 5,
+      "Error": null
+    },
+    {
+      "PageId": "students-register",
+      "Iteration": -1,
+      "SyncExecuteMs": 0.4035,
+      "CommandCompleteMs": 0.4049,
+      "ViewLoadedMs": 71.9288,
+      "ActivationDoneMs": 71.9408,
+      "TotalMs": 72.4904,
+      "MaxStallMs": 60.3028,
+      "EfOpens": 0,
+      "Error": null
+    },
+    {
+      "PageId": "students-status",
+      "Iteration": -1,
+      "SyncExecuteMs": 0.4527,
+      "CommandCompleteMs": 0.4539,
+      "ViewLoadedMs": 42.9868,
+      "ActivationDoneMs": 42.9927,
+      "TotalMs": 43.5012,
+      "MaxStallMs": 28.0264,
+      "EfOpens": 0,
+      "Error": null
+    },
+    {
+      "PageId": "students-movement",
+      "Iteration": -1,
+      "SyncExecuteMs": 0.4133,
+      "CommandCompleteMs": 0.4148,
+      "ViewLoadedMs": 41.2307,
+      "ActivationDoneMs": 41.2339,
+      "TotalMs": 42.7465,
+      "MaxStallMs": 27.2196,
+      "EfOpens": 0,
+      "Error": null
+    },
+    {
+      "PageId": "students-files",
+      "Iteration": -1,
+      "SyncExecuteMs": 0.482,
+      "CommandCompleteMs": 0.4842,
+      "ViewLoadedMs": 25.0121,
+      "ActivationDoneMs": 25.0164,
+      "TotalMs": 26.6064,
+      "MaxStallMs": 13.8532,
+      "EfOpens": 0,
+      "Error": null
+    },
+    {
+      "PageId": "student-profile-prototype",
+      "Iteration": -1,
+      "SyncExecuteMs": 43.6461,
+      "CommandCompleteMs": 43.6483,
+      "ViewLoadedMs": 122.1693,
+      "ActivationDoneMs": 122.1725,
+      "TotalMs": 123.2904,
+      "MaxStallMs": 116.2135,
+      "EfOpens": 2,
+      "Error": null
+    },
+    {
+      "PageId": "settings-school",
+      "Iteration": -1,
+      "SyncExecuteMs": 1.6129,
+      "CommandCompleteMs": 1.6152,
+      "ViewLoadedMs": 58.7135,
+      "ActivationDoneMs": 58.7168,
+      "TotalMs": 59.0993,
+      "MaxStallMs": 46.7973,
+      "EfOpens": 1,
+      "Error": null
+    },
+    {
+      "PageId": "settings-imports",
+      "Iteration": -1,
+      "SyncExecuteMs": 3701.9525,
+      "CommandCompleteMs": 3701.9544,
+      "ViewLoadedMs": 3848.6185,
+      "ActivationDoneMs": 3848.6306,
+      "TotalMs": 3873.3974,
+      "MaxStallMs": 3828.8781,
+      "EfOpens": 10,
+      "Error": null
+    },
+    {
+      "PageId": "settings-users",
+      "Iteration": -1,
+      "SyncExecuteMs": 0.3614,
+      "CommandCompleteMs": 0.3661,
+      "ViewLoadedMs": 34.2137,
+      "ActivationDoneMs": 34.2188,
+      "TotalMs": 34.6279,
+      "MaxStallMs": 19.2717,
+      "EfOpens": 0,
+      "Error": null
+    },
+    {
+      "PageId": "settings-defaults",
+      "Iteration": -1,
+      "SyncExecuteMs": 6191.4271,
+      "CommandCompleteMs": 6191.4289,
+      "ViewLoadedMs": 6344.1282,
+      "ActivationDoneMs": 6344.1313,
+      "TotalMs": 6344.7436,
+      "MaxStallMs": 6322.0537,
+      "EfOpens": 25,
+      "Error": null
+    },
+    {
+      "PageId": "absence-daily",
+      "Iteration": -1,
+      "SyncExecuteMs": 1990.8054,
+      "CommandCompleteMs": 1990.807,
+      "ViewLoadedMs": 2235.9086,
+      "ActivationDoneMs": 2235.9113,
+      "TotalMs": 2237.3727,
+      "MaxStallMs": 2203.9463,
+      "EfOpens": 4,
+      "Error": null
+    },
+    {
+      "PageId": "teachers-list",
+      "Iteration": -1,
+      "SyncExecuteMs": 1.722,
+      "CommandCompleteMs": 1.723,
+      "ViewLoadedMs": 101.4184,
+      "ActivationDoneMs": 1284.151,
+      "TotalMs": 1284.2227,
+      "MaxStallMs": 640.9783,
+      "EfOpens": 4,
+      "Error": null
+    },
+    {
+      "PageId": "index",
+      "Iteration": 0,
+      "SyncExecuteMs": 1.4175,
+      "CommandCompleteMs": 1.4187,
+      "ViewLoadedMs": 37.211,
+      "ActivationDoneMs": 744.4183,
+      "TotalMs": 744.8614,
+      "MaxStallMs": 24.0774,
+      "EfOpens": 3,
+      "Error": null
+    },
+    {
+      "PageId": "students-list",
+      "Iteration": 0,
+      "SyncExecuteMs": 1.9742,
+      "CommandCompleteMs": 1.9758,
+      "ViewLoadedMs": 82.3213,
+      "ActivationDoneMs": 818.2625,
+      "TotalMs": 818.3752,
+      "MaxStallMs": 76.7362,
+      "EfOpens": 5,
+      "Error": null
+    },
+    {
+      "PageId": "students-register",
+      "Iteration": 0,
+      "SyncExecuteMs": 0.3856,
+      "CommandCompleteMs": 0.3863,
+      "ViewLoadedMs": 51.8649,
+      "ActivationDoneMs": 51.8657,
+      "TotalMs": 52.829,
+      "MaxStallMs": 44.4049,
+      "EfOpens": 0,
+      "Error": null
+    },
+    {
+      "PageId": "students-status",
+      "Iteration": 0,
+      "SyncExecuteMs": 0.4557,
+      "CommandCompleteMs": 0.4562,
+      "ViewLoadedMs": 68.5898,
+      "ActivationDoneMs": 68.5905,
+      "TotalMs": 69.1336,
+      "MaxStallMs": 52.9086,
+      "EfOpens": 0,
+      "Error": null
+    },
+    {
+      "PageId": "students-movement",
+      "Iteration": 0,
+      "SyncExecuteMs": 0.3032,
+      "CommandCompleteMs": 0.3035,
+      "ViewLoadedMs": 42.7576,
+      "ActivationDoneMs": 42.7582,
+      "TotalMs": 43.1647,
+      "MaxStallMs": 32.7173,
+      "EfOpens": 0,
+      "Error": null
+    },
+    {
+      "PageId": "students-files",
+      "Iteration": 0,
+      "SyncExecuteMs": 0.2891,
+      "CommandCompleteMs": 0.2894,
+      "ViewLoadedMs": 19.6271,
+      "ActivationDoneMs": 19.6278,
+      "TotalMs": 20.0001,
+      "MaxStallMs": 11.5178,
+      "EfOpens": 0,
+      "Error": null
+    },
+    {
+      "PageId": "student-profile-prototype",
+      "Iteration": 0,
+      "SyncExecuteMs": 38.8022,
+      "CommandCompleteMs": 38.8026,
+      "ViewLoadedMs": 105.2859,
+      "ActivationDoneMs": 105.2866,
+      "TotalMs": 106.2873,
+      "MaxStallMs": 96.2284,
+      "EfOpens": 2,
+      "Error": null
+    },
+    {
+      "PageId": "settings-school",
+      "Iteration": 0,
+      "SyncExecuteMs": 1.5171,
+      "CommandCompleteMs": 1.5176,
+      "ViewLoadedMs": 42.5106,
+      "ActivationDoneMs": 42.5111,
+      "TotalMs": 42.7363,
+      "MaxStallMs": 36.7891,
+      "EfOpens": 1,
+      "Error": null
+    },
+    {
+      "PageId": "settings-imports",
+      "Iteration": 0,
+      "SyncExecuteMs": 3788.6416,
+      "CommandCompleteMs": 3788.6423,
+      "ViewLoadedMs": 3900.9515,
+      "ActivationDoneMs": 3900.952,
+      "TotalMs": 3901.4377,
+      "MaxStallMs": 3894.5431,
+      "EfOpens": 10,
+      "Error": null
+    },
+    {
+      "PageId": "settings-users",
+      "Iteration": 0,
+      "SyncExecuteMs": 0.2878,
+      "CommandCompleteMs": 0.2882,
+      "ViewLoadedMs": 59.0585,
+      "ActivationDoneMs": 59.059,
+      "TotalMs": 59.6119,
+      "MaxStallMs": 55.3891,
+      "EfOpens": 0,
+      "Error": null
+    },
+    {
+      "PageId": "settings-defaults",
+      "Iteration": 0,
+      "SyncExecuteMs": 6302.1908,
+      "CommandCompleteMs": 6302.1914,
+      "ViewLoadedMs": 6447.5339,
+      "ActivationDoneMs": 6447.5344,
+      "TotalMs": 6447.9969,
+      "MaxStallMs": 6424.6232,
+      "EfOpens": 25,
+      "Error": null
+    },
+    {
+      "PageId": "absence-daily",
+      "Iteration": 0,
+      "SyncExecuteMs": 1881.2829,
+      "CommandCompleteMs": 1881.2838,
+      "ViewLoadedMs": 2096.4015,
+      "ActivationDoneMs": 2096.402,
+      "TotalMs": 2097.6516,
+      "MaxStallMs": 2091.8918,
+      "EfOpens": 4,
+      "Error": null
+    },
+    {
+      "PageId": "teachers-list",
+      "Iteration": 0,
+      "SyncExecuteMs": 1.5674,
+      "CommandCompleteMs": 1.5678,
+      "ViewLoadedMs": 112.3449,
+      "ActivationDoneMs": 1212.4843,
+      "TotalMs": 1212.5445,
+      "MaxStallMs": 605.3576,
+      "EfOpens": 4,
+      "Error": null
+    },
+    {
+      "PageId": "index",
+      "Iteration": 1,
+      "SyncExecuteMs": 1.3278,
+      "CommandCompleteMs": 1.3283,
+      "ViewLoadedMs": 51.897,
+      "ActivationDoneMs": 726.2213,
+      "TotalMs": 726.2964,
+      "MaxStallMs": 39.0757,
+      "EfOpens": 3,
+      "Error": null
+    },
+    {
+      "PageId": "students-list",
+      "Iteration": 1,
+      "SyncExecuteMs": 1.7381,
+      "CommandCompleteMs": 1.7386,
+      "ViewLoadedMs": 102.8694,
+      "ActivationDoneMs": 798.5901,
+      "TotalMs": 798.701,
+      "MaxStallMs": 94.6798,
+      "EfOpens": 5,
+      "Error": null
+    },
+    {
+      "PageId": "students-register",
+      "Iteration": 1,
+      "SyncExecuteMs": 0.2448,
+      "CommandCompleteMs": 0.245,
+      "ViewLoadedMs": 49.5386,
+      "ActivationDoneMs": 49.5393,
+      "TotalMs": 52.0856,
+      "MaxStallMs": 32.0886,
+      "EfOpens": 0,
+      "Error": null
+    },
+    {
+      "PageId": "students-status",
+      "Iteration": 1,
+      "SyncExecuteMs": 0.395,
+      "CommandCompleteMs": 0.3958,
+      "ViewLoadedMs": 43.3263,
+      "ActivationDoneMs": 43.3269,
+      "TotalMs": 45.1846,
+      "MaxStallMs": 36.1063,
+      "EfOpens": 0,
+      "Error": null
+    },
+    {
+      "PageId": "students-movement",
+      "Iteration": 1,
+      "SyncExecuteMs": 0.419,
+      "CommandCompleteMs": 0.4194,
+      "ViewLoadedMs": 43.1706,
+      "ActivationDoneMs": 43.1711,
+      "TotalMs": 43.836,
+      "MaxStallMs": 39.4139,
+      "EfOpens": 0,
+      "Error": null
+    },
+    {
+      "PageId": "students-files",
+      "Iteration": 1,
+      "SyncExecuteMs": 0.6164,
+      "CommandCompleteMs": 0.6169,
+      "ViewLoadedMs": 39.2186,
+      "ActivationDoneMs": 39.2193,
+      "TotalMs": 39.7981,
+      "MaxStallMs": 18.7889,
+      "EfOpens": 0,
+      "Error": null
+    },
+    {
+      "PageId": "student-profile-prototype",
+      "Iteration": 1,
+      "SyncExecuteMs": 26.7123,
+      "CommandCompleteMs": 26.713,
+      "ViewLoadedMs": 107.5968,
+      "ActivationDoneMs": 107.5973,
+      "TotalMs": 108.3394,
+      "MaxStallMs": 105.5632,
+      "EfOpens": 2,
+      "Error": null
+    },
+    {
+      "PageId": "settings-school",
+      "Iteration": 1,
+      "SyncExecuteMs": 1.1502,
+      "CommandCompleteMs": 1.1505,
+      "ViewLoadedMs": 44.2262,
+      "ActivationDoneMs": 44.2268,
+      "TotalMs": 45.0388,
+      "MaxStallMs": 36.3638,
+      "EfOpens": 1,
+      "Error": null
+    },
+    {
+      "PageId": "settings-imports",
+      "Iteration": 1,
+      "SyncExecuteMs": 3133.0279,
+      "CommandCompleteMs": 3133.0285,
+      "ViewLoadedMs": 3245.7848,
+      "ActivationDoneMs": 3245.7853,
+      "TotalMs": 3246.4698,
+      "MaxStallMs": 3237.6002,
+      "EfOpens": 10,
+      "Error": null
+    },
+    {
+      "PageId": "settings-users",
+      "Iteration": 1,
+      "SyncExecuteMs": 0.4991,
+      "CommandCompleteMs": 0.4993,
+      "ViewLoadedMs": 36.6026,
+      "ActivationDoneMs": 36.6033,
+      "TotalMs": 37.2982,
+      "MaxStallMs": 19.1775,
+      "EfOpens": 0,
+      "Error": null
+    },
+    {
+      "PageId": "settings-defaults",
+      "Iteration": 1,
+      "SyncExecuteMs": 6217.4448,
+      "CommandCompleteMs": 6217.4452,
+      "ViewLoadedMs": 6360.6962,
+      "ActivationDoneMs": 6360.6969,
+      "TotalMs": 6372.0782,
+      "MaxStallMs": 6347.4556,
+      "EfOpens": 25,
+      "Error": null
+    },
+    {
+      "PageId": "absence-daily",
+      "Iteration": 1,
+      "SyncExecuteMs": 2126.9261,
+      "CommandCompleteMs": 2126.9268,
+      "ViewLoadedMs": 2413.5906,
+      "ActivationDoneMs": 2413.5911,
+      "TotalMs": 2414.7466,
+      "MaxStallMs": 2409.4618,
+      "EfOpens": 4,
+      "Error": null
+    },
+    {
+      "PageId": "teachers-list",
+      "Iteration": 1,
+      "SyncExecuteMs": 1.6269,
+      "CommandCompleteMs": 1.6274,
+      "ViewLoadedMs": 134.3081,
+      "ActivationDoneMs": 1349.4282,
+      "TotalMs": 1349.5106,
+      "MaxStallMs": 629.6468,
+      "EfOpens": 4,
+      "Error": null
+    },
+    {
+      "PageId": "index",
+      "Iteration": 2,
+      "SyncExecuteMs": 1.0157,
+      "CommandCompleteMs": 1.0159,
+      "ViewLoadedMs": 48.4611,
+      "ActivationDoneMs": 760.7895,
+      "TotalMs": 761.1815,
+      "MaxStallMs": 112.1729,
+      "EfOpens": 3,
+      "Error": null
+    },
+    {
+      "PageId": "students-list",
+      "Iteration": 2,
+      "SyncExecuteMs": 1.8918,
+      "CommandCompleteMs": 1.8926,
+      "ViewLoadedMs": 74.9884,
+      "ActivationDoneMs": 812.583,
+      "TotalMs": 812.663,
+      "MaxStallMs": 63.9698,
+      "EfOpens": 5,
+      "Error": null
+    },
+    {
+      "PageId": "students-register",
+      "Iteration": 2,
+      "SyncExecuteMs": 0.3291,
+      "CommandCompleteMs": 0.3294,
+      "ViewLoadedMs": 96.4241,
+      "ActivationDoneMs": 96.425,
+      "TotalMs": 97.2165,
+      "MaxStallMs": 83.8572,
+      "EfOpens": 0,
+      "Error": null
+    },
+    {
+      "PageId": "students-status",
+      "Iteration": 2,
+      "SyncExecuteMs": 0.3358,
+      "CommandCompleteMs": 0.3361,
+      "ViewLoadedMs": 45.1004,
+      "ActivationDoneMs": 45.101,
+      "TotalMs": 45.7198,
+      "MaxStallMs": 43.3094,
+      "EfOpens": 0,
+      "Error": null
+    },
+    {
+      "PageId": "students-movement",
+      "Iteration": 2,
+      "SyncExecuteMs": 0.3031,
+      "CommandCompleteMs": 0.3034,
+      "ViewLoadedMs": 44.0355,
+      "ActivationDoneMs": 44.0362,
+      "TotalMs": 44.5413,
+      "MaxStallMs": 23.5965,
+      "EfOpens": 0,
+      "Error": null
+    },
+    {
+      "PageId": "students-files",
+      "Iteration": 2,
+      "SyncExecuteMs": 0.2454,
+      "CommandCompleteMs": 0.2456,
+      "ViewLoadedMs": 21.1097,
+      "ActivationDoneMs": 21.1106,
+      "TotalMs": 21.6857,
+      "MaxStallMs": 5.9368,
+      "EfOpens": 0,
+      "Error": null
+    },
+    {
+      "PageId": "student-profile-prototype",
+      "Iteration": 2,
+      "SyncExecuteMs": 46.4523,
+      "CommandCompleteMs": 46.4528,
+      "ViewLoadedMs": 124.814,
+      "ActivationDoneMs": 124.8146,
+      "TotalMs": 125.8511,
+      "MaxStallMs": 98.2972,
+      "EfOpens": 2,
+      "Error": null
+    },
+    {
+      "PageId": "settings-school",
+      "Iteration": 2,
+      "SyncExecuteMs": 15.4477,
+      "CommandCompleteMs": 15.4483,
+      "ViewLoadedMs": 62.284,
+      "ActivationDoneMs": 62.2846,
+      "TotalMs": 62.7309,
+      "MaxStallMs": 46.151,
+      "EfOpens": 1,
+      "Error": null
+    },
+    {
+      "PageId": "settings-imports",
+      "Iteration": 2,
+      "SyncExecuteMs": 3495.4325,
+      "CommandCompleteMs": 3495.4329,
+      "ViewLoadedMs": 3634.9458,
+      "ActivationDoneMs": 3634.9465,
+      "TotalMs": 3637.0787,
+      "MaxStallMs": 3618.6587,
+      "EfOpens": 10,
+      "Error": null
+    },
+    {
+      "PageId": "settings-users",
+      "Iteration": 2,
+      "SyncExecuteMs": 0.3125,
+      "CommandCompleteMs": 0.3127,
+      "ViewLoadedMs": 41.4987,
+      "ActivationDoneMs": 41.4993,
+      "TotalMs": 42.0142,
+      "MaxStallMs": 19.227,
+      "EfOpens": 0,
+      "Error": null
+    },
+    {
+      "PageId": "settings-defaults",
+      "Iteration": 2,
+      "SyncExecuteMs": 6616.1712,
+      "CommandCompleteMs": 6616.172,
+      "ViewLoadedMs": 6750.0622,
+      "ActivationDoneMs": 6750.0627,
+      "TotalMs": 6751.4885,
+      "MaxStallMs": 6733.7208,
+      "EfOpens": 25,
+      "Error": null
+    },
+    {
+      "PageId": "absence-daily",
+      "Iteration": 2,
+      "SyncExecuteMs": 2259.4333,
+      "CommandCompleteMs": 2259.4338,
+      "ViewLoadedMs": 2607.2775,
+      "ActivationDoneMs": 2607.2781,
+      "TotalMs": 2608.9983,
+      "MaxStallMs": 2588.8891,
+      "EfOpens": 4,
+      "Error": null
+    },
+    {
+      "PageId": "teachers-list",
+      "Iteration": 2,
+      "SyncExecuteMs": 1.5607,
+      "CommandCompleteMs": 1.5613,
+      "ViewLoadedMs": 165.7877,
+      "ActivationDoneMs": 1457.2015,
+      "TotalMs": 1457.2922,
+      "MaxStallMs": 692.1983,
+      "EfOpens": 4,
+      "Error": null
+    }
+  ],
+  "CachedSwaps": [
+    {
+      "PageId": "index",
+      "Iteration": 0,
+      "SwapMs": 6.8433,
+      "MaxStallMs": 0
+    },
+    {
+      "PageId": "students-list",
+      "Iteration": 0,
+      "SwapMs": 11.1972,
+      "MaxStallMs": 9.4696
+    },
+    {
+      "PageId": "students-register",
+      "Iteration": 0,
+      "SwapMs": 10.1607,
+      "MaxStallMs": 0
+    },
+    {
+      "PageId": "students-status",
+      "Iteration": 0,
+      "SwapMs": 10.2527,
+      "MaxStallMs": 9.6021
+    },
+    {
+      "PageId": "students-movement",
+      "Iteration": 0,
+      "SwapMs": 10.4877,
+      "MaxStallMs": 0.1356
+    },
+    {
+      "PageId": "students-files",
+      "Iteration": 0,
+      "SwapMs": 8.9012,
+      "MaxStallMs": 0
+    },
+    {
+      "PageId": "student-profile-prototype",
+      "Iteration": 0,
+      "SwapMs": 10.3821,
+      "MaxStallMs": 0
+    },
+    {
+      "PageId": "settings-school",
+      "Iteration": 0,
+      "SwapMs": 17.4405,
+      "MaxStallMs": 16.9347
+    },
+    {
+      "PageId": "settings-imports",
+      "Iteration": 0,
+      "SwapMs": 16.5375,
+      "MaxStallMs": 12.3375
+    },
+    {
+      "PageId": "settings-users",
+      "Iteration": 0,
+      "SwapMs": 36.1651,
+      "MaxStallMs": 14.2434
+    },
+    {
+      "PageId": "settings-defaults",
+      "Iteration": 0,
+      "SwapMs": 13.1023,
+      "MaxStallMs": 7.0375
+    },
+    {
+      "PageId": "absence-daily",
+      "Iteration": 0,
+      "SwapMs": 12.5861,
+      "MaxStallMs": 0
+    },
+    {
+      "PageId": "teachers-list",
+      "Iteration": 0,
+      "SwapMs": 11.2242,
+      "MaxStallMs": 10.8693
+    },
+    {
+      "PageId": "index",
+      "Iteration": 1,
+      "SwapMs": 12.4096,
+      "MaxStallMs": 2.5954
+    },
+    {
+      "PageId": "students-list",
+      "Iteration": 1,
+      "SwapMs": 8.3968,
+      "MaxStallMs": 0
+    },
+    {
+      "PageId": "students-register",
+      "Iteration": 1,
+      "SwapMs": 9.8043,
+      "MaxStallMs": 0.0734
+    },
+    {
+      "PageId": "students-status",
+      "Iteration": 1,
+      "SwapMs": 10.5856,
+      "MaxStallMs": 0
+    },
+    {
+      "PageId": "students-movement",
+      "Iteration": 1,
+      "SwapMs": 11.3061,
+      "MaxStallMs": 1.7996
+    },
+    {
+      "PageId": "students-files",
+      "Iteration": 1,
+      "SwapMs": 9.8838,
+      "MaxStallMs": 0
+    },
+    {
+      "PageId": "student-profile-prototype",
+      "Iteration": 1,
+      "SwapMs": 11.0035,
+      "MaxStallMs": 2.7988
+    },
+    {
+      "PageId": "settings-school",
+      "Iteration": 1,
+      "SwapMs": 16.9882,
+      "MaxStallMs": 0
+    },
+    {
+      "PageId": "settings-imports",
+      "Iteration": 1,
+      "SwapMs": 14.5821,
+      "MaxStallMs": 13.0585
+    },
+    {
+      "PageId": "settings-users",
+      "Iteration": 1,
+      "SwapMs": 16.3842,
+      "MaxStallMs": 9.7328
+    },
+    {
+      "PageId": "settings-defaults",
+      "Iteration": 1,
+      "SwapMs": 8.0264,
+      "MaxStallMs": 0
+    },
+    {
+      "PageId": "absence-daily",
+      "Iteration": 1,
+      "SwapMs": 11.8395,
+      "MaxStallMs": 8.9536
+    },
+    {
+      "PageId": "teachers-list",
+      "Iteration": 1,
+      "SwapMs": 9.8202,
+      "MaxStallMs": 0
+    },
+    {
+      "PageId": "index",
+      "Iteration": 2,
+      "SwapMs": 10.6812,
+      "MaxStallMs": 9.539
+    },
+    {
+      "PageId": "students-list",
+      "Iteration": 2,
+      "SwapMs": 9.2751,
+      "MaxStallMs": 0
+    },
+    {
+      "PageId": "students-register",
+      "Iteration": 2,
+      "SwapMs": 10.138,
+      "MaxStallMs": 8.0963
+    },
+    {
+      "PageId": "students-status",
+      "Iteration": 2,
+      "SwapMs": 8.8492,
+      "MaxStallMs": 0
+    },
+    {
+      "PageId": "students-movement",
+      "Iteration": 2,
+      "SwapMs": 8.8543,
+      "MaxStallMs": 4.5143
+    },
+    {
+      "PageId": "students-files",
+      "Iteration": 2,
+      "SwapMs": 11.2515,
+      "MaxStallMs": 0
+    },
+    {
+      "PageId": "student-profile-prototype",
+      "Iteration": 2,
+      "SwapMs": 7.7601,
+      "MaxStallMs": 2.2381
+    },
+    {
+      "PageId": "settings-school",
+      "Iteration": 2,
+      "SwapMs": 15.6552,
+      "MaxStallMs": 0
+    },
+    {
+      "PageId": "settings-imports",
+      "Iteration": 2,
+      "SwapMs": 14.8544,
+      "MaxStallMs": 12.4568
+    },
+    {
+      "PageId": "settings-users",
+      "Iteration": 2,
+      "SwapMs": 14.5512,
+      "MaxStallMs": 6.6535
+    },
+    {
+      "PageId": "settings-defaults",
+      "Iteration": 2,
+      "SwapMs": 9.9753,
+      "MaxStallMs": 0
+    },
+    {
+      "PageId": "absence-daily",
+      "Iteration": 2,
+      "SwapMs": 11.0704,
+      "MaxStallMs": 7.6399
+    },
+    {
+      "PageId": "teachers-list",
+      "Iteration": 2,
+      "SwapMs": 11.8257,
+      "MaxStallMs": 0
+    }
+  ],
+  "DirectCalls": [
+    {
+      "PageId": "settings-defaults",
+      "Call": "ISchoolYearProvider.GetActiveAsync",
+      "Ms": 0.599,
+      "Rows": 1,
+      "Error": null
+    },
+    {
+      "PageId": "settings-defaults",
+      "Call": "ICycleProvider.GetActiveAsync",
+      "Ms": 0.0007,
+      "Rows": 1,
+      "Error": null
+    },
+    {
+      "PageId": "settings-defaults",
+      "Call": "IReferenceDataService.GetCatalogsAsync",
+      "Ms": 2.1456,
+      "Rows": 1,
+      "Error": null
+    },
+    {
+      "PageId": "settings-defaults",
+      "Call": "IReferenceDataService.GetCoefficientsAsync",
+      "Ms": 1.9274,
+      "Rows": 30,
+      "Error": null
+    },
+    {
+      "PageId": "settings-defaults",
+      "Call": "IReferenceDataService.GetExamCountsAsync",
+      "Ms": 2.097,
+      "Rows": 0,
+      "Error": null
+    },
+    {
+      "PageId": "settings-defaults",
+      "Call": "IReferenceDataService.GetWeightsAsync",
+      "Ms": 1.9292,
+      "Rows": 10,
+      "Error": null
+    },
+    {
+      "PageId": "settings-defaults",
+      "Call": "IReferenceDataService.GetMissingRulesAsync",
+      "Ms": 4.2795,
+      "Rows": 4,
+      "Error": null
+    },
+    {
+      "PageId": "settings-defaults",
+      "Call": "IReferenceDataService.GetLabelsAsync",
+      "Ms": 1.9328,
+      "Rows": 53,
+      "Error": null
+    },
+    {
+      "PageId": "settings-defaults",
+      "Call": "IReferenceDataService.GetChangeLogAsync(200)",
+      "Ms": 0.597,
+      "Rows": 1,
+      "Error": null
+    },
+    {
+      "PageId": "settings-imports",
+      "Call": "ISchoolIdentityStore.GetAsync",
+      "Ms": 0.4126,
+      "Rows": 1,
+      "Error": null
+    },
+    {
+      "PageId": "settings-imports",
+      "Call": "ISchoolYearProvider.GetActiveAsync",
+      "Ms": 0.6665,
+      "Rows": 1,
+      "Error": null
+    },
+    {
+      "PageId": "settings-imports",
+      "Call": "IStudentRepository.ListByYearAsync",
+      "Ms": 40.167,
+      "Rows": 2000,
+      "Error": null
+    },
+    {
+      "PageId": "settings-imports",
+      "Call": "IAuditReader.ListAsync(pageSize 50)",
+      "Ms": 1.1524,
+      "Rows": 50,
+      "Error": null
+    },
+    {
+      "PageId": "absence-daily",
+      "Call": "ISchoolYearProvider.GetActiveAsync",
+      "Ms": 0.4428,
+      "Rows": 1,
+      "Error": null
+    },
+    {
+      "PageId": "absence-daily",
+      "Call": "IStudentRepository.ListByYearAsync",
+      "Ms": 26.9573,
+      "Rows": 2000,
+      "Error": null
+    },
+    {
+      "PageId": "student-profile-prototype",
+      "Call": "IStudentRepository.ListByYearAsync (picker)",
+      "Ms": 29.832,
+      "Rows": 2000,
+      "Error": null
+    },
+    {
+      "PageId": "student-profile-prototype",
+      "Call": "IStudentProfileQuery.BuildAsync",
+      "Ms": 31.0936,
+      "Rows": 1,
+      "Error": null
+    }
+  ],
+  "AttachedDetached": [
+    {
+      "PageId": "settings-defaults",
+      "Mode": "detached",
+      "TotalMs": 16.6568,
+      "SyncPrefixMs": 16.6564,
+      "MaxStallMs": 11.8974,
+      "EfOpens": 25,
+      "Error": null
+    },
+    {
+      "PageId": "settings-defaults",
+      "Mode": "attached",
+      "TotalMs": 109.0849,
+      "SyncPrefixMs": 109.0845,
+      "MaxStallMs": 590.9617,
+      "EfOpens": 25,
+      "Error": null
+    },
+    {
+      "PageId": "settings-imports",
+      "Mode": "detached",
+      "TotalMs": 3537.095,
+      "SyncPrefixMs": 3537.0947,
+      "MaxStallMs": 3493.6562,
+      "EfOpens": 10,
+      "Error": null
+    },
+    {
+      "PageId": "settings-imports",
+      "Mode": "attached",
+      "TotalMs": 5761.4805,
+      "SyncPrefixMs": 5761.4799,
+      "MaxStallMs": 5750.5545,
+      "EfOpens": 10,
+      "Error": null
+    },
+    {
+      "PageId": "absence-daily",
+      "Mode": "detached",
+      "TotalMs": 2963.2402,
+      "SyncPrefixMs": 2963.2398,
+      "MaxStallMs": 2951.6563,
+      "EfOpens": 4,
+      "Error": null
+    },
+    {
+      "PageId": "absence-daily",
+      "Mode": "attached",
+      "TotalMs": 62.4966,
+      "SyncPrefixMs": 62.4963,
+      "MaxStallMs": 219.8287,
+      "EfOpens": 4,
+      "Error": null
+    },
+    {
+      "PageId": "student-profile-prototype",
+      "Mode": "detached",
+      "TotalMs": 7307.7015,
+      "SyncPrefixMs": 7307.7011,
+      "MaxStallMs": 7273.7345,
+      "EfOpens": 12,
+      "Error": null
+    },
+    {
+      "PageId": "student-profile-prototype",
+      "Mode": "attached",
+      "TotalMs": 420.7919,
+      "SyncPrefixMs": 420.7915,
+      "MaxStallMs": 429.5483,
+      "EfOpens": 12,
+      "Error": null
+    }
+  ],
+  "Label": "release",
+  "BuildConfiguration": "Release",
+  "E2eFailure": null,
+  "SeedSummary": "students=2000 (seeded 2000), files=8000, absences=2400, movements=280, sections=10, levels=1APIC/2APIC/3APIC",
+  "Metadata": {
+    "db": "D:\\Projects\\dotnetschool\\.scratch\\navperf\\harness\\data\\pencil2.db",
+    "year": "2026/2027",
+    "cycle": "secondary_collegial",
+    "provisioning": "fresh db: key init \u002B migrate \u002B lookup seed \u002B admin \u002B LoginService in 23.8s; students seeded=2000"
+  },
+  "ProvisioningLog": "fresh db: key init \u002B migrate \u002B lookup seed \u002B admin \u002B LoginService in 23.8s; students seeded=2000"
+}

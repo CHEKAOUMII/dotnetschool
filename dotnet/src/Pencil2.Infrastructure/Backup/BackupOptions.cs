@@ -4,6 +4,20 @@
 
 namespace Pencil2.Infrastructure.Backup;
 
+public enum BackupReason
+{
+    Routine,
+    PreMigration,
+    KeyRotation,
+    Manual
+}
+
+public sealed record BackupSetInfo(
+    string DbPath,
+    long Sequence,
+    DateTime CreatedUtc,
+    BackupReason Reason);
+
 public sealed class BackupOptions
 {
     public const string SectionName = "Backup";
@@ -12,6 +26,12 @@ public sealed class BackupOptions
 
     /// <summary>Rotation: keep the N most recent backups (default 10).</summary>
     public int KeepCount { get; set; } = 10;
+
+    /// <summary>D-SF1: keep the newest backup of each of the N most recent calendar days with backups.</summary>
+    public int KeepDailyDays { get; set; } = 14;
+
+    /// <summary>D-SF1: keep the N most recent pre-migration backups.</summary>
+    public int KeepPreMigration { get; set; } = 3;
 
     public string FilePrefix { get; set; } = "pencil2-backup";
 }
@@ -22,4 +42,6 @@ public sealed record BackupManifest(
     DateTime CreatedUtc,
     bool Encrypted,
     string? SchemaVersion,
-    string? AppVersion);
+    string? AppVersion,
+    long Sequence = 0,
+    BackupReason? Reason = null);

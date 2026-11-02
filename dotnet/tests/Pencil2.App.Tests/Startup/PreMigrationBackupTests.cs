@@ -159,6 +159,11 @@ public sealed class PreMigrationBackupTests
     private sealed class ThrowingBackupService : IBackupService
     {
         public Task<BackupManifest> CreateBackupAsync(CancellationToken cancellationToken = default) =>
+            CreateBackupAsync(BackupReason.Routine, cancellationToken);
+
+        public Task<BackupManifest> CreateBackupAsync(
+            BackupReason reason = BackupReason.Routine,
+            CancellationToken cancellationToken = default) =>
             Task.FromException<BackupManifest>(new IOException("backup target unavailable"));
 
         public Task<BackupValidationResult> ValidateBackupAsync(string backupPath, CancellationToken cancellationToken = default) =>
@@ -168,5 +173,7 @@ public sealed class PreMigrationBackupTests
             throw new NotSupportedException();
 
         public IReadOnlyList<BackupManifest> ListBackups() => [];
+
+        public void SweepStaleRestoreStaging() { }
     }
 }

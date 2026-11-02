@@ -84,6 +84,15 @@ public sealed class StudentsValidator : IImportValidator
                 continue;
             }
 
+            if (resolvedName.Contains('\uFFFD')
+                || (fullName is not null && fullName.Contains('\uFFFD'))
+                || (firstName is not null && firstName.Contains('\uFFFD'))
+                || (familyName is not null && familyName.Contains('\uFFFD')))
+            {
+                rejects.Add(new RowReject(rowNum, "INVALID_STUDENT_NAME", "اسم التلميذ يحتوي على أحرف تالفة أو غير صالحة."));
+                continue;
+            }
+
             // Level check
             row.Values.TryGetValue("level", out string? rawLevel);
             if (string.IsNullOrWhiteSpace(rawLevel))

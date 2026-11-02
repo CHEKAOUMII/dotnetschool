@@ -99,6 +99,7 @@ public sealed class TeacherDetailViewModel : PageViewModel
         _messages = messages;
         _assignmentReview = assignmentReview;
         CloseCommand = GuardedSyncCommand(Close);
+        EditCommand = GuardedSyncCommand(RequestEdit);
         _deleteCommand = GuardedCommand(ct => DeleteTeacherAsync(ct), () => !IsBusy && HasTeacher);
         DeleteCommand = _deleteCommand;
         _addAffiliationCommand = GuardedCommand(
@@ -130,6 +131,7 @@ public sealed class TeacherDetailViewModel : PageViewModel
     public event EventHandler<int>? EditRequested;
 
     public ICommand CloseCommand { get; }
+    public ICommand EditCommand { get; }
 
     public ICommand DeleteCommand { get; }
 

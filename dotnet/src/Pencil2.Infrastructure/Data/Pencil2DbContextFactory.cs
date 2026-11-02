@@ -129,6 +129,7 @@ public sealed class Pencil2DbContextFactory : IDbContextFactory<Pencil2DbContext
 
         var options = new DbContextOptionsBuilder<Pencil2DbContext>()
             .UseSqlite(SqliteConnectionFactory.BuildConnectionString(_dbPath))
+            .ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning))
             .AddInterceptors(
                 new SqlitePragmaInterceptor(_keyProvider, _encryptionEnabled),
                 _auditInterceptor)

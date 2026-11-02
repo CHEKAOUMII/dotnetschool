@@ -13,6 +13,7 @@ using Pencil2.Application.Grading;
 using Pencil2.Domain.Grading;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Students;
+using Pencil2.Infrastructure.Audit;
 using Pencil2.Infrastructure.Data;
 
 namespace Pencil2.Infrastructure.Repositories;
@@ -286,15 +287,21 @@ public sealed class EfGradeStore : IGradeStore
             return;
         }
 
-        // grades has no deleted_at column and legacy deletes hard (deleteByYear /
-        // deleteBySemester); GradeRecord is not IAudited, so the interceptor has no
-        // audit surface here — `actor`/`reason` exist for port parity only.
-        context.Set<GradeRecord>().Remove(row);
-        await context.SaveChangesAsync(ct).ConfigureAwait(false);
+        using (AuditSaveChangesInterceptor.WithReason(reason))
+        {
+            context.Set<GradeRecord>().Remove(row);
+            await context.SaveChangesAsync(ct).ConfigureAwait(false);
+        }
     }
 
     private async Task<IReadOnlyList<GradeWriteResult>> SaveCoreAsync(
         IReadOnlyList<GradeRecord> records, CancellationToken ct)
+    {
+        return await SaveCoreWithRetryAsync(records, allowRetry: true, ct).ConfigureAwait(false);
+    }
+
+    private async Task<IReadOnlyList<GradeWriteResult>> SaveCoreWithRetryAsync(
+        IReadOnlyList<GradeRecord> records, bool allowRetry, CancellationToken ct)
     {
         if (records.Count == 0)
         {
@@ -449,7 +456,22 @@ public sealed class EfGradeStore : IGradeStore
             writes.Add(new Write(current, GradeImportChangeActions.Update, oldGrade, oldAbsence));
         }
 
-        await context.SaveChangesAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await context.SaveChangesAsync(ct).ConfigureAwait(false);
+        }
+        catch (DbUpdateException ex) when (allowRetry && IsUniqueConstraintViolation(ex))
+        {
+            foreach (GradeRecord record in records)
+            {
+                if (record.Id < 0)
+                {
+                    record.Id = 0;
+                }
+            }
+
+            return await SaveCoreWithRetryAsync(records, allowRetry: false, ct).ConfigureAwait(false);
+        }
 
         return [.. writes.Select(write => new GradeWriteResult(
             write.Row.Id,
@@ -458,6 +480,19 @@ public sealed class EfGradeStore : IGradeStore
             write.OldAbsence,
             write.Row.Grade,
             write.Row.Absence))];
+    }
+
+    private static bool IsUniqueConstraintViolation(DbUpdateException ex)
+    {
+        for (Exception? curr = ex; curr != null; curr = curr.InnerException)
+        {
+            if (DbFailureClassifier.Classify(curr) == DbFailure.Duplicate)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void ApplyUpdate(GradeRecord current, GradeRecord record)

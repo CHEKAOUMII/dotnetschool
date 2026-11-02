@@ -76,7 +76,8 @@ public sealed class ShutdownCoordinator(
         }
 
         _setOverlayVisible(true);
-        Task<BackupManifest> backupTask = Task.Run(() => _backup.CreateBackupAsync());
+        var cts = new CancellationTokenSource();
+        Task<BackupManifest> backupTask = Task.Run(() => _backup.CreateBackupAsync(BackupReason.Routine, cts.Token));
         Volatile.Write(ref _backupTask, backupTask);
         BackupAttempted = true;
         try
@@ -85,6 +86,7 @@ public sealed class ShutdownCoordinator(
         }
         catch (TimeoutException) when (!backupTask.IsCompleted)
         {
+            cts.Cancel();
             _logBackupFailure(new TimeoutException(
                 $"The exit backup did not finish within {timeout}."));
         }
@@ -95,6 +97,7 @@ public sealed class ShutdownCoordinator(
         finally
         {
             _setOverlayVisible(false);
+            _ = backupTask.ContinueWith(_ => cts.Dispose(), TaskScheduler.Default);
         }
 
         Volatile.Write(ref _state, Completed);

@@ -17,6 +17,7 @@ public partial class StudentCardDialog : Window
         if (_viewModel is not null)
         {
             _viewModel.CloseRequested -= OnCloseRequested;
+            _viewModel.FullProfileRequested -= OnFullProfileRequested;
             _viewModel = null;
         }
 
@@ -24,9 +25,11 @@ public partial class StudentCardDialog : Window
         {
             _viewModel = viewModel;
             _viewModel.CloseRequested += OnCloseRequested;
+            _viewModel.FullProfileRequested += OnFullProfileRequested;
             await _viewModel.LoadCommand.ExecuteAsync(null);
         }
     }
 
     private void OnCloseRequested() => Close();
+    private void OnFullProfileRequested(string _) => Close();
 }

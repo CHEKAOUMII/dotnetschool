@@ -1,0 +1,38 @@
+  Determining projects to restore...
+  Restored D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\src\Pencil2.Domain\Pencil2.Domain.csproj (in 171 ms).
+  Restored D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\src\Pencil2.Application\Pencil2.Application.csproj (in 194 ms).
+  Restored D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\src\Pencil2.UI\Pencil2.UI.csproj (in 173 ms).
+D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\tools\NavPerf\NavPerf.csproj : error NU1301: Unable to load the service index for source https://api.nuget.org/v3/index.json.
+D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\tools\NavPerf\NavPerf.csproj : error NU1301:   The SSL connection could not be established, see inner exception.
+D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\tools\NavPerf\NavPerf.csproj : error NU1301:   Authentication failed, see inner exception.
+D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\tools\NavPerf\NavPerf.csproj : error NU1301:   No credentials are available in the security package
+D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\src\Pencil2.App\Pencil2.App.csproj : error NU1301: Unable to load the service index for source https://api.nuget.org/v3/index.json. [D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\tools\NavPerf\NavPerf.csproj]
+D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\src\Pencil2.App\Pencil2.App.csproj : error NU1301:   The SSL connection could not be established, see inner exception. [D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\tools\NavPerf\NavPerf.csproj]
+D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\src\Pencil2.App\Pencil2.App.csproj : error NU1301:   Authentication failed, see inner exception. [D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\tools\NavPerf\NavPerf.csproj]
+D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\src\Pencil2.App\Pencil2.App.csproj : error NU1301:   No credentials are available in the security package [D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\tools\NavPerf\NavPerf.csproj]
+  Failed to restore D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\src\Pencil2.App\Pencil2.App.csproj (in 6.46 sec).
+  Failed to restore D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\tools\NavPerf\NavPerf.csproj (in 6.46 sec).
+D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\src\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj : error NU1301: Unable to load the service index for source https://api.nuget.org/v3/index.json. [D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\tools\NavPerf\NavPerf.csproj]
+D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\src\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj : error NU1301:   The SSL connection could not be established, see inner exception. [D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\tools\NavPerf\NavPerf.csproj]
+D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\src\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj : error NU1301:   Authentication failed, see inner exception. [D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\tools\NavPerf\NavPerf.csproj]
+D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\src\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj : error NU1301:   No credentials are available in the security package [D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\tools\NavPerf\NavPerf.csproj]
+  Failed to restore D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\src\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj (in 14.4 sec).
+
+Build FAILED.
+
+D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\tools\NavPerf\NavPerf.csproj : error NU1301: Unable to load the service index for source https://api.nuget.org/v3/index.json.
+D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\tools\NavPerf\NavPerf.csproj : error NU1301:   The SSL connection could not be established, see inner exception.
+D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\tools\NavPerf\NavPerf.csproj : error NU1301:   Authentication failed, see inner exception.
+D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\tools\NavPerf\NavPerf.csproj : error NU1301:   No credentials are available in the security package
+D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\src\Pencil2.App\Pencil2.App.csproj : error NU1301: Unable to load the service index for source https://api.nuget.org/v3/index.json. [D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\tools\NavPerf\NavPerf.csproj]
+D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\src\Pencil2.App\Pencil2.App.csproj : error NU1301:   The SSL connection could not be established, see inner exception. [D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\tools\NavPerf\NavPerf.csproj]
+D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\src\Pencil2.App\Pencil2.App.csproj : error NU1301:   Authentication failed, see inner exception. [D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\tools\NavPerf\NavPerf.csproj]
+D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\src\Pencil2.App\Pencil2.App.csproj : error NU1301:   No credentials are available in the security package [D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\tools\NavPerf\NavPerf.csproj]
+D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\src\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj : error NU1301: Unable to load the service index for source https://api.nuget.org/v3/index.json. [D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\tools\NavPerf\NavPerf.csproj]
+D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\src\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj : error NU1301:   The SSL connection could not be established, see inner exception. [D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\tools\NavPerf\NavPerf.csproj]
+D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\src\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj : error NU1301:   Authentication failed, see inner exception. [D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\tools\NavPerf\NavPerf.csproj]
+D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\src\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj : error NU1301:   No credentials are available in the security package [D:\Projects\dotnetschool\.scratch\navperf\harness\build\repo\dotnet\tools\NavPerf\NavPerf.csproj]
+    0 Warning(s)
+    3 Error(s)
+
+Time Elapsed 00:00:16.08

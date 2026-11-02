@@ -318,6 +318,7 @@ Dated entries; G0 approval pending. Numbers D-001… are discovery-local.
   empty role sets get no capabilities (fail closed), mixed sets get the union, and `admin`/`developer` get everything.
   `Permission` and `HasWriteRole` are deleted; `AccessPolicy.Require(actor, Capability)` is the only entry point. The legacy
   `PageAccess` matrix remains only as the Electron-parity fixture for `PageVisibilityParityTests`.
+  *(page_role_access overrides are navigation-only by design; services authorize by capability; see `review-fixes-plan.md` D-RF2 and `software-fundamentals-review-2026-10-31.md` F6).*
 - D-RF2a: Write capabilities are least privilege. `StudentsWrite` is limited to the register roles (principal, supervisor,
   external-guardian, admin-assistant), so a teacher can no longer write student register/movement/status through the
   service. `CorrespondenceWrite`, `GradesWrite`, `TeachersWrite`, `StaffWrite` and `OrientationWrite` follow their page's
@@ -560,10 +561,14 @@ support_sessions L705, timetable_data L986, teacher_teaching_assignments L902).
 - D-SA12: Startup refuses any applied migration id not compiled into the current build before backup or migration,
   regardless of its timestamp. Backup restore retains the newer-schema refusal and also rejects unknown applied ids
   older than the newest known migration.
-- D-SA10: QuestPDF 2026.9.1 passed the Arabic PDF spike (Task 5) under the Community License version 3.0 (owner CHEKAOUMI,
+- D-SA10: QuestPDF 2026.9.1 is being evaluated in the Arabic PDF spike (Task 5) under the Community License version 3.0 (owner CHEKAOUMI,
   < $1M gross annual revenue). Correct Arabic letter joining, Lam-Alef ligatures, diacritics/tashkeel, RTL tables, and
   Unicode isolates (\u2066 / \u2069) verified on A4 PDF and 300 DPI rasterized PNG. License basis recorded in legal.md;
-  ready for Phase 4 adoption pending owner visual sign-off.
+  adoption remains blocked pending owner visual sign-off.
+- D-SA13: PDF documents isolate each Latin or numeric run within Arabic using LRI/PDI or an equivalent left-to-right span.
+  Display grades with two decimal places and a comma, and isolate complete ratios without spaces, such as `15,54/20`
+  and `2/38`. Dates use `dd/MM/yyyy`. These are display rules for Tasks 21–23; grade storage and input remain unchanged.
+  The revised Task 5 spike remains pending owner approval of the PDF and physical printout.
 - D-SA1: School-year calendar and closing (owner decision 1). Additive migration 0013_SchoolYears introduces the
   `school_years` table (`id`, `school_year` unique filtered on active, `state`, `start_date`, `end_date`, `closed_at`,
   `reopened_by_user_id`, `reopened_at`, `reopen_until`, `reopen_reason`, audit columns). Default dates derived from name
@@ -594,3 +599,169 @@ support_sessions L705, timetable_data L986, teacher_teaching_assignments L902).
   A context without an accessor skips the check (tests, design-time); a wired accessor with no snapshot fails closed.
   Only `school_years` rows are type-allowlisted; audit rows carry no year, restore swaps files, the Electron importer
   uses direct ADO.NET, and setup seeds no year-scoped rows. The backstop is defense in depth, not a security boundary.
+
+## Student profile rebuild decisions (D-SP1…D-SP7; 2026-10-30)
+
+Plan: `.scratch/student-profile-rebuild/spec.md`. Owner answers to ticket 01.
+
+- **D-SP1 (one profile table):** One EF table `student_profile_data` with `cycle_code NOT NULL`, unique on
+  `(student_code, tab_key, school_year)`. The importer merges legacy `student_profile_data` and `_v2` into it; v2 wins
+  on conflict (mapping.md, questions.md D4). Rows without a cycle get `cycle_code` from the student's enrollment that year.
+- **D-SP2 (async port):** `IProfileRepository` becomes async (`ListTabsAsync`, `SaveTabAsync`, `SaveRiskSnapshotAsync`).
+  `ProfileTabService` and `StudentProfileViewModel` follow, and the VM drops its `Task.Run` wrappers (supersedes that
+  part of D-HP13).
+- **D-SP3 (risk snapshot write):** The snapshot is written only after a "حفظ الكل" in which every tab saved. There is no
+  auto-save on edit and no write on load. A closed year disables "حفظ الكل", so no snapshot is written there.
+- **D-SP4 (risk flags):** The "علامات الخطر النشطة" chips are read-only and derived from the tabs and the layer-1
+  criteria. They are not persisted.
+- **D-SP5 (risk scope and history timeline):**
+  - The risk indicator (مؤشر الخطر) uses the current school year only. It covers both semesters (الدورة الأولى and
+    الدورة الثانية): the general average and the subject averages are the annual values built from both semesters, and
+    absence hours are the whole year's. Earlier years never feed the score. While the second semester has no grades,
+    the score uses the first semester alone and is shown with the preliminary marker.
+  - The history timeline shows only school years in the cycle selected in the shell header (D-SP8). Years in other
+    cycles are omitted.
+- **D-SP6 (tab access):** Every tab uses the existing `Capability.ProfileWrite` for now. Per-category access (D-SA7,
+  Task 16) stays in ticket 10 until the rebuilt page is ready. The owner subsequently confirmed the role map:
+  every role may read and edit each category except teachers, who may read every category (including health and
+  psychological notes) but may not edit them. Ticket 10 remains outside the current implementation scope.
+- **D-SP7 (guidance feeds the risk indicator):** Whether the student's current stream (الشعبة الحالية) matches their
+  subject averages is part of the risk score.
+  - New layer-2 axis F "التوجيه" in `StudentRiskEngine`. Its score is `100 − alignment_score`, the same rule as
+    `BmScoringEngine.ComputeGuidance`. The alignment is computed live by `GuidanceAnalysis` from the current year's
+    averages (both semesters) and the current stream, so it follows grade changes without a save.
+  - Axis F applies only in the qualifiant cycle with a stream and averages present. Otherwise it is "غير منطبق" and
+    its weight is shared out over A–E in proportion to their weights.
+  - Proposed weights, pending owner confirmation: A .25, B .25, C .15, D .15, E .10, F .10. They live in `RiskConfig`.
+  - The orientation module (`student_orientation`, choices 1–3, decisions, `IOrientationRepository`) stays a separate
+    module, out of scope for this rebuild. The guidance panel and axis F use only the `guidance` profile tab and grades.
+- **D-SP8 (cycle comes from the header):** The cycle (السلك) is the one the user already chose in the shell header
+  (`ShellViewModel.SelectedCycle`, i.e. the session cycle read through `IActorProvider.Current.CycleCode`). The
+  profile page has no cycle input and never takes the cycle from the student row or a navigation parameter. The school
+  year comes from the header's السنة الدراسية selector in the same way. Navigation passes only the student code.
+  - Every profile read and write, the history timeline (D-SP5) and the axis F applicability check (D-SP7, qualifiant
+    or not) use that selected cycle.
+  - Changing the cycle or year in the header goes through `SwitchDestinationAsync` (dirty-page guard, then one
+    re-navigation). The profile reloads the same student in the new context. If the student is not enrolled there, it
+    shows the student picker with the notice "التلميذ غير مسجل في السلك أو السنة المحددين".
+- **D-SP9 (profile annual average = mean of the two semesters):** The student profile's general average is
+  `StudentAverages.ComputeStudentAverages(...).General`: (term 1 average + term 2 average) / 2, or the only graded
+  term. It is not the pooled per-subject average that `StudentCardQuery` uses. Example: equal coefficients, A = 10 in
+  both terms, B = 20 in term 1 only: the profile shows 12.5 (terms 15 and 10); the card shows 15.
+  - This follows legacy `renderMiniStats` (student-profile.js, which switched from the pooled computation to
+    `computeStudentAverages`) and keeps term 1, term 2 and the general average consistent on screen.
+  - Per-subject annual averages (risk axis A, guidance analysis, axis F) use the same rule: the mean of the subject's
+    term averages, or the single term when only one exists. Expose the per-term subject averages from
+    `StudentAverages` instead of duplicating its private `BuildSubjectAverages`.
+  - When a term is incomplete (missing rule), keep the function's result and show the incomplete marker.
+  - `StudentCardQuery` is unchanged in this rebuild. Aligning the card with D-SP9 is a separate follow-up.
+
+- **D-SP10 (psychological risk options):** Add selectable psychological symptom chips for suicidal ideation (`suicidal_ideation`), psychosis (`psychosis`), and dissociation (`dissociation`), alongside the prototype options. These are already recognized as red flags by the scoring engine.
+
+## Software fundamentals fixes decisions (D-SF1…; 2026-11-01)
+
+Plan: `docs/dotnet-migration/fundamentals-fixes-plan.md`.
+
+- **D-SF1 (F1), backup order and tiered retention.**
+  - **Order.** Every `BackupManifest` gets a `Sequence` number, one more than the highest sequence in the backup folder. Rotation orders by `(Sequence desc, file name desc)` rather than by the filename timestamp alone, so a clock rollback cannot reorder sets. Sets without a sequence (v1 manifests, or a `.db` with no manifest) sort below all numbered sets, in filename order. The set just written is never deleted by its own rotation.
+  - **Tiers.** A set survives rotation if it is in any of:
+    1. the newest `KeepCount` sets (default 10, config `Backup:Keep`);
+    2. the newest set of each of the `KeepDailyDays` most recent local calendar days that have a set (default 14, config `Backup:KeepDays`);
+    3. the newest `KeepPreMigration` sets taken with `BackupReason.PreMigration` (default 3, config `Backup:KeepPreMigration`).
+  - **Disk cost.** At most 28 sets of the database's size (`10 + 14 + 3 + 1`). Year-end archive sets live in their own folder and are untouched.
+
+- **D-SF2 (F4), bounded exit backup and stale-file cleanup.**
+  - On paths with a finite timeout (session-ending, `App.OnExit`, and fallback paths), the exit backup receives a `CancellationToken` that is cancelled when the 30 s bound expires.
+  - Every backup run first sweeps the backup folder under the exclusive lifecycle gate, deleting leftover `*.db.partial` files and their `-wal`/`-shm`/`-journal` siblings, manifest `.tmp` files, and manifests / `.keys.json` sidecars whose `.db` does not exist.
+  - Startup (`StartupCoordinator.MigrateAsync`) sweeps leftover restore staging files (`{db}.restore-*` and sidecars) before `_lifecycle.MarkOpen()` opens the database.
+
+- **D-SF3 (F3), audit retention bounds.**
+  - `systemLogsRetentionDays` has a floor of 365 days and a ceiling of 3650 days (10 years).
+  - In `AuditRetentionService.ResolveRetentionDays`, a stored integer from 1 to 364 is clamped to 365; unset, non-integer, or `<= 0` values return the 730-day default.
+  - Saving a value outside `365..3650` through `SettingsMinService.SetAsync` is refused with `ApplicationValidationException` code `SETTING_OUT_OF_RANGE`.
+
+- **D-SF4 (F2, SF19), post-commit failures are reported.**
+  - A failed post-commit backfill in `ElectronDbImporter` is recorded in `ImportReport.PostCommitWarnings` by stable code and exception type (`GRADE_ASSESSMENT_BACKFILL_FAILED:{ExceptionType}`, `ABSENCE_DAYS_BACKFILL_FAILED:{ExceptionType}`), never raw exception messages.
+  - The idempotent absence-days backfill runs at every startup in `StartupCoordinator.SeedLookupsAsync` via shared helper `AbsenceDayBackfill.RunAsync`.
+  - A failed DB-key password-slot promotion in `LoginService` or `UserAdminService` invokes an injected callback wired to `Serilog.Log.Error` with the `UserId`. If promotion fails after the login hash commits, the staged pending slot stays on disk and is promoted at the next unlock that supplies the new password.
+
+- **D-SF5 (F5), optimistic concurrency tokens on profile tabs and student/teacher editors.**
+  - `StudentProfileData`, `Student`, and `Teacher` configure `UpdatedAt` with `.IsConcurrencyToken()`.
+  - `AuditSaveChangesInterceptor` truncates its `now` timestamp to whole milliseconds before stamping `CreatedAt`/`UpdatedAt`/`DeletedAt`.
+  - Profile tab saves pass `ExpectedUpdatedAt` to `EfProfileRepository.SaveTabAsync`. On mismatch (`row is not null && expectedUpdatedAt is null`, `row is null && expectedUpdatedAt is not null`, `DbUpdateConcurrencyException`, or unique-constraint on concurrent insert), code `CONCURRENT_CHANGE` is returned/thrown without writing or leaving an audit row.
+  - Profile tabs keep the user's edits on screen and offer *Reload tab* (discard local edits) or *Overwrite* (re-read current `UpdatedAt` and save local content).
+  - Student and teacher editors keep edits on screen, show the conflict warning, and offer *Reload*. Bulk imports keep last-writer-wins within their unit of work.
+
+- **D-SF6 (F7), absence cycle resolution and backfill.**
+  - When `SqliteImportTarget` imports an `absences` row whose `cycle_code` is NULL/empty, `ResolveValue` resolves the cycle from the active student enrollment with matching `(code, school_year)`. If no matching student enrollment exists, the row is rejected into `ImportBatchResult.Rejects` with `Reason = "CYCLE_UNRESOLVED: ..."`.
+  - Existing NULL `cycle_code` rows in `absences` and `absence_days` are repaired by data migration `0016_AbsenceCycleBackfill` from `students(code, school_year)`.
+
+- **D-SF7 (F8), one grade-band rule.**
+  - `GradeBands` in `Pencil2.Domain.Grading` is the single source of truth: `>= 16` Excellent, `>= 14` Good, `>= 12` Average, `>= 10` Pass, else Poor, classified on `GradeValues.Round2(value)`.
+  - `GradeValues.FormatAverage` and `GradeHex` both use `GradeBands.Classify`, so the formatted text (`"10.00"` for `9.996`) and the badge colour always agree.
+  - `StudentGradeBands.Classify` and `TeacherPerformanceService.BuildDistribution` delegate to `GradeBands.Classify` so marks like `9.99` and `11.99` are no longer dropped between bins.
+
+- **D-SF8 (L2), first-login password change lockout and precondition.**
+  - `LoginService.CompletePasswordChangeAsync` requires `user.MustChangePassword == true` (returning `INVALID_CREDENTIALS` otherwise) and evaluates `LockoutPolicy.EvaluateLoginAttempt` before verifying the old password, returning `LOCKED_OUT` when locked, matching `LoginAsync`.
+
+- **D-SF9 (SF1, SF20, SF21), grade sheets save dirty rows only, classify errors, and show student names.**
+  - `GradeRowViewModel` tracks `IsDirty` and `MarkClean()`. `LoadAsync` populates `StudentName` and marks loaded rows clean.
+  - `SaveAsync` validates all dirty rows (preserving whole-batch validation), writes only dirty rows via `grades.SaveManyAsync`, marks saved rows clean, and routes any exception through `DescribeError(ex)` (`D-EH7`).
+
+- **D-SF10 (SF2), every edit marks the page dirty; every rebuild asks for confirmation.**
+  - Editing a grade row in `GradesSheetsViewModel` or a slot/full-day/type/reason in `DailyAbsencesViewModel` calls `MarkDirty()` on the `PageViewModel`, arming the shell navigation guard.
+  - In-page rebuilds (`DailyAbsencesViewModel.Date` setter, `OnSectionChanged`, `GradesSheetsViewModel.LoadAsync`) check `IsDirty` first and prompt for confirmation before discarding unsaved edits; declining cancels the rebuild and restores the previous selector value.
+
+- **D-SF11 (SF5, SF13), daily absences: clearable legacy hours and generation-guarded roster loads.**
+  - Legacy imported hours (`HasLegacyHours`) have an explicit clear action; clearing/unticking marks the row dirty with `LegacyHours` cleared to 0, so `SaveAsync` places the student in `deleteCodes` and zeroes stored hours/days.
+  - `LoadRosterAsync` captures `(SchoolYear, SelectedSection, Date)` into locals before the first `await`, increments monotonic load-generation counter `_loadGeneration` with a linked `CancellationTokenSource`, and checks `loadToken.IsCancellationRequested` and `_loadGeneration` after the final `await` before mutating `Students` or `SessionSlots`.
+
+- **D-SF12 (SF3), one school-year validator at identity save.**
+  - `SchoolIdentityViewModel.SaveAsync` validates `SchoolYear` with `StudentValidation.RequireSchoolYear` *before* writing to the identity store, surfacing an inline field error and never swallowing `StudentValidationException`.
+
+- **D-SF13 (SF4, SF27), one clock and one domain age rule.**
+  - `StudentAge.AgeAt(DateOnly birthDate, DateOnly on)` in `Pencil2.Domain.Students` computes completed years (subtracting 1 when `on < birthDate.AddYears(age)`). `StudentDashboardQuery` uses `_clock.GetLocalNow()` and `StudentAge.AgeAt`.
+  - UI date pre-fills (`StudentMovementsViewModel`, `StudentsStatusViewModel`, `StudentsListViewModel`) use injected `TimeProvider.GetLocalNow()`, enforced by architecture source-scan test `LoggingArchitectureTests.AppViewModelsDoNotUseUnmanagedDateTimeProperties`.
+
+- **D-SF14 (SF6), atomic monthly absence updates via tracked EF concurrency.**
+  - Monthly absence rows (`Absence`) stay EF-tracked so `IAudited`, `ISoftDeletable`, `ClosedYearBackstop`, and `BulkWriteAllowlistTests` are preserved (no raw `UPDATE absences` SQL, and monthly imports remain absolute totals, never deltas).
+  - Inside `AbsenceService.RecordDailySaveAsync`'s `_unit.ExecuteAsync` transaction, `SaveDailyAbsencesAsync` runs first (acquiring the SQLite write lock on the connection), and `GetByStudentCodesAsync` reads `storedTotals` *after* the write lock is held, ensuring a concurrent `ImportMonthlyAsync` cannot commit between reading `storedTotals` and writing `ApplyMonthlyBatchAsync`.
+
+- **D-SF15 (SF7, SF12, diff-review F20), grades are audited, soft-deleted, cycle-checked on delete, and unique across both key shapes.**
+  - `GradeRecord` implements `IAudited`, `ISoftDeletable`, and `ICycleScoped` (migration `0017_GradesAuditAndLegacyUniqueness` adds `created_at`, `updated_at`, `deleted_at`).
+  - Both partial unique indexes on `grades` filter `AND deleted_at IS NULL`:
+    - new-key index: `ix_grades_identity_active` on `(student_code, subject_code, period, exam_type, school_year)` with filter `subject_code IS NOT NULL AND assessment IS NOT NULL AND deleted_at IS NULL`;
+    - legacy-key index: `ix_grades_legacy_active` on `(school_year, student_code, subject, semester)` with filter `subject_code IS NULL AND deleted_at IS NULL`.
+  - `EfGradeStore.DeleteAsync` soft-deletes via `AuditSaveChangesInterceptor.WithReason(reason)`.
+  - `GradeService.DeleteAsync` verifies `record.CycleCode == actorCycle` (refusing foreign-cycle deletes with `FORBIDDEN`).
+  - `EfGradeStore.SaveCoreAsync` catches duplicate `DbUpdateException` on concurrent insert and performs an automatic in-place retry reloading live row data.
+
+- **D-SF16 (SF8), CSV encoding detection with `U+FFFD` rejection.**
+  - `CsvReader` decodes bytes using UTF-8; if the decoded text contains `\uFFFD`, it retries decoding with `Windows-1256` (`CodePagesEncodingProvider.Instance`). If the retry still contains `\uFFFD` or control-character/NUL corruption, it rejects the file by throwing `ImportValidationException` with stable code `CSV_INVALID_ENCODING` (localized in `Strings.resx` / `Strings.fr.resx`).
+  - As defense in depth, `StudentsValidator` rejects any student row whose `FullName`, `FirstName`, or `FamilyName` contains `\uFFFD`.
+
+- **D-SF17 (SF9), student re-import preserves editor-owned `RegistrationType`.**
+  - `StudentsCommitter` leaves `RegistrationType` empty (`null`) unless the source file explicitly supplies one.
+  - `EfStudentRepository.UpsertBulkAsync` stamps `"new"` on insert when empty, and on update preserves the existing `RegistrationType` when the incoming value is empty.
+
+- **D-SF18 (SF10), holidays come from one persisted store.**
+  - New `IAudited`, `ISoftDeletable` table `school_holidays` (`SchoolHolidayRow`: `id`, `school_year`, `holiday_date`, `label`, `created_at`, `updated_at`, `deleted_at`, unique `(school_year, holiday_date) WHERE deleted_at IS NULL`) in migration `0018_SchoolHolidays`.
+  - `IHolidayProvider` is implemented by `DatabaseHolidayProvider` querying `school_holidays` via `AmbientDbScope`; static mutable `AbsenceRanges.Holidays` is deleted.
+
+- **D-SF19 (SF14), culture-correct numeric input and explicit parse errors.**
+  - Startup overrides `FrameworkElement.LanguageProperty` metadata to `XmlLanguage.GetLanguage(CultureInfo.CurrentUICulture.IetfLanguageTag)` so WPF numeric bindings parse Arabic/French decimal commas correctly.
+  - Numeric bindings in `GradesSheetsView.xaml` and `StageRulesView.xaml` enable conversion exception validation (`ValidatesOnExceptions=True`) and track parse errors so an invalid cell marks the row invalid and blocks save.
+
+- **D-SF20 (SF16), worklist writes are capability-checked and actor-attributed.**
+  - `UnresolvedWorklistService` injects `IActorProvider`, requires `Capability.ImportWrite` via `AccessPolicy.Require`, and records the signed-in actor's username instead of `Environment.UserName`.
+
+- **D-SF21 (Task 23: SF11, SF15, SF17, SF18/L1, SF22, SF23, SF25, SF26), correctness and observability batch.**
+  - **SF11 (UserAdmin):** `UserAdminService` demote/disable operations validate against the last-admin guard under `LastAdminGate` inside `_unit.ExecuteAsync`, returning stable error code `"LAST_ADMIN"` via `ApplicationValidationException`.
+  - **SF15 (DailyReportService):** Added optional `Action<Exception, DateOnly, int>? reportSeedFailure` constructor callback to `DailyReportService`, wired in `AppComposition.cs` to Serilog `Log.Warning` so compensation seed failures are observable without domain/application referencing logging packages.
+  - **SF17 (StudentCommands):** `StudentCommandService.UpdateAsync` validates `"status"` field updates against `StudentStatusCodes.IsValid`, returning validation failure `(false, "INVALID_STATUS", 0)` rather than silently ignoring invalid status strings.
+  - **SF18 / L1 (StaffService):** `StaffRecordsService.DeleteAbsenceAsync` is asynchronous, awaiting `_schoolYears.GetActiveAsync(ct)` to check for closed academic years.
+  - **SF22 (StaffAttendanceRecordEntityConfiguration):** EF Core value converters for `AttendanceType` and `AbsencePeriod` throw `InvalidOperationException` with the offending stored value when `Parse` returns null, preventing silent corruption.
+  - **SF23 (AuditReader):** `AuditReader.RestoreAsync` inspects `modelType.FindPrimaryKey()`; if null or composite, returns false safely. Entity lookup queries by `primaryKey.Properties[0].Name` rather than hardcoding `"Id"`.
+  - **SF25 (ImportCenterViewModel):** On successful commit in `CommitAsync`, `_stageToken` is cleared and `Review` is updated to `Review with { CanCommit = false }`, disabling subsequent commit attempts and preventing `ALREADY_COMMITTED` errors.
+  - **SF26 (AppSession):** `ISchoolYearProvider.GetActiveAsync` logs a warning (`Log.Warning(ex, "Failed to read identity store for school year {Year}", _activeSchoolYear)`) when reading the identity store fails, falling back cleanly to in-memory active year.
+

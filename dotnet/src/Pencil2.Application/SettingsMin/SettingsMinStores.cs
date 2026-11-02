@@ -58,6 +58,18 @@ public sealed class SettingsMinService
             throw new ApplicationValidationException("Invalid setting key");
         }
 
+        if (string.Equals(key, AllowedSettingsKeys.SystemLogsRetentionDays, StringComparison.Ordinal))
+        {
+            if (!int.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out int retentionDays)
+                || retentionDays < 365
+                || retentionDays > 3650)
+            {
+                throw new ApplicationValidationException(
+                    "System logs retention days must be an integer between 365 and 3650.",
+                    "SETTING_OUT_OF_RANGE");
+            }
+        }
+
         await _store.SetAsync(key, value, ct);
     }
 

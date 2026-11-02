@@ -38,6 +38,7 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
 
     private readonly ITimetableDataStore _timetableStore;
     private readonly ITeacherImportStore _teacherStore;
+    private readonly ISubjectAliasStore? _subjectAliasStore;
     private readonly IUnitOfWork _unitOfWork;
     private readonly TimeProvider _clock;
 
@@ -45,6 +46,7 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
         ITimetableDataStore timetableStore,
         ITeacherImportStore teacherStore,
         IUnitOfWork unitOfWork,
+        ISubjectAliasStore? subjectAliasStore = null,
         TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(timetableStore);
@@ -53,7 +55,17 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
         _timetableStore = timetableStore;
         _teacherStore = teacherStore;
         _unitOfWork = unitOfWork;
+        _subjectAliasStore = subjectAliasStore;
         _clock = clock ?? TimeProvider.System;
+    }
+
+    public FetTimetableCommitter(
+        ITimetableDataStore timetableStore,
+        ITeacherImportStore teacherStore,
+        IUnitOfWork unitOfWork,
+        TimeProvider? clock)
+        : this(timetableStore, teacherStore, unitOfWork, subjectAliasStore: null, clock)
+    {
     }
 
     public ImportKind Kind => ImportKind.FetTimetable;
@@ -123,8 +135,12 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
     {
         (IReadOnlyList<Teacher> teachers, IReadOnlyList<TeacherAlias> aliases) =
             await LoadTeacherDirectoryAsync(parameters.Context.SchoolYear, ct).ConfigureAwait(false);
+        IReadOnlyList<SubjectAlias> subjectAliases = _subjectAliasStore is not null
+            ? await _subjectAliasStore.ListByCycleAsync(parameters.Context.CycleCode, ct).ConfigureAwait(false)
+            : [];
         Dictionary<string, FetTeacherMetadata> teacherMetadata = BuildTeacherMetadata(rows, teachers, aliases);
-        return CreateDocumentJson(rows, teacherMetadata, parameters);
+        Dictionary<string, FetSubjectMetadata> subjectMetadata = BuildSubjectMetadata(rows, subjectAliases);
+        return CreateDocumentJson(rows, teacherMetadata, subjectMetadata, parameters);
     }
 
     private async Task<(IReadOnlyList<Teacher>, IReadOnlyList<TeacherAlias>)> LoadTeacherDirectoryAsync(
@@ -156,6 +172,56 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
             StringComparer.Ordinal);
     }
 
+    private static Dictionary<string, FetSubjectMetadata> BuildSubjectMetadata(
+        IReadOnlyList<ImportRow> rows,
+        IReadOnlyList<SubjectAlias> subjectAliases)
+    {
+        var subjects = new Dictionary<string, FetSubjectMetadata>(StringComparer.Ordinal);
+        var grouped = rows
+            .Select(row =>
+            {
+                string subject = FetTimetableRowRules.ReadText(row, "subject");
+                string subjectRaw = FetTimetableRowRules.ReadText(row, "subject_raw");
+                if (subject.Length == 0)
+                {
+                    subject = subjectRaw;
+                }
+
+                return new
+                {
+                    Subject = subject,
+                    SubjectRaw = subjectRaw,
+                    TeacherRaw = FetTimetableRowRules.ReadText(row, "teacher_raw")
+                };
+            })
+            .Where(x => x.Subject.Length > 0)
+            .GroupBy(x => x.Subject, StringComparer.Ordinal);
+
+        foreach (var group in grouped)
+        {
+            string sourceName = group.Key;
+            string? rawCode = group.Select(x => x.SubjectRaw).FirstOrDefault(r => r.Length > 0);
+            FetSubjectResolution resolution = FetSubjectResolver.Resolve(sourceName, rawCode, subjectAliases);
+            string[] teacherKeys = group
+                .Select(x => x.TeacherRaw)
+                .Where(name => name.Length > 0)
+                .Distinct(StringComparer.Ordinal)
+                .Select(name => $"tafwij:{name}")
+                .Order(StringComparer.Ordinal)
+                .ToArray();
+
+            subjects[sourceName] = new FetSubjectMetadata(
+                sourceName,
+                resolution.SubjectCode,
+                resolution.MatchStatus,
+                resolution.SuggestedCode,
+                group.Count(),
+                teacherKeys);
+        }
+
+        return subjects;
+    }
+
     private static FetTeacherMetadata CreateTeacherMetadata(
         string sourceName,
         IReadOnlyList<Teacher> teachers,
@@ -180,9 +246,10 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
     private string CreateDocumentJson(
         IReadOnlyList<ImportRow> rows,
         IReadOnlyDictionary<string, FetTeacherMetadata> teacherMetadata,
+        IReadOnlyDictionary<string, FetSubjectMetadata> subjectMetadata,
         CommitParameters parameters)
     {
-        FetTimetableDocument document = BuildDocument(rows, teacherMetadata, parameters);
+        FetTimetableDocument document = BuildDocument(rows, teacherMetadata, subjectMetadata, parameters);
         string json = JsonSerializer.Serialize(document, JsonOptions);
         EnsureWithinSizeLimit(json);
         return json;
@@ -191,11 +258,18 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
     private FetTimetableDocument BuildDocument(
         IReadOnlyList<ImportRow> rows,
         IReadOnlyDictionary<string, FetTeacherMetadata> teacherMetadata,
+        IReadOnlyDictionary<string, FetSubjectMetadata> subjectMetadata,
         CommitParameters parameters)
     {
         FetTeacherMetadata[] orderedTeacherMetadata = OrderTeacherMetadata(teacherMetadata.Values);
+        string[] unresolvedSubjectSources = subjectMetadata.Values
+            .Where(s => s.SubjectCode is null)
+            .Select(s => s.SourceName)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
         return new FetTimetableDocument(
-            2,
+            3,
             orderedTeacherMetadata,
             new SortedDictionary<string, FetTeacherMetadata>(
                 teacherMetadata.ToDictionary(
@@ -205,9 +279,16 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
                 StringComparer.Ordinal),
             DistinctRowValues(rows, "subject"),
             DistinctClasses(rows),
-            BuildTimetables(rows, teacherMetadata),
+            BuildTimetables(rows, teacherMetadata, subjectMetadata),
             UnresolvedTeacherKeys(orderedTeacherMetadata),
-            CreateSource(parameters));
+            CreateSource(parameters),
+            new SortedDictionary<string, FetSubjectMetadata>(
+                subjectMetadata.ToDictionary(
+                    pair => pair.Key,
+                    pair => pair.Value,
+                    StringComparer.Ordinal),
+                StringComparer.Ordinal),
+            unresolvedSubjectSources);
     }
 
     private static FetTeacherMetadata[] OrderTeacherMetadata(IEnumerable<FetTeacherMetadata> teachers) =>
@@ -240,13 +321,14 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
 
     private static Dictionary<string, Dictionary<string, DaySchedule>> BuildTimetables(
         IReadOnlyList<ImportRow> rows,
-        IReadOnlyDictionary<string, FetTeacherMetadata> teacherMetadata)
+        IReadOnlyDictionary<string, FetTeacherMetadata> teacherMetadata,
+        IReadOnlyDictionary<string, FetSubjectMetadata> subjectMetadata)
     {
         var timetablesByTeacher = new Dictionary<string, Dictionary<string, DaySchedule>>(StringComparer.Ordinal);
         foreach (string teacherKey in teacherMetadata.Keys.Order(StringComparer.Ordinal))
         {
             string sourceName = teacherMetadata[teacherKey].SourceName;
-            timetablesByTeacher[teacherKey] = BuildTeacherTimetable(rows, sourceName);
+            timetablesByTeacher[teacherKey] = BuildTeacherTimetable(rows, sourceName, subjectMetadata);
         }
 
         return timetablesByTeacher;
@@ -254,7 +336,8 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
 
     private static Dictionary<string, DaySchedule> BuildTeacherTimetable(
         IReadOnlyList<ImportRow> rows,
-        string sourceName)
+        string sourceName,
+        IReadOnlyDictionary<string, FetSubjectMetadata> subjectMetadata)
     {
         List<ImportRow> teacherRows = rows
             .Where(row => string.Equals(
@@ -273,20 +356,22 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
                 .ToList();
             if (dayRows.Count > 0)
             {
-                days[dayName] = BuildDaySchedule(dayRows);
+                days[dayName] = BuildDaySchedule(dayRows, subjectMetadata);
             }
         }
 
         return days;
     }
 
-    private static DaySchedule BuildDaySchedule(IReadOnlyList<ImportRow> dayRows)
+    private static DaySchedule BuildDaySchedule(
+        IReadOnlyList<ImportRow> dayRows,
+        IReadOnlyDictionary<string, FetSubjectMetadata> subjectMetadata)
     {
         var morningSlots = new SortedDictionary<string, FetTimetableLesson>(StringComparer.Ordinal);
         var afternoonSlots = new SortedDictionary<string, FetTimetableLesson>(StringComparer.Ordinal);
         foreach (ImportRow row in dayRows)
         {
-            AddLessonSlot(row, morningSlots, afternoonSlots);
+            AddLessonSlot(row, morningSlots, afternoonSlots, subjectMetadata);
         }
 
         return new DaySchedule(morningSlots, afternoonSlots);
@@ -295,7 +380,8 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
     private static void AddLessonSlot(
         ImportRow row,
         SortedDictionary<string, FetTimetableLesson> morningSlots,
-        SortedDictionary<string, FetTimetableLesson> afternoonSlots)
+        SortedDictionary<string, FetTimetableLesson> afternoonSlots,
+        IReadOnlyDictionary<string, FetSubjectMetadata> subjectMetadata)
     {
         string period = FetTimetableRowRules.ReadText(row, "period").ToLowerInvariant();
         string slot = FetTimetableRowRules.ReadText(row, "slot_key").ToUpperInvariant();
@@ -310,10 +396,20 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
             students = FetTimetableRowRules.ReadText(row, "students");
         }
 
+        string subject = FetTimetableRowRules.ReadText(row, "subject");
+        if (subject.Length == 0)
+        {
+            subject = FetTimetableRowRules.ReadText(row, "subject_raw");
+        }
+        string? subjectCode = subjectMetadata.TryGetValue(subject, out FetSubjectMetadata? meta)
+            ? meta.SubjectCode
+            : null;
+
         var lesson = new FetTimetableLesson(
-            FetTimetableRowRules.ReadText(row, "subject"),
+            subject,
             students,
-            FetTimetableRowRules.ReadText(row, "room"));
+            FetTimetableRowRules.ReadText(row, "room"),
+            subjectCode);
         SortedDictionary<string, FetTimetableLesson> periodSlots =
             period == "morning" ? morningSlots : afternoonSlots;
         periodSlots.TryAdd(slot, lesson);
@@ -378,6 +474,14 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
         IReadOnlyDictionary<string, string?> Metadata,
         string? SourceSha256);
 
+    public sealed record FetSubjectMetadata(
+        string SourceName,
+        string? SubjectCode,
+        string MatchStatus,
+        string? SuggestedCode,
+        int LessonCount,
+        IReadOnlyList<string> TeacherKeys);
+
     private sealed record FetTimetableDocument(
         int Version,
         IReadOnlyList<FetTeacherMetadata> Teachers,
@@ -386,7 +490,9 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
         IReadOnlyList<string> Classes,
         IReadOnlyDictionary<string, Dictionary<string, DaySchedule>> Timetables,
         IReadOnlyList<string> UnresolvedTeacherKeys,
-        FetTimetableSource Source);
+        FetTimetableSource Source,
+        IReadOnlyDictionary<string, FetSubjectMetadata>? SubjectMetaBySource = null,
+        IReadOnlyList<string>? UnresolvedSubjectSources = null);
 
     private sealed record FetTeacherMetadata(
         string Key,
@@ -403,7 +509,7 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
         SortedDictionary<string, FetTimetableLesson> Morning,
         SortedDictionary<string, FetTimetableLesson> Afternoon);
 
-    private sealed record FetTimetableLesson(string Subject, string Students, string Room);
+    private sealed record FetTimetableLesson(string Subject, string Students, string Room, string? SubjectCode = null);
 
     private sealed record FetTimetableSource(
         string Format,

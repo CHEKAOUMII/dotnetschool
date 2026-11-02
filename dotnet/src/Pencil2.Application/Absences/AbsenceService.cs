@@ -64,7 +64,7 @@ public sealed class AbsenceService
         _unit = unit;
         _actor = actor;
         _timeProvider = timeProvider ?? TimeProvider.System;
-        _holidays = holidays ?? new ConfiguredHolidayProvider(AbsenceRanges.Holidays);
+        _holidays = holidays ?? new ConfiguredHolidayProvider();
         _guard = guard ?? new AcademicWriteGuard(actor, () => new PermissiveAbsenceCalendarSnapshot());
     }
 
@@ -287,14 +287,17 @@ public sealed class AbsenceService
                 .Where(d => d.AbsenceDate.Year == absenceDate.Year && d.AbsenceDate.Month == absenceDate.Month)
                 .ToList();
 
+            // D-SF14: SaveDailyAbsencesAsync writes to absence_days first, upgrading the SQLite transaction
+            // to an exclusive write lock. Reading storedTotals afterward guarantees it is read under the
+            // exclusive write lock so concurrent monthly imports/daily saves cannot overwrite each other.
+            int saved = await _repo.SaveDailyAbsencesAsync(
+                year, cycle, section, absenceDate, dayRows, deleteStudentCodes, unitCt).ConfigureAwait(false);
+
             IReadOnlyList<AbsenceDto> storedTotals = await _repo.GetByStudentCodesAsync(
                 affectedList, year, cycle, unitCt).ConfigureAwait(false);
             var storedForMonth = storedTotals
                 .Where(a => string.Equals(AbsenceMonth.Canonicalize(a.Month), canonicalMonth, StringComparison.Ordinal))
                 .ToList();
-
-            int saved = await _repo.SaveDailyAbsencesAsync(
-                year, cycle, section, absenceDate, dayRows, deleteStudentCodes, unitCt).ConfigureAwait(false);
 
             IReadOnlyList<AbsenceDay> newDays = await _repo.GetDaysByStudentCodesAsync(
                 affectedList, year, cycle, unitCt).ConfigureAwait(false);

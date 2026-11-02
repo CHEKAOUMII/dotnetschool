@@ -94,7 +94,25 @@ public sealed class SchoolIdentityViewModel : PageViewModel, IPageActivation
     public string Commune { get => _commune; set => SetTracked(ref _commune, value); }
 
     private string _schoolYear = string.Empty;
-    public string SchoolYear { get => _schoolYear; set => SetTracked(ref _schoolYear, value); }
+    public string SchoolYear
+    {
+        get => _schoolYear;
+        set
+        {
+            if (SetProperty(ref _schoolYear, value))
+            {
+                SchoolYearError = null;
+                MarkDirty();
+            }
+        }
+    }
+
+    private string? _schoolYearError;
+    public string? SchoolYearError
+    {
+        get => _schoolYearError;
+        private set => SetProperty(ref _schoolYearError, value);
+    }
 
     private string _footerText = string.Empty;
     public string FooterText { get => _footerText; set => SetTracked(ref _footerText, value); }
@@ -154,6 +172,19 @@ public sealed class SchoolIdentityViewModel : PageViewModel, IPageActivation
     {
         AccessPolicy.Require(_actor.Current, Capability.SchoolSettingsWrite);
         using IDisposable busy = BeginBusy();
+
+        SchoolYearError = null;
+        string validatedYear;
+        try
+        {
+            validatedYear = StudentValidation.RequireSchoolYear(SchoolYear);
+        }
+        catch (StudentValidationException ex)
+        {
+            SchoolYearError = DescribeError(ex).Message;
+            return;
+        }
+
         try
         {
             var current = await _store.GetAsync(ct);
@@ -162,22 +193,18 @@ public sealed class SchoolIdentityViewModel : PageViewModel, IPageActivation
                 Country = Country, Ministry = Ministry, Academy = Academy,
                 Directorate = Directorate, SchoolName = SchoolName, SchoolCode = SchoolCode,
                 DirectorName = DirectorName, DirectorTitle = DirectorTitle,
-                City = City, Commune = Commune, SchoolYear = SchoolYear, FooterText = FooterText,
+                City = City, Commune = Commune, SchoolYear = validatedYear, FooterText = FooterText,
             }, ct);
-            if (_schoolYears is not null && !string.IsNullOrWhiteSpace(SchoolYear))
+            if (_schoolYears is not null)
             {
-                try
-                {
-                    await _schoolYears.SetActiveAsync(SchoolYear.Trim(), ct);
-                }
-                catch (StudentValidationException)
-                {
-                    // Free-form text permitted in identity store
-                }
+                await _schoolYears.SetActiveAsync(validatedYear, ct);
             }
             _prompts.Toast("تم حفظ هوية المؤسسة");
             MarkClean();
         }
-        catch (Exception ex) { ReportError(ex); }
+        catch (Exception ex)
+        {
+            ReportError(ex);
+        }
     }
 }

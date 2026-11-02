@@ -15,12 +15,17 @@ public sealed class GatedBackupService(
     private readonly IAppRestart _restart = restart ?? throw new ArgumentNullException(nameof(restart));
 
     public Task<BackupManifest> CreateBackupAsync(CancellationToken cancellationToken = default) =>
+        CreateBackupAsync(BackupReason.Routine, cancellationToken);
+
+    public Task<BackupManifest> CreateBackupAsync(
+        BackupReason reason = BackupReason.Routine,
+        CancellationToken cancellationToken = default) =>
         _lifecycle.RunExclusiveAsync(async ct =>
         {
             _lifecycle.MarkBackingUp();
             try
             {
-                return await _inner.CreateBackupAsync(ct).ConfigureAwait(false);
+                return await _inner.CreateBackupAsync(reason, ct).ConfigureAwait(false);
             }
             finally
             {
@@ -56,4 +61,6 @@ public sealed class GatedBackupService(
     }
 
     public IReadOnlyList<BackupManifest> ListBackups() => _inner.ListBackups();
+
+    public void SweepStaleRestoreStaging() => _inner.SweepStaleRestoreStaging();
 }

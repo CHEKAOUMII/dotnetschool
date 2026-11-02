@@ -191,7 +191,8 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
 
     private List<AuditPlan> Capture(DbContext context)
     {
-        var now = _clock.GetUtcNow().UtcDateTime;
+        var rawNow = _clock.GetUtcNow().UtcDateTime;
+        var now = new DateTime(rawNow.Ticks - (rawNow.Ticks % TimeSpan.TicksPerMillisecond), DateTimeKind.Utc);
         long? actor = _currentUser.UserId;
         string? reason = AmbientReason.Value;
         var plans = new List<AuditPlan>();

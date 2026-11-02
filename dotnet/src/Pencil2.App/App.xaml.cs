@@ -43,6 +43,7 @@ public partial class App : System.Windows.Application
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         try
         {
+            EnsureLanguageConfigured();
             SqliteConnectionFactory.EnsureInitialized();
             SqliteConnectionFactory.AssertCipherProvider();
 
@@ -219,6 +220,30 @@ public partial class App : System.Windows.Application
         return Task.FromResult(dialog.ShowDialog() == true ? dialog.Result : null);
     }
 
+    private static bool s_languageConfigured;
+
+    private static void EnsureLanguageConfigured()
+    {
+        if (s_languageConfigured)
+        {
+            return;
+        }
+
+        s_languageConfigured = true;
+        try
+        {
+            FrameworkElement.LanguageProperty.OverrideMetadata(
+                typeof(FrameworkElement),
+                new FrameworkPropertyMetadata(
+                    System.Windows.Markup.XmlLanguage.GetLanguage(
+                        System.Globalization.CultureInfo.CurrentUICulture.IetfLanguageTag)));
+        }
+        catch (InvalidOperationException)
+        {
+            // Already overridden (e.g. in test runner or secondary launch)
+        }
+    }
+
     private void ReleaseSingleInstance()
     {
         _singleInstance?.Dispose();
@@ -306,13 +331,21 @@ public partial class App : System.Windows.Application
         {
             Pencil2Options options = services.GetRequiredService<Pencil2Options>();
             DatabaseKeySource keys = services.GetRequiredService<DatabaseKeySource>();
-            if (!File.Exists(options.DbPath) || (options.EncryptionEnabled && !keys.IsProvisioned))
+            if (!File.Exists(options.DbPath))
             {
                 return;
             }
 
+            if (options.EncryptionEnabled && !keys.IsProvisioned)
+            {
+                Log.Warning("Skipping backup on exit: database encryption is enabled but key is not provisioned.");
+                return;
+            }
+
             IBackupService backup = services.GetRequiredService<IBackupService>();
-            Task.Run(() => backup.CreateBackupAsync())
+            using var cts = new CancellationTokenSource();
+            cts.CancelAfter(ShutdownCoordinator.ExitBackupTimeout);
+            Task.Run(() => backup.CreateBackupAsync(BackupReason.Routine, cts.Token))
                 .WaitAsync(ShutdownCoordinator.ExitBackupTimeout)
                 .GetAwaiter().GetResult();
         }

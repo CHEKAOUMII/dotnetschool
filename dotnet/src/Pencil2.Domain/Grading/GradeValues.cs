@@ -51,26 +51,18 @@ public static class GradeValues
     /// <summary>Display text + color; placeholders never receive a grade color.</summary>
     public static (string Text, string? Color) FormatAverage(double? value) =>
         value is { } v && !double.IsNaN(v) && !double.IsInfinity(v) && IsInRange(v)
-            ? (v.ToString("F2", CultureInfo.InvariantCulture), GradeHex(v))
+            ? (Round2(v).ToString("F2", CultureInfo.InvariantCulture), GradeHex(GradeBands.Classify(v)))
             : (AveragePlaceholder, null);
 
-    public static string GradeHex(double value)
-    {
-        if (value >= 16)
-        {
-            return "#4caf50";
-        }
+    public static string GradeHex(double value) => GradeHex(GradeBands.Classify(value));
 
-        if (value >= 14)
+    public static string GradeHex(GradeBand band) =>
+        band switch
         {
-            return "#8bc34a";
-        }
-
-        if (value >= 12)
-        {
-            return "#ff9800";
-        }
-
-        return value >= 10 ? "#ffc107" : "#f44336";
-    }
+            GradeBand.Excellent => "#4caf50",
+            GradeBand.Good => "#8bc34a",
+            GradeBand.Average => "#ff9800",
+            GradeBand.Pass => "#ffc107",
+            GradeBand.Poor or _ => "#f44336",
+        };
 }

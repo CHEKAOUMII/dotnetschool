@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "command": "deliver",
+  "status": "pending",
+  "receiptId": "7ba5adc3-799c-4459-994f-846fab2f001f",
+  "input": "D:\\Projects\\dotnetschool\\.archify\\architecture-codebase-20261029-224015\\candidate.json",
+  "output": "D:\\Projects\\dotnetschool\\.archify\\architecture-codebase-20261029-224015\\codebase.html"
+}

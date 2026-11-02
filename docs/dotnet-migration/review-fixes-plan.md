@@ -517,9 +517,9 @@ One commit per bullet:
   `PasswordHasher.Pbkdf2Iterations` (`LoginService.cs:93`). Add a drift test or share the constant, so raising the
   real iteration count cannot silently degrade the unknown-user timing equalization.
 - Review pass (Task 19): `ImportStageStore` purges expired stages only inside `Register`, so a *committed* stage's row
-  set stays in memory until the next preview; `PurgeExpired` also runs without the store gate, so it can race a claim
-  (a later claim would see `STAGE_EXPIRED` instead of `ALREADY_COMMITTED`). Cap or purge committed stages on a timer
-  if long sessions with large previews show memory pressure.
+  set stays in memory until another stage is registered or it is explicitly discarded. Expiry cleanup now holds the same
+  gate as claims, and it leaves an active commit alone. Cap or purge committed stages on a timer if long sessions with large
+  previews show memory pressure.
 - Review pass (Task 1): the converted stores take an optional `AmbientDbScope?` constructor parameter. DI always
   injects the shared singleton, but a future manual construction that omits the argument silently gets an isolated
   scope (a second connection inside a unit). Consider making the argument required, or asserting

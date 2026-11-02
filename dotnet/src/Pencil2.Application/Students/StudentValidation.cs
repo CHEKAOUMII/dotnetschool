@@ -12,7 +12,7 @@ public static partial class StudentValidation
     public const int DefaultPageSize = 20;
     public const int MaxPageSize = 500;
 
-    [GeneratedRegex(@"^\d{4}/\d{4}$")]
+    [GeneratedRegex(@"^[0-9]{4}/[0-9]{4}$")]
     private static partial Regex SchoolYearRegex();
 
     [GeneratedRegex(@"^(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{4})$")]

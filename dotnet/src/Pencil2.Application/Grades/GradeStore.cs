@@ -230,11 +230,17 @@ public sealed class GradeService
             return;
         }
 
-        _guard.Require(AcademicWriteIntent.ForGrade(
+        string cycle = _guard.Require(AcademicWriteIntent.ForGrade(
             record.SchoolYear,
             section: record.Section,
             subjectCode: record.Subject,
             termCode: record.Semester));
+
+        if (!string.IsNullOrWhiteSpace(record.CycleCode)
+            && !string.Equals(record.CycleCode.Trim(), cycle, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new AuthorizationException(AuthorizationErrorCodes.Forbidden, string.Empty);
+        }
 
         await _store.DeleteAsync(id, ActorId(_actor.Current), reason, ct).ConfigureAwait(false);
     }

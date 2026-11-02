@@ -154,4 +154,37 @@ public sealed class CompositionTests
         Assert.Equal("MODULE_NOT_AVAILABLE", ex.Code);
         Assert.Equal("ITestPort", ex.Port);
     }
+    [Fact]
+    public void AppHostFactoryBindsBackupKeepDaysAndKeepPreMigration()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "pencil2-cfg-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            using IHost host = AppHostFactory.Create(
+            [
+                $"--DbPath={Path.Combine(dir, "pencil2.db")}",
+                "--Encryption:Enabled=false",
+                "--Backup:Keep=7",
+                "--Backup:KeepDays=21",
+                "--Backup:KeepPreMigration=5",
+            ]);
+
+            var backupService = host.Services.GetRequiredService<Pencil2.Infrastructure.Backup.EncryptedBackupService>();
+            Assert.Equal(7, backupService.Options.KeepCount);
+            Assert.Equal(21, backupService.Options.KeepDailyDays);
+            Assert.Equal(5, backupService.Options.KeepPreMigration);
+        }
+        finally
+        {
+            TestDb.ClearPoolsIn(dir);
+            try
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
 }

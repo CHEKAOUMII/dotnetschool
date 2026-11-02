@@ -73,7 +73,14 @@ public partial class Pencil2DbContext : DbContext
     /// UTC "now" from the same clock that stamps created_at/updated_at, so rows
     /// written alongside an auditable entity (e.g. rule_change_log) share its time source.
     /// </summary>
-    public DateTime UtcNow => _clock.GetUtcNow().UtcDateTime;
+    public DateTime UtcNow
+    {
+        get
+        {
+            DateTime raw = _clock.GetUtcNow().UtcDateTime;
+            return new DateTime(raw.Ticks - (raw.Ticks % TimeSpan.TicksPerMillisecond), DateTimeKind.Utc);
+        }
+    }
 
     private void StampTimestamps()
     {

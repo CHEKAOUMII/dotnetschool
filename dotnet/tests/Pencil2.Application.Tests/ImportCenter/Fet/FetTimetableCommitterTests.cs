@@ -218,7 +218,7 @@ public sealed class FetTimetableCommitterTests
             timetableStore.Documents[(Year, CycleCodes.Qualifiant)].CycleCode);
         using JsonDocument document = JsonDocument.Parse(timetableStore.SavedJson!);
         JsonElement root = document.RootElement;
-        Assert.Equal(2, root.GetProperty("version").GetInt32());
+        Assert.Equal(3, root.GetProperty("version").GetInt32());
         Assert.Equal(1, root.GetProperty("teachers").GetArrayLength());
 
         JsonElement teacher = root.GetProperty("teachers")[0];
@@ -230,8 +230,13 @@ public sealed class FetTimetableCommitterTests
         JsonElement timetable = root.GetProperty("timetables").GetProperty("tafwij:Z 012345");
         JsonElement day = timetable.GetProperty("الاثنين");
         Assert.Equal("الرياضيات", day.GetProperty("morning").GetProperty("H1").GetProperty("subject").GetString());
+        Assert.Equal("MATH", day.GetProperty("morning").GetProperty("H1").GetProperty("subjectCode").GetString());
         Assert.Equal("الفيزياء", day.GetProperty("afternoon").GetProperty("H1").GetProperty("subject").GetString());
+        Assert.Equal("PHYSICS_CHEMISTRY", day.GetProperty("afternoon").GetProperty("H1").GetProperty("subjectCode").GetString());
+        Assert.True(root.TryGetProperty("subjectMetaBySource", out JsonElement subjectMeta));
+        Assert.Equal("MATH", subjectMeta.GetProperty("الرياضيات").GetProperty("subjectCode").GetString());
         Assert.Empty(root.GetProperty("unresolvedTeacherKeys").EnumerateArray());
+        Assert.Empty(root.GetProperty("unresolvedSubjectSources").EnumerateArray());
         Assert.Equal("TC1", Assert.Single(root.GetProperty("classes").EnumerateArray()).GetString());
 
         JsonElement source = root.GetProperty("source");

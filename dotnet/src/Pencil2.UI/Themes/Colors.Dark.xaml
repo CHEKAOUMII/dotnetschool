@@ -15,6 +15,8 @@
 
   <!-- Text -->
   <SolidColorBrush x:Key="Pencil.TextMain" Color="#E2E8F0" />
+  <SolidColorBrush x:Key="Pencil.Print.Text" Color="#30323A" />
+  <SolidColorBrush x:Key="Pencil.Print.Heading" Color="#F3F1EC" />
   <SolidColorBrush x:Key="Pencil.TextMuted" Color="#94A3B8" />
   <SolidColorBrush x:Key="Pencil.TextLight" Color="#8FA0B8" />
 
@@ -48,4 +50,15 @@
   <SolidColorBrush x:Key="Pencil.Export" Color="#55B981" />
   <SolidColorBrush x:Key="Pencil.FocusRing" Color="#2E9AAACA" />
   <SolidColorBrush x:Key="Pencil.Overlay" Color="#99000000" />
+  <!-- Student profile panel tones. -->
+  <SolidColorBrush x:Key="Pencil.Panel.Blue" Color="#83B7E6" />
+  <SolidColorBrush x:Key="Pencil.Panel.BlueSoft" Color="#283C50" />
+  <SolidColorBrush x:Key="Pencil.Panel.Teal" Color="#76C8BD" />
+  <SolidColorBrush x:Key="Pencil.Panel.TealSoft" Color="#253F42" />
+  <SolidColorBrush x:Key="Pencil.Panel.Amber" Color="#E2B66A" />
+  <SolidColorBrush x:Key="Pencil.Panel.AmberSoft" Color="#42392C" />
+  <SolidColorBrush x:Key="Pencil.Panel.Green" Color="#84C99A" />
+  <SolidColorBrush x:Key="Pencil.Panel.GreenSoft" Color="#293E38" />
+  <SolidColorBrush x:Key="Pencil.Panel.Purple" Color="#C1A3E3" />
+  <SolidColorBrush x:Key="Pencil.Panel.PurpleSoft" Color="#382F48" />
 </ResourceDictionary>

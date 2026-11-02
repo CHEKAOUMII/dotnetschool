@@ -181,6 +181,72 @@ public sealed class AbsenceServiceAtomicityTests
         Assert.Equal("Q", saved.CycleCode);
     }
 
+    [Fact]
+    public async Task DailySaveAndMonthlyImportConcurrentOverlapSerializesCleanly()
+    {
+        await using TestDatabase db = await TestDatabase.CreateAsync();
+        EfStudentRepository students = new(db.Factory, ambient: db.Scope);
+        EfAbsenceRepository repo = new(db.Factory, db.Scope);
+        await students.InsertAsync(NewStudent("ST-1"));
+
+        DateOnly absenceDate = new(2025, 10, 7);
+        AbsenceDay dayRow = new()
+        {
+            StudentCode = "ST-1",
+            AbsenceDate = absenceDate,
+            SchoolYear = Year,
+            CycleCode = CycleCode,
+            AbsenceType = AbsenceType.Unjustified,
+            Hours = 2,
+            IsFullDay = false,
+            Slots = "1",
+        };
+
+        MonthlyAbsenceWrite monthlyWrite = new(
+            "ST-1",
+            "10",
+            AbsenceType.Unjustified,
+            Days: 1,
+            Hours: 6,
+            IsCleared: false);
+
+        Task<int> dailyTask = Task.Run(async () =>
+        {
+            EfUnitOfWork localUnit = new(db.Scope);
+            EfAbsenceRepository localRepo = new(db.Factory, db.Scope);
+            AbsenceService localService = new(
+                localRepo,
+                new EfAbsenceStudentResolver(db.Factory, db.Scope),
+                localUnit,
+                new StubActorProvider(new ActorContext(
+                    1, CycleCode, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin })));
+            return await localService.RecordDailySaveAsync(Year, "S1", absenceDate, [dayRow], []);
+        });
+
+        Task<MonthlyAbsenceImportResult> monthlyTask = Task.Run(async () =>
+        {
+            EfUnitOfWork localUnit = new(db.Scope);
+            EfAbsenceRepository localRepo = new(db.Factory, db.Scope);
+            AbsenceService localService = new(
+                localRepo,
+                new EfAbsenceStudentResolver(db.Factory, db.Scope),
+                localUnit,
+                new StubActorProvider(new ActorContext(
+                    1, CycleCode, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin })));
+            return await localService.ImportMonthlyAsync(Year, [monthlyWrite]);
+        });
+
+        await Task.WhenAll(dailyTask, monthlyTask);
+
+        IReadOnlyList<AbsenceDay> savedDays = await repo.GetDaysByStudentCodesAsync(["ST-1"], Year, CycleCode);
+        Assert.Single(savedDays);
+        Assert.Equal(2.0, savedDays[0].Hours);
+
+        IReadOnlyList<AbsenceDto> savedTotals = await repo.GetByStudentCodesAsync(["ST-1"], Year, CycleCode);
+        AbsenceDto monthlyTotal = Assert.Single(savedTotals);
+        Assert.True(monthlyTotal.Hours is 6.0 or 8.0, $"Expected 6.0 or 8.0 but got {monthlyTotal.Hours}");
+    }
+
     private static AbsenceService CreateService(
         TestDatabase db, IAbsenceRepository repo) =>
         new(

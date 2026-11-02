@@ -202,6 +202,31 @@ public sealed class UserAdminPasswordResetTests
     }
 
     [Fact]
+    public async Task AdminResetReportsPromotionFailure()
+    {
+        FakeStore store = new();
+        FakeKeySlot slot = new(store) { Owner = 7, FailPromote = true };
+        Exception? reportedEx = null;
+        long reportedUserId = 0;
+        Action<Exception, long> reporter = (ex, uid) =>
+        {
+            reportedEx = ex;
+            reportedUserId = uid;
+        };
+
+        UserAdminService service = new(
+            store, new StubActorProvider(Admin), slot, new StubHasher(), new RecordingUnit(store),
+            reportPromotionFailure: reporter);
+
+        PasswordResetResult result = await service.ResetPasswordAsync(7, "New-passw0rd!");
+
+        Assert.False(result.KeySlotRewrapped);
+        Assert.NotNull(reportedEx);
+        Assert.Equal("simulated promotion failure", reportedEx.Message);
+        Assert.Equal(7L, reportedUserId);
+    }
+
+    [Fact]
     public async Task ResetWorksWithoutAKeySlotPort()
     {
         FakeStore store = new();

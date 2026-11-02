@@ -93,34 +93,45 @@ public sealed class StaffRecordsServiceClosedYearTests
     }
 
     [Fact]
-    public void DeleteAbsenceRefusesClosedYearWhenYearProvided()
+    public async Task DeleteAbsenceRefusesClosedYearWhenYearProvided()
     {
         var (service, repo) = CreateService();
 
-        BusinessRuleException ex = Assert.Throws<BusinessRuleException>(() =>
-            service.DeleteAbsence(1, ClosedYear));
+        BusinessRuleException ex = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            service.DeleteAbsenceAsync(1, ClosedYear));
         Assert.Equal(AcademicWriteGuardErrorCodes.YearClosed, ex.Code);
         Assert.Empty(repo.Deleted);
 
-        service.DeleteAbsence(1, ActiveYear);
+        await service.DeleteAbsenceAsync(1, ActiveYear);
         Assert.Single(repo.Deleted);
         Assert.Equal(1, repo.Deleted[0]);
     }
 
     [Fact]
-    public void DeleteAbsenceRefusesClosedYearFromActiveContext()
+    public async Task DeleteAbsenceRefusesClosedYearFromActiveContext()
     {
         var (closedService, closedRepo) = CreateService(activeContextYear: ClosedYear);
 
-        BusinessRuleException ex = Assert.Throws<BusinessRuleException>(() =>
-            closedService.DeleteAbsence(1));
+        BusinessRuleException ex = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            closedService.DeleteAbsenceAsync(1));
         Assert.Equal(AcademicWriteGuardErrorCodes.YearClosed, ex.Code);
         Assert.Empty(closedRepo.Deleted);
 
         var (activeService, activeRepo) = CreateService(activeContextYear: ActiveYear);
-        activeService.DeleteAbsence(2);
+        await activeService.DeleteAbsenceAsync(2);
         Assert.Single(activeRepo.Deleted);
         Assert.Equal(2, activeRepo.Deleted[0]);
+    }
+
+    [Fact]
+    public async Task DeleteAbsenceAsyncAwaitsSchoolYearProviderWhenYearOmitted()
+    {
+        var (service, repo) = CreateService(activeContextYear: ActiveYear);
+
+        await service.DeleteAbsenceAsync(5);
+
+        Assert.Single(repo.Deleted);
+        Assert.Equal(5, repo.Deleted[0]);
     }
 
     [Fact]

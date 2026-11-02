@@ -193,4 +193,60 @@ public sealed class SchoolIdentityViewModelTests
         Assert.Equal("أكدال", store.Current.Commune);
         Assert.Equal("تذييل", store.Current.FooterText);
     }
+
+    [Theory]
+    [InlineData("2025/26")]
+    [InlineData("٢٠٢٥/٢٠٢٦")]
+    [InlineData("2025-2026")]
+    [InlineData("invalid")]
+    [InlineData("")]
+    public async Task SavingWithInvalidSchoolYearSetsSchoolYearErrorAndDoesNotSave(string invalidYear)
+    {
+        FakeSchoolIdentityStore store = new()
+        {
+            Current = SchoolIdentity.Defaults with { SchoolYear = "2024/2025" }
+        };
+        FakeActorProvider actor = new(new ActorContext(1, "college", new HashSet<string> { "admin" }));
+        FakeUserPrompts prompts = new();
+        TrackingSchoolYearProvider yearProvider = new();
+
+        SchoolIdentityViewModel vm = new(store, actor, prompts, new RecordingErrorSink(), yearProvider);
+        await vm.LoadAsync();
+
+        vm.SchoolYear = invalidYear;
+        await vm.SaveAsync();
+
+        Assert.NotNull(vm.SchoolYearError);
+        Assert.Equal("2024/2025", store.Current.SchoolYear);
+        Assert.Equal("2024/2025", yearProvider.ActiveYear);
+    }
+
+    [Fact]
+    public async Task SavingWithValidSchoolYearClearsSchoolYearErrorAndPersists()
+    {
+        FakeSchoolIdentityStore store = new()
+        {
+            Current = SchoolIdentity.Defaults with { SchoolYear = "2024/2025" }
+        };
+        FakeActorProvider actor = new(new ActorContext(1, "college", new HashSet<string> { "admin" }));
+        FakeUserPrompts prompts = new();
+        TrackingSchoolYearProvider yearProvider = new();
+
+        SchoolIdentityViewModel vm = new(store, actor, prompts, new RecordingErrorSink(), yearProvider);
+        await vm.LoadAsync();
+
+        // First trigger an error
+        vm.SchoolYear = "2025/26";
+        await vm.SaveAsync();
+        Assert.NotNull(vm.SchoolYearError);
+
+        // Now fix it
+        vm.SchoolYear = "2025/2026";
+        Assert.Null(vm.SchoolYearError);
+        await vm.SaveAsync();
+
+        Assert.Null(vm.SchoolYearError);
+        Assert.Equal("2025/2026", store.Current.SchoolYear);
+        Assert.Equal("2025/2026", yearProvider.ActiveYear);
+    }
 }

@@ -75,6 +75,7 @@ public static class Pencil2ServiceCollectionExtensions
         services.AddTransient<IGradeImportStore, Pencil2.Infrastructure.Repositories.EfGradeImportStore>();
         services.AddTransient<ITeacherImportStore, Pencil2.Infrastructure.Repositories.EfTeacherImportStore>();
         services.AddTransient<ITimetableDataStore, Pencil2.Infrastructure.Repositories.EfTimetableDataStore>();
+        services.AddTransient<Pencil2.Application.ImportCenter.Fet.ISubjectAliasStore, Pencil2.Infrastructure.Repositories.EfSubjectAliasStore>();
         services.AddTransient<IUnresolvedReferenceSink, EfUnresolvedReferenceStore>();
         services.AddTransient<IAliasWriter, EfAliasWriter>();
         services.AddTransient<IUnresolvedEntityWriter, EfUnresolvedEntityWriter>();
@@ -82,6 +83,7 @@ public static class Pencil2ServiceCollectionExtensions
         services.AddTransient<ICorrespondenceRepository, EfCorrespondenceRepository>();
         services.AddTransient<EfAbsenceStudentResolver>();
         services.AddTransient<IAbsenceStudentResolver>(sp => sp.GetRequiredService<EfAbsenceStudentResolver>());
+        services.AddTransient<Pencil2.Application.Profile.IProfileRepository, EfProfileRepository>();
         services.AddTransient<ISettingsStore, EfSettingsStore>();
         services.AddTransient<ISchoolIdentityStore, EfSchoolIdentityStore>();
         services.AddTransient<ISchoolYearCalendarRepository, EfSchoolYearCalendarRepository>();
@@ -106,6 +108,7 @@ public static class Pencil2ServiceCollectionExtensions
             sp.GetRequiredService<IUnresolvedReferenceSink>(),
             sp.GetRequiredService<IAliasWriter>(),
             sp.GetRequiredService<IUnitOfWork>(),
+            sp.GetRequiredService<Pencil2.Application.Auth.IActorProvider>(),
             reResolve: null,
             clock: sp.GetService<TimeProvider>(),
             entityWriter: sp.GetRequiredService<IUnresolvedEntityWriter>()));

@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
+using Pencil2.Domain.Common;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Students;
 using Pencil2.Infrastructure.Data;
@@ -276,6 +277,7 @@ public sealed class EfStudentRepository : IStudentRepository
             if (existing == null)
             {
                 item.CycleCode = cycleCode;
+                item.RegistrationType = string.IsNullOrWhiteSpace(item.RegistrationType) ? "new" : item.RegistrationType.Trim();
                 StampNormalizedName(item);
                 context.Students.Add(item);
                 existingByKey[(item.Code, item.SchoolYear)] = item;
@@ -311,7 +313,15 @@ public sealed class EfStudentRepository : IStudentRepository
                     existing.Status = status;
                 }
 
-                existing.RegistrationType = item.RegistrationType;
+                if (!string.IsNullOrWhiteSpace(item.RegistrationType))
+                {
+                    existing.RegistrationType = item.RegistrationType.Trim();
+                }
+                else if (string.IsNullOrWhiteSpace(existing.RegistrationType))
+                {
+                    existing.RegistrationType = "new";
+                }
+
                 applied++;
             }
         }
@@ -428,8 +438,14 @@ public sealed class EfStudentRepository : IStudentRepository
         return match.LevelCode;
     }
 
+    public Task<int> UpdateFieldsAsync(
+        long id, string cycleCode, IReadOnlyDictionary<string, object?> fields,
+        CancellationToken ct = default) =>
+        UpdateFieldsAsync(id, cycleCode, fields, null, ct);
+
     public async Task<int> UpdateFieldsAsync(
         long id, string cycleCode, IReadOnlyDictionary<string, object?> fields,
+        DateTime? expectedUpdatedAt,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(fields);
@@ -455,8 +471,30 @@ public sealed class EfStudentRepository : IStudentRepository
         // UPDATE hits the FK, otherwise SaveChanges throws DbUpdateException.
         await EnsureSectionsAsync(context, [student], cycleCode, ct).ConfigureAwait(false);
 
-        await context.SaveChangesAsync(ct).ConfigureAwait(false);
-        return 1;
+        if (expectedUpdatedAt.HasValue)
+        {
+            context.Entry(student).Property(s => s.UpdatedAt).OriginalValue = expectedUpdatedAt.Value;
+        }
+
+        try
+        {
+            await context.SaveChangesAsync(ct).ConfigureAwait(false);
+            return 1;
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            throw new BusinessRuleException("تم تعديل بيانات التلميذ في جلسة أخرى", "CONCURRENT_CHANGE", ex);
+        }
+    }
+
+    public async Task<IReadOnlyList<Student>> ListEnrollmentsByCodeAsync(
+        string code, string cycleCode, CancellationToken ct = default)
+    {
+        using DbContextLease lease = _db.Lease();
+        return await lease.Context.Students.AsNoTracking()
+            .Where(student => student.Code == code && student.CycleCode == cycleCode)
+            .OrderByDescending(student => student.SchoolYear)
+            .ToListAsync(ct).ConfigureAwait(false);
     }
 
     public async Task<int> SoftDeleteByIdAsync(long id, string cycleCode, CancellationToken ct = default)
@@ -513,6 +551,10 @@ public sealed class EfStudentRepository : IStudentRepository
         List<Domain.Absences.CorrespondenceLetter> letters = await context.CorrespondenceLetters
             .Where(l => years.Contains(l.SchoolYear) && l.StudentCode != null && codes.Contains(l.StudentCode))
             .ToListAsync(ct).ConfigureAwait(false);
+        var profiles = await context.StudentProfileData.Where(x => ids.Contains(x.StudentId)).ToListAsync(ct).ConfigureAwait(false);
+        var snapshots = await context.StudentRiskSnapshots.Where(x => ids.Contains(x.StudentId)).ToListAsync(ct).ConfigureAwait(false);
+        context.StudentProfileData.RemoveRange(profiles);
+        context.StudentRiskSnapshots.RemoveRange(snapshots);
         context.StudentFiles.RemoveRange(files);
         context.StudentMovements.RemoveRange(movements);
         context.Absences.RemoveRange(absences);

@@ -140,8 +140,12 @@ public sealed class StudentCommandService : IStudentYearClear
     /// students:update — only UpdatableFields present in <paramref name="fields"/>
     /// are written; cycle_code is always ignored (PQ-2); school_year re-validated.
     /// </summary>
+    public Task<(bool Success, string? Error, int Updated)> UpdateAsync(
+        long id, IReadOnlyDictionary<string, object?> fields, CancellationToken ct) =>
+        UpdateAsync(id, fields, null, ct);
+
     public async Task<(bool Success, string? Error, int Updated)> UpdateAsync(
-        long id, IReadOnlyDictionary<string, object?> fields, CancellationToken ct = default)
+        long id, IReadOnlyDictionary<string, object?> fields, DateTime? expectedUpdatedAt = null, CancellationToken ct = default)
     {
         ActorContext actor = _actor.Current;
         AccessPolicy.Require(actor, Capability.StudentsWrite);
@@ -175,12 +179,17 @@ public sealed class StudentCommandService : IStudentYearClear
             _guard.Require(AcademicWriteIntent.ForYear(Capability.StudentsWrite, newYear));
         }
 
-        if (updates.TryGetValue("status", out object? status) && status is string s && s.Trim().Length > 0)
+        if (updates.TryGetValue("status", out object? status))
         {
+            if (status is not string s || !StudentStatusCodes.IsValid(s))
+            {
+                return (false, "INVALID_STATUS", 0);
+            }
+
             updates["status"] = StudentStatusCodes.ToCode(StudentStatusCodes.Parse(s));
         }
 
-        int updated = await _repo.UpdateFieldsAsync(id, cycle, updates, ct);
+        int updated = await _repo.UpdateFieldsAsync(id, cycle, updates, expectedUpdatedAt, ct);
         return (true, null, updated);
     }
 

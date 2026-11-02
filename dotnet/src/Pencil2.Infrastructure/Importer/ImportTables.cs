@@ -116,6 +116,7 @@ public static class ImportTables
         {
             ["institution_cycles"] = "cycles",
             ["system_tags_v3"] = "system_tags",
+            ["student_profile_data_v2"] = "student_profile_data",
         };
 
     /// <summary>Source-to-target column renames, keyed by (source table, source column).</summary>

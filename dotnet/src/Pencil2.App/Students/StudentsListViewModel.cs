@@ -40,6 +40,7 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
     private readonly IStudentListPrintService _printer;
     private readonly INavigationService? _navigation;
     private readonly ISchoolYearProvider? _yearProvider;
+    private readonly TimeProvider _clock;
     private readonly Debouncer _searchDebouncer;
 
     /// <summary>Task 22: the pending debounce run, so tests await it instead of sleeping.</summary>
@@ -85,6 +86,7 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
         _printer = printer;
         _navigation = navigation;
         _yearProvider = yearProvider;
+        _clock = timeProvider ?? TimeProvider.System;
         _searchDebouncer = new Debouncer(TimeSpan.FromMilliseconds(SearchDebounceMs), errors.Report, timeProvider);
 
         _loadCommand = GuardedCommand(ct => LoadAsync(ct));
@@ -518,7 +520,7 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
         {
             string classLabel = SelectedClass.Length > 0 ? SelectedClass : "كل الأقسام";
             await _printer.PrintAsync(
-                new StudentListPrintRequest(_filtered, classLabel, SchoolYear, DateTime.Now), ct).ConfigureAwait(true);
+                new StudentListPrintRequest(_filtered, classLabel, SchoolYear, _clock.GetLocalNow().DateTime), ct).ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -540,27 +542,17 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
             return;
         }
 
-        bool navigated = await _navigation.NavigateAsync("student-profile-prototype", ct).ConfigureAwait(true);
+        if (!await _navigation.CanLeaveAsync(ct).ConfigureAwait(true))
+        {
+            return;
+        }
+        bool navigated = await _navigation.NavigateAsync("student-profile-prototype", new Pencil2.App.StudentProfile.StudentProfileRequest(code), ct).ConfigureAwait(true);
         if (!navigated)
         {
             _prompts.Toast("تعذر فتح الملف الكامل", isError: true);
             return;
         }
 
-        if (_navigation.CurrentViewModel is Pencil2.App.StudentProfile.StudentProfileViewModel profile)
-        {
-            profile.StudentCode = code;
-            profile.SchoolYear = SchoolYear;
-            profile.CycleCode = _actor.Current.CycleCode;
-            try
-            {
-                await profile.LoadAsync(ct).ConfigureAwait(true);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                ReportError(ex);
-            }
-        }
     }
 
     public async Task OpenImportCenterAsync(CancellationToken ct = default)

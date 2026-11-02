@@ -9,4 +9,7 @@
     <EmbeddedResource Include="ImportCenter\massar-templates.json" />
     <EmbeddedResource Include="ImportCenter\NotesCc\massar-subject-codes.json" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Pencil2.Application.Tests" />
+  </ItemGroup>
 </Project>

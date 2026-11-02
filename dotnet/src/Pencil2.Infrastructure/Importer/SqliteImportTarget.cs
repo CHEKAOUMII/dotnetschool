@@ -63,6 +63,9 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
     private Dictionary<string, string> _sourceByTarget = new(StringComparer.Ordinal);
     private List<string> _pkColumns = [];
     private string _targetTable = string.Empty;
+    private DbCommand? _studentCycleLookupCommand;
+    private readonly Dictionary<(string Code, string Year), string?> _studentCycleCache = new();
+    private readonly Dictionary<IReadOnlyDictionary<string, object?>, string> _resolvedRowCycles = new(ReferenceEqualityComparer.Instance);
     // LOOKUP-COERCION-2B-START (step 2b owns this field + property + the WriteBatch
     // guard below: lookup-bound NULLs quarantine, never neutrally coerce)
     private readonly Dictionary<string, long> _lookupQuarantinedRows = new(StringComparer.Ordinal);
@@ -200,6 +203,11 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
             return new ImportBatchResult(0, []);
         }
 
+        if (table is "student_profile_data" or "student_profile_data_v2" or "student_risk_snapshot")
+        {
+            return await WriteProfileBatchAsync(table, rows, ct).ConfigureAwait(false);
+        }
+
         DbCommand upsert = _upsertCommand
             ?? throw new InvalidOperationException($"No writable columns for target table '{_targetTable}'.");
         List<string> cols = _writeColumns;
@@ -208,6 +216,33 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
         long written = 0;
         foreach (IReadOnlyDictionary<string, object?> row in rows)
         {
+            if (string.Equals(_targetTable, "absences", StringComparison.Ordinal))
+            {
+                string cycleCol = _sourceByTarget.GetValueOrDefault("cycle_code", "cycle_code");
+                object? cycleVal = row.TryGetValue(cycleCol, out object? cv) ? cv : null;
+                string? cycleStr = Convert.ToString(cycleVal, CultureInfo.InvariantCulture)?.Trim();
+                if (string.IsNullOrEmpty(cycleStr))
+                {
+                    string studentCodeCol = _sourceByTarget.GetValueOrDefault("student_code", "student_code");
+                    string yearCol = _sourceByTarget.GetValueOrDefault("school_year", "school_year");
+                    string code = Convert.ToString(row.GetValueOrDefault(studentCodeCol), CultureInfo.InvariantCulture)?.Trim() ?? string.Empty;
+                    string year = Convert.ToString(row.GetValueOrDefault(yearCol), CultureInfo.InvariantCulture)?.Trim() ?? string.Empty;
+
+                    string? resolved = await LookupStudentCycleAsync(code, year, ct).ConfigureAwait(false);
+                    if (resolved is null)
+                    {
+                        rejects.Add(new ImportReject(
+                            table,
+                            "CYCLE_UNRESOLVED: student enrollment missing for absence row",
+                            LegacyKey(row),
+                            "column=cycle_code"));
+                        continue;
+                    }
+
+                    _resolvedRowCycles[row] = resolved;
+                }
+            }
+
             // LOOKUP-COERCION-2B-START (step 2b owns this block)
             string? quarantineColumn = LookupResolve.LookupImportProvenance.FindQuarantineColumn(
                 table, cols, row, _notNullColumns, _sourceByTarget);
@@ -278,9 +313,85 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
             }
         }
 
+        _resolvedRowCycles.Clear();
         _importedRows += written;
         _rejectedRows += rejects.Count;
         return new ImportBatchResult(written, rejects) { RecoveredRowKeys = recoveredKeys };
+    }
+
+    private async Task<ImportBatchResult> WriteProfileBatchAsync(
+        string table, IReadOnlyList<IReadOnlyDictionary<string, object?>> rows, CancellationToken ct)
+    {
+        bool snapshot = table == "student_risk_snapshot";
+        await using DbCommand command = _db!.Database.GetDbConnection().CreateCommand();
+        command.Transaction = _tx!.GetDbTransaction();
+        command.CommandText = snapshot
+            ? """
+              INSERT INTO student_risk_snapshot (student_id, student_code, school_year, risk_score, risk_level, updated_by, created_at, updated_at)
+              SELECT id, code, school_year, $score, $level, $user, $time, $time FROM students
+              WHERE code = $code AND school_year = $year AND deleted_at IS NULL
+              ON CONFLICT (student_code, school_year) WHERE deleted_at IS NULL DO UPDATE SET
+                risk_score = excluded.risk_score, risk_level = excluded.risk_level,
+                updated_by = excluded.updated_by, updated_at = excluded.updated_at
+              WHERE student_risk_snapshot.student_id = excluded.student_id;
+              """
+            : """
+              INSERT INTO student_profile_data (student_id, student_code, school_year, cycle_code, tab_key, data_json, updated_by, created_at, updated_at)
+              SELECT id, code, school_year, cycle_code, $tab, $data, $user, $time, $time FROM students
+              WHERE code = $code AND school_year = $year AND deleted_at IS NULL
+                AND ($cycle IS NULL OR cycle_code = $cycle)
+              ON CONFLICT (student_code, tab_key, school_year) WHERE deleted_at IS NULL DO UPDATE SET
+                data_json = excluded.data_json, updated_by = excluded.updated_by, updated_at = excluded.updated_at
+              WHERE student_profile_data.student_id = excluded.student_id AND student_profile_data.cycle_code = excluded.cycle_code;
+              """;
+        string[] names = snapshot ? ["$code", "$year", "$score", "$level", "$user", "$time"]
+            : ["$code", "$year", "$cycle", "$tab", "$data", "$user", "$time"];
+        foreach (string name in names)
+        {
+            DbParameter parameter = command.CreateParameter();
+            parameter.ParameterName = name;
+            command.Parameters.Add(parameter);
+        }
+        var rejects = new List<ImportReject>();
+        long written = 0;
+        foreach (var row in rows)
+        {
+            void Set(string name, object? value) => command.Parameters[name].Value = value ?? DBNull.Value;
+            Set("$code", row.GetValueOrDefault("student_code"));
+            Set("$year", row.GetValueOrDefault("school_year"));
+            Set("$user", row.GetValueOrDefault("updated_by"));
+            Set("$time", row.GetValueOrDefault("updated_at") ?? _importTime);
+            if (snapshot)
+            {
+                Set("$score", row.GetValueOrDefault("risk_score"));
+                Set("$level", row.GetValueOrDefault("risk_level"));
+            }
+            else
+            {
+                string? cycle = Convert.ToString(row.GetValueOrDefault("cycle_code"), CultureInfo.InvariantCulture);
+                Set("$cycle", string.IsNullOrWhiteSpace(cycle) ? null : ImportTables.MapLegacyCycleCode(cycle));
+                Set("$tab", row.GetValueOrDefault("tab_key"));
+                Set("$data", row.GetValueOrDefault("data_json") ?? "{}");
+            }
+            try
+            {
+                if (await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false) == 0)
+                {
+                    rejects.Add(new ImportReject(table, "student enrollment missing or cycle mismatch", LegacyKey(row), null));
+                }
+                else
+                {
+                    written++;
+                }
+            }
+            catch (SqliteException)
+            {
+                rejects.Add(new ImportReject(table, "target rejected profile row", LegacyKey(row), null));
+            }
+        }
+        _importedRows += written;
+        _rejectedRows += rejects.Count;
+        return new ImportBatchResult(written, rejects);
     }
 
     /// <summary>
@@ -387,6 +498,8 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
     {
         _upsertCommand?.Dispose();
         _upsertCommand = null;
+        _studentCycleLookupCommand?.Dispose();
+        _studentCycleLookupCommand = null;
         foreach (PreparedProbe probe in _probeCommands)
         {
             probe.Command.Dispose();
@@ -535,6 +648,49 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
         }
     }
 
+    private async Task<string?> LookupStudentCycleAsync(string code, string year, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(code) || string.IsNullOrEmpty(year))
+        {
+            return null;
+        }
+
+        var key = (code, year);
+        if (_studentCycleCache.TryGetValue(key, out string? cached))
+        {
+            return cached;
+        }
+
+        if (_studentCycleLookupCommand is null)
+        {
+            _studentCycleLookupCommand = _db!.Database.GetDbConnection().CreateCommand();
+            _studentCycleLookupCommand.Transaction = _tx!.GetDbTransaction();
+            _studentCycleLookupCommand.CommandText =
+                "SELECT cycle_code FROM students WHERE code = $code AND school_year = $year AND deleted_at IS NULL LIMIT 1";
+            DbParameter pCode = _studentCycleLookupCommand.CreateParameter();
+            pCode.ParameterName = "$code";
+            _studentCycleLookupCommand.Parameters.Add(pCode);
+            DbParameter pYear = _studentCycleLookupCommand.CreateParameter();
+            pYear.ParameterName = "$year";
+            _studentCycleLookupCommand.Parameters.Add(pYear);
+        }
+
+        _studentCycleLookupCommand.Parameters["$code"].Value = code;
+        _studentCycleLookupCommand.Parameters["$year"].Value = year;
+        object? scalar = await _studentCycleLookupCommand.ExecuteScalarAsync(ct).ConfigureAwait(false);
+        string? cycle = scalar is not null && scalar is not DBNull
+            ? Convert.ToString(scalar, CultureInfo.InvariantCulture)?.Trim()
+            : null;
+
+        if (string.IsNullOrEmpty(cycle))
+        {
+            cycle = null;
+        }
+
+        _studentCycleCache[key] = cycle;
+        return cycle;
+    }
+
     /// <summary>
     /// Timestamps: created_at falls back to the import time; updated_at to created_at
     /// (plan F10 backfill rule). Everything else is copied verbatim. Values are read
@@ -572,6 +728,20 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
             // empty cycle would silently hide the timetable from every reader.
             return ImportTables.MapLegacyCycleCode(
                 Convert.ToString(value, CultureInfo.InvariantCulture));
+        }
+
+        if (string.Equals(_targetTable, "absences", StringComparison.Ordinal)
+            && string.Equals(targetColumn, "cycle_code", StringComparison.Ordinal))
+        {
+            if (value is not null && value is string s && !string.IsNullOrWhiteSpace(s))
+            {
+                return value;
+            }
+
+            if (_resolvedRowCycles.TryGetValue(row, out string? resolved))
+            {
+                return resolved;
+            }
         }
 
         if (value is not null)

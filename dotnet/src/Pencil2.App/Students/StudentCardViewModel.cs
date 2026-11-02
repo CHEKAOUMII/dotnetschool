@@ -6,6 +6,8 @@
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Navigation;
+using Pencil2.App.StudentProfile;
 using Pencil2.Application.Students;
 
 namespace Pencil2.App.Students;
@@ -19,7 +21,7 @@ public sealed class StudentCardViewModel : PageViewModel
 
     public StudentCardViewModel(
         IStudentCardQuery cards, StudentQueryService students, IUserPrompts prompts,
-        ICommandErrorSink errors)
+        ICommandErrorSink errors, INavigationService? navigation = null)
         : base(errors)
     {
         _cards = cards;
@@ -32,14 +34,17 @@ public sealed class StudentCardViewModel : PageViewModel
             return Task.CompletedTask;
         });
         _openFullProfileCommand = GuardedCommand(
-            _ =>
+            async ct =>
             {
                 if (Card is not null)
                 {
+                    if (navigation is not null && (!await navigation.CanLeaveAsync(ct).ConfigureAwait(true)
+                        || !await navigation.NavigateAsync("student-profile-prototype", new StudentProfileRequest(Card.Student.Code), ct).ConfigureAwait(true)))
+                    {
+                        return;
+                    }
                     FullProfileRequested?.Invoke(Card.Student.Code);
                 }
-
-                return Task.CompletedTask;
             },
             () => Card is not null);
         OpenFullProfileCommand = _openFullProfileCommand;

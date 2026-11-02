@@ -11,6 +11,7 @@ using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
 using Pencil2.Infrastructure.Backup;
 using Pencil2.Infrastructure.Data;
+using Pencil2.Infrastructure.Data.Absences;
 using Pencil2.Infrastructure.Data.Grades;
 using Pencil2.Infrastructure.Data.Lookups;
 using Pencil2.Infrastructure.Data.StageRules;
@@ -125,6 +126,8 @@ public sealed class StartupCoordinator
     /// </summary>
     public async Task MigrateAsync(CancellationToken ct = default)
     {
+        // Task 4: sweep leftover restore staging before marking open
+        _backup.SweepStaleRestoreStaging();
         // D-RF8: the database is usable once migrations start; the pre-migration
         // backup takes the exclusive side of the lifecycle gate.
         _lifecycle.MarkOpen();
@@ -166,7 +169,7 @@ public sealed class StartupCoordinator
 
         try
         {
-            await _backup.CreateBackupAsync(ct).ConfigureAwait(false);
+            await _backup.CreateBackupAsync(BackupReason.PreMigration, ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -193,6 +196,7 @@ public sealed class StartupCoordinator
         await using Pencil2DbContext db = await _factory.CreateDbContextAsync().ConfigureAwait(false);
         await LookupSeeder.SeedAsync(db).ConfigureAwait(false);
         await BackfillGradeAssessmentsAsync(db).ConfigureAwait(false);
+        await BackfillAbsenceDaysAsync(db).ConfigureAwait(false);
 
         string? year;
         try
@@ -230,6 +234,26 @@ public sealed class StartupCoordinator
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Log.Warning(ex, "Grade assessment backfill failed");
+        }
+    }
+
+    /// <summary>
+    /// Backfills legacy dated absences into absence_days. Idempotent
+    /// and best-effort: a failure is logged and startup carries on (D-SF4).
+    /// </summary>
+    private static async Task BackfillAbsenceDaysAsync(Pencil2DbContext db)
+    {
+        try
+        {
+            int inserted = await AbsenceDayBackfill.RunAsync(db, CancellationToken.None).ConfigureAwait(false);
+            if (inserted > 0)
+            {
+                Log.Information("Absence days backfill: inserted {Inserted} daily rows", inserted);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.Warning(ex, "Absence days backfill failed");
         }
     }
 
@@ -444,7 +468,7 @@ public sealed class FirstRunSetupService : IFirstRunSetup
             // the already-held exclusive side inline. Do not Confirm if it fails.
             await _lifecycle.RunExclusiveAsync(async gate =>
             {
-                await _backup.CreateBackupAsync(gate).ConfigureAwait(false);
+                await _backup.CreateBackupAsync(BackupReason.KeyRotation, gate).ConfigureAwait(false);
 
                 byte[] rotatedDbKey = _keys.ConfirmRecoveryKey(dbKey);
                 try

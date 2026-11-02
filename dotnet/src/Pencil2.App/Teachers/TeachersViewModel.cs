@@ -35,6 +35,10 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
     private readonly ITeacherListPrintService? _printer;
     private readonly TimeProvider _clock;
     private readonly TeacherDetailViewModel? _detail;
+    private readonly TeacherEditorViewModel? _editor;
+    private IReadOnlyList<TeacherListItem> _resolveTeacherOptions = [];
+    private bool _isEditorOpen;
+    private string _schoolYear = string.Empty;
     private readonly AssignmentReviewService? _assignmentReview;
     private readonly Debouncer _detailDebouncer;
     private readonly Debouncer _searchDebouncer;
@@ -87,7 +91,8 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
         INavigationService? navigation = null,
         ITeacherListPrintService? printer = null,
         TeacherDetailViewModel? detail = null,
-        AssignmentReviewService? assignmentReview = null)
+        AssignmentReviewService? assignmentReview = null,
+        TeacherEditorViewModel? editor = null)
         : base(errors)
     {
         _teachers = teachers;
@@ -97,6 +102,15 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
         _navigation = navigation;
         _printer = printer;
         _detail = detail;
+        _editor = editor;
+        if (_detail is not null)
+        {
+            _detail.Deleted += OnDetailDeleted;
+            _detail.EditRequested += OnEditRequested;
+            _detail.PropertyChanged += OnDetailPropertyChanged;
+        }
+        if (_editor is not null) { _editor.Saved += OnEditorSaved; }
+        if (_schoolYears is not null) { _schoolYears.ActiveYearChanged += OnSchoolYearChanged; }
         _assignmentReview = assignmentReview;
         _clock = timeProvider ?? TimeProvider.System;
         _detailDebouncer = new Debouncer(TimeSpan.FromMilliseconds(50), errors.Report, timeProvider);
@@ -136,6 +150,9 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
             row => !IsBusy && CanReviewGrades && row is not null && SelectedResolveTeacher is not null);
         ResolveGradeCommand = _resolveGradeCommand;
         ClearFiltersCommand = GuardedSyncCommand(ClearFilters);
+        AddTeacherCommand = GuardedSyncCommand(() => { _editor?.BeginNew(SchoolYear); IsEditorOpen = _editor is not null; });
+        OpenRowCommand = GuardedSyncCommand<object?>(p => { if (p is TeacherGridRow row) { TriggerDetailLoad(row.Teacher.Id); } });
+        EditTeacherCommand = GuardedCommand<int>((id, ct) => OpenEditorAsync(id, ct));
     }
 
     public IRelayCommand OpenImportCommand { get; }
@@ -147,7 +164,7 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
     /// <summary>Managers can resolve unresolved grade-teacher identities.</summary>
     public bool CanReviewGrades => _assignmentReview?.CanReview == true;
 
-    public IReadOnlyList<TeacherListItem> ResolveTeacherOptions => _allItems;
+    public IReadOnlyList<TeacherListItem> ResolveTeacherOptions => _resolveTeacherOptions;
 
     public TeacherListItem? SelectedResolveTeacher
     {
@@ -174,7 +191,33 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
 
     internal Task DetailDebouncePending => _detailDebouncer.Pending;
 
-    public string SchoolYear { get; set; } = string.Empty;
+    public string SchoolYear { get => _schoolYear; set => SetProperty(ref _schoolYear, value); }
+    public TeacherEditorViewModel? Editor => _editor;
+    public bool IsEditorOpen { get => _isEditorOpen; set => SetProperty(ref _isEditorOpen, value); }
+    public ICommand AddTeacherCommand { get; }
+    public ICommand OpenRowCommand { get; }
+    public ICommand EditTeacherCommand { get; }
+
+    private async Task OpenEditorAsync(int id, CancellationToken ct)
+    {
+        if (_editor is not null && await _editor.BeginEditAsync(id, ct).ConfigureAwait(true))
+        {
+            _detail?.Close();
+            IsEditorOpen = true;
+        }
+    }
+    private void OnEditRequested(object? sender, int id) => EditTeacherCommand.Execute(id);
+    private void OnDetailPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(TeacherDetailViewModel.IsOpen) && _detail?.IsOpen == false)
+        {
+            _detailDebouncer.Cancel();
+            SelectedRow = null;
+        }
+    }
+    private void OnDetailDeleted(object? sender, int id) { SelectedRow = null; _refreshCommand.Execute(null); }
+    private void OnEditorSaved(object? sender, TeacherSavedEventArgs e) { IsEditorOpen = false; SelectedRow = null; _refreshCommand.Execute(null); }
+    private void OnSchoolYearChanged(string year) { SchoolYear = year; SelectedRow = null; _detail?.Close(); _refreshCommand.Execute(null); }
 
     private bool HasSelectionAndCycle() =>
         !IsBusy && SelectedTeacher is not null && !string.IsNullOrWhiteSpace(AffiliationCycleCode);
@@ -209,6 +252,14 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
     /// <summary>Cancels a pending debounced search. The shell disposes pages on navigation.</summary>
     public override void Dispose()
     {
+        if (_detail is not null)
+        {
+            _detail.Deleted -= OnDetailDeleted;
+            _detail.EditRequested -= OnEditRequested;
+            _detail.PropertyChanged -= OnDetailPropertyChanged;
+        }
+        if (_editor is not null) { _editor.Saved -= OnEditorSaved; }
+        if (_schoolYears is not null) { _schoolYears.ActiveYearChanged -= OnSchoolYearChanged; }
         _searchDebouncer.Dispose();
         _detailDebouncer.Dispose();
         base.Dispose();
@@ -322,10 +373,10 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
         {
             string year = SchoolYear;
             bool reviewOnly = _showReviewQueueOnly;
-            var items = await Task.Run(() => reviewOnly
-                ? _teachers.ReviewQueue(year, ct)
-                : _teachers.List(year, ct), ct).ConfigureAwait(true);
-            _allItems = items.ToList();
+            var items = await Task.Run(() => _teachers.List(year, ct), ct).ConfigureAwait(true);
+            _resolveTeacherOptions = items;
+            SelectedResolveTeacher = null;
+            _allItems = (reviewOnly ? items.Where(t => t.NeedsReview) : items).ToList();
             RebuildOptions();
             _stats = TeacherListPredicates.ComputeStats(_allItems);
             OnPropertyChanged(nameof(Stats));
@@ -352,7 +403,7 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
     /// <summary>H17: the page opened with an empty year and never loaded; seed it, then refresh.</summary>
     public async Task ActivateAsync(CancellationToken ct = default)
     {
-        if (_schoolYears is not null && string.IsNullOrWhiteSpace(SchoolYear))
+        if (_schoolYears is not null)
         {
             string? year = await _schoolYears.GetActiveAsync(ct).ConfigureAwait(true);
             if (!string.IsNullOrWhiteSpace(year))

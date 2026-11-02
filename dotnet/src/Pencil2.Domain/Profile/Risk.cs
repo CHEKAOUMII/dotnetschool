@@ -19,17 +19,18 @@ public static class RiskLevelLabels
     public static string Label(RiskLevel level) => Ar[(int)level];
 }
 
-/// <summary>Default configuration mirroring JS DEFAULT_CONFIG. All values overridable per call.</summary>
+/// <summary>Risk configuration; D-SP7 axis weights are proposed defaults pending owner confirmation.</summary>
 public sealed record RiskConfig
 {
     public static readonly RiskConfig Default = new();
 
     // Layer-2 axis weights; must sum to 1.
-    public double WeightA { get; init; } = 0.30;
-    public double WeightB { get; init; } = 0.30;
+    public double WeightA { get; init; } = 0.25;
+    public double WeightB { get; init; } = 0.25;
     public double WeightC { get; init; } = 0.15;
     public double WeightD { get; init; } = 0.15;
     public double WeightE { get; init; } = 0.10;
+    public double WeightF { get; init; } = 0.10;
 
     // Composite cut-offs: 0-30 normal, 31-60 risk, 61-100 critical.
     public double CompositeRiskFrom { get; init; } = 31;
@@ -93,6 +94,8 @@ public sealed record RiskHealthInputs
     public string? PsychReferral { get; init; }
 }
 
+public sealed record RiskGuidanceInputs(bool Applicable, double? AlignmentScore, string? Stream);
+
 /// <summary>Inputs to <c>computeStudentRisk</c>. Mirrors the JS inputs object.</summary>
 public sealed record RiskInputs
 {
@@ -105,6 +108,7 @@ public sealed record RiskInputs
     public RiskSocialInputs Social { get; init; } = new();
     public RiskEconomicInputs Economic { get; init; } = new();
     public RiskHealthInputs Health { get; init; } = new();
+    public RiskGuidanceInputs Guidance { get; init; } = new(false, null, null);
 }
 
 public sealed record RiskCriterion(string Key, string Label, RiskLevel? Level, string Detail);
@@ -121,7 +125,8 @@ public sealed record RiskLayer2(
     RiskAxisScore B,
     RiskAxisScore C,
     RiskAxisScore D,
-    RiskAxisScore E);
+    RiskAxisScore E,
+    RiskAxisScore F);
 
 public sealed record RiskFinal(RiskLevel Level, string Label, double Score);
 

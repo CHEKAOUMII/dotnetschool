@@ -1,0 +1,1019 @@
+using System.Globalization;
+using Microsoft.EntityFrameworkCore;
+using Pencil2.Application.Auth;
+using Pencil2.Application.Students;
+using Pencil2.Domain.Lookups;
+using Pencil2.Domain.Students;
+using Pencil2.Infrastructure.Data;
+using Pencil2.Infrastructure.Importer.LookupResolve;
+
+namespace Pencil2.Infrastructure.Repositories;
+
+/// <summary>
+/// EF implementation of <see cref="IStudentRepository"/> (students, movements,
+/// files). Each operation leases a context from the ambient scope: a short-lived
+/// context of its own, or the unit-of-work context when one is active. The global
+/// filter excludes soft-deleted rows and the audit interceptor writes audit rows +
+/// timestamps.
+/// </summary>
+public sealed class EfStudentRepository : IStudentRepository
+{
+    private readonly AmbientDbScope _db;
+    private readonly IUnresolvedReferenceSink? _unresolved;
+
+    public EfStudentRepository(
+        IDbContextFactory<Pencil2DbContext> factory,
+        IUnresolvedReferenceSink? unresolved = null,
+        AmbientDbScope? ambient = null)
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+        _db = ambient ?? new AmbientDbScope(factory);
+        _unresolved = unresolved;
+    }
+
+    public async Task<(IReadOnlyList<Student> Rows, int Total)> ListPagedAsync(
+        string schoolYear, string cycleCode, int pageSize, int offset, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        IQueryable<Student> query = context.Students
+            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode);
+        int total = await query.CountAsync(ct).ConfigureAwait(false);
+        List<Student> rows = await query.OrderBy(s => s.Section).ThenBy(s => s.FullName)
+            .Skip(offset).Take(pageSize)
+            .ToListAsync(ct).ConfigureAwait(false);
+        return (rows, total);
+    }
+
+    public async Task<IReadOnlyList<Student>> ListByYearAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        return await context.Students
+            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode)
+            .OrderBy(s => s.Section).ThenBy(s => s.FullName)
+            .ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<Student>> GetActiveCodesAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        return await context.Students
+            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode && s.Status == StudentStatus.Active)
+            .OrderBy(s => s.Section).ThenBy(s => s.FullName)
+            .ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<Student?> GetByCodeAsync(
+        string code, string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        return await context.Students.FirstOrDefaultAsync(
+            s => s.Code == code && s.SchoolYear == schoolYear && s.CycleCode == cycleCode, ct).ConfigureAwait(false);
+    }
+
+    public async Task<Student?> GetByIdAsync(long id, string cycleCode, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        return await ByIdAsync(context, id, cycleCode, ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<Student>> SearchAsync(
+        string schoolYear, string cycleCode, string name, string className, string code,
+        CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        IQueryable<Student> query = context.Students
+            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode);
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            // Step 4: normalized-prefix search over the indexed normalized_full_name
+            // column (sargable). Replaces the leading-% LIKE across three columns;
+            // family-name/code substring matches now go through className/code.
+            string normalized = LookupNormalizer.Normalize(name);
+            if (normalized.Length == 0)
+            {
+                normalized = name.Trim();
+            }
+
+            string pattern = EscapeLike(normalized) + "%";
+            query = query.Where(s => EF.Functions.Like(s.NormalizedFullName, pattern, "\\"));
+        }
+
+        if (!string.IsNullOrWhiteSpace(className))
+        {
+            string section = className.Trim();
+            query = query.Where(s => s.Section == section);
+        }
+
+        if (!string.IsNullOrWhiteSpace(code))
+        {
+            string pattern = "%" + EscapeLike(code.Trim()) + "%";
+            query = query.Where(s => EF.Functions.Like(s.Code, pattern, "\\"));
+        }
+
+        return await query.OrderBy(s => s.Section).ThenBy(s => s.FullName)
+            .ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<CodeIndexEntry>> ListCodeIndexAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        return await context.Students
+            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode)
+            .OrderBy(s => s.Code)
+            .Select(s => new CodeIndexEntry(s.Id, s.Code))
+            .ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyDictionary<string, string>> ListCodeCyclesAsync(
+        string schoolYear, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        // Live rows only: cleared students must not block a re-import as
+        // "already in another cycle". The global filter supplies deleted_at IS NULL.
+        List<(string Code, string CycleCode)> rows = await context.Students
+            .Where(s => s.SchoolYear == schoolYear)
+            .Select(s => new ValueTuple<string, string>(s.Code, s.CycleCode))
+            .ToListAsync(ct).ConfigureAwait(false);
+        var cyclesByCode = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach ((string code, string cycle) in rows)
+        {
+            cyclesByCode[code] = cycle;
+        }
+
+        return cyclesByCode;
+    }
+
+    public async Task<bool> ExistsInAnyCycleAsync(
+        string studentCode, string schoolYear, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        return await context.Students
+            .AnyAsync(s => s.Code == studentCode && s.SchoolYear == schoolYear, ct).ConfigureAwait(false);
+    }
+
+    public async Task<int> CountTotalAsync(string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        return await context.Students
+            .CountAsync(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode, ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<(string? Gender, int Count)>> CountByGenderAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        return await context.Students
+            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode)
+            .GroupBy(s => s.Gender)
+            .Select(g => new ValueTuple<string?, int>(g.Key, g.Count()))
+            .ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<(string? Section, int Count)>> CountBySectionAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        return await context.Students
+            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode)
+            .GroupBy(s => s.Section)
+            .Select(g => new ValueTuple<string?, int>(g.Key, g.Count()))
+            .ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<(string Section, string? Level)>> ListSectionLevelsAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        List<(string Section, string Level)> pairs = await context.Students
+            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode &&
+                s.Section != null && s.Section.Trim() != string.Empty)
+            .Select(s => new ValueTuple<string, string>(s.Section!, s.Level))
+            .Distinct()
+            .ToListAsync(ct).ConfigureAwait(false);
+        return pairs
+            .GroupBy(p => p.Section, StringComparer.Ordinal)
+            .Select(g => new ValueTuple<string, string?>(
+                g.Key,
+                g.Select(p => p.Level.Trim())
+                    .Where(level => level.Length > 0)
+                    .OrderByDescending(level => level, StringComparer.Ordinal)
+                    .FirstOrDefault()))
+            .OrderBy(r => r.Item1, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    public async Task<IReadOnlyList<string>> ListSchoolYearsAsync(CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        return await context.Students
+            .Where(s => !string.IsNullOrEmpty(s.SchoolYear))
+            .Select(s => s.SchoolYear)
+            .Distinct()
+            .ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<long> InsertAsync(Student student, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(student);
+        StampNormalizedName(student);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        context.Students.Add(student);
+        await EnsureSectionsAsync(context, [student], student.CycleCode, ct).ConfigureAwait(false);
+        await context.SaveChangesAsync(ct).ConfigureAwait(false);
+        return student.Id;
+    }
+
+    public async Task<BulkUpsertResult> UpsertBulkAsync(
+        IReadOnlyList<StudentBulkUpsert> items, string cycleCode, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        int applied = 0;
+        List<SkippedRow> skipped = new();
+        // M35: one batched SELECT per 500 (code, year) keys instead of one per
+        // student. The year filter also keeps a cleared/older-year live row from
+        // being mistaken for the row being imported in the current year.
+        Dictionary<(string Code, string Year), Student> existingByKey = new();
+        foreach ((string Code, string SchoolYear)[] chunk in items
+            .Select(r => (r.Student.Code, r.Student.SchoolYear))
+            .Distinct()
+            .Chunk(500))
+        {
+            string[] codes = chunk.Select(p => p.Code).Distinct(StringComparer.Ordinal).ToArray();
+            string[] years = chunk.Select(p => p.SchoolYear).Distinct(StringComparer.Ordinal).ToArray();
+            List<Student> rows = await context.Students
+                .Where(s => codes.Contains(s.Code) && years.Contains(s.SchoolYear))
+                .ToListAsync(ct).ConfigureAwait(false);
+            foreach (Student row in rows)
+            {
+                existingByKey[(row.Code, row.SchoolYear)] = row;
+            }
+        }
+
+        foreach (StudentBulkUpsert row in items)
+        {
+            Student item = row.Student;
+            existingByKey.TryGetValue((item.Code, item.SchoolYear), out Student? existing);
+            if (existing == null)
+            {
+                item.CycleCode = cycleCode;
+                StampNormalizedName(item);
+                context.Students.Add(item);
+                existingByKey[(item.Code, item.SchoolYear)] = item;
+                applied++;
+            }
+            else if (!string.Equals(existing.CycleCode, cycleCode, StringComparison.Ordinal))
+            {
+                skipped.Add(new SkippedRow(item.Code, item.SchoolYear, row.RowNumber));
+            }
+            else
+            {
+                existing.FullName = item.FullName;
+                StampNormalizedName(existing);
+                existing.FamilyName = item.FamilyName;
+                existing.BirthDate = item.BirthDate;
+                existing.BirthPlace = item.BirthPlace;
+                existing.Gender = item.Gender;
+                existing.Section = item.Section;
+                if (!string.IsNullOrWhiteSpace(item.Level))
+                {
+                    existing.Level = item.Level;
+                }
+
+                if (!string.IsNullOrWhiteSpace(item.SchoolName))
+                {
+                    existing.SchoolName = item.SchoolName;
+                }
+
+                // H10: null = the row did not provide a status, so keep the
+                // existing one. An explicit Active may re-activate a dropout.
+                if (row.Status is { } status)
+                {
+                    existing.Status = status;
+                }
+
+                existing.RegistrationType = item.RegistrationType;
+                applied++;
+            }
+        }
+
+        await EnsureSectionsAsync(context, items.Select(r => r.Student), cycleCode, ct).ConfigureAwait(false);
+        await context.SaveChangesAsync(ct).ConfigureAwait(false);
+        return new BulkUpsertResult(applied, skipped);
+    }
+
+    /// <summary>
+    /// students (section, cycle, year) is an FK to sections: create any missing
+    /// section rows (and restore soft-deleted ones) so imported students can be saved.
+    /// sections.level_code is NOT NULL (FK to education_levels): it is resolved from the
+    /// section prefix, then the level label, else a custom level row is created.
+    /// </summary>
+    private static async Task EnsureSectionsAsync(
+        Pencil2DbContext context, IEnumerable<Student> students, string cycleCode, CancellationToken ct)
+    {
+        List<IGrouping<(string Section, string Year), Student>> groups = students
+            .Where(s => !string.IsNullOrWhiteSpace(s.Section) && !string.IsNullOrWhiteSpace(s.SchoolYear))
+            .GroupBy(s => (Section: s.Section!.Trim(), Year: s.SchoolYear))
+            .ToList();
+        if (groups.Count == 0)
+        {
+            return;
+        }
+
+        HashSet<string> years = groups.Select(g => g.Key.Year).ToHashSet(StringComparer.Ordinal);
+        List<Section> existing = await context.Sections.IgnoreQueryFilters()
+            .Where(s => s.CycleCode == cycleCode && years.Contains(s.SchoolYear))
+            .ToListAsync(ct).ConfigureAwait(false);
+        Dictionary<(string, string), Section> byKey = existing
+            .ToDictionary(s => (s.SectionCode, s.SchoolYear));
+        List<EducationLevel> levels = await context.EducationLevels.IgnoreQueryFilters()
+            .Where(l => l.CycleCode == cycleCode && !l.IsWildcard)
+            .ToListAsync(ct).ConfigureAwait(false);
+        Dictionary<string, EducationLevel> levelsByCode = levels
+            .GroupBy(l => l.LevelCode, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        foreach (IGrouping<(string Section, string Year), Student> group in groups)
+        {
+            if (byKey.TryGetValue((group.Key.Section, group.Key.Year), out Section? found))
+            {
+                if (found.DeletedAt.HasValue)
+                {
+                    found.DeletedAt = null;
+                    found.IsActive = true;
+                }
+
+                continue;
+            }
+
+            string levelCode = ResolveLevel(context, levels, levelsByCode, cycleCode, group.Key.Section, group);
+
+            context.Sections.Add(new Section
+            {
+                SectionCode = group.Key.Section,
+                RawName = group.Key.Section,
+                NormalizedName = LookupNormalizer.Normalize(group.Key.Section),
+                CycleCode = cycleCode,
+                LevelCode = levelCode,
+                SchoolYear = group.Key.Year,
+                IsActive = true,
+                NormalizerVersion = LookupNormalizer.Version,
+            });
+        }
+    }
+
+    private static string ResolveLevel(
+        Pencil2DbContext context,
+        List<EducationLevel> levels,
+        Dictionary<string, EducationLevel> levelsByCode,
+        string cycleCode,
+        string section,
+        IEnumerable<Student> sectionStudents)
+    {
+        string prefix = System.Text.RegularExpressions.Regex
+            .Replace(section.ToUpperInvariant(), @"[-_\s]?\d+$", string.Empty).Trim();
+        if (prefix.Length == 0 || prefix == "*")
+        {
+            prefix = section.ToUpperInvariant();
+        }
+
+        string label = sectionStudents
+            .Select(s => s.Level?.Trim() ?? string.Empty)
+            .FirstOrDefault(level => level.Length > 0) ?? string.Empty;
+
+        EducationLevel? match = levelsByCode.GetValueOrDefault(prefix)
+            ?? levelsByCode.GetValueOrDefault(section)
+            ?? (label.Length == 0
+                ? null
+                : levels.FirstOrDefault(l => string.Equals(l.LabelAr, label, StringComparison.Ordinal)));
+        if (match is null)
+        {
+            match = new EducationLevel
+            {
+                LevelCode = prefix,
+                CycleCode = cycleCode,
+                LabelAr = label.Length > 0 ? label : prefix,
+                SortOrder = 99,
+                IsActive = true,
+                Source = Domain.Grading.RuleSource.Custom,
+            };
+            context.EducationLevels.Add(match);
+            levels.Add(match);
+            levelsByCode[prefix] = match;
+        }
+        else if (match.DeletedAt.HasValue)
+        {
+            match.DeletedAt = null;
+        }
+
+        return match.LevelCode;
+    }
+
+    public async Task<int> UpdateFieldsAsync(
+        long id, string cycleCode, IReadOnlyDictionary<string, object?> fields,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(fields);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        Student? student = await ByIdAsync(context, id, cycleCode, ct).ConfigureAwait(false);
+        if (student == null)
+        {
+            return 0;
+        }
+
+        foreach (KeyValuePair<string, object?> field in fields)
+        {
+            ApplyField(student, field.Key, field.Value);
+        }
+
+        if (TouchesFullName(fields))
+        {
+            StampNormalizedName(student);
+        }
+
+        // M28: a section edit must create/restore the sections row before the
+        // UPDATE hits the FK, otherwise SaveChanges throws DbUpdateException.
+        await EnsureSectionsAsync(context, [student], cycleCode, ct).ConfigureAwait(false);
+
+        await context.SaveChangesAsync(ct).ConfigureAwait(false);
+        return 1;
+    }
+
+    public async Task<IReadOnlyList<Student>> ListEnrollmentsByCodeAsync(
+        string code, string cycleCode, CancellationToken ct = default)
+    {
+        using DbContextLease lease = _db.Lease();
+        return await lease.Context.Students.AsNoTracking()
+            .Where(student => student.Code == code && student.CycleCode == cycleCode)
+            .OrderByDescending(student => student.SchoolYear)
+            .ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<int> SoftDeleteByIdAsync(long id, string cycleCode, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        Student? student = await ByIdAsync(context, id, cycleCode, ct).ConfigureAwait(false);
+        if (student == null)
+        {
+            return 0;
+        }
+
+        await SoftDeleteCascadeAsync(context, [student], ct).ConfigureAwait(false);
+        return 1;
+    }
+
+    public async Task<int> SoftDeleteByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        List<Student> students = await context.Students
+            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode)
+            .ToListAsync(ct).ConfigureAwait(false);
+        await SoftDeleteCascadeAsync(context, students, ct).ConfigureAwait(false);
+        return students.Count;
+    }
+
+    /// <summary>
+    /// One soft-delete cascade for a single student and a year clear: dependent
+    /// files, movements, absences and letters go with the student, then the pending
+    /// worklist rows are withdrawn in one set-based update.
+    /// </summary>
+    private async Task SoftDeleteCascadeAsync(
+        Pencil2DbContext context, List<Student> students, CancellationToken ct)
+    {
+        if (students.Count == 0)
+        {
+            return;
+        }
+
+        List<int> ids = students.Select(s => s.Id).ToList();
+        HashSet<string> codes = students.Select(s => s.Code).ToHashSet(StringComparer.Ordinal);
+        HashSet<string> years = students.Select(s => s.SchoolYear).ToHashSet(StringComparer.Ordinal);
+        List<StudentFile> files = await context.StudentFiles
+            .Where(f => ids.Contains(f.StudentId)).ToListAsync(ct).ConfigureAwait(false);
+        List<StudentMovement> movements = await context.StudentMovements
+            .Where(m => ids.Contains(m.StudentId)).ToListAsync(ct).ConfigureAwait(false);
+        List<Domain.Absences.Absence> absences = await context.Absences
+            .Where(a => years.Contains(a.SchoolYear) && codes.Contains(a.StudentCode))
+            .ToListAsync(ct).ConfigureAwait(false);
+        List<Domain.Absences.AbsenceDay> absenceDays = await context.AbsenceDays
+            .Where(a => years.Contains(a.SchoolYear) && codes.Contains(a.StudentCode))
+            .ToListAsync(ct).ConfigureAwait(false);
+        List<Domain.Absences.CorrespondenceLetter> letters = await context.CorrespondenceLetters
+            .Where(l => years.Contains(l.SchoolYear) && l.StudentCode != null && codes.Contains(l.StudentCode))
+            .ToListAsync(ct).ConfigureAwait(false);
+        var profiles = await context.StudentProfileData.Where(x => ids.Contains(x.StudentId)).ToListAsync(ct).ConfigureAwait(false);
+        var snapshots = await context.StudentRiskSnapshots.Where(x => ids.Contains(x.StudentId)).ToListAsync(ct).ConfigureAwait(false);
+        context.StudentProfileData.RemoveRange(profiles);
+        context.StudentRiskSnapshots.RemoveRange(snapshots);
+        context.StudentFiles.RemoveRange(files);
+        context.StudentMovements.RemoveRange(movements);
+        context.Absences.RemoveRange(absences);
+        context.AbsenceDays.RemoveRange(absenceDays);
+        context.CorrespondenceLetters.RemoveRange(letters);
+        context.Students.RemoveRange(students);
+        await context.SaveChangesAsync(ct).ConfigureAwait(false);
+        if (_unresolved is not null)
+        {
+            await _unresolved.WithdrawForOwnersAsync(
+                "students", students.Select(s => (long)s.Id).ToList(), ct).ConfigureAwait(false);
+        }
+    }
+
+    public async Task<StudentsByStatusResult> GetByStatusAsync(
+        string schoolYear, string cycleCode, string status, string section, string searchTerm,
+        CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        IQueryable<Student> baseQuery = context.Students
+            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode);
+
+        // M36: let SQLite count the summary and return only the filtered page
+        // instead of materializing every student and filtering in memory.
+        var counts = await baseQuery
+            .GroupBy(s => s.Status)
+            .Select(g => new { Status = g.Key, Count = g.Count() })
+            .ToListAsync(ct).ConfigureAwait(false);
+        StudentStatus[] nonActive =
+        [
+            StudentStatus.Dropout, StudentStatus.Expelled,
+            StudentStatus.NotEnrolled, StudentStatus.TransferredIn,
+        ];
+        StatusSummary summary = new(
+            counts.Where(c => nonActive.Contains(c.Status)).Sum(c => c.Count),
+            counts.FirstOrDefault(c => c.Status == StudentStatus.Dropout)?.Count ?? 0,
+            counts.FirstOrDefault(c => c.Status == StudentStatus.Expelled)?.Count ?? 0,
+            counts.FirstOrDefault(c => c.Status == StudentStatus.NotEnrolled)?.Count ?? 0,
+            counts.FirstOrDefault(c => c.Status == StudentStatus.TransferredIn)?.Count ?? 0,
+            counts.Sum(c => c.Count));
+
+        IQueryable<Student> filtered = baseQuery.Where(s => nonActive.Contains(s.Status));
+        string statusFilter = status.Trim();
+        if (statusFilter.Length > 0 && StudentStatusCodes.NonActive.Contains(statusFilter))
+        {
+            StudentStatus wanted = StudentStatusCodes.Parse(statusFilter);
+            filtered = filtered.Where(s => s.Status == wanted);
+        }
+
+        if (!string.IsNullOrWhiteSpace(section))
+        {
+            filtered = filtered.Where(s => s.Section == section);
+        }
+
+        if (!string.IsNullOrWhiteSpace(searchTerm))
+        {
+            string pattern = "%" + EscapeLike(searchTerm.Trim()) + "%";
+            filtered = filtered.Where(s =>
+                EF.Functions.Like(s.FullName, pattern, "\\") ||
+                EF.Functions.Like(s.Code, pattern, "\\"));
+        }
+
+        List<Student> rows = await filtered
+            .OrderBy(s => s.Section).ThenBy(s => s.FullName)
+            .ToListAsync(ct).ConfigureAwait(false);
+        Dictionary<int, StudentMovement> latest = await LatestEvidenceAsync(context, rows, ct).ConfigureAwait(false);
+        List<StudentWithStatus> dtos = rows.Select(s =>
+        {
+            latest.TryGetValue(s.Id, out StudentMovement? movement);
+            return new StudentWithStatus(
+                StudentMapper.ToDto(s),
+                movement?.MovementDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                movement?.Notes);
+        }).ToList();
+        return new StudentsByStatusResult(dtos, summary);
+    }
+
+    public async Task<int> UpdateStatusBulkAsync(
+        IReadOnlyList<(long StudentId, string Status)> items, string cycleCode,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        // M35: one batched SELECT (per 500 ids) instead of one per item.
+        HashSet<int> ids = items
+            .Where(i => i.StudentId > 0 && i.StudentId <= int.MaxValue)
+            .Select(i => (int)i.StudentId)
+            .ToHashSet();
+        Dictionary<int, Student> studentsById = new();
+        foreach (int[] chunk in ids.Chunk(500))
+        {
+            List<Student> rows = await context.Students
+                .Where(s => chunk.Contains(s.Id) && s.CycleCode == cycleCode)
+                .ToListAsync(ct).ConfigureAwait(false);
+            foreach (Student row in rows)
+            {
+                studentsById[row.Id] = row;
+            }
+        }
+
+        int updated = 0;
+        foreach ((long StudentId, string Status) item in items)
+        {
+            if (item.StudentId <= 0 || item.StudentId > int.MaxValue || !StudentStatusCodes.IsValid(item.Status))
+            {
+                continue;
+            }
+
+            if (!studentsById.TryGetValue((int)item.StudentId, out Student? student))
+            {
+                continue;
+            }
+
+            student.Status = StudentStatusCodes.Parse(item.Status);
+            updated++;
+        }
+
+        await context.SaveChangesAsync(ct).ConfigureAwait(false);
+        return updated;
+    }
+
+    public async Task<IReadOnlyList<StudentMovementRow>> ListMovementsAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        List<StudentMovement> movements = await context.StudentMovements
+            .Where(m => m.SchoolYear == schoolYear && m.CycleCode == cycleCode)
+            .OrderByDescending(m => m.MovementDate).ThenByDescending(m => m.Id)
+            .ToListAsync(ct).ConfigureAwait(false);
+        Dictionary<int, Student> students = await context.Students
+            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode)
+            .ToDictionaryAsync(s => s.Id, ct).ConfigureAwait(false);
+        return movements.Select(m =>
+        {
+            students.TryGetValue(m.StudentId, out Student? s);
+            return new StudentMovementRow(
+                m.Id, m.StudentId, s?.Code, s?.FullName,
+                MovementTypeCodes.ToCode(m.MovementType), m.FromSection, m.ToSection,
+                m.MovementDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), m.Notes, m.SchoolYear);
+        }).ToList();
+    }
+
+    public async Task<MovementStats> GetMovementStatsAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        List<MovementType> types = await context.StudentMovements
+            .Where(m => m.SchoolYear == schoolYear && m.CycleCode == cycleCode)
+            .Select(m => m.MovementType)
+            .ToListAsync(ct).ConfigureAwait(false);
+        return new MovementStats(
+            types.Count(t => t == MovementType.Arrival),
+            types.Count(t => t == MovementType.Departure),
+            types.Count(t => t == MovementType.Internal),
+            types.Count(t => t == MovementType.Dropout));
+    }
+
+    public async Task InsertMovementAsync(
+        StudentMovement movement, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(movement);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        context.StudentMovements.Add(movement);
+        await context.SaveChangesAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<int> UpdateSectionAsync(
+        long id, string cycleCode, string section, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        Student? student = await ByIdAsync(context, id, cycleCode, ct).ConfigureAwait(false);
+        if (student is null)
+        {
+            return 0;
+        }
+
+        student.Section = section;
+        // M28: the target section may not exist yet; create it before the FK check.
+        await EnsureSectionsAsync(context, [student], student.CycleCode, ct).ConfigureAwait(false);
+        await context.SaveChangesAsync(ct).ConfigureAwait(false);
+        return 1;
+    }
+
+    public async Task<int> UpdateStatusAsync(
+        long id, string cycleCode, StudentStatus status, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        Student? student = await ByIdAsync(context, id, cycleCode, ct).ConfigureAwait(false);
+        if (student is null)
+        {
+            return 0;
+        }
+
+        student.Status = status;
+        await context.SaveChangesAsync(ct).ConfigureAwait(false);
+        return 1;
+    }
+
+    public async Task<IReadOnlyList<StudentFileRow>> ListFilesByYearAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        // Step 4: single LEFT JOIN query instead of the O(students x files)
+        // in-memory join (two full scans + per-student scan). Same filters,
+        // same ordering, same docs-map semantics; grouping stays in memory
+        // over one round trip.
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        var flat = await (
+            from s in context.Students.Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode)
+            join f in context.StudentFiles.Where(f => f.SchoolYear == schoolYear && f.CycleCode == cycleCode)
+                on s.Id equals f.StudentId into files
+            orderby s.Section, s.FullName
+            select new { Student = s, Files = files })
+            .ToListAsync(ct).ConfigureAwait(false);
+        return flat
+            .OrderBy(x => x.Student.Section, StringComparer.Ordinal)
+            .ThenBy(x => x.Student.FullName, StringComparer.Ordinal)
+            .Select(x =>
+            {
+                Dictionary<string, bool> docs = x.Files
+                    .ToDictionary(f => f.DocKey, f => f.IsPresent, StringComparer.Ordinal);
+                return new StudentFileRow(StudentMapper.ToDto(x.Student), docs, docs.Values.Count(p => p));
+            }).ToList();
+    }
+
+    public async Task SetDocumentStatusAsync(
+        string studentCode, string schoolYear, string cycleCode, string docKey, bool isPresent,
+        CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        // --- STEP3-CYCLE-WHERE-BEGIN (owned by Step 3; keep at merge) ---
+        Student? student = await context.Students.FirstOrDefaultAsync(
+            s => s.Code == studentCode && s.SchoolYear == schoolYear && s.CycleCode == cycleCode,
+            ct).ConfigureAwait(false);
+        if (student == null)
+        {
+            bool existsInAnotherCycle = await context.Students.AnyAsync(
+                s => s.Code == studentCode && s.SchoolYear == schoolYear, ct).ConfigureAwait(false);
+            if (existsInAnotherCycle)
+            {
+                throw new AuthorizationException(AuthorizationErrorCodes.Forbidden, string.Empty);
+            }
+
+            throw new StudentValidationException($"Unknown student code: {studentCode}");
+        }
+        // --- STEP3-CYCLE-WHERE-END ---
+
+        StudentFile? row = await context.StudentFiles.FirstOrDefaultAsync(
+            f => f.StudentId == student.Id && f.DocKey == docKey && f.SchoolYear == schoolYear, ct)
+            .ConfigureAwait(false);
+        if (row == null)
+        {
+            context.StudentFiles.Add(new StudentFile
+            {
+                StudentId = student.Id,
+                DocKey = docKey,
+                IsPresent = isPresent,
+                SchoolYear = schoolYear,
+                CycleCode = cycleCode,
+            });
+        }
+        else
+        {
+            row.IsPresent = isPresent;
+        }
+
+        await context.SaveChangesAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<FilesBulkResult> UpsertFilesBulkAsync(
+        IReadOnlyList<FileUpsertItem> items, string cycleCode, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        int applied = 0;
+        List<SkippedRow> skipped = new();
+        // M35: batch students by code and files by student id (two SELECTs)
+        // instead of two queries per item.
+        Dictionary<(string Code, string Year), Student> studentsByKey = new();
+        foreach (string[] chunk in items.Select(i => i.StudentCode).Distinct(StringComparer.Ordinal).Chunk(500))
+        {
+            List<Student> rows = await context.Students
+                .Where(s => chunk.Contains(s.Code)).ToListAsync(ct).ConfigureAwait(false);
+            foreach (Student row in rows)
+            {
+                studentsByKey[(row.Code, row.SchoolYear)] = row;
+            }
+        }
+
+        HashSet<int> studentIds = studentsByKey.Values.Select(s => s.Id).ToHashSet();
+        Dictionary<(int StudentId, string DocKey, string Year), StudentFile> filesByKey = new();
+        foreach (int[] chunk in studentIds.Chunk(500))
+        {
+            List<StudentFile> rows = await context.StudentFiles
+                .Where(f => chunk.Contains(f.StudentId)).ToListAsync(ct).ConfigureAwait(false);
+            foreach (StudentFile row in rows)
+            {
+                filesByKey[(row.StudentId, row.DocKey, row.SchoolYear)] = row;
+            }
+        }
+
+        foreach (FileUpsertItem item in items)
+        {
+            if (!studentsByKey.TryGetValue((item.StudentCode, item.SchoolYear), out Student? student))
+            {
+                throw new StudentValidationException($"Unknown student code: {item.StudentCode}");
+            }
+
+            if (!string.Equals(student.CycleCode, cycleCode, StringComparison.Ordinal))
+            {
+                skipped.Add(new SkippedRow(item.StudentCode, item.SchoolYear));
+                continue;
+            }
+
+            if (!filesByKey.TryGetValue((student.Id, item.DocKey, item.SchoolYear), out StudentFile? row))
+            {
+                row = new StudentFile
+                {
+                    StudentId = student.Id,
+                    DocKey = item.DocKey,
+                    IsPresent = item.IsPresent,
+                    SchoolYear = item.SchoolYear,
+                    CycleCode = cycleCode,
+                };
+                context.StudentFiles.Add(row);
+                filesByKey[(student.Id, item.DocKey, item.SchoolYear)] = row;
+            }
+            else
+            {
+                row.IsPresent = item.IsPresent;
+            }
+
+            applied++;
+        }
+
+        await context.SaveChangesAsync(ct).ConfigureAwait(false);
+        return new FilesBulkResult(applied, skipped);
+    }
+
+    private static async Task<Dictionary<int, StudentMovement>> LatestEvidenceAsync(
+        Pencil2DbContext context, List<Student> rows, CancellationToken ct)
+    {
+        List<int> ids = rows.Select(s => s.Id).ToList();
+        List<StudentMovement> movements = await context.StudentMovements
+            .Where(m => ids.Contains(m.StudentId))
+            .ToListAsync(ct).ConfigureAwait(false);
+        return movements
+            .Where(m => MovementTypeCodes.StatusEvidence.Contains(MovementTypeCodes.ToCode(m.MovementType)))
+            .GroupBy(m => m.StudentId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderByDescending(m => m.CreatedAt).ThenByDescending(m => m.Id).First());
+    }
+
+    private static async Task<Student?> ByIdAsync(Pencil2DbContext context, long id, string cycleCode, CancellationToken ct)
+    {
+        if (id <= 0 || id > int.MaxValue)
+        {
+            return null;
+        }
+
+        int key = (int)id;
+        return await context.Students.FirstOrDefaultAsync(
+            s => s.Id == key && s.CycleCode == cycleCode, ct).ConfigureAwait(false);
+    }
+
+    private static void ApplyField(Student student, string key, object? value)
+    {
+        switch (key.Trim())
+        {
+            case "code":
+                if (value is string code && !string.IsNullOrWhiteSpace(code))
+                {
+                    student.Code = code.Trim();
+                }
+
+                break;
+            case "full_name":
+                if (value is string fullName)
+                {
+                    student.FullName = fullName;
+                }
+
+                break;
+            case "family_name":
+                student.FamilyName = value as string;
+                break;
+            case "birth_date":
+                if (value is DateOnly direct)
+                {
+                    student.BirthDate = direct;
+                }
+                else if (value is string birth && DateOnly.TryParseExact(
+                    birth, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly date))
+                {
+                    student.BirthDate = date;
+                }
+
+                break;
+            case "birth_place":
+                if (value is string birthPlace)
+                {
+                    student.BirthPlace = birthPlace;
+                }
+
+                break;
+            case "gender":
+                student.Gender = value as string;
+                break;
+            case "section":
+                student.Section = value as string;
+                break;
+            case "level":
+                if (value is string level)
+                {
+                    student.Level = level;
+                }
+
+                break;
+            case "school_name":
+                if (value is string schoolName)
+                {
+                    student.SchoolName = schoolName;
+                }
+
+                break;
+            case "school_year":
+                if (value is string schoolYear)
+                {
+                    student.SchoolYear = schoolYear;
+                }
+
+                break;
+            case "status":
+                if (value is string status && StudentStatusCodes.IsValid(status))
+                {
+                    student.Status = StudentStatusCodes.Parse(status);
+                }
+
+                break;
+            case "registration_type":
+                if (value is string registrationType)
+                {
+                    student.RegistrationType = registrationType;
+                }
+
+                break;
+            default:
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Escapes LIKE metacharacters for SQLite with the single backslash escape
+    /// character: <c>\</c> first, then <c>%</c> and <c>_</c>. Callers must pass
+    /// <c>"\\"</c> to <see cref="EF.Functions.Like"/> for the clause to apply.
+    /// </summary>
+    private static string EscapeLike(string value) =>
+        value.Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("%", "\\%", StringComparison.Ordinal)
+            .Replace("_", "\\_", StringComparison.Ordinal);
+
+    private static void StampNormalizedName(Student student)
+    {
+        student.NormalizedFullName = LookupNormalizer.Normalize(student.FullName);
+        student.NormalizerVersion = LookupNormalizer.Version;
+    }
+
+    private static bool TouchesFullName(IReadOnlyDictionary<string, object?> fields)
+    {
+        foreach (string key in fields.Keys)
+        {
+            if (string.Equals(key.Trim(), "full_name", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}

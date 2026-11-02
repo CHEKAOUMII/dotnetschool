@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Pencil2 desktop: student roster path",
+    "locale": "en",
+    "output": ".archify/architecture-codebase-20261029-224015/codebase.html",
+    "quality_profile": "showcase",
+    "repository": { "url": "https://local.invalid/dotnetschool", "revision": "3e1d3711902ab86680c97a9fc39adfb9a0a8cbfb", "link_mode": "local-only" }
+  },
+  "components": [
+    { "id": "shell", "type": "frontend", "label": "WPF shell", "sublabel": "Startup, login, navigation", "pos": [40, 160], "size": [165, 64], "sources": [{"path":"dotnet/src/Pencil2.App/App.xaml.cs","line":75,"end_line":120},{"path":"dotnet/src/Pencil2.App/App.xaml.cs","line":157,"end_line":199}] },
+    { "id": "viewmodel", "type": "frontend", "label": "Student list", "sublabel": "View model and commands", "pos": [275, 160], "size": [165, 64], "sources": [{"path":"dotnet/src/Pencil2.App/Students/StudentsListViewModel.cs","line":17,"end_line":39},{"path":"dotnet/src/Pencil2.App/Students/StudentsListViewModel.cs","line":65,"end_line":96}] },
+    { "id": "application", "type": "backend", "label": "Application services", "sublabel": "Cycle-scoped roster queries", "pos": [530, 160], "size": [180, 64], "sources": [{"path":"dotnet/src/Pencil2.Application/Students/StudentListQuery.cs","line":405,"end_line":450},{"path":"dotnet/src/Pencil2.Application/Students/StudentQueries.cs","line":9,"end_line":40}] },
+    { "id": "repository", "type": "backend", "label": "EF repository", "sublabel": "Student data access", "pos": [800, 160], "size": [160, 64], "sources": [{"path":"dotnet/src/Pencil2.Infrastructure/Repositories/EfStudentRepository.cs","line":12,"end_line":55},{"path":"dotnet/src/Pencil2.Infrastructure/Data/ServiceCollectionExtensions.cs","line":42,"end_line":60}] },
+    { "id": "db", "type": "database", "label": "SQLite database", "sublabel": "SQLCipher when enabled", "pos": [800, 330], "size": [160, 64], "sources": [{"path":"dotnet/src/Pencil2.Infrastructure/Data/Pencil2DbContextFactory.cs","line":123,"end_line":137},{"path":"dotnet/src/Pencil2.Infrastructure/Data/Pencil2DbContextFactory.cs","line":40,"end_line":53}] }
+  ],
+  "connections": [
+    {"from":"shell","to":"viewmodel","label":"navigate"},
+    {"from":"viewmodel","to":"application","label":"roster queries"},
+    {"from":"application","to":"repository","label":"repository port"},
+    {"from":"repository","to":"db","label":"EF Core"}
+  ],
+  "cards": [{"dot":"cyan","title":"Scope","items":["Representative student roster path; other modules and legacy tools omitted.","Startup unlocks the database, performs setup when needed, and requires login."]}]
+}

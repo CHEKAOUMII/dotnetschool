@@ -107,9 +107,10 @@ public sealed class UserAdminGuardTests
         store.Users.Add(User(2, WellKnownRoles.Teacher));
         UserAdminService service = new(store, new StubActorProvider(Admin));
 
-        await Assert.ThrowsAsync<ApplicationValidationException>(() =>
+        ApplicationValidationException ex = await Assert.ThrowsAsync<ApplicationValidationException>(() =>
             service.SetRoleAsync(1, WellKnownRoles.Teacher));
 
+        Assert.Equal("LAST_ADMIN", ex.Code);
         Assert.DoesNotContain("role:" + WellKnownRoles.Teacher, store.Calls);
     }
 
@@ -134,9 +135,10 @@ public sealed class UserAdminGuardTests
         UserAdminService service = new(
             store, new StubActorProvider(new ActorContext(2, "C", new HashSet<string> { "admin" })));
 
-        await Assert.ThrowsAsync<ApplicationValidationException>(() =>
+        ApplicationValidationException ex = await Assert.ThrowsAsync<ApplicationValidationException>(() =>
             service.SetDisabledAsync(1, true));
 
+        Assert.Equal("LAST_ADMIN", ex.Code);
         Assert.DoesNotContain("disabled:True", store.Calls);
     }
 

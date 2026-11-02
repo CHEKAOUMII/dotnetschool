@@ -12,6 +12,7 @@
     <students:AvatarBrushConverter x:Key="AvatarBrush" />
     <students:InitialConverter x:Key="Initial" />
     <students:EmptyOptionConverter x:Key="EmptyOption" />
+    <students:LevelNameConverter x:Key="LevelName" />
     <students:SortGlyphConverter x:Key="SortGlyph" />
     <students:CardGradesNoteConverter x:Key="CardGradesNote" />
   </UserControl.Resources>
@@ -49,8 +50,8 @@
       <ui:PageScaffold.Filters>
         <Grid>
           <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="2.2*" />
-            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="2*" />
+            <ColumnDefinition Width="1.5*" />
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
@@ -69,7 +70,9 @@
                       AutomationProperties.Name="المستوى">
               <ComboBox.ItemTemplate>
                 <DataTemplate>
-                  <TextBlock Text="{Binding Converter={StaticResource EmptyOption}, ConverterParameter='كل المستويات'}" />
+                  <TextBlock Text="{Binding Converter={StaticResource LevelName}, ConverterParameter='كل المستويات'}"
+                             TextTrimming="CharacterEllipsis"
+                             ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
                 </DataTemplate>
               </ComboBox.ItemTemplate>
             </ComboBox>
@@ -161,6 +164,7 @@
                     IsReadOnly="True"
                     CanUserSortColumns="False"
                     SelectionMode="Single"
+                    ColumnHeaderStyle="{StaticResource Ui.DataGrid.StretchHeader}"
                     AutomationProperties.Name="جدول لوائح التلاميذ">
             <DataGrid.Columns>
               <DataGridTextColumn Binding="{Binding Index}"
@@ -209,11 +213,13 @@
                 </DataGridTextColumn.Header>
               </DataGridTextColumn>
 
-              <DataGridTemplateColumn CanUserSort="False" Width="*">
+              <DataGridTemplateColumn CanUserSort="False" Width="1.4*" MinWidth="220">
                 <DataGridTemplateColumn.Header>
                   <Button Command="{Binding DataContext.SortCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                           CommandParameter="full_name"
                           Style="{StaticResource Ui.Button.DataGridHeader}"
+                          HorizontalContentAlignment="Left"
+                          Padding="0"
                           AutomationProperties.Name="ترتيب حسب الاسم الكامل">
                     <StackPanel Orientation="Horizontal">
                       <TextBlock Text="الاسم الكامل" />
@@ -246,15 +252,17 @@
                 </DataGridTemplateColumn.CellTemplate>
               </DataGridTemplateColumn>
 
-              <DataGridTemplateColumn CanUserSort="False" Width="132">
+              <DataGridTemplateColumn CanUserSort="False" Width="*" MinWidth="170">
                 <DataGridTemplateColumn.Header>
                   <TextBlock Text="المستوى" AutomationProperties.Name="المستوى" />
                 </DataGridTemplateColumn.Header>
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
-                    <TextBlock Text="{Binding Level, Converter={StaticResource EmptyOption}, ConverterParameter='-'}"
+                    <TextBlock Text="{Binding Level, Converter={StaticResource LevelName}, ConverterParameter='-'}"
                                Style="{StaticResource Ui.Text.Body}"
-                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                               TextTrimming="CharacterEllipsis"
+                               ToolTip="{Binding Level}"
+                               VerticalAlignment="Center" />
                   </DataTemplate>
                 </DataGridTemplateColumn.CellTemplate>
               </DataGridTemplateColumn>
@@ -340,10 +348,14 @@
                 </DataGridTextColumn.Header>
               </DataGridTextColumn>
 
-              <DataGridTemplateColumn Header="الإجراءات" CanUserSort="False" Width="92">
+              <DataGridTemplateColumn CanUserSort="False" Width="92">
+                <DataGridTemplateColumn.Header>
+                  <TextBlock Text="الإجراءات" TextAlignment="Center" />
+                </DataGridTemplateColumn.Header>
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
                     <Button Style="{StaticResource Ui.Button.Toolbar}" Content="عرض"
+                            HorizontalAlignment="Center"
                             Command="{Binding DataContext.OpenCardCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
                             CommandParameter="{Binding}"
                             ToolTip="عرض بطاقة التلميذ — أو انقر نقراً مزدوجاً على الصف"

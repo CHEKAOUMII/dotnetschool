@@ -582,4 +582,109 @@ public sealed class TeacherDetailEditTests
         Assert.Equal(ConfirmType.Danger, request.Type);
         Assert.Contains("ليلى", request.Message);
     }
+
+    private sealed class ConflictTeacherRepository : ITeacherRepository
+    {
+        public List<Teacher> Rows { get; } = [];
+        private int _nextId = 1;
+
+        public IReadOnlyList<Teacher> List(string schoolYear, CancellationToken ct = default) =>
+            Rows.Where(t => t.SchoolYear == schoolYear).ToList();
+
+        public Teacher? Find(int id, CancellationToken ct = default)
+        {
+            Teacher? t = Rows.FirstOrDefault(x => x.Id == id);
+            if (t is null)
+            {
+                return null;
+            }
+            return new Teacher
+            {
+                Id = t.Id,
+                FullName = t.FullName,
+                SchoolYear = t.SchoolYear,
+                Ppr = t.Ppr,
+                Subject = t.Subject,
+                FunctionCode = t.FunctionCode,
+                Phone = t.Phone,
+                Email = t.Email,
+                CreatedAt = t.CreatedAt,
+                UpdatedAt = t.UpdatedAt,
+                DeletedAt = t.DeletedAt
+            };
+        }
+
+        public int Add(Teacher teacher, CancellationToken ct = default)
+        {
+            teacher.Id = _nextId++;
+            Rows.Add(teacher);
+            return teacher.Id;
+        }
+
+        public void Update(Teacher teacher, CancellationToken ct = default) =>
+            Update(teacher, null, ct);
+
+        public void Update(Teacher teacher, DateTime? expectedUpdatedAt, CancellationToken ct = default)
+        {
+            Teacher? existing = Rows.FirstOrDefault(t => t.Id == teacher.Id);
+            if (existing is not null && expectedUpdatedAt.HasValue && existing.UpdatedAt != expectedUpdatedAt.Value)
+            {
+                throw new Pencil2.Domain.Common.BusinessRuleException("تم تعديل بيانات الأستاذ في جلسة أخرى", "CONCURRENT_CHANGE");
+            }
+
+            if (existing is not null)
+            {
+                existing.FullName = teacher.FullName;
+                existing.Ppr = teacher.Ppr;
+                existing.Subject = teacher.Subject;
+                existing.FunctionCode = teacher.FunctionCode;
+                existing.Phone = teacher.Phone;
+                existing.Email = teacher.Email;
+                existing.UpdatedAt = teacher.UpdatedAt;
+            }
+        }
+
+        public void SoftDelete(int id, CancellationToken ct = default) =>
+            Find(id, ct)!.DeletedAt = DateTime.UtcNow;
+
+        public int SoftDeleteByYear(string schoolYear, CancellationToken ct = default) => 0;
+    }
+
+    [Fact]
+    public async Task TeacherEditorShowsConflictBannerOnConcurrentChange()
+    {
+        ConflictTeacherRepository repo = new();
+        DateTime t1 = new(2026, 11, 1, 10, 0, 0, DateTimeKind.Utc);
+        int teacherId = repo.Add(new Teacher
+        {
+            FullName = "أستاذ تجريبي",
+            SchoolYear = "2025/2026",
+            CreatedAt = t1,
+            UpdatedAt = t1
+        });
+
+        var actor = TestActorProvider.Admin();
+        var teacherService = new TeacherService(repo, actor);
+        var messages = new FakeMessages();
+        var vm = new TeacherEditorViewModel(teacherService, repo, new RecordingErrorSink(), messages);
+
+        await vm.BeginEditAsync(teacherId);
+        Assert.Equal("أستاذ تجريبي", vm.FullName);
+        Assert.False(vm.HasConflict);
+
+        // Concurrent update in background:
+        repo.Rows[0].UpdatedAt = t1.AddMinutes(5);
+        repo.Rows[0].FullName = "أستاذ تم تعديله خارجياً";
+
+        vm.FullName = "تعديل محلي بالأستاذ";
+        bool saved = await vm.SaveAsync();
+        Assert.False(saved);
+        Assert.True(vm.HasConflict);
+        Assert.Contains("جلسة أخرى", vm.ConflictMessage);
+
+        // Now reload
+        await ((IAsyncRelayCommand)vm.ReloadCommand).ExecuteAsync(null);
+        Assert.False(vm.HasConflict);
+        Assert.Equal("أستاذ تم تعديله خارجياً", vm.FullName);
+    }
 }

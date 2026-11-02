@@ -109,10 +109,16 @@ public sealed class DailyReportServiceTests
         public List<(DateOnly From, DateOnly To)> Seeds { get; } = [];
 
         public Func<DateOnly, DateOnly, IReadOnlyList<CompensationSession>>? SeedRows { get; set; }
+        public Exception? SeedThrows { get; set; }
 
         public Task<CompensationSeedOutcome> SeedFromAttendanceAsync(
             DateOnly from, DateOnly to, CancellationToken ct = default)
         {
+            if (SeedThrows is not null)
+            {
+                throw SeedThrows;
+            }
+
             Seeds.Add((from, to));
             IReadOnlyList<CompensationSession> rows =
                 SeedRows?.Invoke(from, to) ?? [];
@@ -463,5 +469,40 @@ public sealed class DailyReportServiceTests
         Assert.Equal("أحمد العلمي", Assert.Single(tag.Mentions));
         Assert.Equal(1, report.Lates);
         Assert.Equal(0d, report.LostHours);
+    }
+
+    [Fact]
+    public async Task CompensationSeedFailureInvokesCallback()
+    {
+        FakeAttendanceRepository attendance = new();
+        attendance.Absences.Add(Absence());
+        FakeTimetable timetable = new();
+        timetable.LessonsByTeacher["1"] = [Lesson("T1", "08:30-09:30", 1)];
+        FakeCompensationService compensation = new()
+        {
+            SeedThrows = new InvalidOperationException("boom"),
+        };
+        Exception? recordedEx = null;
+        DateOnly recordedDate = default;
+        int recordedCount = -1;
+        Action<Exception, DateOnly, int> callback = (ex, d, c) =>
+        {
+            recordedEx = ex;
+            recordedDate = d;
+            recordedCount = c;
+        };
+
+        DailyReportService service = new(
+            attendance, timetable, new FakeCompensationRepository(),
+            compensation, new FakeTagNoteService(), Admin(),
+            new FakeSchoolYear(), null, null, callback);
+
+        DailyReportDto report = await service.BuildAsync(Monday);
+
+        Assert.NotNull(report);
+        Assert.NotNull(recordedEx);
+        Assert.Equal("boom", recordedEx.Message);
+        Assert.Equal(Monday, recordedDate);
+        Assert.Equal(1, recordedCount);
     }
 }

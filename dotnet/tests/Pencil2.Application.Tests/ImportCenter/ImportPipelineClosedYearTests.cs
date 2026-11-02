@@ -24,6 +24,16 @@ public sealed class ImportPipelineClosedYearTests
         }
     }
 
+    private sealed class SwitchableCalendarSnapshot : ISchoolYearCalendarSnapshot
+    {
+        public bool IsYearClosed { get; set; }
+        public bool ThrowOnCheck { get; set; }
+
+        public bool IsClosed(string schoolYear) => ThrowOnCheck
+            ? throw new BusinessRuleException("Calendar unavailable", "CALENDAR_UNAVAILABLE")
+            : IsYearClosed;
+    }
+
     private sealed class TestReader : IKindImportReader
     {
         private readonly IReadOnlyDictionary<string, string?> _metadata;
@@ -176,6 +186,49 @@ public sealed class ImportPipelineClosedYearTests
         Assert.Null(result);
         Assert.NotNull(failure);
         Assert.Equal(AcademicWriteGuardErrorCodes.YearClosed, failure.Code);
+    }
+
+    [Fact]
+    public async Task ClosedYearRefusalAllowsRetryAfterReopening()
+    {
+        StubActorProvider actorProvider = new(PrincipalActor);
+        var calendar = new SwitchableCalendarSnapshot();
+        var guard = new AcademicWriteGuard(actorProvider, calendar);
+        ImportPipeline pipeline = CreatePipeline(guard);
+        ImportContext context = new(ActiveYear, "INST1", ActorCycle, 1);
+        ImportPreview preview = await pipeline.PreviewAsync(ImportKind.MassarStudents, "students.xlsx", context);
+        Assert.NotNull(preview.Token);
+
+        calendar.IsYearClosed = true;
+        var (refused, failure) = await pipeline.CommitAsync(preview.Token);
+        Assert.Null(refused);
+        Assert.Equal(AcademicWriteGuardErrorCodes.YearClosed, failure?.Code);
+
+        calendar.IsYearClosed = false;
+        var (committed, retryFailure) = await pipeline.CommitAsync(preview.Token);
+        Assert.Null(retryFailure);
+        Assert.NotNull(committed);
+        Assert.Equal(1, committed.CommittedRows);
+    }
+
+    [Fact]
+    public async Task CalendarFailureDuringCommitAllowsRetry()
+    {
+        var calendar = new SwitchableCalendarSnapshot();
+        var guard = new AcademicWriteGuard(new StubActorProvider(PrincipalActor), calendar);
+        ImportPipeline pipeline = CreatePipeline(guard);
+        ImportContext context = new(ActiveYear, "INST1", ActorCycle, 1);
+        ImportPreview preview = await pipeline.PreviewAsync(ImportKind.MassarStudents, "students.xlsx", context);
+        Assert.NotNull(preview.Token);
+
+        calendar.ThrowOnCheck = true;
+        var exception = await Assert.ThrowsAsync<BusinessRuleException>(() => pipeline.CommitAsync(preview.Token));
+        Assert.Equal("CALENDAR_UNAVAILABLE", exception.Code);
+        calendar.ThrowOnCheck = false;
+
+        var (committed, failure) = await pipeline.CommitAsync(preview.Token);
+        Assert.Null(failure);
+        Assert.NotNull(committed);
     }
 
     [Fact]

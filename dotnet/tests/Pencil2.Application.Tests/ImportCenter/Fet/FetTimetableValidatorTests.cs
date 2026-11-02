@@ -294,6 +294,25 @@ public sealed class FetTimetableValidatorTests
     }
 
     [Fact]
+    public async Task WarnsOncePerUnmatchedSubject()
+    {
+        FetTimetableValidator validator = Validator();
+        ImportRow[] rows =
+        [
+            Row(new FetRowSpec(1) { Subject = "علوم 4", SubjectRaw = "علوم 4" }),
+            Row(new FetRowSpec(2) { Slot = "H2", Subject = "علوم 4", SubjectRaw = "علوم 4" }),
+            Row(new FetRowSpec(3) { Slot = "H3", Subject = "الرياضيات", SubjectRaw = "0019" }),
+        ];
+
+        ImportReviewReport review = await validator.ValidateAsync(rows, "sample.fet", Context());
+
+        RowReject warning = Assert.Single(
+            review.Warnings,
+            w => w.Code == FetTimetableErrorCodes.SubjectUnmatched);
+        Assert.Contains("علوم 4", warning.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ReportsTeacherResolutionCountsKeptAndSkippedSlotsAndDistinctLabels()
     {
         var teacherStore = new MemoryTeacherImportStore

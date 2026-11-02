@@ -19,6 +19,7 @@ public sealed class AuditRetentionService(
     TimeProvider? clock = null)
 {
     public const int DefaultRetentionDays = 730;
+    internal const int MinRetentionDays = 365;
 
     private readonly AmbientDbScope _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly ISettingsStore _settings = settings ?? throw new ArgumentNullException(nameof(settings));
@@ -85,7 +86,10 @@ public sealed class AuditRetentionService(
         return deleted;
     }
 
-    /// <summary>An unset or invalid setting falls back to the 730-day default (D-RF9).</summary>
+    /// <summary>
+    /// An unset or invalid setting falls back to the 730-day default (D-RF9).
+    /// Values between 1 and 364 are clamped to the 365-day floor (D-SF3).
+    /// </summary>
     internal static int ResolveRetentionDays(string? configured)
     {
         if (string.IsNullOrWhiteSpace(configured)
@@ -93,6 +97,11 @@ public sealed class AuditRetentionService(
             || days < 1)
         {
             return DefaultRetentionDays;
+        }
+
+        if (days < MinRetentionDays)
+        {
+            return MinRetentionDays;
         }
 
         return days;

@@ -81,6 +81,152 @@
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
 
+  <Style x:Key="Ui.Panel.Accent" TargetType="Border">
+    <Setter Property="BorderThickness" Value="4,0,0,0" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="0,0,0,12" />
+  </Style>
+  <Style x:Key="Ui.Panel.Accent.Blue" TargetType="Border" BasedOn="{StaticResource Ui.Panel.Accent}">
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Panel.Blue}" />
+    <Setter Property="Background" Value="{DynamicResource Pencil.Panel.BlueSoft}" />
+  </Style>
+  <Style x:Key="Ui.Panel.Accent.Teal" TargetType="Border" BasedOn="{StaticResource Ui.Panel.Accent}">
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Panel.Teal}" />
+    <Setter Property="Background" Value="{DynamicResource Pencil.Panel.TealSoft}" />
+  </Style>
+  <Style x:Key="Ui.Panel.Accent.Amber" TargetType="Border" BasedOn="{StaticResource Ui.Panel.Accent}">
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Panel.Amber}" />
+    <Setter Property="Background" Value="{DynamicResource Pencil.Panel.AmberSoft}" />
+  </Style>
+  <Style x:Key="Ui.Panel.Accent.Green" TargetType="Border" BasedOn="{StaticResource Ui.Panel.Accent}">
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Panel.Green}" />
+    <Setter Property="Background" Value="{DynamicResource Pencil.Panel.GreenSoft}" />
+  </Style>
+  <Style x:Key="Ui.Panel.Accent.Purple" TargetType="Border" BasedOn="{StaticResource Ui.Panel.Accent}">
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Panel.Purple}" />
+    <Setter Property="Background" Value="{DynamicResource Pencil.Panel.PurpleSoft}" />
+  </Style>
+  <Style x:Key="Ui.Profile.Toggle" TargetType="ToggleButton">
+    <Setter Property="Margin" Value="0,0,6,6" />
+    <Setter Property="Padding" Value="10,5" />
+    <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
+    <Setter Property="Background" Value="{DynamicResource Pencil.Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.BorderStrong}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ToggleButton">
+          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="12" Padding="{TemplateBinding Padding}">
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+    <Style.Triggers>
+      <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55" /></Trigger>
+      <Trigger Property="IsChecked" Value="True">
+        <Setter Property="Background" Value="{DynamicResource Pencil.PrimaryMist}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+      </Trigger>
+      <MultiDataTrigger>
+        <MultiDataTrigger.Conditions>
+          <Condition Binding="{Binding IsSelected}" Value="True" />
+          <Condition Binding="{Binding Option.Tone}" Value="red" />
+        </MultiDataTrigger.Conditions>
+        <Setter Property="Background" Value="{DynamicResource Pencil.DangerSoft}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Danger}" />
+        <Setter Property="Foreground" Value="{DynamicResource Pencil.Danger}" />
+      </MultiDataTrigger>
+      <MultiDataTrigger>
+        <MultiDataTrigger.Conditions>
+          <Condition Binding="{Binding IsSelected}" Value="True" />
+          <Condition Binding="{Binding Option.Tone}" Value="amber" />
+        </MultiDataTrigger.Conditions>
+        <Setter Property="Background" Value="{DynamicResource Pencil.Panel.AmberSoft}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Panel.Amber}" />
+        <Setter Property="Foreground" Value="{DynamicResource Pencil.Panel.Amber}" />
+      </MultiDataTrigger>
+      <MultiDataTrigger>
+        <MultiDataTrigger.Conditions>
+          <Condition Binding="{Binding IsSelected}" Value="True" />
+          <Condition Binding="{Binding Option.Tone}" Value="blue" />
+        </MultiDataTrigger.Conditions>
+        <Setter Property="Background" Value="{DynamicResource Pencil.Panel.BlueSoft}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Panel.Blue}" />
+        <Setter Property="Foreground" Value="{DynamicResource Pencil.Panel.Blue}" />
+      </MultiDataTrigger>
+      <MultiDataTrigger>
+        <MultiDataTrigger.Conditions>
+          <Condition Binding="{Binding IsSelected}" Value="True" />
+          <Condition Binding="{Binding Option.Tone}" Value="teal" />
+        </MultiDataTrigger.Conditions>
+        <Setter Property="Background" Value="{DynamicResource Pencil.Panel.TealSoft}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Panel.Teal}" />
+        <Setter Property="Foreground" Value="{DynamicResource Pencil.Panel.Teal}" />
+      </MultiDataTrigger>
+      <MultiDataTrigger>
+        <MultiDataTrigger.Conditions>
+          <Condition Binding="{Binding IsSelected}" Value="True" />
+          <Condition Binding="{Binding Option.Tone}" Value="purple" />
+        </MultiDataTrigger.Conditions>
+        <Setter Property="Background" Value="{DynamicResource Pencil.Panel.PurpleSoft}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Panel.Purple}" />
+        <Setter Property="Foreground" Value="{DynamicResource Pencil.Panel.Purple}" />
+      </MultiDataTrigger>
+      <Trigger Property="IsKeyboardFocused" Value="True">
+        <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+        <Setter Property="BorderThickness" Value="2" />
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+
+  <Style x:Key="Ui.Guidance.GaugeArc" TargetType="Path">
+    <Setter Property="Stroke" Value="{DynamicResource Pencil.BorderStrong}" />
+    <Setter Property="StrokeThickness" Value="10" />
+    <Setter Property="StrokeStartLineCap" Value="Round" />
+    <Setter Property="StrokeEndLineCap" Value="Round" />
+    <Style.Triggers>
+      <DataTrigger Binding="{Binding GuidanceResult.Tone}" Value="good"><Setter Property="Stroke" Value="{DynamicResource Pencil.Panel.Green}" /></DataTrigger>
+      <DataTrigger Binding="{Binding GuidanceResult.Tone}" Value="ok"><Setter Property="Stroke" Value="{DynamicResource Pencil.Panel.Blue}" /></DataTrigger>
+      <DataTrigger Binding="{Binding GuidanceResult.Tone}" Value="warn"><Setter Property="Stroke" Value="{DynamicResource Pencil.Panel.Amber}" /></DataTrigger>
+      <DataTrigger Binding="{Binding GuidanceResult.Tone}" Value="danger"><Setter Property="Stroke" Value="{DynamicResource Pencil.Danger}" /></DataTrigger>
+    </Style.Triggers>
+  </Style>
+
+  <Style x:Key="Ui.Profile.ScaleItem" TargetType="ListBoxItem">
+    <Setter Property="MinWidth" Value="42" />
+    <Setter Property="Padding" Value="10,6" />
+    <Setter Property="Margin" Value="0,0,4,0" />
+    <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
+    <Setter Property="Background" Value="{DynamicResource Pencil.Surface}" />
+    <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ListBoxItem">
+          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+            <ContentPresenter HorizontalAlignment="Center" />
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+    <Style.Triggers>
+      <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55" /></Trigger>
+      <Trigger Property="IsSelected" Value="True">
+        <Setter Property="Background" Value="{DynamicResource Pencil.PrimaryMist}" />
+        <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
+      </Trigger>
+      <Trigger Property="IsKeyboardFocused" Value="True">
+        <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+        <Setter Property="BorderThickness" Value="2" />
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+
   <!-- ===== Drop zone: dashed outline; hover or ui:Selection.IsSelected (drag-over) highlights ===== -->
   <Style x:Key="Ui.DropZone" TargetType="ContentControl">
     <Setter Property="AllowDrop" Value="True" />

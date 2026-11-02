@@ -72,11 +72,11 @@ public sealed class StaffRecordsService
         return null;
     }
 
-    public void DeleteAbsence(int id, string? schoolYear = null, CancellationToken ct = default)
+    public async Task DeleteAbsenceAsync(int id, string? schoolYear = null, CancellationToken ct = default)
     {
         string? year = !string.IsNullOrWhiteSpace(schoolYear)
             ? schoolYear
-            : _schoolYears?.GetActiveAsync(ct).GetAwaiter().GetResult();
+            : _schoolYears is null ? null : await _schoolYears.GetActiveAsync(ct).ConfigureAwait(false);
 
         if (!string.IsNullOrWhiteSpace(year))
         {

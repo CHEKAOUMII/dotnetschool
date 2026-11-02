@@ -53,12 +53,19 @@ public sealed class EncryptedBackupService : IBackupService
         _recoveryPrompt = recoveryPrompt;
     }
 
+    public BackupOptions Options => _options;
+
     /// <summary>Test hook: invoked after each durability step to inject a failure.</summary>
     internal Action<string>? FaultInjection { get; set; }
 
-    public async Task<BackupManifest> CreateBackupAsync(CancellationToken cancellationToken = default)
+    public Task<BackupManifest> CreateBackupAsync(CancellationToken cancellationToken = default) => CreateBackupAsync(BackupReason.Routine, cancellationToken);
+
+    public async Task<BackupManifest> CreateBackupAsync(
+        BackupReason reason,
+        CancellationToken cancellationToken = default)
     {
         Directory.CreateDirectory(_backupDir);
+        SweepStaleArtifacts();
         byte[]? key = _keyProvider();
         string? finalPath = null;
         string? partialPath = null;
@@ -67,7 +74,7 @@ public sealed class EncryptedBackupService : IBackupService
             (string fileName, string path) = NextBackupName();
             finalPath = path;
             partialPath = path + ".partial";
-            DeleteFileSet(partialPath); // stale copy from an interrupted run
+            // stale copies are swept by SweepStaleArtifacts() at the start of CreateBackupAsync
 
             using (var connection = SqliteConnectionFactory.Create(_dbPath))
             {
@@ -114,13 +121,16 @@ public sealed class EncryptedBackupService : IBackupService
             }
 
             string sha256 = ComputeSha256(partialPath);
+            long sequence = NextSequence();
             var manifest = new BackupManifest(
                 FileName: fileName,
                 Sha256: sha256,
                 CreatedUtc: _clock.GetUtcNow().UtcDateTime,
                 Encrypted: key != null,
                 SchemaVersion: ReadSchemaVersion(partialPath, key),
-                AppVersion: GetType().Assembly.GetName().Version?.ToString());
+                AppVersion: GetType().Assembly.GetName().Version?.ToString(),
+                Sequence: sequence,
+                Reason: reason);
 
             // The manifest is fsynced to a temp file and moved into place before
             // the .db appears, so a reader never sees a truncated manifest.
@@ -138,7 +148,7 @@ public sealed class EncryptedBackupService : IBackupService
             partialPath = null;
             FaultInjection?.Invoke("renamed");
 
-            Rotate();
+            Rotate(path);
             return manifest;
         }
         catch
@@ -534,7 +544,11 @@ public sealed class EncryptedBackupService : IBackupService
             }
         }
 
-        result.Sort((a, b) => string.Compare(b.FileName, a.FileName, StringComparison.Ordinal));
+        result.Sort((a, b) =>
+        {
+            int seq = b.Sequence.CompareTo(a.Sequence);
+            return seq != 0 ? seq : string.Compare(b.FileName, a.FileName, StringComparison.Ordinal);
+        });
         return result;
     }
 
@@ -704,7 +718,7 @@ public sealed class EncryptedBackupService : IBackupService
         }
     }
 
-    private void Rotate()
+    private void Rotate(string justCreatedPath)
     {
         if (!Directory.Exists(_backupDir))
         {
@@ -714,15 +728,145 @@ public sealed class EncryptedBackupService : IBackupService
         // M31: rotate every .db, not only those with a readable manifest, and
         // always keep the backup that was just created (KeepCount <= 0 would
         // otherwise delete it immediately).
-        int keep = Math.Max(1, _options.KeepCount);
-        string[] files = Directory.GetFiles(_backupDir, "*.db");
-        Array.Sort(files, (a, b) => string.Compare(
-            Path.GetFileName(b), Path.GetFileName(a), StringComparison.Ordinal));
-        foreach (string stalePath in files.Skip(keep))
+        var sets = new List<BackupSetInfo>();
+        foreach (string dbPath in Directory.GetFiles(_backupDir, "*.db"))
         {
-            DeleteFileSet(stalePath);
-            TryDeleteFile(ManifestPath(stalePath));
-            TryDeleteFile(BackupKeyPath(stalePath));
+            string manifestPath = ManifestPath(dbPath);
+            long sequence = 0;
+            DateTime createdUtc = File.GetCreationTimeUtc(dbPath);
+            BackupReason reason = BackupReason.Routine;
+
+            if (File.Exists(manifestPath))
+            {
+                try
+                {
+                    var manifest = JsonSerializer.Deserialize<BackupManifest>(File.ReadAllText(manifestPath));
+                    if (manifest is not null)
+                    {
+                        sequence = manifest.Sequence;
+                        createdUtc = manifest.CreatedUtc;
+                        reason = manifest.Reason ?? BackupReason.Routine;
+                    }
+                }
+                catch (Exception ex) when (ex is JsonException or IOException)
+                {
+                    // unreadable manifests count as 0 sequence, Routine reason
+                }
+            }
+
+            sets.Add(new BackupSetInfo(dbPath, sequence, createdUtc, reason));
+        }
+
+        var toDelete = BackupRetention.SelectForDeletion(sets, _options, _clock.LocalTimeZone, justCreatedPath);
+        foreach (var stale in toDelete)
+        {
+            DeleteFileSet(stale.DbPath);
+            TryDeleteFile(ManifestPath(stale.DbPath));
+            TryDeleteFile(BackupKeyPath(stale.DbPath));
+        }
+    }
+
+    /// <summary>
+    /// Computes the next monotonic sequence number for backups in the backup folder.
+    /// MAX + 1 is safe because SingleInstanceService guarantees one process per data folder
+    /// and DatabaseLifecycle serializes backup operations.
+    /// </summary>
+    internal long NextSequence()
+    {
+        if (!Directory.Exists(_backupDir))
+        {
+            return 1;
+        }
+
+        long maxSequence = 0;
+        foreach (string manifestPath in Directory.EnumerateFiles(_backupDir, "*.manifest.json"))
+        {
+            try
+            {
+                var manifest = JsonSerializer.Deserialize<BackupManifest>(File.ReadAllText(manifestPath));
+                if (manifest is not null && manifest.Sequence > maxSequence)
+                {
+                    maxSequence = manifest.Sequence;
+                }
+            }
+            catch (Exception ex) when (ex is JsonException or IOException)
+            {
+                // Unreadable manifests count as sequence 0
+            }
+        }
+
+        return maxSequence + 1;
+    }
+
+    /// <summary>
+    /// Sweeps leftover partial backups, temporary manifests, and orphan sidecars
+    /// left by crashed or cancelled backup attempts.
+    /// </summary>
+    private void SweepStaleArtifacts()
+    {
+        if (!Directory.Exists(_backupDir))
+        {
+            return;
+        }
+
+        try
+        {
+            foreach (string file in Directory.EnumerateFiles(_backupDir, "*.partial*"))
+            {
+                DeleteFileSet(file);
+            }
+
+            foreach (string file in Directory.EnumerateFiles(_backupDir, "*.tmp"))
+            {
+                TryDeleteFile(file);
+            }
+
+            foreach (string manifestPath in Directory.EnumerateFiles(_backupDir, "*.manifest.json"))
+            {
+                string dbPath = manifestPath.Substring(0, manifestPath.Length - ".manifest.json".Length);
+                if (!File.Exists(dbPath))
+                {
+                    TryDeleteFile(manifestPath);
+                }
+            }
+
+            foreach (string keyPath in Directory.EnumerateFiles(_backupDir, "*.keys.json"))
+            {
+                string dbPath = keyPath.Substring(0, keyPath.Length - ".keys.json".Length);
+                if (!File.Exists(dbPath))
+                {
+                    TryDeleteFile(keyPath);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Best effort cleanup under the lifecycle gate
+        }
+    }
+
+    /// <summary>
+    /// Sweeps leftover staging databases and sidecars left behind by an interrupted restore.
+    /// </summary>
+    public void SweepStaleRestoreStaging()
+    {
+        string? directory = Path.GetDirectoryName(_dbPath);
+        if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory))
+        {
+            return;
+        }
+
+        string prefix = Path.GetFileName(_dbPath) + ".restore-";
+        try
+        {
+            foreach (string file in Directory.EnumerateFiles(directory, prefix + "*"))
+            {
+                DeleteFileSet(file);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Best effort
         }
     }
 

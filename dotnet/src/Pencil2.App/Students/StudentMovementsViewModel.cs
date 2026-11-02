@@ -13,15 +13,18 @@ public sealed class StudentMovementsViewModel : PageViewModel
     private readonly StudentQueryService _queries;
     private readonly StudentCommandService _commands;
     private readonly IUserPrompts _prompts;
+    private readonly TimeProvider _clock;
 
     public StudentMovementsViewModel(
         StudentQueryService queries, StudentCommandService commands, IUserPrompts prompts,
-        ICommandErrorSink errors)
+        ICommandErrorSink errors, TimeProvider? clock = null)
         : base(errors)
     {
         _queries = queries;
         _commands = commands;
         _prompts = prompts;
+        _clock = clock ?? TimeProvider.System;
+        _movementDate = _clock.GetLocalNow().DateTime.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
         LoadCommand = GuardedCommand(ct => LoadAsync(ct));
         AddCommand = GuardedCommand(ct => AddAsync(ct));
     }
@@ -62,7 +65,7 @@ public sealed class StudentMovementsViewModel : PageViewModel
     private string? _toSection;
     public string? ToSection { get => _toSection; set => SetProperty(ref _toSection, value); }
 
-    private string _movementDate = DateTime.UtcNow.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
+    private string _movementDate = string.Empty;
     public string MovementDate { get => _movementDate; set => SetProperty(ref _movementDate, value); }
 
     private string? _notes;

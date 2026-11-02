@@ -17,11 +17,6 @@ public sealed record ExpandedAbsenceDay(DateOnly Date, string MonthKey);
 /// </summary>
 public static class AbsenceRanges
 {
-    /// <summary>
-    /// Configured school holidays excluded from absence recording.
-    /// </summary>
-    public static readonly HashSet<DateOnly> Holidays = [];
-
     public static IReadOnlyList<ExpandedAbsenceDay> Expand(
         DateOnly start,
         DateOnly end,

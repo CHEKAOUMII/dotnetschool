@@ -1,0 +1,25 @@
+# Throwaway EF query-shape / KDF-recurrence probe (production assemblies, scratch SQLCipher DB).
+# No production edits, no .NET build.
+
+A1 first_CreateDbContext = 181.1 ms
+A2 first_query_EfSettingsStore_GetAsync = 2084.8 ms
+
+B1 first_ever_EfSchoolIdentityStore_GetAsync (new query shape, warm pool) = 1058.8 ms
+B2 same_shape_warm median=2.08 min=1.51 max=23.58
+
+C1 cached_shape_after_ClearAllPools (new physical connection = KDF expected) = 763.8 ms
+C2 same_shape_right_after (pool warm again) = 5.8 ms
+
+D1 first_ever_EfUserAdminStore_ListAsync (new shape, 2 queries, warm pool) = 1620.1 ms
+D2 same_shape_warm median=2.08 min=1.92 max=5.74
+
+D3 first_ever_EfStudentRepository.ListByYearAsync (new shape, 2k rows, warm pool) = 926.9 ms
+D4 same_shape_warm_2k_rows median=39.34 min=33.24 max=42.64
+D5 roster_row_count=1000
+
+E_skipped: Exception calling "GetResult" with "0" argument(s): "SQLite Error 1: 'no such column: s.seed_version'."
+
+F1 100_sequential_EfSettingsStore.GetAsync median=0.70 min=0.48 max=712.95  spikes_over_50ms=1
+   spike_values=712.9
+
+

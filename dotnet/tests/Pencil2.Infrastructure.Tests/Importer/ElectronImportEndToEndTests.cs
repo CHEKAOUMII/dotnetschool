@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Pencil2.Application.Auth;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Lookups;
@@ -228,13 +229,125 @@ public sealed class ElectronImportEndToEndTests : IDisposable
                 new ImportOptions { SourceDbPath = source, ExpectedSchemaVersion = 999 }, target));
     }
 
+    [Fact]
+    public async Task ImportReportsAbsenceBackfillFailure()
+    {
+        string source = CreateSyntheticSourceWithDatedAbsences();
+        string targetDb = Path.Combine(_dir, "fail-absence-" + Guid.NewGuid().ToString("N") + ".db");
+        Pencil2DbContextFactory factory = new(targetDb, () => (byte[])_key.Clone(), true);
+        await using (Pencil2DbContext migrate = factory.CreateDbContext())
+        {
+            await migrate.Database.MigrateAsync();
+            await SeedLookupParentsAsync(migrate);
+            await migrate.Database.ExecuteSqlRawAsync(
+                "CREATE TRIGGER fail_absence_days BEFORE INSERT ON absence_days BEGIN SELECT RAISE(ABORT, 'boom'); END;");
+        }
+
+        ServiceCollection services = new();
+        AmbientDbScope scope = new(factory);
+        services.AddSingleton(scope);
+        using ServiceProvider sp = services.BuildServiceProvider();
+
+        ImportOptions options = new() { SourceDbPath = source, ExpectedSchemaVersion = 1, ReportDirectory = _dir };
+        ImportReport report;
+        SqliteImportTarget target = new(factory, TimeProvider.System);
+        await using (target)
+        {
+            ElectronDbImporter importer = new(TimeProvider.System, resolveStage: null, services: sp);
+            report = await importer.ImportAsync(options, target);
+        }
+
+        Assert.Contains(report.PostCommitWarnings, w => w.StartsWith("ABSENCE_DAYS_BACKFILL_FAILED:SqliteException", StringComparison.Ordinal));
+        Assert.Equal(3, report.Tables.Single(t => t.Table == "students").ImportedRows);
+        Assert.Equal(1, report.Tables.Single(t => t.Table == "users").ImportedRows);
+    }
+
+    [Fact]
+    public async Task ImportReportsGradeBackfillFailure()
+    {
+        string source = CreateSyntheticSourceWithDatedAbsences(withValidGrade: true);
+        string targetDb = Path.Combine(_dir, "fail-grade-" + Guid.NewGuid().ToString("N") + ".db");
+        Pencil2DbContextFactory factory = new(targetDb, () => (byte[])_key.Clone(), true);
+        await using (Pencil2DbContext migrate = factory.CreateDbContext())
+        {
+            await migrate.Database.MigrateAsync();
+            await SeedLookupParentsAsync(migrate);
+            await migrate.Database.ExecuteSqlRawAsync(
+                "CREATE TRIGGER fail_grades BEFORE UPDATE ON grades BEGIN SELECT RAISE(ABORT, 'boom'); END;");
+        }
+
+        ServiceCollection services = new();
+        AmbientDbScope scope = new(factory);
+        services.AddSingleton(scope);
+        using ServiceProvider sp = services.BuildServiceProvider();
+
+        ImportOptions options = new() { SourceDbPath = source, ExpectedSchemaVersion = 1, ReportDirectory = _dir };
+        ImportReport report;
+        SqliteImportTarget target = new(factory, TimeProvider.System);
+        await using (target)
+        {
+            ElectronDbImporter importer = new(TimeProvider.System, resolveStage: null, services: sp);
+            report = await importer.ImportAsync(options, target);
+        }
+
+        Assert.Contains(report.PostCommitWarnings, w => w.StartsWith("GRADE_ASSESSMENT_BACKFILL_FAILED:DbUpdateException", StringComparison.Ordinal));
+        Assert.Equal(3, report.Tables.Single(t => t.Table == "students").ImportedRows);
+        Assert.Equal(1, report.Tables.Single(t => t.Table == "users").ImportedRows);
+    }
+
+    private string CreateSyntheticSourceWithDatedAbsences(bool withValidGrade = false)
+    {
+        string path = Path.Combine(_dir, "electron-" + Guid.NewGuid().ToString("N") + ".db");
+        string saltHex = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+        byte[] derived = Scrypt.DeriveKey(Encoding.UTF8.GetBytes(Password), Encoding.UTF8.GetBytes(saltHex), 16384, 8, 1, 64);
+        string hash = $"scrypt${saltHex}${Convert.ToHexString(derived).ToLowerInvariant()}";
+
+        SqliteConnectionStringBuilder csb = new() { DataSource = path, Pooling = false };
+        using SqliteConnection connection = new(csb.ToString());
+        connection.Open();
+        string gradeCreate = withValidGrade
+            ? "CREATE TABLE grades(id INTEGER PRIMARY KEY, student_id INTEGER, student_code TEXT, school_year TEXT, cycle_code TEXT, subject TEXT, grade REAL, semester TEXT);"
+            : "CREATE TABLE grades(id INTEGER PRIMARY KEY, student_id INTEGER, value REAL);";
+        string gradeInsert = withValidGrade
+            ? "INSERT INTO grades(id, student_id, student_code, school_year, cycle_code, subject, grade, semester) VALUES (1, 1, 'A1', '2025/2026', 'secondary_collegial', 'الرياضيات (فرض 1)', 15.5, 'S1');"
+            : "INSERT INTO grades VALUES (1, 1, 15.5);";
+
+        string[] statements =
+        [
+            "CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY);",
+            "INSERT INTO schema_migrations VALUES (93);",
+            "CREATE TABLE users(id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT, role TEXT, password_hash TEXT, firebase_uid TEXT, disabled INTEGER DEFAULT 0, must_change_password INTEGER DEFAULT 0, created_at DATETIME);",
+            $"INSERT INTO users(id,name,email,role,password_hash,firebase_uid,created_at) VALUES (10,'legacy.admin','legacy@example.test','admin','{hash}','x','2025-09-01 08:30:00');",
+            "CREATE TABLE students(id INTEGER PRIMARY KEY, code TEXT NOT NULL, full_name TEXT NOT NULL, school_year TEXT, level TEXT, school_name TEXT, cycle_code TEXT, status TEXT, created_at DATETIME, legacy_only_column TEXT);",
+            "INSERT INTO students(id,code,full_name,school_year,level,school_name,cycle_code,status,created_at,legacy_only_column) VALUES (1,'A1','Student One','2025/2026','1','S','secondary_collegial','active','2025-09-01 08:30:00','x');",
+            "INSERT INTO students(id,code,full_name,school_year,level,school_name,cycle_code,status,created_at) VALUES (2,'A2','Student Two','2025/2026','1','S','secondary_collegial','active','2025-09-02 09:00:00');",
+            "INSERT INTO students(id,code,full_name,school_year,level,school_name,cycle_code,status,created_at) VALUES (3,'A3','Student Three','2025/2026','2','S','secondary_qualifiant','active','2025-09-03 10:00:00');",
+            "CREATE TABLE absences(id INTEGER PRIMARY KEY, student_id INTEGER, student_code TEXT, absence_date TEXT, month TEXT, absence_type TEXT, hours REAL, days REAL, reason TEXT, school_year TEXT, cycle_code TEXT, created_at DATETIME);",
+            "INSERT INTO absences VALUES (1,1,'A1','2025-10-12','2025-10','unjustified',2,0,'sick','2025/2026','secondary_collegial','2025-10-05 07:00:00');",
+            gradeCreate,
+            gradeInsert,
+            "CREATE TABLE sync_outbox(id INTEGER PRIMARY KEY, payload TEXT);",
+            "INSERT INTO sync_outbox VALUES (1,'{}');",
+        ];
+        foreach (string sql in statements)
+        {
+            using SqliteCommand cmd = connection.CreateCommand();
+            cmd.CommandText = sql;
+            cmd.ExecuteNonQuery();
+        }
+
+        return path;
+    }
+
     private static async Task SeedLookupParentsAsync(Pencil2DbContext migrate)
     {
         // FK parents for the cycles the synthetic students reference (the
         // source carries no cycles table; the target enforces the FK).
         migrate.Cycles.AddRange(
-            new Cycle { Code = "secondary_collegial", LabelAr = "collegial" },
-            new Cycle { Code = "secondary_qualifiant", LabelAr = "qualifiant" });
+            new Cycle { Code = "secondary_collegial", LabelAr = "collegial", SortOrder = 1 },
+            new Cycle { Code = "secondary_qualifiant", LabelAr = "qualifiant", SortOrder = 2 });
+        migrate.EducationSubjects.Add(
+            new EducationSubject { SubjectCode = "الرياضيات (فرض 1)", LabelAr = "الرياضيات (فرض 1)" });
         await migrate.SaveChangesAsync();
     }
 

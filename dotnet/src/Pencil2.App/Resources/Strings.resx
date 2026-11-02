@@ -15,6 +15,7 @@
   <data name="Errors.FORBIDDEN" xml:space="preserve"><value>ليست لديك صلاحية لتنفيذ هذه العملية.</value></data>
   <data name="Errors.CYCLE_REQUIRED" xml:space="preserve"><value>السلك التعليمي غير محدد لهذه العملية.</value></data>
   <data name="Errors.YEAR_CLOSED" xml:space="preserve"><value>الموسم الدراسي مغلق ولا يقبل التعديل.</value></data>
+  <data name="Errors.SETTING_OUT_OF_RANGE" xml:space="preserve"><value>قيمة مدة الاحتفاظ بالسجلات خارج النطاق المسموح به (بين 365 و3650 يومًا).</value></data>
   <data name="Nav.AccessDenied" xml:space="preserve"><value>ليس لديك صلاحية الوصول إلى هذه الصفحة.</value></data>
   <data name="Nav.PageUnavailable" xml:space="preserve"><value>هذه الصفحة غير متوفرة بعد في هذا الإصدار.</value></data>
   <data name="Nav.UnsavedTitle" xml:space="preserve"><value>تغييرات غير محفوظة</value></data>
@@ -126,9 +127,30 @@
   <data name="Import_Fet_Mapping_AutomationName" xml:space="preserve"><value>مطابقة الأستاذ في ملف FET: {0}</value></data>
   <data name="Import_Fet_Mapping_Context" xml:space="preserve"><value>المواد: {0}؛ الأقسام: {1}</value></data>
   <data name="Import_Fet_CandidateGroup_Automatic" xml:space="preserve"><value>مطابقة تلقائية</value></data>
-  <data name="Import_Fet_CandidateGroup_Other" xml:space="preserve"><value>أخرى</value></data>
+  <data name="Import_Fet_CandidateGroup_Suggested" xml:space="preserve"><value>مقترح</value></data>
   <data name="Import_Fet_CandidateGroup_SameSubject" xml:space="preserve"><value>المادة نفسها: {0}</value></data>
+  <data name="Import_Fet_CandidateGroup_Unclassified" xml:space="preserve"><value>أساتذة بدون مادة محددة</value></data>
+  <data name="Import_Fet_CandidateGroup_Other" xml:space="preserve"><value>أخرى</value></data>
   <data name="Import_Fet_CandidateGroup_Subject" xml:space="preserve"><value>المادة: {0}</value></data>
+  <data name="Import_Fet_Step1_Tab" xml:space="preserve"><value>1 مطابقة المواد ({0} متبقية)</value></data>
+  <data name="Import_Fet_Step2_Tab" xml:space="preserve"><value>2 مطابقة الأساتذة ({0} متبقياً)</value></data>
+  <data name="Import_Fet_Step1_Title" xml:space="preserve"><value>مطابقة مواد جدول FET</value></data>
+  <data name="Import_Fet_Step1_Description" xml:space="preserve"><value>طابق أسماء المواد في FET مع المواد الرسمية في مسار. سيُحفظ الاختيار تلقائياً في السلك ولن يُطلب مرة أخرى.</value></data>
+  <data name="Import_Fet_Step1_Confirm" xml:space="preserve"><value>حفظ مطابقة المواد</value></data>
+  <data name="Import_Fet_Step1_Saved" xml:space="preserve"><value>تم حفظ مطابقات المواد بنجاح.</value></data>
+  <data name="Import_Fet_Step1_MatchedExpander" xml:space="preserve"><value>عرض المواد المطابقة ({0})</value></data>
+  <data name="Import_Fet_Step1_CatalogGroup_Institution" xml:space="preserve"><value>مواد يدرّسها أساتذة المؤسسة</value></data>
+  <data name="Import_Fet_Step1_CatalogGroup_Other" xml:space="preserve"><value>باقي المواد</value></data>
+  <data name="Import_Fet_Step1_Status_Suggested" xml:space="preserve"><value>مقترح</value></data>
+  <data name="Import_Fet_Step1_Context" xml:space="preserve"><value>{0} حصة · {1} أساتذة</value></data>
+  <data name="Import_Fet_Step1_Context_SingleTeacher" xml:space="preserve"><value>{0} حصة · أستاذ واحد</value></data>
+  <data name="Import_Fet_Step1_ContextHeader" xml:space="preserve"><value>الحصص / الأساتذة</value></data>
+  <data name="Import_Fet_Step2_SubjectHeader" xml:space="preserve"><value>المادة</value></data>
+  <data name="Import_Fet_Step2_UnresolvedSubjectsWarning" xml:space="preserve"><value>توجد مواد غير مطابقة؛ يُفضل مطابقة المواد أولاً للحصول على قائمة أساتذة أدق.</value></data>
+  <data name="Import_Fet_Step2_ShowAllTeachers" xml:space="preserve"><value>عرض كل الأساتذة</value></data>
+  <data name="Import_Fet_Step2_TemporaryNotice" xml:space="preserve"><value>اسم مؤقت في FET</value></data>
+  <data name="Import_Fet_Step2_SuggestedBadge" xml:space="preserve"><value>مقترح</value></data>
+  <data name="Import_Fet_Step2_DuplicateTeacherWarning" xml:space="preserve"><value>تم اختيار الأستاذ نفسه لأكثر من سطر. يرجى اختيار أستاذ مختلف.</value></data>
   <data name="Import_Fet_UnresolvedBanner" xml:space="preserve"><value>عدد الأساتذة غير المطابقين: {0}</value></data>
   <data name="Import_Fet_MappingSaved" xml:space="preserve"><value>تم حفظ مطابقات الأساتذة.</value></data>
   <data name="Import_Fet_MappingConflict" xml:space="preserve"><value>تعذر حفظ المطابقة: اسم الأستاذ «{0}» في ملف FET مرتبط بالفعل بالأستاذ «{1}» في مطابقة أخرى.</value></data>
@@ -211,6 +233,7 @@
   <data name="Import_Error_SEMESTER_UNRESOLVED" xml:space="preserve"><value>تعذر تحديد الدورة الدراسية من الملف.</value></data>
   <data name="Import_Error_SUBJECT_UNRESOLVED" xml:space="preserve"><value>تعذر تحديد المادة الدراسية من الملف.</value></data>
   <data name="Import_Error_FILE_READ_ERROR" xml:space="preserve"><value>تعذر قراءة الملف. تأكد من سلامته ومن إغلاقه في البرامج الأخرى.</value></data>
+  <data name="Import_Error_CSV_INVALID_ENCODING" xml:space="preserve"><value>تعذر تحديد ترميز ملف CSV أو يحتوي على بيانات غير صالحة.</value></data>
   <data name="Import_Error_INVALID_FILE_STRUCTURE" xml:space="preserve"><value>بنية الملف غير صالحة أو لا تحتوي على الأعمدة الأساسية المطلوبة.</value></data>
   <data name="Import_Error_EMPTY_FILE" xml:space="preserve"><value>الملف فارغ أو لا يحتوي على صفوف بيانات قابلة للاستيراد.</value></data>
   <data name="Import_Error_STUDENT_IMPORT_INVALID" xml:space="preserve"><value>تعذر التحقق من صحة ملف التلاميذ.</value></data>

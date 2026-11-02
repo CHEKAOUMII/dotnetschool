@@ -167,6 +167,7 @@ public sealed class DailyAbsencesViewModelClosedYearTests
 
         vm.SchoolYear = ActiveYear;
         vm.SelectedSection = "1A";
+        vm.Date = new DateOnly(2026, 10, 26);
 
         Assert.False(vm.IsReadOnly);
         Assert.Null(vm.ReadOnlyReason);

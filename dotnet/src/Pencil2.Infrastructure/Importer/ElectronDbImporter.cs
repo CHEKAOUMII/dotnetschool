@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Pencil2.Infrastructure.Data;
+using Pencil2.Infrastructure.Data.Absences;
 using Pencil2.Infrastructure.Data.Grades;
 using Microsoft.EntityFrameworkCore;
 using Pencil2.Infrastructure.Encryption;
@@ -167,13 +168,23 @@ public sealed class ElectronDbImporter : IElectronDbImporter
             await ResolveStage.FlushUnresolvedAsync(target, ct).ConfigureAwait(false);
         }
 
+        List<string> postCommitWarnings = [];
         if (!options.DryRun)
         {
             await target.CommitAsync(ct).ConfigureAwait(false);
             // The import brings in suffix-style grade rows; fill their new key in a
             // separate context after the import transaction. Best-effort (design §6.2).
-            await BackfillGradeAssessmentsAsync(ct).ConfigureAwait(false);
-            await BackfillAbsenceDaysAsync(ct).ConfigureAwait(false);
+            string? gradeWarning = await BackfillGradeAssessmentsAsync(ct).ConfigureAwait(false);
+            if (gradeWarning is not null)
+            {
+                postCommitWarnings.Add(gradeWarning);
+            }
+
+            string? absenceWarning = await BackfillAbsenceDaysAsync(ct).ConfigureAwait(false);
+            if (absenceWarning is not null)
+            {
+                postCommitWarnings.Add(absenceWarning);
+            }
         }
 
         // RESOLVE-2B-START (step 2b owns this block: flush unresolved rows +
@@ -186,7 +197,10 @@ public sealed class ElectronDbImporter : IElectronDbImporter
         // RESOLVE-2B-END
         var report = new ImportReport(
             started, _clock.GetUtcNow(), options.SourceDbPath, sourceVersion, options.DryRun,
-            tableResults, rejects);
+            tableResults, rejects)
+        {
+            PostCommitWarnings = postCommitWarnings,
+        };
 
         if (!string.IsNullOrEmpty(options.ReportDirectory))
         {
@@ -196,50 +210,53 @@ public sealed class ElectronDbImporter : IElectronDbImporter
         return report;
     }
 
-    private async Task BackfillGradeAssessmentsAsync(CancellationToken ct)
+    private async Task<string?> BackfillGradeAssessmentsAsync(CancellationToken ct)
     {
         AmbientDbScope? scope = _services?.GetService<AmbientDbScope>();
         if (scope is null)
         {
-            return; // target supplied by a caller that owns the database lifecycle
+            return null; // target supplied by a caller that owns the database lifecycle
         }
 
         try
         {
             await using DbContextLease lease = scope.Lease();
             await GradeAssessmentBackfill.RunAsync(lease.Context, ct).ConfigureAwait(false);
+            return null;
         }
         catch (OperationCanceledException)
         {
             throw;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
             // Best-effort: the next startup retries and logs the counts.
+            return "GRADE_ASSESSMENT_BACKFILL_FAILED:" + ex.GetType().Name;
         }
     }
 
-    private async Task BackfillAbsenceDaysAsync(CancellationToken ct)
+    private async Task<string?> BackfillAbsenceDaysAsync(CancellationToken ct)
     {
         AmbientDbScope? scope = _services?.GetService<AmbientDbScope>();
         if (scope is null)
         {
-            return;
+            return null;
         }
 
         try
         {
             await using DbContextLease lease = scope.Lease();
-            await lease.Context.Database.ExecuteSqlRawAsync(
-                _0012_AbsenceDaysAndClassSessionStatus.BackfillAbsenceDaysSql, ct).ConfigureAwait(false);
+            await AbsenceDayBackfill.RunAsync(lease.Context, ct).ConfigureAwait(false);
+            return null;
         }
         catch (OperationCanceledException)
         {
             throw;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // Best-effort: the next startup/migration retries.
+            // Best-effort: startup retries it (D-SF4).
+            return "ABSENCE_DAYS_BACKFILL_FAILED:" + ex.GetType().Name;
         }
     }
 
@@ -314,7 +331,11 @@ public sealed class ElectronDbImporter : IElectronDbImporter
             checksum = FoldRow(checksum, row);
             // RESOLVE-2B-START (step 2b owns this block: per-row lookup resolution;
             // the checksum above still covers the pristine source row).
-            if (resolveStage is not null && LookupResolve.LookupResolveTables.IsBoundTable(table) && !LookupResolve.LookupResolveTables.IsLookupPhase(table))
+            // D-SP1 resolves a missing profile cycle from the imported enrollment in the target.
+            bool profileCycleFromEnrollment = table == "student_profile_data"
+                && string.IsNullOrWhiteSpace(Convert.ToString(row.GetValueOrDefault("cycle_code"), CultureInfo.InvariantCulture));
+            if (resolveStage is not null && !profileCycleFromEnrollment
+                && LookupResolve.LookupResolveTables.IsBoundTable(table) && !LookupResolve.LookupResolveTables.IsLookupPhase(table))
             {
                 LookupResolve.LookupRowOutcome outcome = resolveStage.ResolveRow(table, row);
                 if (!outcome.Keep)

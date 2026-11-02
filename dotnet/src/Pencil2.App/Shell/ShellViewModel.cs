@@ -2,6 +2,7 @@
 // stage switcher, theme toggle, toast area. ViewModels register their page
 // factories with INavigationService at module startup.
 using System.Collections.ObjectModel;
+using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Mvvm;
@@ -154,10 +155,9 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         NavigateCommand = GuardedCommand<string>((pageId, ct) => NavigateAsync(pageId, ct));
         SwitchCycleCommand = GuardedCommand<string>((cycle, ct) => SwitchCycleAsync(cycle, ct));
         SwitchSchoolYearCommand = GuardedCommand<string>((year, ct) => SwitchSchoolYearAsync(year, ct));
-        // No AllowConcurrentExecutions: the next activation supersedes the
-        // previous one through its navigation token instead of queueing.
         ActivatePageCommand = GuardedCommand<PageActivationRequest>(
-            (request, _) => ActivatePageAsync(request));
+            (request, _) => ActivatePageAsync(request),
+            options: AsyncRelayCommandOptions.AllowConcurrentExecutions);
         RefreshSchoolYearsCommand = GuardedCommand(ct => LoadSchoolYearsAsync(ct));
         ToggleThemeCommand = GuardedSyncCommand(() =>
         {
@@ -476,7 +476,8 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         // asking the dirty page a second time.
         if (CurrentPageId is not null)
         {
-            await _navigation.NavigateAsync(CurrentPageId, ct).ConfigureAwait(true);
+            object? parameter = (_navigation.CurrentViewModel as INavigationTarget)?.NavigationParameter;
+            await _navigation.NavigateAsync(CurrentPageId, parameter, ct).ConfigureAwait(true);
         }
     }
 
@@ -520,6 +521,12 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
     {
         try
         {
+            if (SynchronizationContext.Current is DispatcherSynchronizationContext)
+            {
+                await Dispatcher.Yield(DispatcherPriority.Background);
+            }
+
+            request.Token.ThrowIfCancellationRequested();
             if (_databaseLifecycle is null)
             {
                 await request.Page.ActivateAsync(request.Token).ConfigureAwait(true);

@@ -7,6 +7,8 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.Application.Grades;
 using Pencil2.Application.StageRules;
+using Pencil2.Application.Students;
+using Pencil2.App.Services;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
 
@@ -15,6 +17,15 @@ namespace Pencil2.App.Grades;
 public sealed class GradeRowViewModel : ObservableObject
 {
     private double? grade;
+    private bool isDirty;
+    private bool suppressDirty;
+    private bool hasParseError;
+    private readonly Action? onEdited;
+
+    public GradeRowViewModel(Action? onEdited = null)
+    {
+        this.onEdited = onEdited;
+    }
 
     public int Id { get; set; }
     public string StudentCode { get; set; } = string.Empty;
@@ -25,7 +36,50 @@ public sealed class GradeRowViewModel : ObservableObject
     public double? Grade
     {
         get => grade;
-        set => SetProperty(ref grade, value);
+        set
+        {
+            if (SetProperty(ref grade, value) && !suppressDirty)
+            {
+                IsDirty = true;
+                onEdited?.Invoke();
+            }
+        }
+    }
+
+    public bool IsDirty
+    {
+        get => isDirty;
+        private set => SetProperty(ref isDirty, value);
+    }
+
+    public bool HasParseError
+    {
+        get => hasParseError;
+        set
+        {
+            if (SetProperty(ref hasParseError, value))
+            {
+                if (value && !suppressDirty)
+                {
+                    IsDirty = true;
+                    onEdited?.Invoke();
+                }
+            }
+        }
+    }
+
+    public void MarkClean()
+    {
+        suppressDirty = true;
+        try
+        {
+            IsDirty = false;
+            HasParseError = false;
+        }
+        finally
+        {
+            suppressDirty = false;
+        }
     }
 }
 
@@ -40,14 +94,21 @@ public sealed class GradesSheetsViewModel : PageViewModel, IDisposable
     private bool isReadOnly;
     private string? readOnlyReason;
 
+    private readonly IStudentRepository? students;
+    private readonly IMessageService? messages;
+
     public GradesSheetsViewModel(
         GradeService grades,
         ICommandErrorSink errors,
-        Pencil2.Application.Auth.IAcademicWriteGuard? guard = null)
+        Pencil2.Application.Auth.IAcademicWriteGuard? guard = null,
+        IStudentRepository? students = null,
+        IMessageService? messages = null)
         : base(errors)
     {
         this.grades = grades;
         this.guard = guard;
+        this.students = students;
+        this.messages = messages;
         Rows = new ObservableCollection<GradeRowViewModel>();
         LoadCommand = GuardedCommand(ct => LoadAsync(ct));
         SaveCommand = GuardedCommand(ct => SaveAsync(ct));
@@ -56,8 +117,16 @@ public sealed class GradesSheetsViewModel : PageViewModel, IDisposable
     public bool IsReadOnly
     {
         get => isReadOnly;
-        private set => SetProperty(ref isReadOnly, value);
+        private set
+        {
+            if (SetProperty(ref isReadOnly, value))
+            {
+                OnPropertyChanged(nameof(CanSave));
+            }
+        }
     }
+
+    public bool CanSave => !IsReadOnly;
 
     public string? ReadOnlyReason
     {
@@ -95,6 +164,18 @@ public sealed class GradesSheetsViewModel : PageViewModel, IDisposable
 
     public async Task LoadAsync(CancellationToken ct = default)
     {
+        if (IsDirty && messages is not null)
+        {
+            var answer = await messages.ConfirmAsync(new ConfirmRequest(
+                "تغييرات غير محفوظة",
+                "توجد تغييرات غير محفوظة، هل تريد المتابعة وتجاهل التغييرات؟",
+                ConfirmType.Warning), ct).ConfigureAwait(true);
+            if (!answer.Confirmed)
+            {
+                return;
+            }
+        }
+
         loadCts?.Cancel();
         loadCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         using IDisposable busy = BeginBusy();
@@ -102,18 +183,34 @@ public sealed class GradesSheetsViewModel : PageViewModel, IDisposable
         {
             Filter.Page = Page;
             var result = await grades.ListAsync(Filter, loadCts.Token).ConfigureAwait(true);
+
+            Dictionary<string, string> studentNames = new(StringComparer.OrdinalIgnoreCase);
+            if (students is not null && !string.IsNullOrWhiteSpace(Filter.SchoolYear) && !string.IsNullOrWhiteSpace(Filter.CycleCode))
+            {
+                var studentList = await students.ListByYearAsync(Filter.SchoolYear, Filter.CycleCode, loadCts.Token).ConfigureAwait(true);
+                foreach (var s in studentList)
+                {
+                    studentNames[s.Code] = s.FullName;
+                }
+            }
+
             Rows.Clear();
             foreach (var row in result.Rows)
             {
-                Rows.Add(new GradeRowViewModel
+                studentNames.TryGetValue(row.StudentCode, out string? studentName);
+                var vm = new GradeRowViewModel(() => MarkDirty())
                 {
                     Id = row.Id,
                     StudentCode = row.StudentCode,
+                    StudentName = studentName ?? string.Empty,
                     Subject = row.Subject,
                     Semester = row.Semester,
                     Grade = row.Grade,
-                });
+                };
+                vm.MarkClean();
+                Rows.Add(vm);
             }
+            ClearDirty();
 
             Total = result.Total;
             if (guard is not null)
@@ -155,10 +252,30 @@ public sealed class GradesSheetsViewModel : PageViewModel, IDisposable
             StatusMessage = ReadOnlyReason ?? "الموسم الدراسي مغلق ولا يقبل التعديل.";
             return;
         }
-        // M14: validate the whole sheet before writing. One invalid row must not
+
+        if (Rows.Count == 0)
+        {
+            StatusMessage = "لا توجد درجات للحفظ";
+            return;
+        }
+
+        var dirtyRows = Rows.Where(r => r.IsDirty).ToList();
+        if (dirtyRows.Count == 0)
+        {
+            StatusMessage = "لا توجد تغييرات للحفظ";
+            return;
+        }
+
+        if (dirtyRows.Any(r => r.HasParseError))
+        {
+            StatusMessage = "النقطة المدخلة غير صالحة؛ يرجى تصحيح الخطأ قبل الحفظ";
+            return;
+        }
+
+        // M14: validate all dirty rows before writing. One invalid row must not
         // leave the rows before it persisted.
-        var records = new List<GradeRecord>(Rows.Count);
-        foreach (var row in Rows)
+        var records = new List<GradeRecord>(dirtyRows.Count);
+        foreach (var row in dirtyRows)
         {
             var record = new GradeRecord
             {
@@ -180,25 +297,24 @@ public sealed class GradesSheetsViewModel : PageViewModel, IDisposable
             records.Add(record);
         }
 
-        if (records.Count == 0)
-        {
-            StatusMessage = "لا توجد درجات للحفظ";
-            return;
-        }
-
         using IDisposable busy = BeginBusy();
         try
         {
             // One atomic batch, attributed to the signed-in user by GradeService.
             await grades.SaveManyAsync(records, ct).ConfigureAwait(true);
+            foreach (var row in dirtyRows)
+            {
+                row.MarkClean();
+            }
+            ClearDirty();
             StatusMessage = $"{records.Count} نتيجة محفوظة";
         }
         catch (OperationCanceledException)
         {
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            StatusMessage = "تعذر حفظ النتائج؛ لم يتم حفظ أي تغيير";
+            StatusMessage = DescribeError(ex).Message;
         }
     }
 

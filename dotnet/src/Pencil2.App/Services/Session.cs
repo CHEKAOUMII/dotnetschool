@@ -39,7 +39,9 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
 
     private IReadOnlyList<string> _allowed = [];
     private string? _active;
+    private readonly object _schoolYearSync = new();
     private string? _activeSchoolYear;
+    private int _schoolYearRevision;
 
     // Last school year observed in the identity store. GetActiveAsync adopts the
     // stored year only when it differs from this (a real external change), so a
@@ -72,7 +74,16 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
 
     public string? ActiveCycle => _active;
 
-    public string? ActiveSchoolYear => _activeSchoolYear;
+    public string? ActiveSchoolYear
+    {
+        get
+        {
+            lock (_schoolYearSync)
+            {
+                return _activeSchoolYear;
+            }
+        }
+    }
 
     /// <summary>Resolves the cycles the signed-in user may use and picks the first supported one, plus resolves active school year.</summary>
     public async Task InitializeAfterLoginAsync(CancellationToken ct = default)
@@ -109,12 +120,20 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
             defaultYear = storedYear;
         }
 
-        _activeSchoolYear = defaultYear;
-        if (identityStore is not null && identity is not null && !string.Equals(identity.SchoolYear?.Trim(), defaultYear, StringComparison.Ordinal))
+        lock (_schoolYearSync)
+        {
+            _activeSchoolYear = defaultYear;
+            _schoolYearRevision++;
+        }
+        if (user.Role.Equals("admin", StringComparison.OrdinalIgnoreCase) && identityStore is not null && identity is not null && !string.Equals(identity.SchoolYear?.Trim(), defaultYear, StringComparison.Ordinal))
         {
             await identityStore.SaveAsync(identity with { SchoolYear = defaultYear }, ct).ConfigureAwait(true);
         }
-        _lastStoreSchoolYear = defaultYear;
+        lock (_schoolYearSync)
+        {
+            _lastStoreSchoolYear = user.Role.Equals("admin", StringComparison.OrdinalIgnoreCase) ? defaultYear : identity?.SchoolYear;
+            _schoolYearRevision++;
+        }
     }
 
     public static string ComputeCurrentAcademicYear(TimeProvider clock)
@@ -149,7 +168,7 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
         {
             SessionUser user = _session.Current
                 ?? throw new AuthorizationException(AuthorizationErrorCodes.AuthRequired, string.Empty);
-            return new ActorContext(user.Id, _active ?? string.Empty, new HashSet<string>(StringComparer.Ordinal) { user.Role });
+            return new ActorContext(user.Id, _active ?? string.Empty, new HashSet<string>(StringComparer.Ordinal) { user.Role }, user.Name);
         }
     }
 
@@ -188,40 +207,66 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
         {
             try
             {
-                SchoolIdentity identity = await identityStore.GetAsync(ct).ConfigureAwait(true);
-                bool storeChanged = !string.Equals(identity.SchoolYear, _lastStoreSchoolYear, StringComparison.OrdinalIgnoreCase);
-                _lastStoreSchoolYear = identity.SchoolYear;
-                if (storeChanged &&
-                    !string.IsNullOrWhiteSpace(identity.SchoolYear) &&
-                    !string.Equals(identity.SchoolYear, _activeSchoolYear, StringComparison.OrdinalIgnoreCase))
+                int revision;
+                lock (_schoolYearSync)
                 {
-                    try
+                    revision = _schoolYearRevision;
+                }
+
+                SchoolIdentity identity = await Task.Run(() => identityStore.GetAsync(ct), ct).ConfigureAwait(true);
+                ct.ThrowIfCancellationRequested();
+                lock (_schoolYearSync)
+                {
+                    if (revision != _schoolYearRevision)
                     {
-                        string validated = StudentValidation.RequireSchoolYear(identity.SchoolYear);
-                        if (!string.Equals(validated, _activeSchoolYear, StringComparison.OrdinalIgnoreCase))
-                        {
-                            _activeSchoolYear = validated;
-                        }
+                        return _activeSchoolYear;
                     }
-                    catch (StudentValidationException)
+
+                    bool storeChanged = !string.Equals(identity.SchoolYear, _lastStoreSchoolYear, StringComparison.OrdinalIgnoreCase);
+                    _lastStoreSchoolYear = identity.SchoolYear;
+                    if (storeChanged)
                     {
-                        // Ignore invalid identity year
+                        _schoolYearRevision++;
+                    }
+
+                    if (storeChanged &&
+                        !string.IsNullOrWhiteSpace(identity.SchoolYear) &&
+                        !string.Equals(identity.SchoolYear, _activeSchoolYear, StringComparison.OrdinalIgnoreCase))
+                    {
+                        try
+                        {
+                            string validated = StudentValidation.RequireSchoolYear(identity.SchoolYear);
+                            if (!string.Equals(validated, _activeSchoolYear, StringComparison.OrdinalIgnoreCase))
+                            {
+                                _activeSchoolYear = validated;
+                            }
+                        }
+                        catch (StudentValidationException)
+                        {
+                            // Ignore invalid identity year
+                        }
                     }
                 }
             }
-            catch
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // Fall back to in-memory _activeSchoolYear if store read fails
+                Log.Warning(ex, "Failed to read identity store for school year {Year}", ActiveSchoolYear);
             }
         }
 
-        return _activeSchoolYear;
+        return ActiveSchoolYear;
     }
 
     async Task ISchoolYearProvider.SetActiveAsync(string schoolYear, CancellationToken ct)
     {
         string validated = StudentValidation.RequireSchoolYear(schoolYear);
-        _activeSchoolYear = validated;
+        int revision;
+        lock (_schoolYearSync)
+        {
+            revision = ++_schoolYearRevision;
+            _activeSchoolYear = validated;
+        }
 
         bool isAdmin = _session.Current?.Role.Equals("admin", StringComparison.OrdinalIgnoreCase) == true;
         ISchoolIdentityStore? identityStore = IdentityStore;
@@ -229,7 +274,14 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
         {
             SchoolIdentity identity = await identityStore.GetAsync(ct).ConfigureAwait(true);
             await identityStore.SaveAsync(identity with { SchoolYear = validated }, ct).ConfigureAwait(true);
-            _lastStoreSchoolYear = validated;
+            lock (_schoolYearSync)
+            {
+                if (revision == _schoolYearRevision)
+                {
+                    _lastStoreSchoolYear = validated;
+                    _schoolYearRevision++;
+                }
+            }
         }
 
         if (_calendar is not null)
@@ -278,9 +330,10 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
         years.Add($"{curStart}/{curStart + 1}");
         years.Add($"{curStart + 1}/{curStart + 2}");
 
-        if (!string.IsNullOrWhiteSpace(_activeSchoolYear))
+        string? activeSchoolYear = ActiveSchoolYear;
+        if (!string.IsNullOrWhiteSpace(activeSchoolYear))
         {
-            years.Add(_activeSchoolYear.Trim());
+            years.Add(activeSchoolYear.Trim());
         }
 
         IStudentRepository? studentRepo = StudentRepo;

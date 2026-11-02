@@ -62,7 +62,7 @@ public sealed class DatabaseKeySlotPasswordSync : IDatabaseKeyPasswordSlot
             // R4: a restore point exists before the DB key rotates.
             if (_backup is not null)
             {
-                await _backup.CreateBackupAsync(ct).ConfigureAwait(false);
+                await _backup.CreateBackupAsync(BackupReason.KeyRotation, ct).ConfigureAwait(false);
             }
 
             // SQLCipher rekey is CPU/file bound: keep it off the UI thread.

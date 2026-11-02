@@ -21,7 +21,8 @@ public sealed record StudentDto(
     string SchoolYear,
     string Status,
     string RegistrationType,
-    string CycleCode)
+    string CycleCode,
+    DateTime? UpdatedAt = null)
 {
     /// <summary>Renderer aliases (Electron mapStudentAliases).</summary>
     public string MassarCode => Code;
@@ -98,5 +99,5 @@ public static class StudentMapper
         s.Id, s.Code, s.FullName, s.FamilyName,
         s.BirthDate?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), s.BirthPlace, s.Gender, s.Section,
         s.Level, s.SchoolName, s.SchoolYear, StudentStatusCodes.ToCode(s.Status),
-        s.RegistrationType, s.CycleCode);
+        s.RegistrationType, s.CycleCode, s.UpdatedAt);
 }

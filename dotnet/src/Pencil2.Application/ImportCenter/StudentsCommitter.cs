@@ -92,7 +92,7 @@ public sealed class StudentsCommitter : IImportCommitter
                 SchoolYear = context.SchoolYear,
                 CycleCode = context.CycleCode,
                 Status = StudentStatus.Active,
-                RegistrationType = "new"
+                RegistrationType = string.Empty
             }, Status: null, RowNumber: row.RowNumber));
         }
 

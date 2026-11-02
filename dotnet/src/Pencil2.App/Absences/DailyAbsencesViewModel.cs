@@ -107,21 +107,58 @@ public sealed class DailyAbsenceStudentRow : ObservableObject
     private string? _reason;
     private bool _isDirty;
     private bool _suppressDirty;
+    private double _legacyHours;
+    private readonly Action? _onEdited;
 
     public int Rank { get; init; }
     public long? StudentId { get; init; }
     public required string StudentCode { get; init; }
     public required string FullName { get; init; }
-    public double LegacyHours { get; init; }
+
+    public double LegacyHours
+    {
+        get => _legacyHours;
+        set
+        {
+            if (SetProperty(ref _legacyHours, value))
+            {
+                OnPropertyChanged(nameof(HasLegacyHours));
+                OnPropertyChanged(nameof(LegacyHoursText));
+                OnPropertyChanged(nameof(LegacyHoursNote));
+            }
+        }
+    }
 
     public bool HasLegacyHours => LegacyHours > 0;
     public string? LegacyHoursText => HasLegacyHours ? $"{LegacyHours} س" : null;
     public string? LegacyHoursNote => HasLegacyHours ? $"ساعات سابقة: {LegacyHours}" : null;
 
+    public void ClearLegacyHours()
+    {
+        LegacyHours = 0;
+        foreach (var slot in Slots)
+        {
+            slot.IsChecked = false;
+        }
+        IsFullDay = false;
+        if (!_suppressDirty)
+        {
+            IsDirty = true;
+            _onEdited?.Invoke();
+        }
+    }
+
     public bool IsDirty
     {
         get => _isDirty;
-        set => SetProperty(ref _isDirty, value);
+        set
+        {
+            SetProperty(ref _isDirty, value);
+            if (value && !_suppressDirty)
+            {
+                _onEdited?.Invoke();
+            }
+        }
     }
 
     public AbsenceType AbsenceType
@@ -132,6 +169,7 @@ public sealed class DailyAbsenceStudentRow : ObservableObject
             if (SetProperty(ref _absenceType, value) && !_suppressDirty)
             {
                 IsDirty = true;
+                _onEdited?.Invoke();
             }
         }
     }
@@ -144,6 +182,7 @@ public sealed class DailyAbsenceStudentRow : ObservableObject
             if (SetProperty(ref _reason, value) && !_suppressDirty)
             {
                 IsDirty = true;
+                _onEdited?.Invoke();
             }
         }
     }
@@ -159,6 +198,7 @@ public sealed class DailyAbsenceStudentRow : ObservableObject
                 if (!_suppressDirty)
                 {
                     IsDirty = true;
+                    _onEdited?.Invoke();
                 }
             }
         }
@@ -166,8 +206,9 @@ public sealed class DailyAbsenceStudentRow : ObservableObject
 
     public ObservableCollection<DailySlotCell> Slots { get; } = [];
 
-    public DailyAbsenceStudentRow()
+    public DailyAbsenceStudentRow(Action? onEdited = null)
     {
+        _onEdited = onEdited;
         Slots.CollectionChanged += (s, e) =>
         {
             if (e.NewItems != null)
@@ -179,6 +220,7 @@ public sealed class DailyAbsenceStudentRow : ObservableObject
                         if (cellArgs.PropertyName == nameof(DailySlotCell.IsChecked) && !_suppressDirty)
                         {
                             IsDirty = true;
+                            _onEdited?.Invoke();
                         }
                     };
                 }
@@ -250,6 +292,11 @@ public sealed class DailyAbsencesViewModel : PageViewModel, IPageActivation
     private readonly HashSet<string> _previouslyAbsentCodes = new(StringComparer.OrdinalIgnoreCase);
     private readonly IAsyncRelayCommand _saveCommand;
 
+    private readonly IMessageService? _messages;
+    private bool _suppressDirty;
+    private int _loadGeneration;
+    private CancellationTokenSource? _loadCts;
+
     public DailyAbsencesViewModel(
         AbsenceService service,
         ICommandErrorSink errors,
@@ -258,7 +305,8 @@ public sealed class DailyAbsencesViewModel : PageViewModel, IPageActivation
         ITimetableQuery? timetableQuery = null,
         [CycleCode] string cycleCode = "",
         TimeProvider? timeProvider = null,
-        Pencil2.Application.Auth.IAcademicWriteGuard? guard = null)
+        Pencil2.Application.Auth.IAcademicWriteGuard? guard = null,
+        IMessageService? messages = null)
         : base(errors)
     {
         ArgumentNullException.ThrowIfNull(service);
@@ -269,6 +317,7 @@ public sealed class DailyAbsencesViewModel : PageViewModel, IPageActivation
         _cycleCode = cycleCode;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _guard = guard;
+        _messages = messages;
         _date = DateOnly.FromDateTime(_timeProvider.GetLocalNow().DateTime);
 
         _saveCommand = GuardedCommand(SaveAsync, () => !IsBusy && CanSave);
@@ -306,10 +355,53 @@ public sealed class DailyAbsencesViewModel : PageViewModel, IPageActivation
         get => _selectedLevel;
         set
         {
-            if (SetProperty(ref _selectedLevel, value))
+            if (string.Equals(_selectedLevel, value, StringComparison.Ordinal))
             {
-                OnLevelChanged(value);
+                return;
             }
+
+            if (IsDirty && _messages is not null)
+            {
+                Task<ConfirmResult> confirmTask = _messages.ConfirmAsync(new ConfirmRequest(
+                    "تأكيد",
+                    "هناك تعديلات غير محفوظة. هل تريد المتابعة وتجاهل التغييرات؟",
+                    ConfirmType.Warning));
+                if (confirmTask.IsCompleted)
+                {
+                    if (!confirmTask.GetAwaiter().GetResult().Confirmed)
+                    {
+                        OnPropertyChanged(nameof(SelectedLevel));
+                        return;
+                    }
+
+                    ClearDirty();
+                }
+                else
+                {
+                    AttachConfirmation(confirmTask, confirmed =>
+                    {
+                        if (!confirmed)
+                        {
+                            OnPropertyChanged(nameof(SelectedLevel));
+                            return;
+                        }
+
+                        ClearDirty();
+                        SetSelectedLevelCore(value);
+                    });
+                    return;
+                }
+            }
+
+            SetSelectedLevelCore(value);
+        }
+    }
+
+    private void SetSelectedLevelCore(string? value)
+    {
+        if (SetProperty(ref _selectedLevel, value))
+        {
+            OnLevelChanged(value);
         }
     }
 
@@ -318,12 +410,55 @@ public sealed class DailyAbsencesViewModel : PageViewModel, IPageActivation
         get => _selectedSection;
         set
         {
-            if (SetProperty(ref _selectedSection, value))
+            if (string.Equals(_selectedSection, value, StringComparison.Ordinal))
             {
-                OnSectionChanged(value);
-                UpdateReadOnlyState();
-                OnPropertyChanged(nameof(CanSave));
+                return;
             }
+
+            if (IsDirty && _messages is not null)
+            {
+                Task<ConfirmResult> confirmTask = _messages.ConfirmAsync(new ConfirmRequest(
+                    "تأكيد",
+                    "هناك تعديلات غير محفوظة. هل تريد المتابعة وتجاهل التغييرات؟",
+                    ConfirmType.Warning));
+                if (confirmTask.IsCompleted)
+                {
+                    if (!confirmTask.GetAwaiter().GetResult().Confirmed)
+                    {
+                        OnPropertyChanged(nameof(SelectedSection));
+                        return;
+                    }
+
+                    ClearDirty();
+                }
+                else
+                {
+                    AttachConfirmation(confirmTask, confirmed =>
+                    {
+                        if (!confirmed)
+                        {
+                            OnPropertyChanged(nameof(SelectedSection));
+                            return;
+                        }
+
+                        ClearDirty();
+                        SetSelectedSectionCore(value);
+                    });
+                    return;
+                }
+            }
+
+            SetSelectedSectionCore(value);
+        }
+    }
+
+    private void SetSelectedSectionCore(string? value)
+    {
+        if (SetProperty(ref _selectedSection, value))
+        {
+            OnSectionChanged(value);
+            UpdateReadOnlyState();
+            OnPropertyChanged(nameof(CanSave));
         }
     }
 
@@ -332,17 +467,76 @@ public sealed class DailyAbsencesViewModel : PageViewModel, IPageActivation
         get => _date;
         set
         {
-            if (SetProperty(ref _date, value))
+            if (_date == value)
             {
-                OnPropertyChanged(nameof(SelectedDate));
-                ValidateDate();
-                UpdateReadOnlyState();
-                if (IsDateValid && !string.IsNullOrWhiteSpace(SelectedSection))
+                return;
+            }
+
+            if (IsDirty && _messages is not null)
+            {
+                Task<ConfirmResult> confirmTask = _messages.ConfirmAsync(new ConfirmRequest(
+                    "تأكيد",
+                    "هناك تعديلات غير محفوظة. هل تريد المتابعة وتجاهل التغييرات؟",
+                    ConfirmType.Warning));
+                if (confirmTask.IsCompleted)
                 {
-                    RefreshCommand.Execute(null);
+                    if (!confirmTask.GetAwaiter().GetResult().Confirmed)
+                    {
+                        OnPropertyChanged(nameof(Date));
+                        OnPropertyChanged(nameof(SelectedDate));
+                        return;
+                    }
+
+                    ClearDirty();
+                }
+                else
+                {
+                    AttachConfirmation(confirmTask, confirmed =>
+                    {
+                        if (!confirmed)
+                        {
+                            OnPropertyChanged(nameof(Date));
+                            OnPropertyChanged(nameof(SelectedDate));
+                            return;
+                        }
+
+                        ClearDirty();
+                        SetDateCore(value);
+                    });
+                    return;
                 }
             }
+
+            SetDateCore(value);
         }
+    }
+
+    private void SetDateCore(DateOnly value)
+    {
+        if (SetProperty(ref _date, value))
+        {
+            OnPropertyChanged(nameof(SelectedDate));
+            ValidateDate();
+            UpdateReadOnlyState();
+            if (IsDateValid && !string.IsNullOrWhiteSpace(SelectedSection))
+            {
+                RefreshCommand.Execute(null);
+            }
+        }
+    }
+
+    private void AttachConfirmation(Task<ConfirmResult> confirmTask, Action<bool> onComplete)
+    {
+        confirmTask.ContinueWith(t =>
+        {
+            if (t.IsFaulted && t.Exception is not null)
+            {
+                ReportError(t.Exception.InnerException ?? t.Exception);
+                return;
+            }
+
+            onComplete(t.Result.Confirmed);
+        }, TaskScheduler.FromCurrentSynchronizationContext());
     }
 
     public DateTime? SelectedDate
@@ -547,122 +741,163 @@ public sealed class DailyAbsencesViewModel : PageViewModel, IPageActivation
 
     public async Task LoadRosterAsync(CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(SchoolYear) || string.IsNullOrWhiteSpace(SelectedSection) || !IsDateValid)
+        _loadCts?.Cancel();
+        _loadCts?.Dispose();
+        _loadCts = CancellationTokenSource.CreateLinkedTokenSource(ct, PageToken);
+        CancellationToken loadToken = _loadCts.Token;
+        int myGen = ++_loadGeneration;
+
+        string year = SchoolYear;
+        string? section = SelectedSection;
+        DateOnly date = Date;
+
+        if (string.IsNullOrWhiteSpace(year) || string.IsNullOrWhiteSpace(section) || !IsDateValid)
         {
-            Students.Clear();
-            _previouslyAbsentCodes.Clear();
-            ResetSessionSlots();
-            OnPropertyChanged(nameof(IsEmpty));
+            if (myGen == _loadGeneration)
+            {
+                Students.Clear();
+                _previouslyAbsentCodes.Clear();
+                ResetSessionSlots();
+                ClearDirty();
+                OnPropertyChanged(nameof(IsEmpty));
+            }
             return;
         }
 
         using IDisposable busy = BeginBusy();
 
-        HashSet<string> scheduledSlots = await GetScheduledSlotsAsync(SelectedSection, Date, ct).ConfigureAwait(true);
-
-        // 1. Session statuses
-        IReadOnlyList<ClassSessionStatus> statuses = await _service
-            .GetSessionStatusesAsync(SchoolYear, SelectedSection, Date, ct)
-            .ConfigureAwait(true);
-        Dictionary<string, string> statusBySlot = statuses
-            .GroupBy(s => s.Slot, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First().Status, StringComparer.OrdinalIgnoreCase);
-
-        ResetSessionSlots();
-        foreach (ClassSessionSlotItem slotItem in SessionSlots)
+        try
         {
-            if (statusBySlot.TryGetValue(slotItem.Slot, out string? status))
+            HashSet<string> scheduledSlots = await GetScheduledSlotsAsync(section, date, loadToken).ConfigureAwait(true);
+            if (loadToken.IsCancellationRequested || myGen != _loadGeneration)
             {
-                if (string.Equals(status, "not_held", StringComparison.OrdinalIgnoreCase))
-                {
-                    slotItem.NotHeld = true;
-                }
-                else if (string.Equals(status, "no_absence", StringComparison.OrdinalIgnoreCase))
-                {
-                    slotItem.NoAbsence = true;
-                }
-            }
-        }
-
-        // 2. Existing daily absences
-        IReadOnlyList<AbsenceDay> dayRows = await _service
-            .ListDaysAsync(SchoolYear, SelectedSection, Date, ct)
-            .ConfigureAwait(true);
-        Dictionary<string, AbsenceDay> dayRowByCode = dayRows
-            .GroupBy(d => d.StudentCode, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
-
-        _previouslyAbsentCodes.Clear();
-        foreach (string code in dayRowByCode.Keys)
-        {
-            _previouslyAbsentCodes.Add(code);
-        }
-
-        // 3. Students belonging to this section
-        List<Student> sectionStudents = _allStudents
-            .Where(s => string.Equals(s.Section, SelectedSection, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(s => s.FullName, StringComparer.Create(CultureInfo.GetCultureInfo("ar"), ignoreCase: true))
-            .ToList();
-
-        Students.Clear();
-        int rank = 1;
-        foreach (Student student in sectionStudents)
-        {
-            dayRowByCode.TryGetValue(student.Code, out AbsenceDay? existingDay);
-
-            double legacyHours = 0;
-            if (existingDay != null && existingDay.Hours > 0 && string.IsNullOrWhiteSpace(existingDay.Slots) && !existingDay.IsFullDay)
-            {
-                legacyHours = existingDay.Hours;
+                return;
             }
 
-            DailyAbsenceStudentRow row = new()
+            IReadOnlyList<ClassSessionStatus> statuses = await _service
+                .GetSessionStatusesAsync(year, section, date, loadToken)
+                .ConfigureAwait(true);
+            if (loadToken.IsCancellationRequested || myGen != _loadGeneration)
             {
-                Rank = rank++,
-                StudentId = student.Id,
-                StudentCode = student.Code,
-                FullName = student.FullName,
-                AbsenceType = existingDay?.AbsenceType ?? AbsenceType.Unjustified,
-                Reason = existingDay?.Reason,
-                LegacyHours = legacyHours,
-            };
+                return;
+            }
 
-            HashSet<string> checkedSlots = [];
-            if (existingDay != null && !string.IsNullOrWhiteSpace(existingDay.Slots))
+            IReadOnlyList<AbsenceDay> dayRows = await _service
+                .ListDaysAsync(year, section, date, loadToken)
+                .ConfigureAwait(true);
+            if (loadToken.IsCancellationRequested || myGen != _loadGeneration)
             {
-                string[] parts = existingDay.Slots.Split([',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries);
-                foreach (string part in parts)
+                return;
+            }
+
+            Dictionary<string, string> statusBySlot = statuses
+                .GroupBy(s => s.Slot, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First().Status, StringComparer.OrdinalIgnoreCase);
+
+            bool prevSuppress = _suppressDirty;
+            _suppressDirty = true;
+            try
+            {
+                ResetSessionSlots();
+                foreach (ClassSessionSlotItem slotItem in SessionSlots)
                 {
-                    checkedSlots.Add(part.Trim());
+                    if (statusBySlot.TryGetValue(slotItem.Slot, out string? status))
+                    {
+                        if (string.Equals(status, "not_held", StringComparison.OrdinalIgnoreCase))
+                        {
+                            slotItem.NotHeld = true;
+                        }
+                        else if (string.Equals(status, "no_absence", StringComparison.OrdinalIgnoreCase))
+                        {
+                            slotItem.NoAbsence = true;
+                        }
+                    }
                 }
             }
-
-            foreach (string slotKey in SlotKeys)
+            finally
             {
-                bool isScheduled = scheduledSlots.Contains(slotKey);
-                bool isChecked = existingDay != null && (existingDay.IsFullDay || checkedSlots.Contains(slotKey));
-                row.Slots.Add(new DailySlotCell
+                _suppressDirty = prevSuppress;
+            }
+
+            Dictionary<string, AbsenceDay> dayRowByCode = dayRows
+                .GroupBy(d => d.StudentCode, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+            _previouslyAbsentCodes.Clear();
+            foreach (string code in dayRowByCode.Keys)
+            {
+                _previouslyAbsentCodes.Add(code);
+            }
+
+            List<Student> sectionStudents = _allStudents
+                .Where(s => string.Equals(s.Section, section, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(s => s.FullName, StringComparer.Create(CultureInfo.GetCultureInfo("ar"), ignoreCase: true))
+                .ToList();
+
+            Students.Clear();
+            int rank = 1;
+            foreach (Student student in sectionStudents)
+            {
+                dayRowByCode.TryGetValue(student.Code, out AbsenceDay? existingDay);
+
+                double legacyHours = 0;
+                if (existingDay != null && existingDay.Hours > 0 && string.IsNullOrWhiteSpace(existingDay.Slots) && !existingDay.IsFullDay)
                 {
-                    SlotKey = slotKey,
-                    AccessibleName = $"{student.FullName} – {slotKey}",
-                    IsChecked = isChecked,
-                    IsTimetableActive = isScheduled,
-                    IsEnabled = isScheduled && !(existingDay?.IsFullDay ?? false),
-                    IsLockedByFullDay = existingDay?.IsFullDay ?? false,
-                });
+                    legacyHours = existingDay.Hours;
+                }
+
+                DailyAbsenceStudentRow row = new(() => MarkDirty())
+                {
+                    Rank = rank++,
+                    StudentId = student.Id,
+                    StudentCode = student.Code,
+                    FullName = student.FullName,
+                    AbsenceType = existingDay?.AbsenceType ?? AbsenceType.Unjustified,
+                    Reason = existingDay?.Reason,
+                    LegacyHours = legacyHours,
+                };
+
+                HashSet<string> checkedSlots = [];
+                if (existingDay != null && !string.IsNullOrWhiteSpace(existingDay.Slots))
+                {
+                    string[] parts = existingDay.Slots.Split([',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries);
+                    foreach (string part in parts)
+                    {
+                        checkedSlots.Add(part.Trim());
+                    }
+                }
+
+                foreach (string slotKey in SlotKeys)
+                {
+                    bool isScheduled = scheduledSlots.Contains(slotKey);
+                    bool isChecked = existingDay != null && (existingDay.IsFullDay || checkedSlots.Contains(slotKey));
+                    row.Slots.Add(new DailySlotCell
+                    {
+                        SlotKey = slotKey,
+                        AccessibleName = $"{student.FullName} – {slotKey}",
+                        IsChecked = isChecked,
+                        IsTimetableActive = isScheduled,
+                        IsEnabled = isScheduled && !(existingDay?.IsFullDay ?? false),
+                        IsLockedByFullDay = existingDay?.IsFullDay ?? false,
+                    });
+                }
+
+                if (existingDay != null && existingDay.IsFullDay)
+                {
+                    row.IsFullDay = true;
+                }
+
+                row.MarkClean();
+                Students.Add(row);
             }
 
-            if (existingDay != null && existingDay.IsFullDay)
-            {
-                row.IsFullDay = true;
-            }
-
-            row.MarkClean();
-
-            Students.Add(row);
+            ClearDirty();
+            OnPropertyChanged(nameof(IsEmpty));
         }
-
-        OnPropertyChanged(nameof(IsEmpty));
+        catch (OperationCanceledException) when (loadToken.IsCancellationRequested)
+        {
+            // Superseded load was canceled.
+        }
     }
 
     public async Task SaveAsync(CancellationToken ct = default)
@@ -774,6 +1009,7 @@ public sealed class DailyAbsencesViewModel : PageViewModel, IPageActivation
             _previouslyAbsentCodes.Add(row.StudentCode);
         }
 
+        ClearDirty();
         StatusMessage = "تم حفظ الغياب بنجاح";
     }
 
@@ -782,16 +1018,33 @@ public sealed class DailyAbsencesViewModel : PageViewModel, IPageActivation
         SessionSlots.Clear();
         foreach (string slot in SlotKeys)
         {
-            SessionSlots.Add(new ClassSessionSlotItem { Slot = slot });
+            ClassSessionSlotItem item = new() { Slot = slot };
+            item.PropertyChanged += (s, e) =>
+            {
+                if (!_suppressDirty && (e.PropertyName == nameof(ClassSessionSlotItem.NotHeld) || e.PropertyName == nameof(ClassSessionSlotItem.NoAbsence)))
+                {
+                    MarkDirty();
+                }
+            };
+            SessionSlots.Add(item);
         }
     }
 
     private void ResetSessionSlots()
     {
-        foreach (ClassSessionSlotItem slot in SessionSlots)
+        bool prev = _suppressDirty;
+        _suppressDirty = true;
+        try
         {
-            slot.NotHeld = false;
-            slot.NoAbsence = false;
+            foreach (ClassSessionSlotItem slot in SessionSlots)
+            {
+                slot.NotHeld = false;
+                slot.NoAbsence = false;
+            }
+        }
+        finally
+        {
+            _suppressDirty = prev;
         }
     }
 

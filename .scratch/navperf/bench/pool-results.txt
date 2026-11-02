@@ -1,0 +1,26 @@
+# Throwaway pooling probe (Microsoft.Data.Sqlite 10.0.12 + SQLitePCLRaw e_sqlcipher, production native DLL)
+# No production edits, no .NET build.
+
+connection_string=Data Source=D:\Projects\dotnetschool\.scratch\navperf\bench\bench-encrypted.db
+pooling_default=True
+
+== 8 sequential operations: new connection -> Open -> key -> pragmas -> validate -> roster query -> Dispose ==
+op=0 open_ms=32.03 open+key+pragmas+validate_ms=845.81 full_op_ms=852.67
+op=1 open_ms=0.11 open+key+pragmas+validate_ms=0.87 full_op_ms=1.32
+op=2 open_ms=0.09 open+key+pragmas+validate_ms=0.71 full_op_ms=1.18
+op=3 open_ms=0.09 open+key+pragmas+validate_ms=0.67 full_op_ms=1.04
+op=4 open_ms=0.07 open+key+pragmas+validate_ms=0.51 full_op_ms=1.04
+op=5 open_ms=0.08 open+key+pragmas+validate_ms=0.63 full_op_ms=1.26
+op=6 open_ms=0.09 open+key+pragmas+validate_ms=0.72 full_op_ms=1.24
+op=7 open_ms=0.07 open+key+pragmas+validate_ms=0.47 full_op_ms=0.75
+full_op median=1.24 min=0.75 max=852.67
+
+pool_warm open+validate median=0.33 min=0.26 max=0.52
+
+cold_OpenAsync: returned_completed_sync=True call_ms=4.06 total_ms=13.52
+pooled_ExecuteScalarAsync: returned_completed_sync=True call_ms=7.430 total_ms=12.609
+
+after_ClearAllPools_first_op_ms=860.59
+
+warm_pooled_full_op median=0.80 min=0.68 max=1.08
+

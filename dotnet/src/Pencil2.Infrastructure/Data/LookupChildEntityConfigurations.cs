@@ -71,6 +71,9 @@ public sealed class GradeLookupConfiguration : IEntityTypeConfiguration<GradeRec
         builder.Property(e => e.SourceFileName).HasColumnName("source_file_name");
         builder.Property(e => e.SourceSha256).HasColumnName("source_sha256");
         builder.Property(e => e.ImportBatchId).HasColumnName("import_batch_id");
+        builder.Property(e => e.CreatedAt).HasColumnName("created_at").IsRequired();
+        builder.Property(e => e.UpdatedAt).HasColumnName("updated_at").IsRequired();
+        builder.Property(e => e.DeletedAt).HasColumnName("deleted_at");
 
         // The assessment key is unique among new-style rows; legacy suffix rows keep
         // subject_code NULL and stay outside the filter (design §6.1).
@@ -83,7 +86,19 @@ public sealed class GradeLookupConfiguration : IEntityTypeConfiguration<GradeRec
                 e.Semester,
             })
             .IsUnique()
-            .HasFilter("subject_code IS NOT NULL AND assessment IS NOT NULL");
+            .HasFilter("subject_code IS NOT NULL AND assessment IS NOT NULL AND deleted_at IS NULL")
+            .HasDatabaseName("ix_grades_identity_active");
+
+        builder.HasIndex(g => new
+            {
+                g.SchoolYear,
+                g.StudentCode,
+                g.Subject,
+                g.Semester,
+            })
+            .IsUnique()
+            .HasFilter("subject_code IS NULL AND deleted_at IS NULL")
+            .HasDatabaseName("ix_grades_legacy_active");
         builder.HasIndex(e => new { e.SchoolYear, e.CycleCode, e.SubjectCode, e.Semester });
         builder.HasIndex(e => e.ImportBatchId);
 

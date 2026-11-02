@@ -5,6 +5,9 @@ using Pencil2.App.Tests.TestDoubles;
 using Pencil2.Application.Grades;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
+using Pencil2.Application.Students;
+using Pencil2.App.Services;
+using Pencil2.Domain.Students;
 using Xunit;
 
 namespace Pencil2.App.Tests.Grades;
@@ -52,10 +55,77 @@ public sealed class GradesSheetsViewModelTests
             Task.CompletedTask;
     }
 
-    private static GradesSheetsViewModel ViewModel(IGradeStore store)
+    private sealed class FakeStudentRepo : IStudentRepository
+    {
+        public List<Student> Students { get; } = [];
+
+        public Task<IReadOnlyList<Student>> ListByYearAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<Student>>(Students);
+
+        public Task<(IReadOnlyList<Student> Rows, int Total)> ListPagedAsync(string schoolYear, string cycleCode, int pageSize, int offset, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<Student>> GetActiveCodesAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Student>>(Students);
+        public Task<Student?> GetByCodeAsync(string code, string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<Student?> GetByIdAsync(long id, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<Student>> SearchAsync(string schoolYear, string cycleCode, string name, string className, string code, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<long> InsertAsync(Student student, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<BulkUpsertResult> UpsertBulkAsync(IReadOnlyList<StudentBulkUpsert> items, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> UpdateFieldsAsync(long id, string cycleCode, IReadOnlyDictionary<string, object?> fields, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> SoftDeleteByIdAsync(long id, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> SoftDeleteByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<StudentsByStatusResult> GetByStatusAsync(string schoolYear, string cycleCode, string status, string section, string searchTerm, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> UpdateStatusBulkAsync(IReadOnlyList<(long StudentId, string Status)> items, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<CodeIndexEntry>> ListCodeIndexAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyDictionary<string, string>> ListCodeCyclesAsync(string schoolYear, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<StudentMovementRow>> ListMovementsAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<MovementStats> GetMovementStatsAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<bool> ExistsInAnyCycleAsync(string studentCode, string schoolYear, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task InsertMovementAsync(StudentMovement movement, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> UpdateSectionAsync(long id, string cycleCode, string section, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> UpdateStatusAsync(long id, string cycleCode, StudentStatus status, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<StudentFileRow>> ListFilesByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task SetDocumentStatusAsync(string studentCode, string schoolYear, string cycleCode, string docKey, bool isPresent, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<FilesBulkResult> UpsertFilesBulkAsync(IReadOnlyList<FileUpsertItem> items, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> CountTotalAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<(string? Gender, int Count)>> CountByGenderAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<(string? Section, int Count)>> CountBySectionAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<(string Section, string? Level)>> ListSectionLevelsAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<string>> ListSchoolYearsAsync(CancellationToken ct = default) => throw new NotImplementedException();
+    }
+
+    private sealed class FakeMessages : IMessageService
+    {
+        public bool ConfirmAnswer { get; set; } = true;
+        public int ConfirmCalls { get; private set; }
+        public ConfirmRequest? LastRequest { get; private set; }
+
+        public Task<ConfirmResult> ConfirmAsync(ConfirmRequest request, CancellationToken ct = default)
+        {
+            ConfirmCalls++;
+            LastRequest = request;
+            return Task.FromResult(new ConfirmResult(ConfirmAnswer, null, false));
+        }
+
+        public void Toast(string message, MessageSeverity severity = MessageSeverity.Info) { }
+        public ILoadingHandle Loading(string message) => throw new NotImplementedException();
+        public Task<int> ActionAsync(ActionRequest request, CancellationToken ct = default) => throw new NotImplementedException();
+        public void ReportValidation(IEnumerable<FieldValidation> issues) { }
+        public event EventHandler<(string Message, MessageSeverity Severity)>? ToastRaised { add { } remove { } }
+        public event EventHandler<IReadOnlyList<FieldValidation>>? ValidationReported { add { } remove { } }
+    }
+
+    private static GradesSheetsViewModel ViewModel(
+        IGradeStore store,
+        ICommandErrorSink? errors = null,
+        IStudentRepository? students = null,
+        IMessageService? messages = null)
     {
         var viewModel = new GradesSheetsViewModel(
-            new GradeService(store, TestActorProvider.Admin()), new RecordingErrorSink());
+            new GradeService(store, TestActorProvider.Admin()),
+            errors ?? new RecordingErrorSink(),
+            null,
+            students,
+            messages);
         viewModel.Filter.SchoolYear = "2025/2026";
         viewModel.Filter.CycleCode = CycleCodes.Collegial;
         return viewModel;
@@ -121,7 +191,7 @@ public sealed class GradesSheetsViewModelTests
         await viewModel.SaveAsync();
 
         Assert.Empty(store.Batches);
-        Assert.Equal("تعذر حفظ النتائج؛ لم يتم حفظ أي تغيير", viewModel.StatusMessage);
+        Assert.Equal("db down", viewModel.StatusMessage);
         Assert.False(viewModel.IsBusy);
     }
 
@@ -199,5 +269,143 @@ public sealed class GradesSheetsViewModelTests
 
         Assert.Contains(nameof(GradesSheetsViewModel.IsEmpty), raised);
         Assert.False(isEmptyWhenRaised ?? true);
+    }
+
+    [Fact]
+    public async Task EditingOneRowSavesOnlyDirtyRowAndUntouchedRowsAreNotOverwritten()
+    {
+        var store = new RecordingGradeStore();
+        GradesSheetsViewModel viewModel = ViewModel(store);
+        var row1 = Row(1, "S0001", 10);
+        var row2 = Row(2, "S0002", 12);
+        row1.MarkClean();
+        row2.MarkClean();
+        viewModel.Rows.Add(row1);
+        viewModel.Rows.Add(row2);
+
+        // Edit row 1 only
+        row1.Grade = 15;
+        Assert.True(row1.IsDirty);
+        Assert.False(row2.IsDirty);
+
+        await viewModel.SaveAsync();
+
+        var batch = Assert.Single(store.Batches);
+        var saved = Assert.Single(batch.Records);
+        Assert.Equal("S0001", saved.StudentCode);
+        Assert.Equal(15, saved.Grade);
+        Assert.Equal("1 نتيجة محفوظة", viewModel.StatusMessage);
+        Assert.False(row1.IsDirty);
+        Assert.False(viewModel.IsDirty);
+    }
+
+    [Fact]
+    public async Task SavingASecondTimeWithoutEditsIsNoOp()
+    {
+        var store = new RecordingGradeStore();
+        GradesSheetsViewModel viewModel = ViewModel(store);
+        var row1 = Row(1, "S0001", 10);
+        viewModel.Rows.Add(row1);
+
+        await viewModel.SaveAsync();
+        Assert.Single(store.Batches);
+        Assert.False(row1.IsDirty);
+        Assert.False(viewModel.IsDirty);
+
+        // Second save without edits
+        await viewModel.SaveAsync();
+        Assert.Single(store.Batches);
+        Assert.Equal("لا توجد تغييرات للحفظ", viewModel.StatusMessage);
+    }
+
+    [Fact]
+    public async Task StoreExceptionRoutesThroughCommandErrorSink()
+    {
+        var expectedEx = new InvalidOperationException("db failed");
+        var store = new RecordingGradeStore { Failure = expectedEx };
+        var errorSink = new RecordingErrorSink();
+        GradesSheetsViewModel viewModel = ViewModel(store, errorSink);
+        viewModel.Rows.Add(Row(1, "S0001", 14));
+
+        await viewModel.SaveAsync();
+
+        Assert.Empty(store.Batches);
+        Assert.Contains(expectedEx, errorSink.Described);
+        Assert.Equal(expectedEx.Message, viewModel.StatusMessage);
+    }
+
+    [Fact]
+    public async Task LoadedRowsCarryStudentNamesAndStartClean()
+    {
+        var store = new RecordingGradeStore
+        {
+            Page = new GradePage { Total = 1, Rows = [Record(1)] },
+        };
+        var students = new FakeStudentRepo();
+        students.Students.Add(new Student
+        {
+            Code = "S0001",
+            FullName = "أحمد المنصوري",
+            SchoolYear = "2025/2026",
+            CycleCode = CycleCodes.Collegial,
+        });
+
+        GradesSheetsViewModel viewModel = ViewModel(store, students: students);
+
+        await viewModel.LoadAsync();
+
+        var row = Assert.Single(viewModel.Rows);
+        Assert.Equal("أحمد المنصوري", row.StudentName);
+        Assert.False(row.IsDirty);
+        Assert.False(viewModel.IsDirty);
+    }
+
+    [Fact]
+    public void EditingRowMarksPageDirty()
+    {
+        GradesSheetsViewModel viewModel = ViewModel(new RecordingGradeStore());
+        var row = new GradeRowViewModel(() => viewModel.MarkDirty());
+        viewModel.Rows.Add(row);
+        viewModel.ClearDirty();
+        Assert.False(viewModel.IsDirty);
+
+        row.Grade = 17;
+        Assert.True(row.IsDirty);
+        Assert.True(viewModel.IsDirty);
+    }
+
+    [Fact]
+    public async Task ReloadingWhenDirtyPromptsConfirmationAndCancellingAbortsReload()
+    {
+        var store = new RecordingGradeStore
+        {
+            Page = new GradePage { Total = 1, Rows = [Record(1)] },
+        };
+        var messages = new FakeMessages { ConfirmAnswer = false };
+        GradesSheetsViewModel viewModel = ViewModel(store, messages: messages);
+        await viewModel.LoadAsync();
+        Assert.Single(viewModel.Rows);
+
+        // Edit row to make page dirty
+        viewModel.Rows[0].Grade = 19;
+        Assert.True(viewModel.Rows[0].IsDirty);
+        viewModel.MarkDirty();
+
+        store.Page = new GradePage { Total = 0, Rows = [] };
+
+        // Attempt reload, cancelled
+        await viewModel.LoadAsync();
+
+        Assert.Equal(1, messages.ConfirmCalls);
+        // Rows not cleared because reload cancelled
+        Assert.Single(viewModel.Rows);
+        Assert.Equal(19, viewModel.Rows[0].Grade);
+
+        // Allow confirm
+        messages.ConfirmAnswer = true;
+        await viewModel.LoadAsync();
+        Assert.Equal(2, messages.ConfirmCalls);
+        Assert.Empty(viewModel.Rows);
+        Assert.False(viewModel.IsDirty);
     }
 }

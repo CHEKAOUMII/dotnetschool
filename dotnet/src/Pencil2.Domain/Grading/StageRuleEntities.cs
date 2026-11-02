@@ -2,6 +2,7 @@
 // Table shapes mirror main/repos/stage-rules.js + grades.js. EF configuration
 // and migrations belong to package data-security-core (see needs).
 using System.ComponentModel.DataAnnotations.Schema;
+using Pencil2.Domain.Common;
 
 namespace Pencil2.Domain.Grading;
 
@@ -79,7 +80,7 @@ public sealed class CycleProfile
 public sealed class CycleProfileAssignment
 {
     public string SchoolYear { get; set; } = string.Empty;
-    public string CycleCode { get; set; } = string.Empty;
+    public string? CycleCode { get; set; } = string.Empty;
     public int ProfileVersion { get; set; }
     public int? RuleSetId { get; set; }
 }
@@ -88,11 +89,11 @@ public sealed class CycleProfileAssignment
 /// Teacher identity (Q6 decision, plan §5.7 step 0): teacher_id/teacher_name columns on
 /// `grades`, populated from the Electron import; NULL for rows whose source DB predates
 /// the columns. The performance page reads the teacher from grade rows, legacy-faithful.</summary>
-public sealed class GradeRecord
+public sealed class GradeRecord : IAudited, ISoftDeletable, ICycleScoped
 {
     public int Id { get; set; }
     public string SchoolYear { get; set; } = string.Empty;
-    public string CycleCode { get; set; } = string.Empty;
+    public string? CycleCode { get; set; } = string.Empty;
     public int? StudentId { get; set; }
     public string StudentCode { get; set; } = string.Empty;
     public string? Section { get; set; }
@@ -121,6 +122,10 @@ public sealed class GradeRecord
 
     public int? TeacherId { get; set; }
     public string? TeacherName { get; set; }
+
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+    public DateTime? DeletedAt { get; set; }
 
     /// <summary>
     /// Import-only flag: the source cell pair carried a value (mark or absence), so the
