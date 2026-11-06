@@ -626,14 +626,25 @@ public static class FetDocumentParser
             return;
         }
 
-        foreach (XElement activityElement in Children(hourElement, "Activity"))
+        List<XElement> activityElements = Children(hourElement, "Activity").ToList();
+        if (activityElements.Count > 0)
         {
-            AddTeacherActivity(context, state, position, hourElement, activityElement);
+            foreach (XElement activityElement in activityElements)
+            {
+                AddTeacherActivity(context, state, position, hourElement, activityElement);
+            }
+        }
+        else if (Children(hourElement, "Subject").Any() || Children(hourElement, "Students").Any())
+        {
+            AddTeacherActivity(context, state, position, hourElement, hourElement);
         }
     }
 
     private static bool IsEmptyHour(XElement hourElement) =>
-        string.IsNullOrWhiteSpace(hourElement.Value) && !Children(hourElement, "Activity").Any();
+        string.IsNullOrWhiteSpace(hourElement.Value)
+        && !Children(hourElement, "Activity").Any()
+        && !Children(hourElement, "Subject").Any()
+        && !Children(hourElement, "Students").Any();
 
     private static void AddTeacherActivity(
         TeacherTimetableContext context,
@@ -674,25 +685,29 @@ public static class FetDocumentParser
         XElement hourElement,
         XElement activityElement)
     {
-        // The legacy Teachers_Timetable export puts Subject/Students/Room next to
-        // Activity under Hour. Accept the older nested shape as a fallback.
-        string[] students = ChildAttributeValues(hourElement, "Students");
+        // Nested values distinguish simultaneous activities; legacy files use hour-level values.
+        string[] students = ChildAttributeValues(activityElement, "Students");
         if (students.Length == 0)
         {
-            students = ChildAttributeValues(activityElement, "Students");
+            students = ChildAttributeValues(hourElement, "Students");
         }
+
+        string activityId = AttributeValue(activityElement, "id")
+            ?? AttributeValue(activityElement, "internal_id")
+            ?? AttributeValue(activityElement, "internalId")
+            ?? string.Empty;
 
         return new TeacherActivityValues
         {
-            ActivityId = RequiredAttributeValue(activityElement, "id"),
-            Subject = ChildAttributeValue(hourElement, "Subject")
-                ?? ChildAttributeValue(activityElement, "Subject")
+            ActivityId = activityId,
+            Subject = ChildAttributeValue(activityElement, "Subject")
+                ?? ChildAttributeValue(hourElement, "Subject")
                 ?? string.Empty,
-            Tag = ChildAttributeValue(hourElement, "Activity_Tag")
-                ?? ChildAttributeValue(activityElement, "Activity_Tag"),
+            Tag = ChildAttributeValue(activityElement, "Activity_Tag")
+                ?? ChildAttributeValue(hourElement, "Activity_Tag"),
             Students = students,
-            Room = ChildAttributeValue(hourElement, "Room")
-                ?? ChildAttributeValue(activityElement, "Room")
+            Room = ChildAttributeValue(activityElement, "Room")
+                ?? ChildAttributeValue(hourElement, "Room")
         };
     }
 
@@ -704,7 +719,9 @@ public static class FetDocumentParser
         new()
         {
             Teacher = position.Teacher,
-            ActivityId = values.ActivityId,
+            ActivityId = string.IsNullOrWhiteSpace(values.ActivityId)
+                ? $"slot_{position.Teacher}_{position.Day.Name}_H{position.HourIndex}"
+                : values.ActivityId,
             Day = position.Day.RealDay,
             Period = period,
             SlotKey = slotKey,
@@ -719,7 +736,9 @@ public static class FetDocumentParser
         TeacherActivityValues values) =>
         new()
         {
-            Id = values.ActivityId,
+            Id = string.IsNullOrWhiteSpace(values.ActivityId)
+                ? $"slot_{position.Teacher}_{position.Day.Name}_H{position.HourIndex}"
+                : values.ActivityId,
             Teachers = [position.Teacher],
             Subject = values.Subject,
             Tag = values.Tag,

@@ -65,7 +65,7 @@ public sealed class StaffAttendanceService : IStaffAttendanceService
         _actor = actor;
         _schoolYears = schoolYears;
         _clock = clock ?? TimeProvider.System;
-        _guard = guard ?? new AcademicWriteGuard(actor, () => PermissiveSchoolYearCalendarSnapshot.Instance);
+        _guard = guard ?? new AcademicWriteGuard(actor, () => PermissiveSchoolYearCalendarSnapshot.Instance, _clock);
     }
 
     // ── Writes ──

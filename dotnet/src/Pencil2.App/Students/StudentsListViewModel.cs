@@ -57,6 +57,7 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
 
     private bool _restoringFilters;
     private bool _optionsLoaded;
+    private string? _loadedSchoolYear;
     private List<StudentDto> _roster = [];
     private List<StudentDto> _filtered = [];
     private IReadOnlyDictionary<string, string> _sectionToLevel =
@@ -367,7 +368,7 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
         IDisposable busy = BeginBusy();
         try
         {
-            if (string.IsNullOrWhiteSpace(SchoolYear) && _yearProvider is not null)
+            if (_yearProvider is not null)
             {
                 SchoolYear = await _yearProvider.GetActiveAsync(ct).ConfigureAwait(true) ?? string.Empty;
             }
@@ -390,6 +391,7 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
                 return (rows, filterOptions);
             }, ct).ConfigureAwait(true);
             _roster = roster;
+            _loadedSchoolYear = year;
             _sectionToLevel = options.SectionToLevel;
             _derivedLevels = options.DerivedLevels;
             Levels = WithAllOption(options.Levels);
@@ -483,7 +485,7 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
         Card = null;
         try
         {
-            Card = await _cardQuery.BuildAsync(student, SchoolYear, ct).ConfigureAwait(true);
+            Card = await _cardQuery.BuildAsync(student, _loadedSchoolYear ?? SchoolYear, ct).ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -520,7 +522,7 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
         {
             string classLabel = SelectedClass.Length > 0 ? SelectedClass : "كل الأقسام";
             await _printer.PrintAsync(
-                new StudentListPrintRequest(_filtered, classLabel, SchoolYear, _clock.GetLocalNow().DateTime), ct).ConfigureAwait(true);
+                new StudentListPrintRequest(_filtered, classLabel, _loadedSchoolYear ?? SchoolYear, _clock.GetLocalNow().DateTime), ct).ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

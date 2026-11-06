@@ -1,11 +1,14 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
+using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Services;
 using Pencil2.App.StudentProfile.Tabs;
 using Pencil2.App.StudentProfile.Views;
+using Pencil2.Application.Auth;
+using Pencil2.Application.Issuance;
 using Pencil2.Application.Profile;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
@@ -17,7 +20,8 @@ namespace Pencil2.App.StudentProfile;
 public sealed record StudentProfilePrintRequest(
     StudentProfileDto? Profile, string SchoolYear, IReadOnlyDictionary<string, string> Tabs,
     RiskTabViewModel? Risk, GuidanceResult? Guidance, bool Blank,
-    IReadOnlySet<string>? HiddenTabs = null, string? CycleLabel = null);
+    IReadOnlySet<string>? HiddenTabs = null, string? CycleLabel = null,
+    string? IssuanceKey = null);
 
 public interface IStudentProfilePrintService
 {
@@ -25,7 +29,13 @@ public interface IStudentProfilePrintService
 }
 
 /// <summary>Builds an A4 FlowDocument and opens a preview before the print dialog.</summary>
-public sealed class StudentProfilePrintService(ISchoolIdentityStore identity) : IStudentProfilePrintService
+public sealed class StudentProfilePrintService(
+    ISchoolIdentityStore identity,
+    IStudentProfilePrintCoordinator? coordinator = null,
+    IActorProvider? actor = null,
+    ISchoolYearProvider? schoolYears = null,
+    ICalculationIssuanceStore? issuanceStore = null,
+    ICommandErrorSink? errorSink = null) : IStudentProfilePrintService
 {
     private sealed record Field(string Key, string Label);
     private static readonly string[] RiskAxisLabels = ["النتائج الدراسية", "الغياب والمواظبة", "الجانب الاجتماعي", "الجانب الاقتصادي", "الصحي والنفسي", "التوجيه"];
@@ -40,44 +50,81 @@ public sealed class StudentProfilePrintService(ISchoolIdentityStore identity) : 
 
     public async Task PreviewAsync(StudentProfilePrintRequest request, CancellationToken ct = default)
     {
+        var prepared = await PreparePreviewAsync(request, ct).ConfigureAwait(true);
+        RequireCurrentPreview(prepared.Frame);
+        await ShowPreviewAsync(prepared.Document, request, prepared.Frame, ct).ConfigureAwait(true);
+    }
+
+    internal async Task<(FlowDocument Document, ProfilePrintPreviewFrame Frame)> PreparePreviewAsync(
+        StudentProfilePrintRequest request, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        // 1. Freeze ONE trusted minimal academic record and the full
+        //    session/actor/role/student/data+document-year frame BEFORE the
+        //    first await. Everything rendered below reads only this frame, so
+        //    mutations after preview cannot change evidence or printed values.
+        ProfilePrintPreviewFrame previewFrame = ProfilePrintPreviewFrame.Capture(
+            request,
+            actor,
+            schoolYears);
+
         SchoolIdentity school = await identity.GetAsync(ct).ConfigureAwait(true);
         ct.ThrowIfCancellationRequested();
-        FlowDocument document = BuildDocument(request, school);
-        FlowDocumentPageViewer viewer = new() { Document = document };
-        Button print = new() { Content = "طباعة", Margin = new Thickness(8), Padding = new Thickness(18, 6, 18, 6) };
-        print.Click += (_, _) =>
+        RequireCurrentPreview(previewFrame);
+        if (previewFrame.Frozen is { } frozen)
         {
-            PrintDialog dialog = new();
-            if (dialog.ShowDialog() == true)
-            {
-                double width = document.PageWidth;
-                double height = document.PageHeight;
-                try
-                {
-                    document.PageWidth = dialog.PrintableAreaWidth;
-                    document.PageHeight = dialog.PrintableAreaHeight;
-                    dialog.PrintDocument(((IDocumentPaginatorSource)document).DocumentPaginator, "الملف التربوي للتلميذ");
-                }
-                finally
-                {
-                    document.PageWidth = width;
-                    document.PageHeight = height;
-                }
-            }
-        };
-        DockPanel.SetDock(print, Dock.Top);
-        DockPanel content = new();
-        content.Children.Add(print);
-        content.Children.Add(viewer);
-        Window window = new() { Title = "معاينة الطباعة", Content = content, Width = 950, Height = 750, FlowDirection = FlowDirection.RightToLeft, WindowStartupLocation = WindowStartupLocation.CenterOwner };
-        if (System.Windows.Application.Current?.MainWindow is { IsVisible: true } owner)
-        {
-            window.Owner = owner;
+            FlowDocument document = BuildDocumentFromFrozen(frozen, school);
+            return (document, previewFrame);
         }
-        window.ShowDialog();
+
+        FlowDocument legacyDocument = BuildDocument(request, school);
+        return (legacyDocument, previewFrame);
+    }
+
+    private void RequireCurrentPreview(ProfilePrintPreviewFrame frame)
+    {
+        if (!frame.MatchesCurrent(actor))
+        {
+            throw new InvalidOperationException("تغير سياق المعاينة؛ يرجى فتح معاينة جديدة.");
+        }
+    }
+
+    private Task ShowPreviewAsync(
+        FlowDocument document,
+        StudentProfilePrintRequest request,
+        ProfilePrintPreviewFrame previewFrame,
+        CancellationToken ct)
+    {
+        // The controller builds the real window/viewer/button and ties the
+        // window lifetime to the pending submission; disposing it after the
+        // modal closes releases the lifetime token source.
+        using ProfilePrintPreviewController preview = new(
+            document,
+            request,
+            previewFrame,
+            coordinator,
+            issuanceStore,
+            actor,
+            errorSink ?? CreatePreviewErrorSink(),
+            callerCt: ct);
+        preview.ShowPreviewDialog();
+        return Task.CompletedTask;
+    }
+
+    private static CommandErrorSink CreatePreviewErrorSink()
+    {
+        var localizer = new ResxLocalizer();
+        return new CommandErrorSink(new WpfMessageService(localizer), localizer);
     }
 
     internal static FlowDocument BuildDocument(StudentProfilePrintRequest request, SchoolIdentity school)
+    {
+        FrozenPrintContent frozen = IssuanceFreeze.Capture(request);
+        return BuildDocumentFromFrozen(frozen, school);
+    }
+
+    internal static FlowDocument BuildDocumentFromFrozen(FrozenPrintContent frozen, SchoolIdentity school)
     {
         FontFamily font = (FontFamily?)System.Windows.Application.Current?.TryFindResource("Pencil.FontMain")
             ?? new FontFamily(new Uri("pack://application:,,,/Pencil2.UI;component/Fonts/"), "./#IBM Plex Sans Arabic");
@@ -87,98 +134,122 @@ public sealed class StudentProfilePrintService(ISchoolIdentityStore identity) : 
             PageWidth = 793.7, PageHeight = 1122.5, PagePadding = new Thickness(48),
             Foreground = ThemeBrushes.Get("Pencil.Print.Text", SystemColors.WindowTextColor),
         };
+        document.Tag = frozen;
         document.Blocks.Add(new Paragraph(new Run(string.Join("\n", new[] { school.Country, school.Ministry, school.Academy, school.Directorate, school.SchoolName }.Where(x => !string.IsNullOrWhiteSpace(x))))) { TextAlignment = TextAlignment.Center, FontSize = 10 });
-        document.Blocks.Add(new Paragraph(new Run(request.Blank ? "بطاقة تتبع فارغة" : "الملف التربوي للتلميذ")) { TextAlignment = TextAlignment.Center, FontWeight = FontWeights.Bold, FontSize = 19 });
-        var student = request.Profile?.Student;
+        document.Blocks.Add(new Paragraph(new Run(frozen.IsBlank ? "بطاقة تتبع فارغة" : "الملف التربوي للتلميذ")) { TextAlignment = TextAlignment.Center, FontWeight = FontWeights.Bold, FontSize = 19 });
         AddSection(document, "هوية التلميذ", [
-            ("الاسم الكامل", student?.FullName), ("رمز مسار", student?.Code), ("القسم", student?.Section),
-            ("المستوى", student?.Level), ("السلك", request.CycleLabel), ("السنة الدراسية", request.SchoolYear), ("تاريخ الازدياد", student?.BirthDate), ("مكان الازدياد", student?.BirthPlace), ("الجنس", student is null ? null : StudentGender.Label(student.Gender)),
-            ("الوضعية", student is null ? null : (string)new ProfileStatusLabelConverter().Convert(student.Status, typeof(string), null, CultureInfo.CurrentCulture)),
-            ("نوع التسجيل", student is null ? null : (string)new ProfileRegistrationLabelConverter().Convert(student.RegistrationType, typeof(string), null, CultureInfo.CurrentCulture))], request.Blank);
-        var p = request.Blank ? null : request.Profile;
-        AddSection(document, "إحصائيات سريعة", [("الدورة الأولى", Format(p?.Averages?.Term1)), ("الدورة الثانية", Format(p?.Averages?.Term2)), ("المعدل العام", Format(p?.Averages?.General)), ("عدد المواد", p?.SubjectCount.ToString(CultureInfo.InvariantCulture)), ("ساعات الغياب", Format(p?.TotalAbsenceHours))], request.Blank);
+            ("الاسم الكامل", frozen.FullName), ("رمز مسار", frozen.StudentCode), ("القسم", frozen.Section),
+            ("المستوى", frozen.Level), ("السلك", frozen.CycleLabel), ("السنة الدراسية", frozen.DocumentSchoolYear), ("تاريخ الازدياد", frozen.BirthDate), ("مكان الازدياد", frozen.BirthPlace), ("الجنس", frozen.Gender is null ? null : StudentGender.Label(frozen.Gender)),
+            ("الوضعية", frozen.Status is null ? null : (string)new ProfileStatusLabelConverter().Convert(frozen.Status, typeof(string), null, CultureInfo.CurrentCulture)),
+            ("نوع التسجيل", frozen.RegistrationType is null ? null : (string)new ProfileRegistrationLabelConverter().Convert(frozen.RegistrationType, typeof(string), null, CultureInfo.CurrentCulture))], frozen.IsBlank);
+        var p = frozen.IsBlank ? null : frozen;
+        AddSection(document, "إحصائيات سريعة", [("الدورة الأولى", Format(p?.Term1)), ("الدورة الثانية", Format(p?.Term2)), ("المعدل العام", Format(p?.General)), ("عدد المواد", p?.SubjectCount.ToString(CultureInfo.InvariantCulture)), ("ساعات الغياب", Format((p?.JustifiedHours ?? 0) + (p?.UnjustifiedHours ?? 0)))], frozen.IsBlank);
         List<(string, string?)> grades = p?.SubjectAverages.Select(x => (x.Key, (string?)Format(x.Value))).ToList() ?? [];
-        if (request.Blank)
+        if (p?.PassingText is { } passing)
+        {
+            grades.Add(("النجاح", passing));
+        }
+        if (p?.Mention is { } mention)
+        {
+            grades.Add(("الميزة", mention));
+        }
+        if (p?.IsLegacy == true)
+        {
+            grades.Add(("القواعد", "القيم الافتراضية القديمة — غير مثبتة رسمياً"));
+        }
+        if (p?.ReferenceDateLabel is { } refDate)
+        {
+            grades.Add(("تاريخ الحساب المرجعي", refDate));
+        }
+        if (frozen.IsBlank)
         {
             grades.Add(("المادة", null));
             grades.Add(("الدورة الأولى", null));
             grades.Add(("الدورة الثانية", null));
         }
-        if (p?.Averages?.Incomplete == true)
+        if (p?.Incomplete == true)
         {
             grades.Add(("المعدلات", "غير مكتملة"));
         }
-        AddSection(document, "النتائج الدراسية", grades, request.Blank);
+        if (!string.IsNullOrWhiteSpace(frozen.IssuanceKey))
+        {
+            grades.Add(("مرجع الإصدار", frozen.IssuanceKey));
+        }
+        else if (!frozen.IsBlank)
+        {
+            grades.Add(("مرجع الإصدار", "(قيد التجهيز)"));
+        }
+        AddSection(document, "النتائج الدراسية", grades, frozen.IsBlank);
         List<(string, string?)> absences = [("غياب مبرر", Format(p?.JustifiedHours)), ("غياب غير مبرر", Format(p?.UnjustifiedHours))];
         if (p is not null)
         {
-            absences.AddRange(p.AbsenceMonths.Select(x => (x.Key, (string?)$"{x.JustifiedHours:0.##} / {x.UnjustifiedHours:0.##}")));
+            absences.AddRange(p.AbsenceMonths.Select(x => (x.Key, (string?)$"{x.Justified:0.##} / {x.Unjustified:0.##}")));
         }
-        AddSection(document, "الغياب والمواظبة", absences, request.Blank);
-        AddTab(document, request, "guidance", "التوجيه المدرسي");
-        AddTab(document, request, "economic", "الجانب الاقتصادي");
-        AddTab(document, request, "social", "الجانب الاجتماعي");
-        AddTab(document, request, "health", "الجانب الصحي", Fields["health"].Take(9));
-        AddTab(document, request, "health", "الجانب النفسي", Fields["health"].Skip(9));
-        AddTab(document, request, "followup", "المتابعة والتدخل");
-        if (request.HiddenTabs?.Contains("risk") != true)
+        AddSection(document, "الغياب والمواظبة", absences, frozen.IsBlank);
+        AddTab(document, frozen, "guidance", "التوجيه المدرسي");
+        AddTab(document, frozen, "economic", "الجانب الاقتصادي");
+        AddTab(document, frozen, "social", "الجانب الاجتماعي");
+        AddTab(document, frozen, "health", "الجانب الصحي", Fields["health"].Take(9));
+        AddTab(document, frozen, "health", "الجانب النفسي", Fields["health"].Skip(9));
+        AddTab(document, frozen, "followup", "المتابعة والتدخل");
+        if (!frozen.HiddenTabs.Contains("risk"))
         {
-            RiskTabViewModel? currentRisk = request.Blank ? null : request.Risk;
+            FrozenRisk? currentRisk = frozen.IsBlank ? null : frozen.Risk;
             List<(string, string?)> risk = [("النتيجة", Format(currentRisk?.Score)), ("المستوى", currentRisk?.LevelLabel), ("التوصية", currentRisk?.Recommendation)];
-            if (request.Blank)
+            if (frozen.IsBlank)
             {
                 risk.AddRange(RiskAxisLabels.Select(label => (label, (string?)null)));
             }
             if (currentRisk is not null)
             {
-                risk.Add(("المحور المحفز", currentRisk.TriggeringAxis?.Label));
+                risk.Add(("المحور المحفز", currentRisk.TriggeringAxisLabel));
                 if (currentRisk.Preliminary)
                 {
                     risk.Add(("النتيجة", "أولية"));
                 }
-                risk.AddRange(currentRisk.Axes.Select(x => (x.Label, (string?)(x.Level is null ? "غير منطبق" : $"{x.Score:0.##} ({x.Weight:P0}) — {x.Detail}"))));
-                risk.AddRange(currentRisk.Flags.Select(x => ("علامة خطر", (string?)x.Label)));
+                risk.AddRange(currentRisk.Axes.Select(x => (x.Label, (string?)$"{x.Score:0.##} ({x.Weight:P0}) — {x.Detail}")));
+                risk.AddRange(currentRisk.Flags.Select(x => ("علامة خطر", (string?)x)));
             }
-            AddSection(document, "مؤشر الخطر", risk, request.Blank);
+            AddSection(document, "مؤشر الخطر", risk, frozen.IsBlank);
         }
         return document;
     }
 
-    private static void AddTab(FlowDocument document, StudentProfilePrintRequest request, string key, string title, IEnumerable<Field>? fields = null)
+    private static void AddTab(FlowDocument document, FrozenPrintContent frozen, string key, string title, IEnumerable<Field>? fields = null)
     {
-        if (request.HiddenTabs?.Contains(key) == true)
+        if (frozen.HiddenTabs.Contains(key))
         {
             return;
         }
-        using JsonDocument data = JsonDocument.Parse(request.Tabs.GetValueOrDefault(key, "{}"));
+        using JsonDocument data = JsonDocument.Parse(frozen.TabsJson.GetValueOrDefault(key, "{}"));
         List<(string, string?)> rows = [];
         foreach (Field field in fields ?? Fields[key])
         {
             string? value = null;
-            if (!request.Blank && data.RootElement.TryGetProperty(field.Key, out JsonElement element))
+            if (!frozen.IsBlank && data.RootElement.TryGetProperty(field.Key, out JsonElement element))
             {
                 value = Display(field.Key, element);
             }
-            if (request.Blank && ProfileFieldOptions.Groups.TryGetValue(field.Key, out var options))
+            if (frozen.IsBlank && ProfileFieldOptions.Groups.TryGetValue(field.Key, out var options))
             {
                 value = string.Join("   ", options.Select(o => "○ " + o.LabelAr));
             }
-            if (request.Blank && field.Key is "mood" or "motivation" or "confidence")
+            if (frozen.IsBlank && field.Key is "mood" or "motivation" or "confidence")
             {
                 string hint = field.Key switch { "motivation" => "1 = معدومة، 5 = عالية", "confidence" => "1 = منخفض جداً، 5 = عالٍ", _ => "1 = سيء جداً، 5 = ممتاز" };
                 value = "○ 1   ○ 2   ○ 3   ○ 4   ○ 5  (" + hint + ")";
             }
             rows.Add((field.Label, value));
         }
-        if (key == "guidance" && !request.Blank && request.Guidance is not null)
+        if (key == "guidance" && !frozen.IsBlank && frozen.Guidance is not null)
         {
-            rows.Add(("معدل المواد الأدبية", Format(request.Guidance.LiteraryAverage)));
-            rows.Add(("معدل المواد العلمية", Format(request.Guidance.ScienceAverage)));
-            rows.Add(("نسبة الانسجام", Format(request.Guidance.AlignmentScore)));
-            rows.Add(("التحليل", request.Guidance.Title));
-            rows.Add(("التفاصيل", request.Guidance.Body));
+            rows.Add(("معدل المواد الأدبية", Format(frozen.Guidance.LiteraryAverage)));
+            rows.Add(("معدل المواد العلمية", Format(frozen.Guidance.ScienceAverage)));
+            rows.Add(("نسبة الانسجام", Format(frozen.Guidance.AlignmentScore)));
+            rows.Add(("التحليل", frozen.Guidance.Title));
+            rows.Add(("التفاصيل", frozen.Guidance.Body));
         }
-        AddSection(document, title, rows, request.Blank);
+        AddSection(document, title, rows, frozen.IsBlank);
     }
 
     private static string? Display(string key, JsonElement element)
@@ -215,13 +286,110 @@ public sealed class StudentProfilePrintService(ISchoolIdentityStore identity) : 
         for (int index = 0; index < rows.Count; index++)
         {
             (string label, string? value) = rows[index];
-            section.Blocks.Add(new Paragraph(new Run(label + ":  " + (string.IsNullOrWhiteSpace(value) ? "□ ............................................................" : value)))
+            Paragraph p = new(new Run(label + ":  " + (string.IsNullOrWhiteSpace(value) ? "□ ............................................................" : value)))
             {
                 KeepTogether = (value?.Length ?? 0) < 1500,
                 KeepWithNext = keepPanel && index < rows.Count - 1,
                 Margin = new Thickness(0, 1, 0, 1),
-            });
+            };
+            if (string.Equals(label, "مرجع الإصدار", StringComparison.Ordinal))
+            {
+                p.Tag = "IssuanceKeyBlock";
+            }
+            section.Blocks.Add(p);
         }
         document.Blocks.Add(section);
+    }
+
+    public static void ApplyIssuanceKeyToDocument(FlowDocument document, string issuanceKey)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentException.ThrowIfNullOrWhiteSpace(issuanceKey);
+        string text = $"مرجع الإصدار:  {issuanceKey}";
+
+        Paragraph? para = FindTaggedParagraph(document, "IssuanceKeyBlock");
+        if (para is not null)
+        {
+            para.Inlines.Clear();
+            para.Inlines.Add(new Run(text));
+        }
+        else
+        {
+            Paragraph newPara = new(new Run(text))
+            {
+                Tag = "IssuanceKeyBlock",
+                Margin = new Thickness(0, 1, 0, 1),
+            };
+            Section? section = FindSection(document, "النتائج الدراسية");
+            if (section is not null)
+            {
+                section.Blocks.Add(newPara);
+            }
+            else
+            {
+                document.Blocks.Add(newPara);
+            }
+        }
+    }
+
+    private static Paragraph? FindTaggedParagraph(FlowDocument doc, string tag)
+    {
+        foreach (Block block in doc.Blocks)
+        {
+            if (block is Paragraph p && Equals(p.Tag, tag))
+            {
+                return p;
+            }
+            if (block is Section sec)
+            {
+                foreach (Block sub in sec.Blocks)
+                {
+                    if (sub is Paragraph sp && Equals(sp.Tag, tag))
+                    {
+                        return sp;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Section? FindSection(FlowDocument doc, string heading)
+    {
+        foreach (Block block in doc.Blocks)
+        {
+            if (block is Section sec && sec.Blocks.FirstOrDefault() is Paragraph p && p.Inlines.FirstInline is Run r && r.Text == heading)
+            {
+                return sec;
+            }
+        }
+        return null;
+    }
+}
+
+internal sealed class ProfilePreviewSubmissionGate
+{
+    private int _inFlight;
+
+    internal async Task<bool> TryExecuteAsync(Func<Task> submit)
+    {
+        ArgumentNullException.ThrowIfNull(submit);
+        // Non-blocking ticket: only one submission may run at a time. No
+        // unmanaged resources are held, so the gate needs no disposal and
+        // can never be disposed underneath a releasing continuation.
+        if (Interlocked.CompareExchange(ref _inFlight, 1, 0) != 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            await submit().ConfigureAwait(true);
+            return true;
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _inFlight, 0);
+        }
     }
 }

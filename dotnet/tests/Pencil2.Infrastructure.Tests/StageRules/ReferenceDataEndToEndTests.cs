@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Pencil2.Application.Auth;
+using Pencil2.Application.Calendar;
 using Pencil2.Application.StageRules;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
@@ -25,12 +26,13 @@ public sealed class ReferenceDataEndToEndTests
     [Fact]
     public async Task SeedProvisionCorrectBumpDriftAndResetRoundTrip()
     {
-        (Pencil2DbContextFactory factory, string dbPath) = CreateFactory();
+        var clock = new TestClock();
+        (Pencil2DbContextFactory factory, string dbPath) = CreateFactory(clock);
         try
         {
             await using (Pencil2DbContext db = factory.CreateDbContext())
             {
-                await db.Database.EnsureCreatedAsync();
+                await db.Database.MigrateAsync();
                 await LookupSeeder.SeedAsync(db);
             }
 
@@ -53,7 +55,9 @@ public sealed class ReferenceDataEndToEndTests
             Assert.Equal("rule", beforeCorrection.Source);
 
             // 3) A local correction (custom wins) with a reason and a memo reference.
-            var service = new EfReferenceDataService(factory, new AdminActor(), new TestCurrentUser());
+            var actor = new AdminActor();
+            var service = new EfReferenceDataService(factory, actor, new TestCurrentUser(),
+                guard: new AcademicWriteGuard(actor, PermissiveSchoolYearCalendarSnapshot.Instance, clock));
             RuleEditResult corrected = await service.UpsertCustomCoefficientAsync(
                 Year,
                 new CoefficientEdit
@@ -76,6 +80,7 @@ public sealed class ReferenceDataEndToEndTests
             // 4) Simulate the next app release: a NEW official value for the same key
             //    and a higher seed version, then re-provision.
             ReferenceDataSnapshot current = ReferenceDataLoader.Load();
+            clock.Now = clock.Now.AddMinutes(1);
             var bumped = current with
             {
                 SeedVersion = current.SeedVersion + 1,
@@ -167,7 +172,7 @@ public sealed class ReferenceDataEndToEndTests
     private sealed class AdminActor : IActorProvider
     {
         public ActorContext Current { get; } = new(
-            1, CycleCodes.Collegial, new HashSet<string> { Roles.Admin });
+            1, CycleCodes.Qualifiant, new HashSet<string> { Roles.Admin });
     }
 
     private sealed class TestCurrentUser : ICurrentUser
@@ -177,11 +182,18 @@ public sealed class ReferenceDataEndToEndTests
         public string? UserName => "e2e";
     }
 
-    private static (Pencil2DbContextFactory Factory, string DbPath) CreateFactory()
+    private sealed class TestClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = new(2025, 11, 4, 12, 0, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => Now;
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
+
+    private static (Pencil2DbContextFactory Factory, string DbPath) CreateFactory(TimeProvider clock)
     {
         byte[] key = RandomNumberGenerator.GetBytes(32);
         string dbPath = Path.Combine(Path.GetTempPath(), "pencil2-e2e-" + Guid.NewGuid().ToString("N") + ".db");
-        return (new Pencil2DbContextFactory(dbPath, () => (byte[])key.Clone(), true), dbPath);
+        return (new Pencil2DbContextFactory(dbPath, () => (byte[])key.Clone(), true, clock), dbPath);
     }
 
     private static void DeleteDatabase(string dbPath)

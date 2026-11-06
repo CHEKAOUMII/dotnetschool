@@ -12,18 +12,15 @@ public sealed class AbsencesCommitter : IKindImportCommitter
 
     private readonly AbsenceService _absences;
     private readonly IUnitOfWork _unitOfWork;
-    private readonly IImportAuditSink? _auditSink;
 
     public AbsencesCommitter(
         AbsenceService absences,
-        IUnitOfWork unitOfWork,
-        IImportAuditSink? auditSink = null)
+        IUnitOfWork unitOfWork)
     {
         ArgumentNullException.ThrowIfNull(absences);
         ArgumentNullException.ThrowIfNull(unitOfWork);
         _absences = absences;
         _unitOfWork = unitOfWork;
-        _auditSink = auditSink;
     }
 
     public ImportKind Kind => ImportKind.Absences;
@@ -156,35 +153,24 @@ public sealed class AbsencesCommitter : IKindImportCommitter
             ? (review.Rejects.Count > 0 ? ImportSaveState.PartiallySaved : ImportSaveState.FullySaved)
             : ImportSaveState.NoneSaved;
 
-        var result = new ImportCommitResult(
+        var summary = new AbsenceImportSummary(
+            Applied: writeResult.Applied,
+            Cleared: writeResult.Cleared,
+            Skipped: writeResult.Skipped,
+            Months: writes.Select(w => w.Month).Distinct(StringComparer.Ordinal).ToList(),
+            Section: Value(metadata, "section") ?? Value(metadata, "absence.classGuid"),
+            Layout: Value(metadata, "absence.layout"));
+
+        return new ImportCommitResult(
             Kind,
             review.FileName,
             committed,
             skipped,
             review.Rejects,
-            saveState);
-
-        if (_auditSink is not null && result.SaveState != ImportSaveState.NoneSaved)
+            saveState)
         {
-            var details = new Dictionary<string, object?>
-            {
-                ["kind"] = result.Kind.ToString(),
-                ["fileName"] = result.FileName,
-                ["saveState"] = result.SaveState.ToString(),
-                ["rejectCount"] = result.Rejects.Count,
-                ["layout"] = Value(metadata, "absence.layout"),
-                ["section"] = Value(metadata, "section") ?? Value(metadata, "absence.classGuid"),
-                ["months"] = writes.Select(w => w.Month).Distinct(StringComparer.Ordinal).ToList(),
-                ["applied"] = writeResult.Applied,
-                ["cleared"] = writeResult.Cleared,
-                ["skipped"] = writeResult.Skipped,
-                ["committedRows"] = result.CommittedRows,
-                ["skippedRows"] = result.SkippedRows,
-            };
-            await _auditSink.RecordAbsenceImportedAsync(result, context, details, ct).ConfigureAwait(false);
-        }
-
-        return result;
+            AbsenceSummary = summary,
+        };
     }
 
     private static bool TryParseEntry(

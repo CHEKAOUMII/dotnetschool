@@ -208,9 +208,9 @@ public sealed class GradesCommitterTests
     {
         var grades = new RecordingGradeStore();
         var import = new RecordingImportStore();
-        var service = new GradeService(grades, new StubActor(Writer));
+        var service = new GradeService(grades, new StubActor(Writer), clock: new ImportTestClock());
         var committer = new GradesCommitter(
-            service, import, new ImmediateUnitOfWork(), TimeProvider.System);
+            service, import, new ImmediateUnitOfWork(), new ImportTestClock());
         return (committer, grades, import);
     }
 

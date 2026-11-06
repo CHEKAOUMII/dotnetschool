@@ -332,6 +332,60 @@
             </Grid>
           </TabItem>
 
+          <TabItem Header="حزم القواعد" AutomationProperties.Name="تبويب حزم القواعد">
+            <Grid DataContext="{Binding PackagePanel}" Margin="0,4,0,0">
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+              <StackPanel Grid.Row="0">
+                <TextBlock Text="النشر يستبدل قواعد السلك بالكامل. القوائم الفارغة للمعاملات أو عدد الفروض أو النسب تحذف جميع قواعد تلك الفئة من الإصدار الجديد؛ ليست دمجًا أو تجاهلًا."
+                           TextWrapping="Wrap" Style="{StaticResource Ui.Text.Muted}" />
+                <TextBlock Text="{Binding Limitation}" TextWrapping="Wrap" Style="{StaticResource Ui.Text.Muted}" Margin="0,8,0,0" />
+                <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Margin="0,8,0,0" />
+              </StackPanel>
+              <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,8,0,0">
+                <ComboBox ItemsSource="{Binding Revisions}" SelectedItem="{Binding SelectedRevision}"
+                          DisplayMemberPath="Label" MinWidth="180" AutomationProperties.Name="إصدار القواعد" />
+                <Button Content="تصدير الإصدار" Command="{Binding ExportCommand}" Style="{StaticResource Ui.Button.Toolbar}"
+                        Margin="8,0,0,0" AutomationProperties.Name="تصدير الإصدار المحدد" />
+                <Button Content="مراجعة استعادة الإصدار" Command="{Binding RestoreCommand}" Style="{StaticResource Ui.Button.Toolbar}"
+                        Margin="8,0,0,0" AutomationProperties.Name="مراجعة استعادة الإصدار المحدد" />
+                <Button Content="اختيار حزمة JSON" Command="{Binding OpenCommand}" Style="{StaticResource Ui.Button.Toolbar}"
+                        Margin="8,0,0,0" AutomationProperties.Name="اختيار ملف حزمة القواعد" />
+              </StackPanel>
+              <StackPanel Grid.Row="2" Margin="0,8,0,0">
+                <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
+                <ItemsControl ItemsSource="{Binding Diagnostics}" AutomationProperties.Name="مشكلات الحزمة">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <TextBlock Text="{Binding}" Foreground="{DynamicResource Pencil.Danger}" TextWrapping="Wrap" Margin="0,4,0,4" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+              <DataGrid Grid.Row="3" ItemsSource="{Binding Changes}" AutoGenerateColumns="False"
+                        CanUserAddRows="False" CanUserDeleteRows="False" IsReadOnly="True" MinHeight="120"
+                        AutomationProperties.Name="الفروق بين الإصدار الحالي والحزمة">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="القسم" Binding="{Binding Section}" Width="Auto" />
+                  <DataGridTextColumn Header="النطاق" Binding="{Binding Key}" Width="*" />
+                  <DataGridTextColumn Header="القيمة السابقة" Binding="{Binding OldValue}" Width="*" />
+                  <DataGridTextColumn Header="القيمة الجديدة" Binding="{Binding NewValue}" Width="*" />
+                </DataGrid.Columns>
+              </DataGrid>
+              <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="0,8,0,0">
+                <Button Content="نشر بعد التأكيد" Command="{Binding PublishCommand}" Style="{StaticResource Ui.Button.Toolbar}"
+                        AutomationProperties.Name="نشر حزمة القواعد بعد التأكيد" />
+                <Button Content="إلغاء المراجعة" Command="{Binding CancelCommand}" Style="{StaticResource Ui.Button.Toolbar}"
+                        Margin="8,0,0,0" AutomationProperties.Name="إلغاء مراجعة الحزمة" />
+              </StackPanel>
+            </Grid>
+          </TabItem>
+
           <!-- 6. Append-only change log, newest first. -->
           <TabItem Header="السجل" AutomationProperties.Name="تبويب السجل">
             <Grid Margin="0,4,0,0">
@@ -472,7 +526,7 @@
             </WrapPanel>
 
             <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-              <Button Content="حفظ" Command="{Binding SaveCommand}"
+              <Button Content="{Binding SaveActionText}" Command="{Binding SaveCommand}"
                       Style="{StaticResource Ui.Button.Primary}"
                       IsEnabled="{Binding CanEdit}"
                       Margin="0,0,8,0"

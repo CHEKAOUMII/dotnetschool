@@ -16,11 +16,10 @@
 // - a new set takes the next free revision of the year (draft/closed/soft-deleted
 //   sets still occupy the UNIQUE (school_year, revision) key).
 
-using System.Data.Common;
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
+using Pencil2.Application.StageRules;
 using Pencil2.Domain.Grading;
 using Pencil2.Domain.Lookups;
 using Pencil2.Infrastructure.Data.Lookups;
@@ -124,35 +123,8 @@ public static class RuleProvisioner
         }
 
         string year = schoolYear.Trim();
-        IDbContextTransaction? transaction = db.Database.CurrentTransaction is null
-            ? await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false)
-            : null;
-        try
-        {
-            RuleProvisionResult result = await ProvisionAsync(db, year, snapshot, mode, ct).ConfigureAwait(false);
-            if (transaction is not null)
-            {
-                await transaction.CommitAsync(ct).ConfigureAwait(false);
-            }
-
-            return result;
-        }
-        catch
-        {
-            if (transaction is not null)
-            {
-                await RollbackAsync(transaction).ConfigureAwait(false);
-            }
-
-            throw;
-        }
-        finally
-        {
-            if (transaction is not null)
-            {
-                await transaction.DisposeAsync().ConfigureAwait(false);
-            }
-        }
+        return await RuleRevisionPublisher.InTransactionAsync(
+            db, () => ProvisionAsync(db, year, snapshot, mode, ct), ct).ConfigureAwait(false);
     }
 
     private static async Task<RuleProvisionResult> ProvisionAsync(
@@ -204,25 +176,14 @@ public static class RuleProvisioner
         ReferenceDataSnapshot snapshot,
         CancellationToken ct)
     {
-        // UNIQUE (school_year, revision) is not partial: draft, closed and
-        // soft-deleted sets of the year still own their revision numbers.
-        int? lastRevision = await db.RuleSets
-            .IgnoreQueryFilters()
-            .Where(row => row.SchoolYear == schoolYear)
-            .MaxAsync(row => (int?)row.Revision, ct)
-            .ConfigureAwait(false);
-
-        var set = new RuleSet
+        ValidateSnapshot(snapshot);
+        RuleSet set = await RuleRevisionPublisher.CreateDraftAsync(db, new RuleSet
         {
             SchoolYear = schoolYear,
-            Revision = (lastRevision ?? 0) + 1,
-            Status = RuleSetStatuses.Active,
             CreatedBy = SystemActor,
             Reason = string.Format(CultureInfo.InvariantCulture, "بذور رسمية v{0}", snapshot.SeedVersion),
             SeedVersion = snapshot.SeedVersion,
-        };
-        db.RuleSets.Add(set);
-        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        }, ct).ConfigureAwait(false);
 
         int inserted = 0;
         foreach (CoefficientSeed seed in snapshot.Coefficients)
@@ -253,7 +214,7 @@ public static class RuleProvisioner
             SeedCountsJson(snapshot),
             set.Reason));
 
-        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        await RuleRevisionPublisher.PublishAsync(db, set, null, ct).ConfigureAwait(false);
         return new RuleProvisionResult(set.Id, inserted, 0, 0, true, snapshot.SeedVersion);
     }
 
@@ -263,12 +224,16 @@ public static class RuleProvisioner
         ReferenceDataSnapshot snapshot,
         CancellationToken ct)
     {
+        ValidateSnapshot(snapshot);
         string reason = string.Format(
             CultureInfo.InvariantCulture,
             "تحديث البذور v{0}→v{1}",
             set.SeedVersion ?? 0,
             snapshot.SeedVersion);
 
+        RuleSet previous = set;
+        set = await RuleRevisionPublisher.CloneDraftAsync(db, previous, SystemActor, reason, ct)
+            .ConfigureAwait(false);
         (int Inserted, int Updated, int Deleted) coefficients = await SyncCoefficientsAsync(
             db, set.Id, snapshot.Coefficients, reason, ct).ConfigureAwait(false);
         (int Inserted, int Updated, int Deleted) examCounts = await SyncExamCountsAsync(
@@ -278,7 +243,7 @@ public static class RuleProvisioner
 
         set.SeedVersion = snapshot.SeedVersion;
         set.Reason = string.Format(CultureInfo.InvariantCulture, "بذور رسمية v{0}", snapshot.SeedVersion);
-        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        await RuleRevisionPublisher.PublishAsync(db, set, previous, ct).ConfigureAwait(false);
 
         return new RuleProvisionResult(
             set.Id,
@@ -287,6 +252,45 @@ public static class RuleProvisioner
             coefficients.Deleted + examCounts.Deleted + weights.Deleted,
             false,
             snapshot.SeedVersion);
+    }
+
+    private static void ValidateSnapshot(ReferenceDataSnapshot snapshot)
+    {
+        var coefficients = new HashSet<(string, string, string, string)>();
+        var counts = new HashSet<(string, string, string)>();
+        var weights = new HashSet<(string, string)>();
+        foreach (CoefficientSeed row in snapshot.Coefficients)
+        {
+            if (!CycleCodes.IsKnown(row.CycleCode) || string.IsNullOrWhiteSpace(row.LevelCode)
+                || string.IsNullOrWhiteSpace(row.StreamCode) || string.IsNullOrWhiteSpace(row.SubjectCode)
+                || row.Coefficient is < StageRuleEditing.MinCoefficient or > StageRuleEditing.MaxCoefficient
+                || !coefficients.Add((row.CycleCode, row.LevelCode, row.StreamCode, row.SubjectCode)))
+            {
+                throw new InvalidDataException("Invalid or duplicate official coefficient.");
+            }
+        }
+
+        foreach (ExamCountSeed row in snapshot.ExamCounts)
+        {
+            if (!CycleCodes.IsKnown(row.CycleCode) || string.IsNullOrWhiteSpace(row.LevelCode)
+                || string.IsNullOrWhiteSpace(row.SubjectCode)
+                || row.ExamCount is < StageRuleEditing.MinExamCount or > StageRuleEditing.MaxExamCount
+                || !counts.Add((row.CycleCode, row.LevelCode, row.SubjectCode)))
+            {
+                throw new InvalidDataException("Invalid or duplicate official exam count.");
+            }
+        }
+
+        foreach (SubjectWeightSeed row in snapshot.Weights)
+        {
+            if (!CycleCodes.IsKnown(row.CycleCode) || string.IsNullOrWhiteSpace(row.SubjectCode)
+                || row.ExamWeightBps < 0 || row.ActivityWeightBps < 0
+                || (long)row.ExamWeightBps + row.ActivityWeightBps != StageRuleEditing.WeightTotalBps
+                || !weights.Add((row.CycleCode, row.SubjectCode)))
+            {
+                throw new InvalidDataException("Invalid or duplicate official weight.");
+            }
+        }
     }
 
     private static async Task<(int Inserted, int Updated, int Deleted)> SyncCoefficientsAsync(
@@ -379,9 +383,10 @@ public static class RuleProvisioner
             retired.Add(pair.Value);
         }
 
-        // Tracked removal: the audit interceptor turns it into deleted_at, so the
-        // retired row stays in the table as history instead of being destroyed.
-        db.CoefficientRules.RemoveRange(retired);
+        foreach (CoefficientRule row in retired)
+        {
+            row.DeletedAt = db.UtcNow;
+        }
 
         return (inserted, updated, retired.Count);
     }
@@ -472,7 +477,10 @@ public static class RuleProvisioner
             retired.Add(pair.Value);
         }
 
-        db.ExamCountRules.RemoveRange(retired);
+        foreach (ExamCountRule row in retired)
+        {
+            row.DeletedAt = db.UtcNow;
+        }
 
         return (inserted, updated, retired.Count);
     }
@@ -565,22 +573,12 @@ public static class RuleProvisioner
             retired.Add(pair.Value);
         }
 
-        db.SubjectWeightRules.RemoveRange(retired);
+        foreach (SubjectWeightRule row in retired)
+        {
+            row.DeletedAt = db.UtcNow;
+        }
 
         return (inserted, updated, retired.Count);
-    }
-
-    private static async Task RollbackAsync(IDbContextTransaction transaction)
-    {
-        try
-        {
-            await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or DbException)
-        {
-            // The provider already ended the transaction (e.g. a failed commit);
-            // the caller must still see the original failure.
-        }
     }
 
     private static CoefficientRule NewCoefficient(int ruleSetId, CoefficientSeed seed) => new()
@@ -701,12 +699,14 @@ public static class RuleProvisioner
         Json(new SortedDictionary<string, object?>(StringComparer.Ordinal)
         {
             ["coefficient"] = coefficient,
+            ["source"] = "official",
         });
 
     private static string ExamCountValue(int examCount) =>
         Json(new SortedDictionary<string, object?>(StringComparer.Ordinal)
         {
             ["exam_count"] = examCount,
+            ["source"] = "official",
         });
 
     private static string WeightValue(int examWeightBps, int activityWeightBps) =>
@@ -714,6 +714,7 @@ public static class RuleProvisioner
         {
             ["exam_weight_bps"] = examWeightBps,
             ["activity_weight_bps"] = activityWeightBps,
+            ["source"] = "official",
         });
 
     private static string Json(SortedDictionary<string, object?> values) => JsonSerializer.Serialize(values);

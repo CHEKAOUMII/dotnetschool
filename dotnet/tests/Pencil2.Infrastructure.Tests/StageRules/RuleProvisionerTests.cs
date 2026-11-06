@@ -166,7 +166,8 @@ public sealed class RuleProvisionerTests
             // A local correction for a DIFFERENT natural key: the bump must not touch it.
             await using (Pencil2DbContext db = factory.CreateDbContext())
             {
-                RuleSet set = await db.RuleSets.SingleAsync();
+                RuleSet previous = await db.RuleSets.SingleAsync();
+                RuleSet set = await RuleRevisionPublisher.CloneDraftAsync(db, previous, "principal", "custom", default);
                 db.CoefficientRules.Add(new CoefficientRule
                 {
                     RuleSetId = set.Id,
@@ -179,7 +180,7 @@ public sealed class RuleProvisionerTests
                     UpdatedBy = "principal",
                     Reason = "custom",
                 });
-                await db.SaveChangesAsync();
+                await RuleRevisionPublisher.PublishAsync(db, set, previous, default);
             }
 
             RuleProvisionResult result;
@@ -196,12 +197,17 @@ public sealed class RuleProvisionerTests
 
             await using (Pencil2DbContext db = factory.CreateDbContext())
             {
-                RuleSet set = await db.RuleSets.AsNoTracking().SingleAsync();
+                RuleSet set = await db.RuleSets.AsNoTracking().SingleAsync(row => row.Status == RuleSetStatuses.Active);
                 Assert.Equal(3, set.SeedVersion ?? 0);
                 Assert.Equal("بذور رسمية v3", set.Reason);
+                RuleSet previous = await db.RuleSets.AsNoTracking().SingleAsync(row => row.Revision == set.Revision - 1);
+                Assert.Equal(RuleSetStatuses.Closed, previous.Status);
+                Assert.Equal(4, await db.CoefficientRules.Where(row => row.RuleSetId == previous.Id
+                    && row.StreamCode == "TCS" && row.SubjectCode == "MATH" && row.Source == RuleSource.Official)
+                    .Select(row => row.Coefficient).SingleAsync());
 
                 CoefficientRule official = await db.CoefficientRules.SingleAsync(row =>
-                    row.Source == RuleSource.Official
+                    row.RuleSetId == set.Id && row.Source == RuleSource.Official
                     && row.CycleCode == CycleCodes.Qualifiant
                     && row.LevelCode == "TC"
                     && row.StreamCode == "TCS"
@@ -211,7 +217,7 @@ public sealed class RuleProvisionerTests
                 Assert.Equal("بذور رسمية", official.Reason);
 
                 CoefficientRule custom = await db.CoefficientRules.SingleAsync(
-                    row => row.Source == RuleSource.Custom);
+                    row => row.RuleSetId == set.Id && row.Source == RuleSource.Custom);
                 Assert.Equal(9, custom.Coefficient);
                 Assert.Equal("principal", custom.UpdatedBy);
                 Assert.Equal("custom", custom.Reason);
@@ -323,19 +329,19 @@ public sealed class RuleProvisionerTests
             await using (Pencil2DbContext db = factory.CreateDbContext())
             {
                 Assert.Equal(0, await db.CoefficientRules.CountAsync(row =>
-                    row.Source == RuleSource.Official
+                    row.RuleSetId == bump.RuleSetId && row.Source == RuleSource.Official
                     && row.CycleCode == CycleCodes.Collegial
                     && row.LevelCode == "3APIC"
                     && row.SubjectCode == "TECHNOLOGY"));
                 Assert.Equal(1, await db.CoefficientRules.CountAsync(row =>
-                    row.Source == RuleSource.Official
+                    row.RuleSetId == bump.RuleSetId && row.Source == RuleSource.Official
                     && row.CycleCode == CycleCodes.Collegial
                     && row.LevelCode == "1APIC"
                     && row.SubjectCode == "TECHNOLOGY"));
 
                 // Retired official rows are kept, with deleted_at set.
                 CoefficientRule retired = await db.CoefficientRules.IgnoreQueryFilters().SingleAsync(row =>
-                    row.Source == RuleSource.Official
+                    row.RuleSetId == bump.RuleSetId && row.Source == RuleSource.Official
                     && row.CycleCode == CycleCodes.Collegial
                     && row.LevelCode == "3APIC"
                     && row.SubjectCode == "TECHNOLOGY");
@@ -343,7 +349,7 @@ public sealed class RuleProvisionerTests
                 Assert.Equal(1, retired.Coefficient);
                 Assert.Equal(
                     1,
-                    await db.CoefficientRules.IgnoreQueryFilters().CountAsync(row => row.DeletedAt != null));
+                    await db.CoefficientRules.IgnoreQueryFilters().CountAsync(row => row.RuleSetId == bump.RuleSetId && row.DeletedAt != null));
 
                 List<RuleChangeLog> logs = await db.RuleChangeLogs.AsNoTracking()
                     .Where(row => row.TableName == "subject_coefficients")
@@ -370,14 +376,14 @@ public sealed class RuleProvisionerTests
             await using (Pencil2DbContext db = factory.CreateDbContext())
             {
                 CoefficientRule technology = await db.CoefficientRules.IgnoreQueryFilters()
-                    .SingleAsync(row => row.Source == RuleSource.Official
+                    .SingleAsync(row => row.RuleSetId == restore.RuleSetId && row.Source == RuleSource.Official
                         && row.CycleCode == CycleCodes.Collegial
                         && row.LevelCode == "3APIC"
                         && row.SubjectCode == "TECHNOLOGY");
                 Assert.NotNull(technology.DeletedAt);
                 Assert.Equal(
                     2,
-                    await db.CoefficientRules.IgnoreQueryFilters().CountAsync(row => row.DeletedAt != null));
+                    await db.CoefficientRules.IgnoreQueryFilters().CountAsync(row => row.RuleSetId == restore.RuleSetId && row.DeletedAt != null));
             }
         }
         finally
@@ -393,7 +399,7 @@ public sealed class RuleProvisionerTests
         try
         {
             await using Pencil2DbContext db = factory.CreateDbContext();
-            await db.Database.EnsureCreatedAsync();
+            await db.Database.MigrateAsync();
 
             RuleProvisionResult result = await RuleProvisioner.EnsureYearAsync(db, "   ");
 
@@ -487,7 +493,7 @@ public sealed class RuleProvisionerTests
                 {
                     SchoolYear = Year,
                     Revision = 1,
-                    Status = RuleSetStatuses.Active,
+                    Status = "draft",
                     CreatedBy = "legacy",
                     Reason = "legacy import",
                 };
@@ -506,6 +512,8 @@ public sealed class RuleProvisionerTests
                     UpdatedBy = "legacy",
                     Reason = "legacy",
                 });
+                await db.SaveChangesAsync();
+                set.Status = RuleSetStatuses.Active;
                 await db.SaveChangesAsync();
             }
 
@@ -603,7 +611,7 @@ public sealed class RuleProvisionerTests
             await using (Pencil2DbContext db = factory.CreateDbContext())
             {
                 CoefficientRule math = await db.CoefficientRules.IgnoreQueryFilters().AsNoTracking()
-                    .SingleAsync(row => row.LevelCode == "TC" && row.StreamCode == "TCS" && row.SubjectCode == "MATH");
+                    .SingleAsync(row => row.RuleSetId == result.RuleSetId && row.LevelCode == "TC" && row.StreamCode == "TCS" && row.SubjectCode == "MATH");
                 Assert.NotNull(math.DeletedAt);
                 Assert.Equal(4, math.Coefficient);
             }
@@ -636,14 +644,14 @@ public sealed class RuleProvisionerTests
             .Options;
         try
         {
-            await using (var db = new Pencil2DbContext(options))
+            await using (var db = new Pencil2DbContext(options, new FixedClock()))
             {
-                await db.Database.EnsureCreatedAsync();
+                await db.Database.MigrateAsync();
                 await LookupSeeder.SeedAsync(db);
             }
 
             failing.Enabled = true;
-            await using (var db = new Pencil2DbContext(options))
+            await using (var db = new Pencil2DbContext(options, new FixedClock()))
             {
                 Exception? failure = await Record.ExceptionAsync(
                     () => RuleProvisioner.EnsureYearAsync(db, Year));
@@ -653,7 +661,7 @@ public sealed class RuleProvisionerTests
             Assert.True(failing.Triggered);
             failing.Enabled = false;
 
-            await using (var db = new Pencil2DbContext(options))
+            await using (var db = new Pencil2DbContext(options, new FixedClock()))
             {
                 Assert.Equal(0, await db.RuleSets.IgnoreQueryFilters().CountAsync());
                 Assert.Equal(0, await db.CoefficientRules.IgnoreQueryFilters().CountAsync());
@@ -666,6 +674,122 @@ public sealed class RuleProvisionerTests
         {
             DeleteDatabase(dbPath);
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FailedSeedSuccessorRollsBackAndSameContextCanRetry(bool ambientTransaction)
+    {
+        string dbPath = Path.Combine(Path.GetTempPath(), "pencil2-rule-retry-" + Guid.NewGuid().ToString("N") + ".db");
+        var failing = new FailingCommandInterceptor();
+        DbContextOptions<Pencil2DbContext> options = new DbContextOptionsBuilder<Pencil2DbContext>()
+            .UseSqlite(SqliteConnectionFactory.BuildConnectionString(dbPath))
+            .AddInterceptors(failing)
+            .Options;
+        try
+        {
+            await using var db = new Pencil2DbContext(options, new FixedClock());
+            await db.Database.MigrateAsync();
+            await LookupSeeder.SeedAsync(db);
+            RuleProvisionResult initial = await RuleProvisioner.EnsureYearAsync(db, Year);
+            await using var outer = ambientTransaction ? await db.Database.BeginTransactionAsync() : null;
+            var pending = new RuleChangeLog
+            {
+                ChangedAt = db.UtcNow, ChangedBy = "pending", TableName = "stage_rule_sets",
+                RuleSetId = initial.RuleSetId, EntityKey = "{}", Action = RuleChangeActions.SeedUpdate,
+            };
+            db.RuleChangeLogs.Add(pending);
+            failing.Enabled = true;
+            DbUpdateException error = await Assert.ThrowsAsync<DbUpdateException>(
+                () => RuleProvisioner.EnsureYearAsync(db, Year, BumpedSnapshot(5, 3)));
+            Assert.IsType<InvalidOperationException>(error.InnerException);
+            failing.Enabled = false;
+            Assert.True(failing.Triggered);
+            Assert.Equal(1, await db.RuleSets.IgnoreQueryFilters().CountAsync());
+            Assert.Equal(initial.RuleSetId, (await db.RuleSets.SingleAsync()).Id);
+            Assert.Equal(RuleSetStatuses.Active, (await db.RuleSets.SingleAsync()).Status);
+            Assert.Equal(4, await MathTcsAsync(db));
+            Assert.Equal(1, await db.RuleChangeLogs.CountAsync());
+            Assert.Equal(EntityState.Added, db.Entry(pending).State);
+            Assert.True(db.Entry(pending).Property(row => row.Id).IsTemporary);
+
+            RuleProvisionResult retried = await RuleProvisioner.EnsureYearAsync(db, Year, BumpedSnapshot(5, 3));
+            Assert.NotEqual(initial.RuleSetId, retried.RuleSetId);
+            Assert.Equal(2, await db.RuleSets.CountAsync());
+            Assert.Equal(1, await db.RuleChangeLogs.CountAsync(row => row.ChangedBy == "pending"));
+            if (outer is not null)
+            {
+                await outer.CommitAsync();
+            }
+        }
+        finally
+        {
+            DeleteDatabase(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task InvalidSeedSnapshotLeavesPublishedRevisionUntouched()
+    {
+        (Pencil2DbContextFactory factory, string dbPath) = CreateFactory();
+        try
+        {
+            await SeedAsync(factory);
+            await using Pencil2DbContext db = factory.CreateDbContext();
+            RuleProvisionResult initial = await RuleProvisioner.EnsureYearAsync(db, Year);
+            ReferenceDataSnapshot original = ReferenceDataLoader.Load();
+            ReferenceDataSnapshot invalid = original with
+            {
+                SeedVersion = original.SeedVersion + 1,
+                Coefficients = original.Coefficients.Concat([original.Coefficients[0]]).ToArray(),
+            };
+            await Assert.ThrowsAsync<InvalidDataException>(() => RuleProvisioner.EnsureYearAsync(db, Year, invalid));
+            Assert.Equal(1, await db.RuleSets.CountAsync());
+            Assert.Equal(initial.RuleSetId, (await db.RuleSets.SingleAsync()).Id);
+            Assert.Equal(RuleSetStatuses.Active, (await db.RuleSets.SingleAsync()).Status);
+            Assert.Equal(4, await MathTcsAsync(db));
+            Assert.Equal(1, await db.RuleChangeLogs.CountAsync());
+        }
+        finally
+        {
+            DeleteDatabase(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task SeedRetirementKeepsTombstonesWithoutAnAuditInterceptor()
+    {
+        string dbPath = Path.Combine(Path.GetTempPath(), "pencil2-rule-tombstone-" + Guid.NewGuid().ToString("N") + ".db");
+        DbContextOptions<Pencil2DbContext> options = new DbContextOptionsBuilder<Pencil2DbContext>()
+            .UseSqlite(SqliteConnectionFactory.BuildConnectionString(dbPath)).Options;
+        try
+        {
+            await using var db = new Pencil2DbContext(options, new FixedClock());
+            await db.Database.MigrateAsync();
+            await LookupSeeder.SeedAsync(db);
+            await RuleProvisioner.EnsureYearAsync(db, Year);
+            RuleProvisionResult retired = await RuleProvisioner.EnsureYearAsync(db, Year, SnapshotWithTechnologyMoved(3));
+            RuleProvisionResult restored = await RuleProvisioner.EnsureYearAsync(
+                db, Year, ReferenceDataLoader.Load() with { SeedVersion = 4 });
+
+            Assert.NotNull((await db.CoefficientRules.IgnoreQueryFilters().SingleAsync(row =>
+                row.RuleSetId == retired.RuleSetId && row.CycleCode == CycleCodes.Collegial
+                && row.LevelCode == "3APIC" && row.SubjectCode == "TECHNOLOGY")).DeletedAt);
+            Assert.NotNull((await db.CoefficientRules.IgnoreQueryFilters().SingleAsync(row =>
+                row.RuleSetId == restored.RuleSetId && row.CycleCode == CycleCodes.Collegial
+                && row.LevelCode == "3APIC" && row.SubjectCode == "TECHNOLOGY")).DeletedAt);
+        }
+        finally
+        {
+            DeleteDatabase(dbPath);
+        }
+    }
+
+    private sealed class FixedClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2025, 11, 4, 12, 0, 0, TimeSpan.Zero);
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
     }
 
     /// <summary>The landed snapshot with one coefficient changed and a new seed version.</summary>
@@ -704,7 +828,7 @@ public sealed class RuleProvisionerTests
     private static async Task SeedAsync(Pencil2DbContextFactory factory)
     {
         await using Pencil2DbContext db = factory.CreateDbContext();
-        await db.Database.EnsureCreatedAsync();
+        await db.Database.MigrateAsync();
         await LookupSeeder.SeedAsync(db);
     }
 
@@ -713,7 +837,7 @@ public sealed class RuleProvisionerTests
         byte[] key = RandomNumberGenerator.GetBytes(32);
         string dbPath = Path.Combine(
             Path.GetTempPath(), "pencil2-rule-provision-" + Guid.NewGuid().ToString("N") + ".db");
-        return (new Pencil2DbContextFactory(dbPath, () => (byte[])key.Clone(), true), dbPath);
+        return (new Pencil2DbContextFactory(dbPath, () => (byte[])key.Clone(), true, new FixedClock()), dbPath);
     }
 
     private static void DeleteDatabase(string dbPath)

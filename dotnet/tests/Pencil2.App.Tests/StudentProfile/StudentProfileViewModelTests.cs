@@ -11,6 +11,10 @@ namespace Pencil2.App.Tests.StudentProfile;
 /// <summary>M18: navigation sets the profile key fields after the view is bound.</summary>
 public sealed class StudentProfileViewModelTests
 {
+    private static ProfileTabService CreateTabs(IProfileRepository repository, IActorProvider actor) =>
+        new(repository, actor, new AcademicWriteGuard(actor,
+            Pencil2.Application.Calendar.PermissiveSchoolYearCalendarSnapshot.Instance, new AcademicYear2025Clock()));
+
     private sealed class EmptyProfileRepository : IProfileRepository
     {
         public string? LastUpdatedBy { get; private set; }
@@ -70,7 +74,7 @@ public sealed class StudentProfileViewModelTests
     {
         var actor = TestActorProvider.Admin(Pencil2.Domain.Grading.CycleCodes.Qualifiant);
         RecordingPrinter printer = new();
-        var vm = new StudentProfileViewModel(new ProfileTabService(new EmptyProfileRepository(), actor), actor,
+        var vm = new StudentProfileViewModel(CreateTabs(new EmptyProfileRepository(), actor), actor,
             new RecordingErrorSink(), new GuidanceProfileQuery(), printer: printer) { SchoolYear = "2025/2026" };
         Assert.False(vm.PrintPreviewCommand.CanExecute(null));
         await ((IAsyncRelayCommand)vm.BlankTrackingCommand).ExecuteAsync(null);
@@ -100,7 +104,7 @@ public sealed class StudentProfileViewModelTests
     public async Task NavigationParameterLoadsStudentAndNoParameterShowsPicker()
     {
         var actor = TestActorProvider.Admin(Pencil2.Domain.Grading.CycleCodes.Qualifiant);
-        var vm = new StudentProfileViewModel(new ProfileTabService(new EmptyProfileRepository(), actor), actor,
+        var vm = new StudentProfileViewModel(CreateTabs(new EmptyProfileRepository(), actor), actor,
             new RecordingErrorSink(), new GuidanceProfileQuery()) { SchoolYear = "2025/2026" };
         await vm.ActivateAsync();
         Assert.True(vm.ShowPicker);
@@ -114,7 +118,7 @@ public sealed class StudentProfileViewModelTests
     public async Task MissingStudentShowsContextMessageAndPicker()
     {
         var actor = TestActorProvider.Admin();
-        var vm = new StudentProfileViewModel(new ProfileTabService(new EmptyProfileRepository(), actor), actor,
+        var vm = new StudentProfileViewModel(CreateTabs(new EmptyProfileRepository(), actor), actor,
             new RecordingErrorSink(), new MissingProfileQuery()) { SchoolYear = "2025/2026" };
         vm.SetNavigationParameter(new StudentProfileRequest("M42"));
         await vm.ActivateAsync();
@@ -127,7 +131,7 @@ public sealed class StudentProfileViewModelTests
     {
         ChangingActor actor = new();
         StudentProfileRequest request = new("M42");
-        StudentProfileViewModel Create() => new(new ProfileTabService(new EmptyProfileRepository(), actor), actor,
+        StudentProfileViewModel Create() => new(CreateTabs(new EmptyProfileRepository(), actor), actor,
             new RecordingErrorSink(), new CycleProfileQuery(actor)) { SchoolYear = "2025/2026" };
         StudentProfileViewModel first = Create();
         first.SetNavigationParameter(request);
@@ -146,7 +150,7 @@ public sealed class StudentProfileViewModelTests
     public async Task LoadLinksGuidanceAndExplicitRefreshReplacesManualEdits()
     {
         var actor = TestActorProvider.Admin(Pencil2.Domain.Grading.CycleCodes.Qualifiant);
-        var vm = new StudentProfileViewModel(new ProfileTabService(new EmptyProfileRepository(), actor), actor,
+        var vm = new StudentProfileViewModel(CreateTabs(new EmptyProfileRepository(), actor), actor,
             new RecordingErrorSink(), new GuidanceProfileQuery())
         {
             StudentCode = "S1", SchoolYear = "2025/2026",
@@ -167,7 +171,7 @@ public sealed class StudentProfileViewModelTests
     public void KeyFieldsRaisePropertyChangedWhenNavigationSetsThem()
     {
         var vm = new StudentProfileViewModel(
-            new ProfileTabService(new EmptyProfileRepository(), TestActorProvider.Admin()),
+            CreateTabs(new EmptyProfileRepository(), TestActorProvider.Admin()),
             TestActorProvider.Admin(),
             new RecordingErrorSink());
         var changed = new List<string?>();
@@ -176,7 +180,20 @@ public sealed class StudentProfileViewModelTests
         vm.StudentCode = "S0001";
         vm.SchoolYear = "2025/2026";
 
-        Assert.Equal(["StudentCode", "SchoolYear", "CanWriteProfile", "ReadOnlyReason"], changed);
+        // Derived-property contract: changing the school year refreshes correction
+        // eligibility/editor presence (RaiseCorrectionState) for both the year
+        // change and the write-gate flags it drives, alongside the key fields.
+        Assert.Equal(
+        [
+            "StudentCode",
+            "SchoolYear",
+            "CanCorrectHistoricalTab",
+            "HasCorrectionEditor",
+            "CanWriteProfile",
+            "CanCorrectHistoricalTab",
+            "HasCorrectionEditor",
+            "ReadOnlyReason",
+        ], changed);
         Assert.Equal("S0001", vm.StudentCode);
     }
 
@@ -184,7 +201,7 @@ public sealed class StudentProfileViewModelTests
     public async Task SavingOneTabKeepsOtherEditedTabsDirty()
     {
         var actor = TestActorProvider.Admin();
-        var vm = new StudentProfileViewModel(new ProfileTabService(new EmptyProfileRepository(), actor), actor, new RecordingErrorSink())
+        var vm = new StudentProfileViewModel(CreateTabs(new EmptyProfileRepository(), actor), actor, new RecordingErrorSink())
         { StudentCode = "S1", SchoolYear = "2025/2026" };
         vm.Economic.EcoStatus = "poor";
         vm.Social.FamilyStatus = "stable";
@@ -199,7 +216,7 @@ public sealed class StudentProfileViewModelTests
     {
         var actor = TestActorProvider.Admin();
         EmptyProfileRepository repository = new() { Rows = [new("health", "{broken", null), new("economic", "{\"eco_status\":\"poor\"}", null)] };
-        var vm = new StudentProfileViewModel(new ProfileTabService(repository, actor), actor, new RecordingErrorSink(), new GuidanceProfileQuery())
+        var vm = new StudentProfileViewModel(CreateTabs(repository, actor), actor, new RecordingErrorSink(), new GuidanceProfileQuery())
         { StudentCode = "S1", SchoolYear = "2025/2026" };
         await vm.LoadAsync();
         Assert.True(vm.HasProfile);
@@ -216,7 +233,7 @@ public sealed class StudentProfileViewModelTests
         EmptyProfileRepository repository = new();
         var actor = TestActorProvider.Admin();
         var vm = new StudentProfileViewModel(
-            new ProfileTabService(repository, actor),
+            CreateTabs(repository, actor),
             actor,
             new RecordingErrorSink())
         {
@@ -287,7 +304,7 @@ public sealed class StudentProfileViewModelTests
         DateTime initialTime = new(2026, 11, 1, 10, 0, 0, DateTimeKind.Utc);
         repo.Tabs["economic"] = new ProfileTabRow("economic", "{\"eco_status\":\"stable\"}", "1", initialTime);
 
-        var vm = new StudentProfileViewModel(new ProfileTabService(repo, actor), actor, new RecordingErrorSink(), new GuidanceProfileQuery())
+        var vm = new StudentProfileViewModel(CreateTabs(repo, actor), actor, new RecordingErrorSink(), new GuidanceProfileQuery())
         {
             StudentCode = "ST001",
             SchoolYear = "2025/2026",
@@ -322,7 +339,7 @@ public sealed class StudentProfileViewModelTests
         DateTime initialTime = new(2026, 11, 1, 10, 0, 0, DateTimeKind.Utc);
         repo.Tabs["economic"] = new ProfileTabRow("economic", "{\"eco_status\":\"stable\"}", "1", initialTime);
 
-        var vm = new StudentProfileViewModel(new ProfileTabService(repo, actor), actor, new RecordingErrorSink(), new GuidanceProfileQuery())
+        var vm = new StudentProfileViewModel(CreateTabs(repo, actor), actor, new RecordingErrorSink(), new GuidanceProfileQuery())
         {
             StudentCode = "ST001",
             SchoolYear = "2025/2026",
@@ -353,7 +370,7 @@ public sealed class StudentProfileViewModelTests
         DateTime initialTime = new(2026, 11, 1, 10, 0, 0, DateTimeKind.Utc);
         repo.Tabs["economic"] = new ProfileTabRow("economic", "{\"eco_status\":\"stable\"}", "1", initialTime);
 
-        var vm = new StudentProfileViewModel(new ProfileTabService(repo, actor), actor, new RecordingErrorSink(), new GuidanceProfileQuery())
+        var vm = new StudentProfileViewModel(CreateTabs(repo, actor), actor, new RecordingErrorSink(), new GuidanceProfileQuery())
         {
             StudentCode = "ST001",
             SchoolYear = "2025/2026",
@@ -384,7 +401,7 @@ public sealed class StudentProfileViewModelTests
         repo.Tabs["economic"] = new ProfileTabRow("economic", "{\"eco_status\":\"stable\"}", "1", initialTime);
         repo.Tabs["social"] = new ProfileTabRow("social", "{\"family_status\":\"stable\"}", "1", initialTime);
 
-        var vm = new StudentProfileViewModel(new ProfileTabService(repo, actor), actor, new RecordingErrorSink(), new GuidanceProfileQuery())
+        var vm = new StudentProfileViewModel(CreateTabs(repo, actor), actor, new RecordingErrorSink(), new GuidanceProfileQuery())
         {
             StudentCode = "ST001",
             SchoolYear = "2025/2026",

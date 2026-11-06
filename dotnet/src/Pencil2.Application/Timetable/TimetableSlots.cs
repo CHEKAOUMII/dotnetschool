@@ -122,7 +122,12 @@ public sealed record LessonCell(
     string Section,
     string Subject,
     string TeacherKey,
-    string? Room);
+    string? Room,
+    string? CanonicalClassName = null,
+    string? Subgroup = null,
+    string? OriginalSourceSection = null,
+    IReadOnlyList<string>? JointSections = null,
+    string? ActivityId = null);
 
 public sealed class MergedBlock
 {

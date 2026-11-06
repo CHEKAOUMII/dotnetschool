@@ -6,6 +6,8 @@ using Pencil2.App.Services;
 using Pencil2.App.Teachers;
 using Pencil2.App.Tests.TestDoubles;
 using Pencil2.Application.Data;
+using Pencil2.Application.Auth;
+using Pencil2.Application.Calendar;
 using Pencil2.Application.Teachers;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Teachers;
@@ -160,16 +162,24 @@ public sealed class TeacherDetailEditTests
     }
 
     private const string Year = "2025/2026";
+    private static readonly TimeProvider Clock = new FixedClock();
+
+    private sealed class FixedClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2025, 11, 4, 12, 0, 0, TimeSpan.Zero);
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
 
     private static TeacherEditorViewModel NewEditor(
         FakeTeacherRepository repo, IMessageService? messages = null) =>
-        new(new TeacherService(repo, TestActorProvider.Admin()), repo, new RecordingErrorSink(), messages);
+        new(new TeacherService(repo, TestActorProvider.Admin(), Clock), repo, new RecordingErrorSink(), messages, clock: Clock);
 
     private static TeacherDetailViewModel NewDetail(
         FakeTeacherRepository teachers, FakeAffiliationRepository affiliations,
         IMessageService? messages = null, AssignmentReviewService? assignmentReview = null) =>
-        new(new TeacherService(teachers, TestActorProvider.Admin()), teachers, affiliations,
-            new AffiliationService(affiliations, TestActorProvider.Admin(), new StubUnitOfWork()),
+        new(new TeacherService(teachers, TestActorProvider.Admin(), Clock), teachers, affiliations,
+            new AffiliationService(affiliations, TestActorProvider.Admin(), new StubUnitOfWork(),
+                new AcademicWriteGuard(TestActorProvider.Admin(), PermissiveSchoolYearCalendarSnapshot.Instance, Clock)),
             new RecordingErrorSink(), messages, assignmentReview);
 
     private sealed class FakeAssignmentReviewRepository : IAssignmentReviewRepository
@@ -296,7 +306,8 @@ public sealed class TeacherDetailEditTests
             },
             "أحمد العلوي"));
         var review = new AssignmentReviewService(
-            assignmentRepo, TestActorProvider.Admin(), new FixedYear());
+            assignmentRepo, TestActorProvider.Admin(), new FixedYear(), clock: Clock,
+            guard: new AcademicWriteGuard(TestActorProvider.Admin(), PermissiveSchoolYearCalendarSnapshot.Instance, Clock));
         var affiliations = new FakeAffiliationRepository(repo);
         TeacherDetailViewModel vm = NewDetail(repo, affiliations, assignmentReview: review);
 
@@ -664,9 +675,9 @@ public sealed class TeacherDetailEditTests
         });
 
         var actor = TestActorProvider.Admin();
-        var teacherService = new TeacherService(repo, actor);
+        var teacherService = new TeacherService(repo, actor, Clock);
         var messages = new FakeMessages();
-        var vm = new TeacherEditorViewModel(teacherService, repo, new RecordingErrorSink(), messages);
+        var vm = new TeacherEditorViewModel(teacherService, repo, new RecordingErrorSink(), messages, clock: Clock);
 
         await vm.BeginEditAsync(teacherId);
         Assert.Equal("أستاذ تجريبي", vm.FullName);

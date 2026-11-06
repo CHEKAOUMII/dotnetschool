@@ -7,6 +7,7 @@ using Pencil2.App.Services;
 using Pencil2.App.Settings;
 using Pencil2.Application.Calendar;
 using Pencil2.Application.SettingsMin;
+using Pencil2.Domain.Calendar;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
 using Pencil2.Infrastructure.Backup;
@@ -40,6 +41,7 @@ public sealed class StartupCoordinator
     private readonly IBackupService _backup;
     private readonly DatabaseLifecycle _lifecycle;
     private readonly ISchoolCalendar? _calendar;
+    private readonly TimeProvider _clock;
 
     public StartupCoordinator(
         Pencil2Options options,
@@ -51,7 +53,8 @@ public sealed class StartupCoordinator
         ISchoolIdentityStore identityStore,
         IBackupService backup,
         DatabaseLifecycle lifecycle,
-        ISchoolCalendar? calendar = null)
+        ISchoolCalendar? calendar = null,
+        TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(activationHooks);
         _options = options;
@@ -63,9 +66,9 @@ public sealed class StartupCoordinator
         _backup = backup;
         _lifecycle = lifecycle;
         _calendar = calendar;
+        _clock = clock ?? TimeProvider.System;
 
-        // Awaited inside the year switch (before ActiveYearChanged and before the
-        // shell re-opens the page), so the new year's rules exist when it loads.
+        // Awaited before the shell reopens the page; only the current year is provisioned.
         activationHooks.AddActivationHandler(EnsureYearRulesAsync);
     }
 
@@ -279,15 +282,15 @@ public sealed class StartupCoordinator
     }
 
     /// <summary>
-    /// Only the school's persisted year (school_identity) is synced to a newer
-    /// seed; any other year (a session-only switch, e.g. browsing last year) is
-    /// created when missing but never rewritten, so past rules stay as they were.
+    /// Only the date-derived current school year is provisioned. Historical and
+    /// future year selection must not manufacture rules from the embedded seed.
     /// Never throws: a failed provisioning is logged and the caller carries on
     /// (missing rules then surface as MISSING_RULE).
     /// </summary>
     private async Task EnsureYearRulesAsync(string? schoolYear, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(schoolYear))
+        if (string.IsNullOrWhiteSpace(schoolYear)
+            || !string.Equals(schoolYear.Trim(), SchoolYearCalendar.FromTimeProvider(_clock), StringComparison.Ordinal))
         {
             return;
         }
@@ -295,9 +298,8 @@ public sealed class StartupCoordinator
         string year = schoolYear.Trim();
         try
         {
-            RuleProvisionMode mode = await ResolveProvisionModeAsync(year, ct).ConfigureAwait(false);
             await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
-            RuleProvisionResult result = await RuleProvisioner.EnsureYearAsync(db, year, mode, ct).ConfigureAwait(false);
+            RuleProvisionResult result = await RuleProvisioner.EnsureYearAsync(db, year, ct).ConfigureAwait(false);
             if (result.SkipReason == RuleProvisionSkips.Unmanaged)
             {
                 Log.Information(
@@ -313,14 +315,6 @@ public sealed class StartupCoordinator
         {
             Log.Warning(ex, "Stage-rule provisioning failed for {SchoolYear}", year);
         }
-    }
-
-    private async Task<RuleProvisionMode> ResolveProvisionModeAsync(string year, CancellationToken ct)
-    {
-        SchoolIdentity identity = await _identityStore.GetAsync(ct).ConfigureAwait(false);
-        return string.Equals(identity.SchoolYear?.Trim(), year, StringComparison.OrdinalIgnoreCase)
-            ? RuleProvisionMode.CreateOrSync
-            : RuleProvisionMode.CreateOnly;
     }
 
     public async Task<bool> HasAnyUserAsync()

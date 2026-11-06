@@ -777,6 +777,94 @@ namespace Pencil2.Infrastructure.Migrations
                     b.ToTable("user_cycle_access", (string)null);
                 });
 
+            modelBuilder.Entity("Pencil2.Domain.Importing.ImportBatch", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<long>("ActorUserId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("actor_user_id");
+
+                    b.Property<int>("CommittedCount")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("committed_count");
+
+                    b.Property<string>("CountUnit")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("count_unit");
+
+                    b.Property<string>("CycleCode")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cycle_code");
+
+                    b.Property<string>("ErrorCode")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("error_code");
+
+                    b.Property<string>("ExecutorInstanceId")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("executor_instance_id");
+
+                    b.Property<string>("FinishedAtUtc")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("finished_at_utc");
+
+                    b.Property<int?>("GradeBatchId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("grade_batch_id");
+
+                    b.Property<string>("Kind")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("RawCoverage")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("raw_coverage");
+
+                    b.Property<int>("RejectedCount")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("rejected_count");
+
+                    b.Property<string>("SchoolYear")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("school_year");
+
+                    b.Property<int>("SkippedCount")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("skipped_count");
+
+                    b.Property<string>("SourceFileName")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("source_file_name");
+
+                    b.Property<string>("SourceSha256")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("source_sha256");
+
+                    b.Property<string>("StartedAtUtc")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("started_at_utc");
+
+                    b.Property<string>("Status")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SchoolYear", "CycleCode", "StartedAtUtc")
+                        .HasDatabaseName("ix_import_batches_school_year_cycle_code_started_at_utc");
+
+                    b.ToTable("import_batches", (string)null);
+                });
+
             modelBuilder.Entity("Pencil2.Domain.Lookups.CoefficientRule", b =>
                 {
                     b.Property<int>("Id")
@@ -1222,6 +1310,58 @@ namespace Pencil2.Infrastructure.Migrations
 
                             t.HasCheckConstraint("CK_exam_count_rules_source", "source IN ('official','custom')");
                         });
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Lookups.FetSectionMapping", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CycleCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cycle_code");
+
+                    b.Property<string>("DeletedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("SchoolYear")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("school_year");
+
+                    b.Property<string>("SectionCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("section_code");
+
+                    b.Property<string>("SourceName")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("source_name");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SchoolYear", "CycleCode", "SourceName")
+                        .IsUnique()
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.HasIndex("SectionCode", "CycleCode", "SchoolYear");
+
+                    b.ToTable("fet_section_mappings", (string)null);
                 });
 
             modelBuilder.Entity("Pencil2.Domain.Lookups.LevelAlias", b =>
@@ -1998,7 +2138,8 @@ namespace Pencil2.Infrastructure.Migrations
                     b.Property<string>("DataJson")
                         .IsRequired()
                         .HasColumnType("TEXT")
-                        .HasColumnName("data_json");
+                        .HasColumnName("data_json")
+                        .HasAnnotation("Audit:Redacted", true);
 
                     b.Property<string>("DeletedAt")
                         .HasColumnType("TEXT")
@@ -2025,7 +2166,6 @@ namespace Pencil2.Infrastructure.Migrations
 
                     b.Property<string>("UpdatedAt")
                         .IsConcurrencyToken()
-
                         .IsRequired()
                         .HasColumnType("TEXT")
                         .HasColumnName("updated_at");
@@ -2193,7 +2333,6 @@ namespace Pencil2.Infrastructure.Migrations
 
                     b.Property<string>("UpdatedAt")
                         .IsConcurrencyToken()
-
                         .IsRequired()
                         .HasColumnType("TEXT")
                         .HasColumnName("updated_at");
@@ -2840,7 +2979,6 @@ namespace Pencil2.Infrastructure.Migrations
 
                     b.Property<string>("UpdatedAt")
                         .IsConcurrencyToken()
-
                         .IsRequired()
                         .HasColumnType("TEXT")
                         .HasColumnName("updated_at");
@@ -2921,6 +3059,25 @@ namespace Pencil2.Infrastructure.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("data_json");
 
+                    b.Property<string>("GenerationId")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("")
+                        .HasColumnName("generation_id");
+
+                    b.Property<string>("PolicyJson")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("policy_json");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1)
+                        .HasColumnName("revision");
+
                     b.Property<string>("SchoolYear")
                         .IsRequired()
                         .HasColumnType("TEXT")
@@ -2998,6 +3155,79 @@ namespace Pencil2.Infrastructure.Migrations
                     b.HasIndex("EntityType", "EntityId");
 
                     b.ToTable("audit_log", (string)null);
+                });
+
+            modelBuilder.Entity("Pencil2.Infrastructure.Data.StageRules.RuleCyclePolicy", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Algorithm")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("algorithm");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CycleCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cycle_code");
+
+                    b.Property<string>("DeletedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("EffectiveFrom")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("effective_from");
+
+                    b.Property<string>("EffectiveTo")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("effective_to");
+
+                    b.Property<string>("GradingJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("grading_json");
+
+                    b.Property<string>("MemoRef")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("memo_ref");
+
+                    b.Property<int>("RuleSetId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("rule_set_id");
+
+                    b.Property<string>("SourceKind")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("source_kind");
+
+                    b.Property<string>("SourceNote")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("source_note");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RuleSetId", "CycleCode")
+                        .IsUnique()
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("rule_cycle_policies", (string)null);
                 });
 
             modelBuilder.Entity("Pencil2.Domain.Grading.GradeImportChange", b =>
@@ -3116,6 +3346,16 @@ namespace Pencil2.Infrastructure.Migrations
                     b.HasOne("Pencil2.Domain.Lookups.EducationLevel", null)
                         .WithMany()
                         .HasForeignKey("LevelCode", "CycleCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Lookups.FetSectionMapping", b =>
+                {
+                    b.HasOne("Pencil2.Domain.Lookups.Section", null)
+                        .WithMany()
+                        .HasForeignKey("SectionCode", "CycleCode", "SchoolYear")
+                        .HasPrincipalKey("SectionCode", "CycleCode", "SchoolYear")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -3290,6 +3530,182 @@ namespace Pencil2.Infrastructure.Migrations
                         .HasForeignKey("TeacherId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Pencil2.Infrastructure.Data.StageRules.RuleCyclePolicy", b =>
+                {
+                    b.HasOne("Pencil2.Domain.Lookups.RuleSet", null)
+                        .WithMany()
+                        .HasForeignKey("RuleSetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Issuance.CalculationIssuanceRecord", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ActorName")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("actor_name");
+
+                    b.Property<string>("ActorUserId")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("actor_user_id");
+
+                    b.Property<string>("Algorithm")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("algorithm");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CycleCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cycle_code");
+
+                    b.Property<string>("DataSchoolYear")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("data_school_year");
+
+                    b.Property<string>("DeletedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("Destination")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("destination");
+
+                    b.Property<string>("DocumentSchoolYear")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("document_school_year");
+
+                    b.Property<string>("FailureReason")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("failure_reason");
+
+                    b.Property<double?>("GeneralAverage")
+                        .HasColumnType("REAL")
+                        .HasColumnName("general_average");
+
+                    b.Property<string>("GradingSnapshotHash")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("grading_snapshot_hash");
+
+                    b.Property<string>("GradingSnapshotJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("grading_snapshot_json");
+
+                    b.Property<bool>("IsBlank")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("is_blank");
+
+                    b.Property<bool>("IsLegacy")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("is_legacy");
+
+                    b.Property<bool>("IsProvisional")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("is_provisional");
+
+                    b.Property<string>("IssuanceKey")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("issuance_key");
+
+                    b.Property<string>("Mention")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("mention");
+
+                    b.Property<string>("PassingText")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("passing_text");
+
+                    b.Property<string>("PreparedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("prepared_at");
+
+                    b.Property<DateOnly?>("ReferenceDate")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("reference_date");
+
+                    b.Property<string>("ReferenceDateLabel")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("reference_date_label");
+
+                    b.Property<string>("ReferenceDateSource")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("reference_date_source");
+
+                    b.Property<int?>("RuleRevision")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("rule_revision");
+
+                    b.Property<int?>("RuleSetId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("rule_set_id");
+
+                    b.Property<string>("Status")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("status");
+
+                    b.Property<string>("StudentCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("student_code");
+
+                    b.Property<int?>("StudentId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("student_id");
+
+                    b.Property<string>("StudentName")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("student_name");
+
+                    b.Property<string>("SubmittedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("submitted_at");
+
+                    b.Property<double?>("Term1Average")
+                        .HasColumnType("REAL")
+                        .HasColumnName("term1_average");
+
+                    b.Property<double?>("Term2Average")
+                        .HasColumnType("REAL")
+                        .HasColumnName("term2_average");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IssuanceKey")
+                        .IsUnique()
+                        .HasDatabaseName("IX_calculation_issuances_issuance_key")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.HasIndex("StudentCode", "DocumentSchoolYear")
+                        .HasDatabaseName("IX_calculation_issuances_student_code_document_school_year")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("calculation_issuances", (string)null);
                 });
 #pragma warning restore 612, 618
         }

@@ -24,8 +24,8 @@ public static class SidebarMenu
             ["students-list", "students-files", "students-register", "students-movement",
              "students-status", "students-orientation", "student-profile-prototype", "student-support"]),
         new("sessions", "\uE121",
-            ["timetable", "timetable-teachers", "timetable-students", "timetable-rooms",
-             "timetable-redistribution", "teachers-schedule"]),
+            ["timetable", "timetable-redistribution"]),
+
         new("absences", "\uE7BA",
             ["absence-daily", "absence-weekly", "absence-students", "absence-correspondence", "absence-analytics"]),
         new("exams", "\uE70F",

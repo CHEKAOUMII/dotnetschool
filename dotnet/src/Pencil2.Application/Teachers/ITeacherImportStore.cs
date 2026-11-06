@@ -22,4 +22,17 @@ public interface ITeacherImportStore
         string aliasName,
         string source,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// Transfers an existing alias from an old teacher owner to a new teacher owner in-place,
+    /// preventing creation of duplicate alias rows for the same source name in that year.
+    /// </summary>
+    Task RetargetAliasAsync(
+        int oldTeacherId,
+        int newTeacherId,
+        string schoolYear,
+        string aliasName,
+        string source,
+        CancellationToken ct = default) =>
+        UpsertAliasAsync(newTeacherId, schoolYear, aliasName, source, ct);
 }

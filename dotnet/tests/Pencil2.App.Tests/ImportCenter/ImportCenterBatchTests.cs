@@ -86,10 +86,11 @@ public sealed class ImportCenterBatchTests : IDisposable
     }
 
     [Fact]
-    public async Task SwitchingToAnotherGroupResumesTheWholeBatchThroughTheSlot()
+    public async Task BatchOtherGroupShowsHeaderGuidanceAndNoInlineSwitchButton()
     {
         using TestHost host = await CreateSignedInHostWithStudentAsync();
         await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2026/2027");
+        ILocalizer localizer = host.Services.GetRequiredService<ILocalizer>();
 
         string current = CreateFile("current.xlsx");
         string other = CreateFile("other.xlsx");
@@ -114,15 +115,14 @@ public sealed class ImportCenterBatchTests : IDisposable
         await vm.LoadFilesAsync([current, other]);
 
         BatchGroupItem group = Assert.Single(vm.OtherBatchGroups);
-        await ((IAsyncRelayCommand)vm.SwitchToGroupCommand).ExecuteAsync(group);
-
-        (ImportKind Kind, IReadOnlyList<string> Paths)? pending = slot.Take(TimeSpan.FromMinutes(5));
-        Assert.NotNull(pending);
-        Assert.Equal(ImportKind.Grades, pending.Value.Kind);
-        Assert.Equal([current, other], pending.Value.Paths);
-        (string? Year, string? Cycle) call = Assert.Single(switcher.Calls);
-        Assert.Equal("2027/2028", call.Year);
-        Assert.Equal(CycleCodes.Collegial, call.Cycle);
+        Assert.True(group.IsBannerVisible);
+        Assert.True(group.CanSwitch);
+        Assert.False(group.IsSwitchButtonVisible);
+        Assert.True(group.IsGuidanceVisible);
+        Assert.Equal(localizer.GetString("Import_Switch_HeaderGuidance"), group.HeaderGuidanceText);
+        Assert.False(vm.SwitchToGroupCommand.CanExecute(group));
+        Assert.Null(slot.Take(TimeSpan.FromMinutes(5)));
+        Assert.Empty(switcher.Calls);
     }
 
     [Fact]

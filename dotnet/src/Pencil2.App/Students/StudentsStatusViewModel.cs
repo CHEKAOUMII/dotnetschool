@@ -7,16 +7,18 @@ using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Services;
+using Pencil2.App.Navigation;
 using Pencil2.Application.Students;
 
 namespace Pencil2.App.Students;
 
-public sealed class StudentsStatusViewModel : PageViewModel
+public sealed class StudentsStatusViewModel : PageViewModel, IPageActivation
 {
     private readonly StudentQueryService _queries;
     private readonly StudentCommandService _commands;
     private readonly IStudentStatusExcelExporter _exporter;
     private readonly IUserPrompts _prompts;
+    private readonly ISchoolYearProvider? _schoolYears;
     private readonly TimeProvider _clock;
     private readonly IAsyncRelayCommand _exportCommand;
     private readonly IAsyncRelayCommand _applyStatusCommand;
@@ -25,6 +27,7 @@ public sealed class StudentsStatusViewModel : PageViewModel
         StudentQueryService queries, StudentCommandService commands,
         IStudentStatusExcelExporter exporter, IUserPrompts prompts,
         ICommandErrorSink errors, IModuleAvailability availability,
+        ISchoolYearProvider? schoolYears = null,
         TimeProvider? clock = null)
         : base(errors)
     {
@@ -32,6 +35,7 @@ public sealed class StudentsStatusViewModel : PageViewModel
         _commands = commands;
         _exporter = exporter;
         _prompts = prompts;
+        _schoolYears = schoolYears;
         _clock = clock ?? TimeProvider.System;
         CanExport = availability.IsAvailable(typeof(IStudentStatusExcelExporter));
         LoadCommand = GuardedCommand(ct => LoadAsync(ct));
@@ -40,6 +44,16 @@ public sealed class StudentsStatusViewModel : PageViewModel
         _applyStatusCommand = GuardedCommand(ct => ApplyStatusAsync(ct), () => SelectedIds.Count > 0);
         ApplyStatusCommand = _applyStatusCommand;
         BrowseExportPathCommand = GuardedSyncCommand(PickExportPath);
+    }
+
+    public async Task ActivateAsync(CancellationToken ct = default)
+    {
+        if (_schoolYears != null)
+        {
+            SchoolYear = await _schoolYears.GetActiveAsync(ct).ConfigureAwait(true) ?? string.Empty;
+        }
+
+        await LoadAsync(ct).ConfigureAwait(true);
     }
 
     /// <summary>D-RF1: a partially available page stays visible but the dead action is disabled.</summary>

@@ -58,6 +58,8 @@ public static class Pencil2ServiceCollectionExtensions
         // Repositories are transient: they hold the singleton ambient scope and lease
         // a short-lived DbContext per operation, or the unit's context inside a unit;
         // the WPF host has no request scope.
+        services.AddTransient<IStudentFileCorrectionStore, EfStudentFileCorrectionStore>();
+        services.AddTransient<IStudentMovementCorrectionStore, EfStudentMovementCorrectionStore>();
         services.AddTransient<IStudentRepository, EfStudentRepository>();
         services.AddTransient<ITeacherRepository, EfTeacherRepository>();
         services.AddTransient<IAffiliationRepository, EfAffiliationRepository>();
@@ -72,18 +74,27 @@ public static class Pencil2ServiceCollectionExtensions
         services.AddTransient<ITagNoteRepository, Pencil2.Infrastructure.Repositories.EfTagNoteRepository>();
         services.AddTransient<ISupportSessionReader, Pencil2.Infrastructure.Repositories.EfSupportSessionReader>();
         services.AddTransient<IGradeStore, Pencil2.Infrastructure.Repositories.EfGradeStore>();
+        services.AddTransient<IGradeCorrectionStore, Pencil2.Infrastructure.Repositories.EfGradeCorrectionStore>();
+        services.AddTransient<IGradeTeacherCorrectionStore, Pencil2.Infrastructure.Repositories.EfGradeTeacherCorrectionStore>();
         services.AddTransient<IGradeImportStore, Pencil2.Infrastructure.Repositories.EfGradeImportStore>();
         services.AddTransient<ITeacherImportStore, Pencil2.Infrastructure.Repositories.EfTeacherImportStore>();
         services.AddTransient<ITimetableDataStore, Pencil2.Infrastructure.Repositories.EfTimetableDataStore>();
         services.AddTransient<Pencil2.Application.ImportCenter.Fet.ISubjectAliasStore, Pencil2.Infrastructure.Repositories.EfSubjectAliasStore>();
+        services.AddTransient<Pencil2.Application.ImportCenter.Fet.ISectionStore, Pencil2.Infrastructure.Repositories.EfSectionStore>();
+        services.AddTransient<Pencil2.Application.ImportCenter.Fet.IFetSectionMappingStore, Pencil2.Infrastructure.Repositories.EfFetSectionMappingStore>();
+        services.AddTransient<Pencil2.Application.ImportCenter.Fet.IFetMappingCorrectionPlanScope, EfFetMappingCorrectionPlanScope>();
         services.AddTransient<IUnresolvedReferenceSink, EfUnresolvedReferenceStore>();
         services.AddTransient<IAliasWriter, EfAliasWriter>();
         services.AddTransient<IUnresolvedEntityWriter, EfUnresolvedEntityWriter>();
         services.AddTransient<IAbsenceRepository, EfAbsenceRepository>();
+        services.AddTransient<IAbsenceCorrectionStore, EfAbsenceCorrectionStore>();
         services.AddTransient<ICorrespondenceRepository, EfCorrespondenceRepository>();
         services.AddTransient<EfAbsenceStudentResolver>();
         services.AddTransient<IAbsenceStudentResolver>(sp => sp.GetRequiredService<EfAbsenceStudentResolver>());
         services.AddTransient<Pencil2.Application.Profile.IProfileRepository, EfProfileRepository>();
+        services.AddTransient<Pencil2.Application.Profile.IProfileCorrectionStore, EfProfileCorrectionStore>();
+        services.AddTransient<Pencil2.Application.Teachers.IAffiliationCorrectionStore, EfAffiliationCorrectionStore>();
+        services.AddTransient<Pencil2.Application.Teachers.IAssignmentCorrectionStore, EfAssignmentCorrectionStore>();
         services.AddTransient<ISettingsStore, EfSettingsStore>();
         services.AddTransient<ISchoolIdentityStore, EfSchoolIdentityStore>();
         services.AddTransient<ISchoolYearCalendarRepository, EfSchoolYearCalendarRepository>();
@@ -98,6 +109,9 @@ public static class Pencil2ServiceCollectionExtensions
         services.AddTransient<IAuditReader, AuditReader>();
         services.AddTransient<IImportAuditSink, EfImportAuditSink>();
         services.AddTransient<IImportLifecycleAuditSink, EfImportAuditSink>();
+        services.AddTransient<IImportBatchStore, EfImportBatchStore>();
+        services.AddTransient<IImportBatchHistoryReader, EfImportBatchHistoryReader>();
+        services.AddTransient<Pencil2.Application.Timetable.ITimetableAuditSink, EfTimetableAuditSink>();
         // Task 21 / D-RF9: audit retention purge, started once from App after
         // startup under the database lifecycle gate.
         services.AddTransient<AuditRetentionService>();

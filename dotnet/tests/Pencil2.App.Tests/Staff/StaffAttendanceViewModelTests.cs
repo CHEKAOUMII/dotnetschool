@@ -601,4 +601,23 @@ public sealed class StaffAttendanceViewModelTests
         vm.TypeCode = AttendanceTypeCodes.Late;
         Assert.Equal(string.Empty, vm.DaysCountText);
     }
+
+    [Fact]
+    public async Task SubjectFilterOptionsPrependAllSubjectsOption()
+    {
+        FakeStaffAttendanceService service = new()
+        {
+            SubjectOptions = ["رياضيات", "فيزياء"],
+        };
+        StaffAttendanceViewModel vm = CreateViewModel(
+            service, new FakeUserPrompts(), new RecordingErrorSink(),
+            schoolYears: new FakeSchoolYearProvider());
+        await vm.ActivateAsync();
+
+        Assert.Equal(3, vm.SubjectFilterOptions.Count);
+        Assert.Equal(string.Empty, vm.SubjectFilterOptions[0].Code);
+        Assert.Equal("كل المواد", vm.SubjectFilterOptions[0].Label);
+        Assert.Equal("رياضيات", vm.SubjectFilterOptions[1].Code);
+        Assert.Equal("فيزياء", vm.SubjectFilterOptions[2].Code);
+    }
 }

@@ -34,6 +34,13 @@ public sealed class FkMatrixTests
     private const string TestCycle = "C";
     private const string OtherCycle = "Q";
 
+    private sealed class TestClock : TimeProvider
+    {
+        public static readonly TestClock Instance = new();
+        public override DateTimeOffset GetUtcNow() => new(2025, 10, 15, 12, 0, 0, TimeSpan.Zero);
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
+
     private static readonly StubActorProvider ActorProvider =
         new(new ActorContext(7, TestCycle, new HashSet<string> { "admin" }));
 
@@ -1192,7 +1199,7 @@ public sealed class FkMatrixTests
     public async Task UpdateAsyncIgnoresLevelField()
     {
         CapturingStudentRepository repo = new();
-        StudentCommandService commands = new(repo, ActorProvider, new StubUnitOfWork());
+        StudentCommandService commands = new(repo, ActorProvider, new StubUnitOfWork(), clock: TestClock.Instance);
         var (success, error, updated) = await commands.UpdateAsync(
             1,
             new Dictionary<string, object?> { ["level"] = "L9", ["full_name"] = "New Name" });
@@ -1208,7 +1215,7 @@ public sealed class FkMatrixTests
     public async Task UpdateAsyncWithOnlyLevelReturnsNoValidFields()
     {
         CapturingStudentRepository repo = new();
-        StudentCommandService commands = new(repo, ActorProvider, new StubUnitOfWork());
+        StudentCommandService commands = new(repo, ActorProvider, new StubUnitOfWork(), clock: TestClock.Instance);
         var (success, error, updated) = await commands.UpdateAsync(
             1, new Dictionary<string, object?> { ["level"] = "L9" });
         Assert.False(success);
@@ -1221,7 +1228,7 @@ public sealed class FkMatrixTests
     public async Task CreateAsyncIgnoresLevel()
     {
         CapturingStudentRepository repo = new();
-        StudentCommandService commands = new(repo, ActorProvider, new StubUnitOfWork());
+        StudentCommandService commands = new(repo, ActorProvider, new StubUnitOfWork(), clock: TestClock.Instance);
         await commands.CreateAsync(
             new CreateStudentRequest("M1", "Name", null, null, null, null, "S1", "L9", null, Year, null, null));
         Assert.NotNull(repo.Inserted);
@@ -1232,7 +1239,7 @@ public sealed class FkMatrixTests
     public async Task BulkUpsertAsyncIgnoresLevel()
     {
         CapturingStudentRepository repo = new();
-        StudentCommandService commands = new(repo, ActorProvider, new StubUnitOfWork());
+        StudentCommandService commands = new(repo, ActorProvider, new StubUnitOfWork(), clock: TestClock.Instance);
         await commands.BulkUpsertAsync(
         [
             new CreateStudentRequest("M1", "Name", null, null, null, null, "S1", "L9", null, Year, null, null),

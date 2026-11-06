@@ -20,4 +20,13 @@ public sealed class TimetableDataRow
     public string DataJson { get; set; } = string.Empty;
 
     public DateTime UpdatedAt { get; set; }
+
+    /// <summary>Integer concurrency revision counter, incremented on every modification.</summary>
+    public int Revision { get; set; } = 1;
+
+    /// <summary>Unique document generation identity. Changes when a document is deleted and recreated.</summary>
+    public string GenerationId { get; set; } = Guid.NewGuid().ToString();
+
+    /// <summary>Authoritative timetable rule policy JSON for this school year and cycle.</summary>
+    public string? PolicyJson { get; set; }
 }

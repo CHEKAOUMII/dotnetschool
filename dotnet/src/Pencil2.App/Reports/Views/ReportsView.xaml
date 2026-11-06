@@ -5,7 +5,7 @@
              FlowDirection="RightToLeft"
              FontFamily="{DynamicResource Pencil.FontMain}">
   <ui:PageScaffold Title="التقارير والوثائق"
-                   Subtitle="اختر الوثيقة والسنة الدراسية والسلك ثم أنشئ التقرير للمعاينة والطباعة">
+                   Subtitle="اختر الوثيقة لإنشاء تقرير بالسنة الدراسية والسلك المحددين في الشريط العلوي">
     <ui:PageScaffold.Actions>
       <Button Style="{StaticResource Ui.Button.Primary}"
               Command="{Binding RenderCommand}"
@@ -34,13 +34,13 @@
         </ui:FormField>
 
         <ui:FormField Grid.Column="1" Label="السنة الدراسية" Width="140" Margin="0,0,12,0">
-          <TextBox Text="{Binding SchoolYear, UpdateSourceTrigger=PropertyChanged}"
+          <TextBox Text="{Binding SchoolYear, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="True"
                    FlowDirection="LeftToRight"
                    AutomationProperties.Name="السنة الدراسية" />
         </ui:FormField>
 
         <ui:FormField Grid.Column="2" Label="السلك" Width="120">
-          <TextBox Text="{Binding CycleCode, UpdateSourceTrigger=PropertyChanged}"
+          <TextBox Text="{Binding CycleCode, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="True"
                    FlowDirection="LeftToRight"
                    AutomationProperties.Name="السلك" />
         </ui:FormField>

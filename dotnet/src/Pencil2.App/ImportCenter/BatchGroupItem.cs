@@ -131,7 +131,12 @@ public sealed class BatchGroupItem : ObservableObject
 
     public bool IsBannerVisible => !IsActive;
 
-    public bool IsSwitchButtonVisible => IsBannerVisible && CanSwitch;
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "WPF binding target")]
+    public bool IsSwitchButtonVisible => false;
+
+    public bool IsGuidanceVisible => IsBannerVisible && CanSwitch;
+
+    public string HeaderGuidanceText => _localizer.GetString("Import_Switch_HeaderGuidance");
 
     public bool IsSwitchNotAllowed => IsBannerVisible && !CanSwitch && NotAllowedText.Length > 0;
 }

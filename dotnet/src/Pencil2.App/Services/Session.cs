@@ -11,6 +11,7 @@ using Pencil2.Infrastructure.Repositories;
 
 using Pencil2.Application.Calendar;
 using Pencil2.Application.SettingsMin;
+using Pencil2.Domain.Calendar;
 using Serilog;
 
 namespace Pencil2.App.Services;
@@ -19,7 +20,7 @@ namespace Pencil2.App.Services;
 /// Single source of truth for "who is logged in and which cycle/school-year is active".
 /// Implements the actor + cycle + school-year seams the view-models and shell consume.
 /// </summary>
-public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProvider, ISchoolYearActivationHooks
+public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProvider, ISchoolYearActivationHooks, ICorrectionSession, ICorrectionSessionEvents
 {
     private static readonly (string Code, string Label, string Capability)[] Catalog =
     [
@@ -32,7 +33,6 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
     private readonly Func<long, Task<IReadOnlyList<string>>> _loadCycleAccess;
     // This type is a singleton; repositories are transient and must not be
     // captured for the process lifetime. The factories resolve one per use.
-    private readonly Func<ISchoolIdentityStore>? _identityStoreFactory;
     private readonly Func<IStudentRepository>? _studentRepoFactory;
     private readonly TimeProvider _clock;
     private readonly ISchoolCalendar? _calendar;
@@ -41,12 +41,10 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
     private string? _active;
     private readonly object _schoolYearSync = new();
     private string? _activeSchoolYear;
-    private int _schoolYearRevision;
+    private long _contextGeneration;
 
-    // Last school year observed in the identity store. GetActiveAsync adopts the
-    // stored year only when it differs from this (a real external change), so a
-    // session-only switch (non-admin, not persisted) is not reverted on read.
-    private string? _lastStoreSchoolYear;
+    public CorrectionSessionStamp CorrectionStamp =>
+        new(_session.Generation, Interlocked.Read(ref _contextGeneration), ActiveSchoolYear);
 
     private readonly List<Func<string, CancellationToken, Task>> _activationHandlers = [];
 
@@ -59,14 +57,13 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
         ISchoolCalendar? calendar = null)
     {
         _session = session;
+        _session.Changed += NotifyContextChanged;
         _loadCycleAccess = loadCycleAccess;
-        _identityStoreFactory = identityStoreFactory;
+        _ = identityStoreFactory;
         _studentRepoFactory = studentRepoFactory;
         _clock = clock ?? TimeProvider.System;
         _calendar = calendar;
     }
-
-    private ISchoolIdentityStore? IdentityStore => _identityStoreFactory?.Invoke();
 
     private IStudentRepository? StudentRepo => _studentRepoFactory?.Invoke();
 
@@ -95,72 +92,23 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
             : rows.Where(CycleCodes.IsKnown).ToList();
         _active = _allowed.FirstOrDefault(c => Catalog.Any(k => k.Code == c && k.Capability == "supported"));
 
-        ISchoolIdentityStore? identityStore = IdentityStore;
-        string? storedYear = null;
-        SchoolIdentity? identity = null;
-        if (identityStore is not null)
-        {
-            identity = await identityStore.GetAsync(ct).ConfigureAwait(true);
-            string candidate = identity.SchoolYear?.Trim() ?? string.Empty;
-            if (IsValidSchoolYear(candidate))
-            {
-                storedYear = candidate;
-            }
-        }
-
-        string fallback = ComputeCurrentAcademicYear(_clock);
-        string defaultYear = fallback;
         if (_calendar is not null)
         {
             await _calendar.RefreshAsync(ct).ConfigureAwait(true);
-            defaultYear = _calendar.Snapshot.ResolveDefaultYear(storedYear, _clock.GetLocalNow(), fallback);
         }
-        else if (!string.IsNullOrEmpty(storedYear))
-        {
-            defaultYear = storedYear;
-        }
+
+        string defaultYear = ComputeCurrentAcademicYear(_clock);
 
         lock (_schoolYearSync)
         {
             _activeSchoolYear = defaultYear;
-            _schoolYearRevision++;
-        }
-        if (user.Role.Equals("admin", StringComparison.OrdinalIgnoreCase) && identityStore is not null && identity is not null && !string.Equals(identity.SchoolYear?.Trim(), defaultYear, StringComparison.Ordinal))
-        {
-            await identityStore.SaveAsync(identity with { SchoolYear = defaultYear }, ct).ConfigureAwait(true);
-        }
-        lock (_schoolYearSync)
-        {
-            _lastStoreSchoolYear = user.Role.Equals("admin", StringComparison.OrdinalIgnoreCase) ? defaultYear : identity?.SchoolYear;
-            _schoolYearRevision++;
-        }
-    }
-
-    public static string ComputeCurrentAcademicYear(TimeProvider clock)
-    {
-        DateTimeOffset now = clock.GetLocalNow();
-        int year = now.Year;
-        int startYear = now.Month >= 9 ? year : year - 1;
-        return $"{startYear}/{startYear + 1}";
-    }
-
-    private static bool IsValidSchoolYear(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return false;
         }
 
-        try
-        {
-            StudentValidation.RequireSchoolYear(value);
-            return true;
-        }
-        catch
-        {
-            return false;
-        }
+        NotifyContextChanged();
     }
+
+    public static string ComputeCurrentAcademicYear(TimeProvider clock) =>
+        SchoolYearCalendar.FromTimeProvider(clock);
 
     public ActorContext Current
     {
@@ -192,7 +140,16 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
         }
 
         _active = cycleCode;
+        NotifyContextChanged();
         return Task.CompletedTask;
+    }
+
+    public event Action? ContextChanged;
+
+    private void NotifyContextChanged()
+    {
+        Interlocked.Increment(ref _contextGeneration);
+        ContextChanged?.Invoke();
     }
 
     public event Action<string>? ActiveYearChanged;
@@ -200,89 +157,18 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
     public Task SetActiveSchoolYearAsync(string schoolYear, CancellationToken ct = default) =>
         ((ISchoolYearProvider)this).SetActiveAsync(schoolYear, ct);
 
-    async Task<string?> ISchoolYearProvider.GetActiveAsync(CancellationToken ct)
-    {
-        ISchoolIdentityStore? identityStore = IdentityStore;
-        if (identityStore is not null)
-        {
-            try
-            {
-                int revision;
-                lock (_schoolYearSync)
-                {
-                    revision = _schoolYearRevision;
-                }
-
-                SchoolIdentity identity = await Task.Run(() => identityStore.GetAsync(ct), ct).ConfigureAwait(true);
-                ct.ThrowIfCancellationRequested();
-                lock (_schoolYearSync)
-                {
-                    if (revision != _schoolYearRevision)
-                    {
-                        return _activeSchoolYear;
-                    }
-
-                    bool storeChanged = !string.Equals(identity.SchoolYear, _lastStoreSchoolYear, StringComparison.OrdinalIgnoreCase);
-                    _lastStoreSchoolYear = identity.SchoolYear;
-                    if (storeChanged)
-                    {
-                        _schoolYearRevision++;
-                    }
-
-                    if (storeChanged &&
-                        !string.IsNullOrWhiteSpace(identity.SchoolYear) &&
-                        !string.Equals(identity.SchoolYear, _activeSchoolYear, StringComparison.OrdinalIgnoreCase))
-                    {
-                        try
-                        {
-                            string validated = StudentValidation.RequireSchoolYear(identity.SchoolYear);
-                            if (!string.Equals(validated, _activeSchoolYear, StringComparison.OrdinalIgnoreCase))
-                            {
-                                _activeSchoolYear = validated;
-                            }
-                        }
-                        catch (StudentValidationException)
-                        {
-                            // Ignore invalid identity year
-                        }
-                    }
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                // Fall back to in-memory _activeSchoolYear if store read fails
-                Log.Warning(ex, "Failed to read identity store for school year {Year}", ActiveSchoolYear);
-            }
-        }
-
-        return ActiveSchoolYear;
-    }
+    Task<string?> ISchoolYearProvider.GetActiveAsync(CancellationToken ct) =>
+        Task.FromResult(ActiveSchoolYear);
 
     async Task ISchoolYearProvider.SetActiveAsync(string schoolYear, CancellationToken ct)
     {
         string validated = StudentValidation.RequireSchoolYear(schoolYear);
-        int revision;
         lock (_schoolYearSync)
         {
-            revision = ++_schoolYearRevision;
             _activeSchoolYear = validated;
         }
 
-        bool isAdmin = _session.Current?.Role.Equals("admin", StringComparison.OrdinalIgnoreCase) == true;
-        ISchoolIdentityStore? identityStore = IdentityStore;
-        if (isAdmin && identityStore is not null)
-        {
-            SchoolIdentity identity = await identityStore.GetAsync(ct).ConfigureAwait(true);
-            await identityStore.SaveAsync(identity with { SchoolYear = validated }, ct).ConfigureAwait(true);
-            lock (_schoolYearSync)
-            {
-                if (revision == _schoolYearRevision)
-                {
-                    _lastStoreSchoolYear = validated;
-                    _schoolYearRevision++;
-                }
-            }
-        }
+        NotifyContextChanged();
 
         if (_calendar is not null)
         {
@@ -324,10 +210,10 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
     {
         var years = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        DateTimeOffset now = _clock.GetLocalNow();
-        int curStart = now.Month >= 9 ? now.Year : now.Year - 1;
+        string currentYear = SchoolYearCalendar.FromTimeProvider(_clock);
+        var (curStart, _) = SchoolYearCalendar.ParseYears(currentYear);
         years.Add($"{curStart - 1}/{curStart}");
-        years.Add($"{curStart}/{curStart + 1}");
+        years.Add(currentYear);
         years.Add($"{curStart + 1}/{curStart + 2}");
 
         string? activeSchoolYear = ActiveSchoolYear;

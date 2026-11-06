@@ -38,6 +38,9 @@ public readonly record struct Capability
 
     public static Capability StaffWrite { get; } = new(nameof(StaffWrite), null);
 
+    /// <summary>Timetable modifications and validated saves (Ticket 03).</summary>
+    public static Capability TimetableWrite { get; } = new(nameof(TimetableWrite), null);
+
     /// <summary>Inspectors page writes (add/update/delete). Granted to the roles that can
     /// open the page (principal, supervisor, external-guardian — legacy "everyone but
     /// viewer" on a page only those roles can open, rebuild plan §4.3).</summary>

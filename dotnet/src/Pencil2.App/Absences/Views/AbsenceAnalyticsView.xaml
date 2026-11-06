@@ -1,4 +1,4 @@
-﻿<UserControl x:Class="Pencil2.App.Absences.Views.AbsenceAnalyticsView"
+<UserControl x:Class="Pencil2.App.Absences.Views.AbsenceAnalyticsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="urn:pencil2-ui"
@@ -23,6 +23,7 @@
       <ui:FormField Label="السنة الدراسية" Width="160">
         <TextBox Text="{Binding SchoolYear, UpdateSourceTrigger=PropertyChanged}"
                  FlowDirection="LeftToRight"
+                 IsReadOnly="True"
                  AutomationProperties.Name="السنة الدراسية" />
       </ui:FormField>
     </ui:PageScaffold.Filters>

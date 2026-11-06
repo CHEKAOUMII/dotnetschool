@@ -3,11 +3,8 @@
 // - every write is role-gated first (RULE_EDIT_FORBIDDEN), then reason-gated
 //   (REASON_REQUIRED), then validated by StageRuleEditing (single guard source)
 //   plus catalog-existence checks (RULES_INPUT_INVALID);
-// - the row write and its rule_change_log row share one transaction;
-// - "reset to official" soft-deletes the custom row through a tracked Remove
-//   (the interceptor turns it into deleted_at) so the audit trail and the row
-//   survive; the natural-key UNIQUE indexes are partial (deleted_at IS NULL),
-//   so the same key can be added again later.
+// - writes clone and publish a new revision with its rule_change_log row in one transaction;
+// - resets tombstone the custom row in the successor, retaining prior revisions.
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -21,7 +18,7 @@ using Pencil2.Infrastructure.Data.Lookups;
 
 namespace Pencil2.Infrastructure.Data.StageRules;
 
-public sealed class EfReferenceDataService : IReferenceDataService
+public sealed partial class EfReferenceDataService : IReferenceDataService, IRuleCorrectionService
 {
     private const string Wildcard = LookupSeedData.WildcardCode;
     private const string CustomSource = "custom";
@@ -45,12 +42,14 @@ public sealed class EfReferenceDataService : IReferenceDataService
     private readonly AmbientDbScope _db;
     private readonly IActorProvider _actor;
     private readonly ICurrentUser _currentUser;
+    private readonly IAcademicWriteGuard? _guard;
 
     public EfReferenceDataService(
         IDbContextFactory<Pencil2DbContext> factory,
         IActorProvider actor,
         ICurrentUser currentUser,
-        AmbientDbScope? ambient = null)
+        AmbientDbScope? ambient = null,
+        IAcademicWriteGuard? guard = null)
     {
         ArgumentNullException.ThrowIfNull(factory);
         ArgumentNullException.ThrowIfNull(actor);
@@ -58,6 +57,27 @@ public sealed class EfReferenceDataService : IReferenceDataService
         _db = ambient ?? new AmbientDbScope(factory);
         _actor = actor;
         _currentUser = currentUser;
+        _guard = guard;
+    }
+
+    private void RequireRuleWrite(string year, string? cycle)
+    {
+        if (_guard is null)
+        {
+            throw new BusinessRuleException(
+                AcademicWriteGuard.DefaultYearClosedReason, AcademicWriteGuardErrorCodes.YearClosed);
+        }
+
+        RuleCorrectionPlan? plan = RuleCorrectionPlan.Current;
+        var intent = plan is null
+            ? AcademicWriteIntent.ForYear(Capability.RuleEdit, year)
+            : new AcademicWriteIntent(Capability.RuleEdit, year,
+                Operation: RuleCorrection.Operation, RuleCorrection: plan.Operation);
+        string actorCycle = _guard.Require(intent);
+        if (!string.IsNullOrWhiteSpace(cycle) && !string.Equals(actorCycle, cycle.Trim(), StringComparison.Ordinal))
+        {
+            throw new AuthorizationException(AuthorizationErrorCodes.Forbidden, string.Empty);
+        }
     }
 
     private bool CanEditRules
@@ -375,7 +395,7 @@ public sealed class EfReferenceDataService : IReferenceDataService
     /// active stream under the longest level code it starts with, then each level
     /// without a stream under '*'. Streams that match no level are skipped.
     /// </summary>
-    private static async Task<List<(string LevelCode, string StreamCode)>> BuildRuleContextsAsync(
+    internal static async Task<List<(string LevelCode, string StreamCode)>> BuildRuleContextsAsync(
         Pencil2DbContext db, string cycle, CancellationToken ct)
     {
         List<string> levels = await db.EducationLevels.AsNoTracking()
@@ -515,11 +535,13 @@ public sealed class EfReferenceDataService : IReferenceDataService
         {
             return Forbidden();
         }
+        RequireRuleWrite(schoolYear, edit.CycleCode);
 
         string cycle = (edit.CycleCode ?? string.Empty).Trim();
         string level = NormalizeRuleCode(edit.LevelCode);
         string stream = NormalizeRuleCode(edit.StreamCode);
         string subject = NormalizeSubject(edit.SubjectCode);
+        int coefficient = edit.Coefficient;
         RuleSaveRequest request = NewRequest(schoolYear, reason);
         request.Coefficients.Add(new CoefficientEdit
         {
@@ -527,7 +549,7 @@ public sealed class EfReferenceDataService : IReferenceDataService
             LevelCode = level,
             StreamCode = stream,
             SubjectCode = subject,
-            Coefficient = edit.Coefficient,
+            Coefficient = coefficient,
         });
 
         await using DbContextLease lease = _db.Lease();
@@ -549,55 +571,67 @@ public sealed class EfReferenceDataService : IReferenceDataService
             return Fail(StageRuleErrorCodes.RulesInputInvalid);
         }
 
-        await using IDbContextTransaction? transaction = _db.HasActiveUnit
-            ? null
-            : await db.Database.BeginTransactionAsync(ct);
-        CoefficientRule? custom = await db.CoefficientRules.FirstOrDefaultAsync(
-            row => row.RuleSetId == set.Id
-                && row.CycleCode == cycle
-                && row.LevelCode == level
-                && row.StreamCode == stream
-                && row.SubjectCode == subject
-                && row.Source == RuleSource.Custom,
-            ct);
-        string? oldValue = custom is null ? null : CoefficientJson(custom);
-        if (custom is null)
+        return await RuleRevisionPublisher.InTransactionAsync(db, async () =>
         {
-            custom = new CoefficientRule
+            set = await RequireSameActiveSetAsync(db, set, ct);
+            CoefficientRule? original = await db.CoefficientRules.AsNoTracking().FirstOrDefaultAsync(
+                row => row.RuleSetId == set.Id
+                    && row.CycleCode == cycle
+                    && row.LevelCode == level
+                    && row.StreamCode == stream
+                    && row.SubjectCode == subject
+                    && row.Source == RuleSource.Custom,
+                ct);
+            CoefficientRule? official = await db.CoefficientRules.AsNoTracking().FirstOrDefaultAsync(row =>
+                row.RuleSetId == set.Id && row.CycleCode == cycle && row.LevelCode == level
+                && row.StreamCode == stream && row.SubjectCode == subject
+                && row.Source == RuleSource.Official, ct);
+            if (original?.Coefficient == coefficient
+                || (original is null && official?.Coefficient == coefficient))
             {
-                RuleSetId = set.Id,
-                CycleCode = cycle,
-                LevelCode = level,
-                StreamCode = stream,
-                SubjectCode = subject,
-                Coefficient = edit.Coefficient,
-                Source = RuleSource.Custom,
-            };
-            db.CoefficientRules.Add(custom);
-        }
-        else
-        {
-            custom.Coefficient = edit.Coefficient;
-        }
+                return Ok();
+            }
+            CoefficientRule? old = original ?? official;
+            string? oldValue = old is null ? null : CoefficientJson(old);
+            RuleSet previous = set;
+            set = await RuleRevisionPublisher.CloneDraftAsync(db, previous, CurrentUserName, reason!, ct);
+            CoefficientRule? custom = await db.CoefficientRules.FirstOrDefaultAsync(
+                row => row.RuleSetId == set.Id && row.CycleCode == cycle && row.LevelCode == level
+                    && row.StreamCode == stream && row.SubjectCode == subject && row.Source == RuleSource.Custom, ct);
+            if (custom is null)
+            {
+                custom = new CoefficientRule
+                {
+                    RuleSetId = set.Id,
+                    CycleCode = cycle,
+                    LevelCode = level,
+                    StreamCode = stream,
+                    SubjectCode = subject,
+                    Coefficient = coefficient,
+                    Source = RuleSource.Custom,
+                };
+                db.CoefficientRules.Add(custom);
+            }
+            else
+            {
+                custom.Coefficient = coefficient;
+            }
 
-        custom.UpdatedBy = CurrentUserName;
-        custom.Reason = reason;
-        db.RuleChangeLogs.Add(Log(
-            db,
-            ReferenceDataTables.Coefficients,
-            set.Id,
-            CoefficientKey(cycle, level, stream, subject),
-            RuleChangeActions.UpsertCustom,
-            oldValue,
-            CoefficientJson(custom),
-            reason,
-            memoRef));
-        await db.SaveChangesAsync(ct);
-        if (transaction is not null)
-        {
-            await transaction.CommitAsync(ct);
-        }
-        return Ok();
+            custom.UpdatedBy = CurrentUserName;
+            custom.Reason = reason;
+            db.RuleChangeLogs.Add(Log(
+                db,
+                ReferenceDataTables.Coefficients,
+                set.Id,
+                CoefficientKey(cycle, level, stream, subject),
+                RuleChangeActions.UpsertCustom,
+                oldValue,
+                CoefficientJson(custom),
+                reason,
+                memoRef));
+            await RuleRevisionPublisher.PublishAsync(db, set, previous, ct);
+            return Ok();
+        }, ct);
     }
 
     public async Task<RuleEditResult> UpsertCustomExamCountAsync(
@@ -608,17 +642,19 @@ public sealed class EfReferenceDataService : IReferenceDataService
         {
             return Forbidden();
         }
+        RequireRuleWrite(schoolYear, edit.CycleCode);
 
         string cycle = (edit.CycleCode ?? string.Empty).Trim();
         string level = NormalizeRuleCode(edit.LevelCode);
         string subject = NormalizeSubject(edit.SubjectCode);
+        int examCount = edit.ExamCount;
         RuleSaveRequest request = NewRequest(schoolYear, reason);
         request.ExamCounts.Add(new ExamCountEdit
         {
             CycleCode = cycle,
             LevelCode = level,
             SubjectCode = subject,
-            ExamCount = edit.ExamCount,
+            ExamCount = examCount,
         });
 
         await using DbContextLease lease = _db.Lease();
@@ -640,53 +676,64 @@ public sealed class EfReferenceDataService : IReferenceDataService
             return Fail(StageRuleErrorCodes.RulesInputInvalid);
         }
 
-        await using IDbContextTransaction? transaction = _db.HasActiveUnit
-            ? null
-            : await db.Database.BeginTransactionAsync(ct);
-        ExamCountRule? custom = await db.ExamCountRules.FirstOrDefaultAsync(
-            row => row.RuleSetId == set.Id
-                && row.CycleCode == cycle
-                && row.LevelCode == level
-                && row.SubjectCode == subject
-                && row.Source == RuleSource.Custom,
-            ct);
-        string? oldValue = custom is null ? null : ExamCountJson(custom);
-        if (custom is null)
+        return await RuleRevisionPublisher.InTransactionAsync(db, async () =>
         {
-            custom = new ExamCountRule
+            set = await RequireSameActiveSetAsync(db, set, ct);
+            ExamCountRule? original = await db.ExamCountRules.AsNoTracking().FirstOrDefaultAsync(
+                row => row.RuleSetId == set.Id
+                    && row.CycleCode == cycle
+                    && row.LevelCode == level
+                    && row.SubjectCode == subject
+                    && row.Source == RuleSource.Custom,
+                ct);
+            ExamCountRule? official = await db.ExamCountRules.AsNoTracking().FirstOrDefaultAsync(row =>
+                row.RuleSetId == set.Id && row.CycleCode == cycle && row.LevelCode == level
+                && row.SubjectCode == subject && row.Source == RuleSource.Official, ct);
+            if (original?.ExamCount == examCount
+                || (original is null && official?.ExamCount == examCount))
             {
-                RuleSetId = set.Id,
-                CycleCode = cycle,
-                LevelCode = level,
-                SubjectCode = subject,
-                ExamCount = edit.ExamCount,
-                Source = RuleSource.Custom,
-            };
-            db.ExamCountRules.Add(custom);
-        }
-        else
-        {
-            custom.ExamCount = edit.ExamCount;
-        }
+                return Ok();
+            }
+            ExamCountRule? old = original ?? official;
+            string? oldValue = old is null ? null : ExamCountJson(old);
+            RuleSet previous = set;
+            set = await RuleRevisionPublisher.CloneDraftAsync(db, previous, CurrentUserName, reason!, ct);
+            ExamCountRule? custom = await db.ExamCountRules.FirstOrDefaultAsync(
+                row => row.RuleSetId == set.Id && row.CycleCode == cycle && row.LevelCode == level
+                    && row.SubjectCode == subject && row.Source == RuleSource.Custom, ct);
+            if (custom is null)
+            {
+                custom = new ExamCountRule
+                {
+                    RuleSetId = set.Id,
+                    CycleCode = cycle,
+                    LevelCode = level,
+                    SubjectCode = subject,
+                    ExamCount = examCount,
+                    Source = RuleSource.Custom,
+                };
+                db.ExamCountRules.Add(custom);
+            }
+            else
+            {
+                custom.ExamCount = examCount;
+            }
 
-        custom.UpdatedBy = CurrentUserName;
-        custom.Reason = reason;
-        db.RuleChangeLogs.Add(Log(
-            db,
-            ReferenceDataTables.ExamCounts,
-            set.Id,
-            ExamCountKey(cycle, level, subject),
-            RuleChangeActions.UpsertCustom,
-            oldValue,
-            ExamCountJson(custom),
-            reason,
-            memoRef));
-        await db.SaveChangesAsync(ct);
-        if (transaction is not null)
-        {
-            await transaction.CommitAsync(ct);
-        }
-        return Ok();
+            custom.UpdatedBy = CurrentUserName;
+            custom.Reason = reason;
+            db.RuleChangeLogs.Add(Log(
+                db,
+                ReferenceDataTables.ExamCounts,
+                set.Id,
+                ExamCountKey(cycle, level, subject),
+                RuleChangeActions.UpsertCustom,
+                oldValue,
+                ExamCountJson(custom),
+                reason,
+                memoRef));
+            await RuleRevisionPublisher.PublishAsync(db, set, previous, ct);
+            return Ok();
+        }, ct);
     }
 
     public async Task<RuleEditResult> UpsertCustomWeightAsync(
@@ -697,16 +744,19 @@ public sealed class EfReferenceDataService : IReferenceDataService
         {
             return Forbidden();
         }
+        RequireRuleWrite(schoolYear, edit.CycleCode);
 
         string cycle = (edit.CycleCode ?? string.Empty).Trim();
         string subject = NormalizeSubject(edit.SubjectCode);
+        int examWeight = edit.ExamWeightBps;
+        int activityWeight = edit.ActivityWeightBps;
         RuleSaveRequest request = NewRequest(schoolYear, reason);
         request.Weights.Add(new SubjectWeightEdit
         {
             CycleCode = cycle,
             SubjectCode = subject,
-            ExamWeightBps = edit.ExamWeightBps,
-            ActivityWeightBps = edit.ActivityWeightBps,
+            ExamWeightBps = examWeight,
+            ActivityWeightBps = activityWeight,
         });
 
         await using DbContextLease lease = _db.Lease();
@@ -728,53 +778,64 @@ public sealed class EfReferenceDataService : IReferenceDataService
             return Fail(StageRuleErrorCodes.RulesInputInvalid);
         }
 
-        await using IDbContextTransaction? transaction = _db.HasActiveUnit
-            ? null
-            : await db.Database.BeginTransactionAsync(ct);
-        SubjectWeightRule? custom = await db.SubjectWeightRules.FirstOrDefaultAsync(
-            row => row.RuleSetId == set.Id
-                && row.CycleCode == cycle
-                && row.SubjectCode == subject
-                && row.Source == RuleSource.Custom,
-            ct);
-        string? oldValue = custom is null ? null : WeightJson(custom);
-        if (custom is null)
+        return await RuleRevisionPublisher.InTransactionAsync(db, async () =>
         {
-            custom = new SubjectWeightRule
+            set = await RequireSameActiveSetAsync(db, set, ct);
+            SubjectWeightRule? original = await db.SubjectWeightRules.AsNoTracking().FirstOrDefaultAsync(
+                row => row.RuleSetId == set.Id
+                    && row.CycleCode == cycle
+                    && row.SubjectCode == subject
+                    && row.Source == RuleSource.Custom,
+                ct);
+            SubjectWeightRule? official = await db.SubjectWeightRules.AsNoTracking().FirstOrDefaultAsync(row =>
+                row.RuleSetId == set.Id && row.CycleCode == cycle && row.SubjectCode == subject
+                && row.Source == RuleSource.Official, ct);
+            SubjectWeightRule? old = original ?? official;
+            if (old?.ExamWeightBps == examWeight
+                && old.ActivityWeightBps == activityWeight)
             {
-                RuleSetId = set.Id,
-                CycleCode = cycle,
-                SubjectCode = subject,
-                ExamWeightBps = edit.ExamWeightBps,
-                ActivityWeightBps = edit.ActivityWeightBps,
-                Source = RuleSource.Custom,
-            };
-            db.SubjectWeightRules.Add(custom);
-        }
-        else
-        {
-            custom.ExamWeightBps = edit.ExamWeightBps;
-            custom.ActivityWeightBps = edit.ActivityWeightBps;
-        }
+                return Ok();
+            }
+            string? oldValue = old is null ? null : WeightJson(old);
+            RuleSet previous = set;
+            set = await RuleRevisionPublisher.CloneDraftAsync(db, previous, CurrentUserName, reason!, ct);
+            SubjectWeightRule? custom = await db.SubjectWeightRules.FirstOrDefaultAsync(
+                row => row.RuleSetId == set.Id && row.CycleCode == cycle
+                    && row.SubjectCode == subject && row.Source == RuleSource.Custom, ct);
+            if (custom is null)
+            {
+                custom = new SubjectWeightRule
+                {
+                    RuleSetId = set.Id,
+                    CycleCode = cycle,
+                    SubjectCode = subject,
+                    ExamWeightBps = examWeight,
+                    ActivityWeightBps = activityWeight,
+                    Source = RuleSource.Custom,
+                };
+                db.SubjectWeightRules.Add(custom);
+            }
+            else
+            {
+                custom.ExamWeightBps = examWeight;
+                custom.ActivityWeightBps = activityWeight;
+            }
 
-        custom.UpdatedBy = CurrentUserName;
-        custom.Reason = reason;
-        db.RuleChangeLogs.Add(Log(
-            db,
-            ReferenceDataTables.Weights,
-            set.Id,
-            WeightKey(cycle, subject),
-            RuleChangeActions.UpsertCustom,
-            oldValue,
-            WeightJson(custom),
-            reason,
-            memoRef));
-        await db.SaveChangesAsync(ct);
-        if (transaction is not null)
-        {
-            await transaction.CommitAsync(ct);
-        }
-        return Ok();
+            custom.UpdatedBy = CurrentUserName;
+            custom.Reason = reason;
+            db.RuleChangeLogs.Add(Log(
+                db,
+                ReferenceDataTables.Weights,
+                set.Id,
+                WeightKey(cycle, subject),
+                RuleChangeActions.UpsertCustom,
+                oldValue,
+                WeightJson(custom),
+                reason,
+                memoRef));
+            await RuleRevisionPublisher.PublishAsync(db, set, previous, ct);
+            return Ok();
+        }, ct);
     }
 
     // ---------------------------------------------------------------- resets
@@ -787,6 +848,7 @@ public sealed class EfReferenceDataService : IReferenceDataService
         {
             return Forbidden();
         }
+        RequireRuleWrite(schoolYear, cycleCode);
 
         if (string.IsNullOrWhiteSpace(reason))
         {
@@ -806,41 +868,46 @@ public sealed class EfReferenceDataService : IReferenceDataService
             return Unavailable();
         }
 
-        CoefficientRule? custom = await db.CoefficientRules.FirstOrDefaultAsync(
-            row => row.RuleSetId == set.Id
-                && row.CycleCode == cycle
-                && row.LevelCode == level
-                && row.StreamCode == stream
-                && row.SubjectCode == subject
-                && row.Source == RuleSource.Custom,
-            ct);
-        if (custom is null)
+        return await RuleRevisionPublisher.InTransactionAsync(db, async () =>
         {
+            set = await RequireSameActiveSetAsync(db, set, ct);
+            CoefficientRule? custom = await db.CoefficientRules.AsNoTracking().FirstOrDefaultAsync(
+                row => row.RuleSetId == set.Id
+                    && row.CycleCode == cycle
+                    && row.LevelCode == level
+                    && row.StreamCode == stream
+                    && row.SubjectCode == subject
+                    && row.Source == RuleSource.Custom,
+                ct);
+            if (custom is null)
+            {
+                return Ok();
+            }
+
+            string oldValue = CoefficientJson(custom);
+            CoefficientRule? official = await db.CoefficientRules.AsNoTracking().FirstOrDefaultAsync(
+                row => row.RuleSetId == set.Id && row.CycleCode == cycle && row.LevelCode == level
+                    && row.StreamCode == stream && row.SubjectCode == subject && row.Source == RuleSource.Official, ct);
+            string? newValue = official is null ? null : CoefficientJson(official);
+            RuleSet previous = set;
+            set = await RuleRevisionPublisher.CloneDraftAsync(db, previous, CurrentUserName, reason, ct);
+            custom = await db.CoefficientRules.SingleAsync(
+                row => row.RuleSetId == set.Id && row.CycleCode == cycle && row.LevelCode == level
+                    && row.StreamCode == stream && row.SubjectCode == subject && row.Source == RuleSource.Custom, ct);
+            custom.DeletedAt = RuleCorrectionPlan.Current?.ResetTime(db) ?? db.UtcNow;
+            db.RuleChangeLogs.Add(Log(
+                db,
+                ReferenceDataTables.Coefficients,
+                set.Id,
+                CoefficientKey(cycle, level, stream, subject),
+                RuleChangeActions.ResetOfficial,
+                oldValue,
+                newValue,
+                reason,
+                memoRef));
+            await RuleRevisionPublisher.PublishAsync(db, set, previous, ct);
             return Ok();
-        }
-
-        string oldValue = CoefficientJson(custom);
-        await using IDbContextTransaction? transaction = _db.HasActiveUnit
-            ? null
-            : await db.Database.BeginTransactionAsync(ct);
-        db.CoefficientRules.Remove(custom);
-        db.RuleChangeLogs.Add(Log(
-            db,
-            ReferenceDataTables.Coefficients,
-            set.Id,
-            CoefficientKey(cycle, level, stream, subject),
-            RuleChangeActions.ResetOfficial,
-            oldValue,
-            null,
-            reason,
-            memoRef));
-        await db.SaveChangesAsync(ct);
-
-        if (transaction is not null)
-        {
-            await transaction.CommitAsync(ct);
-        }
-        return Ok();
+        }, ct);
     }
 
     public async Task<RuleEditResult> ResetExamCountToOfficialAsync(
@@ -851,6 +918,7 @@ public sealed class EfReferenceDataService : IReferenceDataService
         {
             return Forbidden();
         }
+        RequireRuleWrite(schoolYear, cycleCode);
 
         if (string.IsNullOrWhiteSpace(reason))
         {
@@ -869,40 +937,45 @@ public sealed class EfReferenceDataService : IReferenceDataService
             return Unavailable();
         }
 
-        ExamCountRule? custom = await db.ExamCountRules.FirstOrDefaultAsync(
-            row => row.RuleSetId == set.Id
-                && row.CycleCode == cycle
-                && row.LevelCode == level
-                && row.SubjectCode == subject
-                && row.Source == RuleSource.Custom,
-            ct);
-        if (custom is null)
+        return await RuleRevisionPublisher.InTransactionAsync(db, async () =>
         {
+            set = await RequireSameActiveSetAsync(db, set, ct);
+            ExamCountRule? custom = await db.ExamCountRules.AsNoTracking().FirstOrDefaultAsync(
+                row => row.RuleSetId == set.Id
+                    && row.CycleCode == cycle
+                    && row.LevelCode == level
+                    && row.SubjectCode == subject
+                    && row.Source == RuleSource.Custom,
+                ct);
+            if (custom is null)
+            {
+                return Ok();
+            }
+
+            string oldValue = ExamCountJson(custom);
+            ExamCountRule? official = await db.ExamCountRules.AsNoTracking().FirstOrDefaultAsync(
+                row => row.RuleSetId == set.Id && row.CycleCode == cycle && row.LevelCode == level
+                    && row.SubjectCode == subject && row.Source == RuleSource.Official, ct);
+            string? newValue = official is null ? null : ExamCountJson(official);
+            RuleSet previous = set;
+            set = await RuleRevisionPublisher.CloneDraftAsync(db, previous, CurrentUserName, reason, ct);
+            custom = await db.ExamCountRules.SingleAsync(
+                row => row.RuleSetId == set.Id && row.CycleCode == cycle && row.LevelCode == level
+                    && row.SubjectCode == subject && row.Source == RuleSource.Custom, ct);
+            custom.DeletedAt = RuleCorrectionPlan.Current?.ResetTime(db) ?? db.UtcNow;
+            db.RuleChangeLogs.Add(Log(
+                db,
+                ReferenceDataTables.ExamCounts,
+                set.Id,
+                ExamCountKey(cycle, level, subject),
+                RuleChangeActions.ResetOfficial,
+                oldValue,
+                newValue,
+                reason,
+                memoRef));
+            await RuleRevisionPublisher.PublishAsync(db, set, previous, ct);
             return Ok();
-        }
-
-        string oldValue = ExamCountJson(custom);
-        await using IDbContextTransaction? transaction = _db.HasActiveUnit
-            ? null
-            : await db.Database.BeginTransactionAsync(ct);
-        db.ExamCountRules.Remove(custom);
-        db.RuleChangeLogs.Add(Log(
-            db,
-            ReferenceDataTables.ExamCounts,
-            set.Id,
-            ExamCountKey(cycle, level, subject),
-            RuleChangeActions.ResetOfficial,
-            oldValue,
-            null,
-            reason,
-            memoRef));
-        await db.SaveChangesAsync(ct);
-
-        if (transaction is not null)
-        {
-            await transaction.CommitAsync(ct);
-        }
-        return Ok();
+        }, ct);
     }
 
     public async Task<RuleEditResult> ResetWeightToOfficialAsync(
@@ -913,6 +986,7 @@ public sealed class EfReferenceDataService : IReferenceDataService
         {
             return Forbidden();
         }
+        RequireRuleWrite(schoolYear, cycleCode);
 
         if (string.IsNullOrWhiteSpace(reason))
         {
@@ -930,39 +1004,44 @@ public sealed class EfReferenceDataService : IReferenceDataService
             return Unavailable();
         }
 
-        SubjectWeightRule? custom = await db.SubjectWeightRules.FirstOrDefaultAsync(
-            row => row.RuleSetId == set.Id
-                && row.CycleCode == cycle
-                && row.SubjectCode == subject
-                && row.Source == RuleSource.Custom,
-            ct);
-        if (custom is null)
+        return await RuleRevisionPublisher.InTransactionAsync(db, async () =>
         {
+            set = await RequireSameActiveSetAsync(db, set, ct);
+            SubjectWeightRule? custom = await db.SubjectWeightRules.AsNoTracking().FirstOrDefaultAsync(
+                row => row.RuleSetId == set.Id
+                    && row.CycleCode == cycle
+                    && row.SubjectCode == subject
+                    && row.Source == RuleSource.Custom,
+                ct);
+            if (custom is null)
+            {
+                return Ok();
+            }
+
+            string oldValue = WeightJson(custom);
+            SubjectWeightRule? official = await db.SubjectWeightRules.AsNoTracking().FirstOrDefaultAsync(
+                row => row.RuleSetId == set.Id && row.CycleCode == cycle
+                    && row.SubjectCode == subject && row.Source == RuleSource.Official, ct);
+            string? newValue = official is null ? null : WeightJson(official);
+            RuleSet previous = set;
+            set = await RuleRevisionPublisher.CloneDraftAsync(db, previous, CurrentUserName, reason, ct);
+            custom = await db.SubjectWeightRules.SingleAsync(
+                row => row.RuleSetId == set.Id && row.CycleCode == cycle
+                    && row.SubjectCode == subject && row.Source == RuleSource.Custom, ct);
+            custom.DeletedAt = RuleCorrectionPlan.Current?.ResetTime(db) ?? db.UtcNow;
+            db.RuleChangeLogs.Add(Log(
+                db,
+                ReferenceDataTables.Weights,
+                set.Id,
+                WeightKey(cycle, subject),
+                RuleChangeActions.ResetOfficial,
+                oldValue,
+                newValue,
+                reason,
+                memoRef));
+            await RuleRevisionPublisher.PublishAsync(db, set, previous, ct);
             return Ok();
-        }
-
-        string oldValue = WeightJson(custom);
-        await using IDbContextTransaction? transaction = _db.HasActiveUnit
-            ? null
-            : await db.Database.BeginTransactionAsync(ct);
-        db.SubjectWeightRules.Remove(custom);
-        db.RuleChangeLogs.Add(Log(
-            db,
-            ReferenceDataTables.Weights,
-            set.Id,
-            WeightKey(cycle, subject),
-            RuleChangeActions.ResetOfficial,
-            oldValue,
-            null,
-            reason,
-            memoRef));
-        await db.SaveChangesAsync(ct);
-
-        if (transaction is not null)
-        {
-            await transaction.CommitAsync(ct);
-        }
-        return Ok();
+        }, ct);
     }
 
     // ---------------------------------------------------------------- labels
@@ -975,6 +1054,7 @@ public sealed class EfReferenceDataService : IReferenceDataService
         {
             return Forbidden();
         }
+        RequireRuleWrite(schoolYear, cycleCode);
 
         if (string.IsNullOrWhiteSpace(reason))
         {
@@ -1034,6 +1114,7 @@ public sealed class EfReferenceDataService : IReferenceDataService
         {
             return Forbidden();
         }
+        RequireRuleWrite(schoolYear, cycleCode);
 
         if (string.IsNullOrWhiteSpace(reason))
         {
@@ -1278,6 +1359,20 @@ public sealed class EfReferenceDataService : IReferenceDataService
     private static bool IsDrifted(SubjectWeightRule? official, SubjectWeightRule? custom) =>
         official is not null && custom is not null && official.UpdatedAt > custom.UpdatedAt;
 
+    private static async Task<RuleSet> RequireSameActiveSetAsync(
+        Pencil2DbContext db, RuleSet expected, CancellationToken ct)
+    {
+        RuleSet? active = await FindActiveSetAsync(db, expected.SchoolYear, ct);
+        if (active is null || active.Id != expected.Id || active.Revision != expected.Revision)
+        {
+            throw new BusinessRuleException(
+                StageRuleErrorCodes.GetMessage(StageRuleErrorCodes.InvalidRuleVersion),
+                StageRuleErrorCodes.InvalidRuleVersion);
+        }
+
+        return active;
+    }
+
     private static async Task<RuleSet?> FindActiveSetAsync(
         Pencil2DbContext db, string? schoolYear, CancellationToken ct)
     {
@@ -1419,24 +1514,24 @@ public sealed class EfReferenceDataService : IReferenceDataService
         string? newValue,
         string? reason,
         string? memoRef) => new()
-    {
-        // Same clock as the rule rows' updated_at (drift compares those stamps).
-        ChangedAt = db.UtcNow,
-        ChangedBy = CurrentUserName,
-        TableName = tableName,
-        RuleSetId = ruleSetId,
-        EntityKey = entityKey,
-        Action = action,
-        OldValue = oldValue,
-        NewValue = newValue,
-        Reason = reason,
-        MemoRef = memoRef,
-    };
+        {
+            // Same clock as the rule rows' updated_at (drift compares those stamps).
+            ChangedAt = RuleCorrectionPlan.Current?.LogTime(db) ?? db.UtcNow,
+            ChangedBy = CurrentUserName,
+            TableName = tableName,
+            RuleSetId = ruleSetId,
+            EntityKey = entityKey,
+            Action = action,
+            OldValue = oldValue,
+            NewValue = newValue,
+            Reason = reason,
+            MemoRef = memoRef,
+        };
 
     private static string Json(SortedDictionary<string, object?> values) =>
         JsonSerializer.Serialize(values, LogJson);
 
-    private static string CoefficientKey(string cycle, string level, string stream, string subject) =>
+    internal static string CoefficientKey(string cycle, string level, string stream, string subject) =>
         Json(new SortedDictionary<string, object?>(StringComparer.Ordinal)
         {
             ["cycle_code"] = cycle,
@@ -1445,7 +1540,7 @@ public sealed class EfReferenceDataService : IReferenceDataService
             ["subject_code"] = subject,
         });
 
-    private static string ExamCountKey(string cycle, string level, string subject) =>
+    internal static string ExamCountKey(string cycle, string level, string subject) =>
         Json(new SortedDictionary<string, object?>(StringComparer.Ordinal)
         {
             ["cycle_code"] = cycle,
@@ -1453,7 +1548,7 @@ public sealed class EfReferenceDataService : IReferenceDataService
             ["subject_code"] = subject,
         });
 
-    private static string WeightKey(string cycle, string subject) =>
+    internal static string WeightKey(string cycle, string subject) =>
         Json(new SortedDictionary<string, object?>(StringComparer.Ordinal)
         {
             ["cycle_code"] = cycle,
@@ -1480,7 +1575,7 @@ public sealed class EfReferenceDataService : IReferenceDataService
             ["subject_code"] = code,
         });
 
-    private static string CoefficientJson(CoefficientRule row) =>
+    internal static string CoefficientJson(CoefficientRule row) =>
         Json(new SortedDictionary<string, object?>(StringComparer.Ordinal)
         {
             ["coefficient"] = row.Coefficient,
@@ -1491,7 +1586,7 @@ public sealed class EfReferenceDataService : IReferenceDataService
             ["subject_code"] = row.SubjectCode,
         });
 
-    private static string ExamCountJson(ExamCountRule row) =>
+    internal static string ExamCountJson(ExamCountRule row) =>
         Json(new SortedDictionary<string, object?>(StringComparer.Ordinal)
         {
             ["cycle_code"] = row.CycleCode,
@@ -1501,7 +1596,7 @@ public sealed class EfReferenceDataService : IReferenceDataService
             ["subject_code"] = row.SubjectCode,
         });
 
-    private static string WeightJson(SubjectWeightRule row) =>
+    internal static string WeightJson(SubjectWeightRule row) =>
         Json(new SortedDictionary<string, object?>(StringComparer.Ordinal)
         {
             ["activity_weight_bps"] = row.ActivityWeightBps,

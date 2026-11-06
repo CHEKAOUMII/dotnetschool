@@ -86,7 +86,7 @@
   <data name="Import_Card_Fet_Status_NeedsReview" xml:space="preserve"><value>Associations à vérifier</value></data>
   <data name="Import_Card_Fet_Status_Unavailable" xml:space="preserve"><value>Pas encore disponible</value></data>
   <data name="Import_Fet_Mapping_Title" xml:space="preserve"><value>Vérifier les associations FET</value></data>
-  <data name="Import_Fet_Mapping_Description" xml:space="preserve"><value>Vérifiez les associations des enseignants et des matières avant de valider les séances.</value></data>
+  <data name="Import_Fet_Mapping_Description" xml:space="preserve"><value>Vérifiez les associations des enseignants, des matières et des classes avant de valider les séances.</value></data>
   <data name="Import_Fet_Mapping_Teachers" xml:space="preserve"><value>Association des enseignants</value></data>
   <data name="Import_Fet_Mapping_Subjects" xml:space="preserve"><value>Association des matières</value></data>
   <data name="Import_Fet_Mapping_Source" xml:space="preserve"><value>Valeur du fichier FET</value></data>
@@ -176,6 +176,7 @@
   <data name="Import_Switch_Button" xml:space="preserve"><value>Basculer vers {0}</value></data>
   <data name="Import_Switch_NoStudents" xml:space="preserve"><value>Aucun élève dans {0} ; importez d'abord la liste des élèves.</value></data>
   <data name="Import_Switch_CycleNotAllowed" xml:space="preserve"><value>Ce cycle n'est pas autorisé pour votre compte.</value></data>
+  <data name="Import_Switch_HeaderGuidance" xml:space="preserve"><value>Veuillez sélectionner l'année ou le cycle depuis la barre supérieure.</value></data>
   <data name="Import_Departed_Title" xml:space="preserve"><value>Élèves non répertoriés dans la nouvelle liste (départs)</value></data>
   <data name="Import_Departed_Desc" xml:space="preserve"><value>Des élèves enregistrés ne figurent pas dans cette liste. Vous pouvez mettre à jour leur statut :</value></data>
   <data name="Import_Departed_UpdateBtn" xml:space="preserve"><value>Mettre à jour les statuts</value></data>
@@ -361,6 +362,7 @@
   <data name="StaffAttendance.TypeLate" xml:space="preserve"><value>Retard</value></data>
   <data name="StaffAttendance.MedicalReason" xml:space="preserve"><value>Certificat médical</value></data>
   <data name="StaffAttendance.AllTypes" xml:space="preserve"><value>Tous les types</value></data>
+  <data name="StaffAttendance.AllSubjects" xml:space="preserve"><value>Toutes les matières</value></data>
   <data name="StaffAttendance.PeriodFullDay" xml:space="preserve"><value>Journée entière</value></data>
   <data name="StaffAttendance.PeriodMorning" xml:space="preserve"><value>Matin (08:00–12:00)</value></data>
   <data name="StaffAttendance.PeriodAfternoon" xml:space="preserve"><value>Après-midi (14:00–18:00)</value></data>
@@ -454,4 +456,18 @@
   <data name="Import_Batch_GroupFiles" xml:space="preserve"><value>{0} fichier(s)</value></data>
   <data name="Import_ConfirmChanges" xml:space="preserve"><value>Je confirme la modification de {0} note(s) enregistrée(s)</value></data>
   <data name="Import_ConfirmChangesBatch" xml:space="preserve"><value>Je confirme toutes les modifications ({0})</value></data>
+  <data name="Timetable.ExitUnsavedMessage" xml:space="preserve"><value>Le planning contient des modifications non enregistrées. Enregistrer, abandonner ou rester ?</value></data>
+  <data name="Common.Save" xml:space="preserve"><value>Enregistrer</value></data>
+  <data name="Common.Discard" xml:space="preserve"><value>Abandonner les modifications</value></data>
+  <data name="Common.Stay" xml:space="preserve"><value>Rester</value></data>
+  <data name="Timetable_UnsavedChanges" xml:space="preserve"><value>Le planning contient des modifications non enregistrées.</value></data>
+  <data name="Import_Fet_Step3_Tab" xml:space="preserve"><value>3 Associer les classes ({0} restantes)</value></data>
+  <data name="Import_Fet_Step3_Title" xml:space="preserve"><value>Associer les classes du tableau FET</value></data>
+  <data name="Import_Fet_Step3_Description" xml:space="preserve"><value>Associez les noms de classes du fichier FET aux classes officielles de l'année scolaire et du cycle sélectionnés. Aucun nom officiel n'est modifié ; l'association n'est enregistrée qu'après votre validation.</value></data>
+  <data name="Import_Fet_Step3_Confirm" xml:space="preserve"><value>Enregistrer les associations de classes</value></data>
+  <data name="Import_Fet_Step3_Context" xml:space="preserve"><value>{0} séances · {1} enseignants · {2} groupes</value></data>
+  <data name="Import_Fet_Step3_AutomationName" xml:space="preserve"><value>Association de classe FET : {0}</value></data>
+  <data name="Import_Fet_Section_Stale" xml:space="preserve"><value>Invalide</value></data>
+  <data name="Import_Fet_Section_StaleNotice" xml:space="preserve"><value>La classe précédemment associée n'est plus valide pour cette année et ce cycle ; choisissez-en une autre.</value></data>
+  <data name="Import_Fet_Section_Saved" xml:space="preserve"><value>Associations de classes enregistrées.</value></data>
 </root>

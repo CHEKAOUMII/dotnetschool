@@ -116,10 +116,9 @@
               </ui:FormField>
 
               <ui:FormField Grid.Row="5" Grid.Column="0" Label="السنة الدراسية"
-                            Error="{Binding SchoolYearError}"
-                            Hint="YYYY/YYYY" Margin="0,0,12,0">
-                <TextBox Text="{Binding SchoolYear, UpdateSourceTrigger=PropertyChanged}"
-                         IsReadOnly="{Binding IsReadOnly}"
+                            Margin="0,0,12,0">
+                <TextBox Text="{Binding SchoolYear, Mode=OneWay}"
+                         IsReadOnly="True"
                          FlowDirection="LeftToRight"
                          AutomationProperties.Name="السنة الدراسية" />
               </ui:FormField>

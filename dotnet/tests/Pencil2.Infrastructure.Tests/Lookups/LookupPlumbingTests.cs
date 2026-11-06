@@ -291,7 +291,10 @@ public sealed class LookupPlumbingTests
                 {
                     CycleCode = "primary", StreamCode = "*", LabelAr = "*", IsWildcard = true,
                 });
-                db.RuleSets.Add(new RuleSet { Id = 1, SchoolYear = "2025-2026", Revision = 1, Reason = "seed" });
+                // Draft revision: published (active/closed) rows are immutable, but
+                // this probe only needs a valid rule-table referrer for the
+                // wildcard CHECK exemption below.
+                db.RuleSets.Add(new RuleSet { Id = 1, SchoolYear = "2025-2026", Revision = 1, Reason = "seed", Status = "draft" });
                 await db.SaveChangesAsync();
             }
 

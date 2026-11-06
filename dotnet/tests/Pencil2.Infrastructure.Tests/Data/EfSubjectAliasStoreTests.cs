@@ -52,7 +52,7 @@ public sealed class EfSubjectAliasStoreTests
         }
         finally
         {
-            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            TestDb.ClearPool(dbPath);
             if (File.Exists(dbPath))
             {
                 File.Delete(dbPath);

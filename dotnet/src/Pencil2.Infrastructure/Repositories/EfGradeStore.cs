@@ -1,3 +1,4 @@
+using Pencil2.Application.Timetable;
 // Pencil2 — EF implementation of IGradeStore (Pencil2.Application.Grades).
 // Ports main/repos/grades.js (listByYear, listPaginated, getByStudentCode,
 // getZeroStudents, saveOne, saveBulk, deleteByYear): every read is partitioned by
@@ -234,6 +235,231 @@ public sealed class EfGradeStore : IGradeStore
         }
 
         return rows;
+    }
+
+    public async Task<IReadOnlyList<GradeRecord>> PreviewReassignmentAsync(
+        ReassignGradeTeacherRequest request, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        return await QueryReassignmentCandidatesAsync(lease.Context, request, ct).ConfigureAwait(false);
+    }
+
+    public async Task<ReassignGradeTeacherResult> ReassignTeacherAsync(
+        ReassignGradeTeacherRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+
+        var target = await context.Teachers.AsNoTracking().SingleOrDefaultAsync(teacher =>
+            teacher.Id == request.NewTeacherId && teacher.SchoolYear == request.SchoolYear && teacher.Active, ct).ConfigureAwait(false);
+        if (target is null)
+        {
+            throw new GradeReassignmentConcurrencyException("The target teacher is no longer active in this school year. Renewed review required.");
+        }
+
+        List<GradeRecord> matched = await QueryReassignmentCandidatesAsync(context, request, ct, trackChanges: true).ConfigureAwait(false);
+
+        // Commit-time validation: re-check previewed row identities if provided
+        if (request.ExpectedGradeIds is not null)
+        {
+            var matchedIds = new HashSet<int>(matched.Select(r => r.Id));
+            var expectedIds = new HashSet<int>(request.ExpectedGradeIds);
+
+            if (!matchedIds.SetEquals(expectedIds))
+            {
+                throw new GradeReassignmentConcurrencyException(
+                    $"Grade reassignment preview is stale: expected {expectedIds.Count} matching records, but found {matchedIds.Count}. Renewed review required.");
+            }
+        }
+
+        // Re-check expected old teacher identities on all matching rows
+        foreach (GradeRecord row in matched)
+        {
+            if (request.ExpectedOldTeacherId.HasValue && request.ExpectedOldTeacherId.Value > 0)
+            {
+                if (row.TeacherId is > 0 && row.TeacherId.Value != request.ExpectedOldTeacherId.Value)
+                {
+                    throw new GradeReassignmentConcurrencyException(
+                        $"Grade record {row.Id} teacher identity drifted since preview: actual teacher ID {row.TeacherId}, expected {request.ExpectedOldTeacherId.Value}. Renewed review required.");
+                }
+            }
+
+            // Update ONLY teacher metadata. NEVER touch marks, absence values, student IDs, or unselected records!
+            row.TeacherId = request.NewTeacherId;
+            row.TeacherName = target.FullName;
+            row.TeacherResolution = request.NewTeacherResolution ?? "resolved";
+            row.UpdatedAt = DateTime.UtcNow;
+        }
+
+        if (matched.Count > 0)
+        {
+            await context.SaveChangesAsync(ct).ConfigureAwait(false);
+        }
+
+        return new ReassignGradeTeacherResult(
+            TotalMatched: matched.Count,
+            UpdatedCount: matched.Count,
+            UpdatedGradeIds: matched.Select(r => r.Id).ToList());
+    }
+
+    private static async Task<List<GradeRecord>> QueryReassignmentCandidatesAsync(
+        Pencil2DbContext context,
+        ReassignGradeTeacherRequest request,
+        CancellationToken ct,
+        bool trackChanges = false)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (string.IsNullOrWhiteSpace(request.SchoolYear)
+            || string.IsNullOrWhiteSpace(request.CycleCode)
+            || string.IsNullOrWhiteSpace(request.ClassName)
+            || string.IsNullOrWhiteSpace(request.Subject)
+            || request.Semesters is null
+            || request.Semesters.Count == 0)
+        {
+            return [];
+        }
+
+        var semesterStrings = request.Semesters
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Select(s => s.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (semesterStrings.Count == 0)
+        {
+            return [];
+        }
+
+        string className = request.ClassName.Trim();
+
+        IQueryable<GradeRecord> query = Base(context, request.SchoolYear, request.CycleCode);
+        if (trackChanges)
+        {
+            query = query.AsTracking();
+        }
+        List<GradeRecord> rawRows = await query
+            .Where(g => g.Section == className && g.Semester != null && semesterStrings.Contains(g.Semester))
+            .ToListAsync(ct).ConfigureAwait(false);
+
+        if (rawRows.Count == 0)
+        {
+            return [];
+        }
+
+        string? requestedCanonicalCode = SubjectCatalog.ResolveCode(request.Subject)
+            ?? MassarSubjectAliases.ResolveCode(request.Subject);
+        string? requestedCanonicalLabel = requestedCanonicalCode is not null
+            ? SubjectCatalog.GetLabel(requestedCanonicalCode)
+            : null;
+        string requestedSubjectTrimmed = request.Subject.Trim();
+
+        var attributableCodes = request.AttributableStudentCodes != null && request.AttributableStudentCodes.Count > 0
+            ? new HashSet<string>(request.AttributableStudentCodes.Select(c => (c ?? string.Empty).Trim()), StringComparer.OrdinalIgnoreCase)
+            : null;
+
+        string? expectedOldNameNormalized = !string.IsNullOrWhiteSpace(request.ExpectedOldTeacherName)
+            ? LookupNormalizer.Normalize(request.ExpectedOldTeacherName)
+            : null;
+
+        var matched = new List<GradeRecord>();
+        foreach (GradeRecord row in rawRows)
+        {
+            // 1. Subject match
+            bool subjectMatched = false;
+            if (!string.IsNullOrWhiteSpace(row.SubjectCode))
+            {
+                string rowCode = row.SubjectCode.Trim();
+                if (requestedCanonicalCode is not null && string.Equals(rowCode, requestedCanonicalCode, StringComparison.OrdinalIgnoreCase))
+                {
+                    subjectMatched = true;
+                }
+                else if (string.Equals(rowCode, requestedSubjectTrimmed, StringComparison.OrdinalIgnoreCase))
+                {
+                    subjectMatched = true;
+                }
+            }
+
+            if (!subjectMatched && !string.IsNullOrWhiteSpace(row.Subject))
+            {
+                string baseSubject = SubjectAveraging.BaseSubject(row.Subject);
+                string? rowSubjectCode = SubjectCatalog.ResolveCode(baseSubject)
+                    ?? MassarSubjectAliases.ResolveCode(row.Subject);
+
+                if (requestedCanonicalCode is not null && rowSubjectCode is not null
+                    && string.Equals(requestedCanonicalCode, rowSubjectCode, StringComparison.OrdinalIgnoreCase))
+                {
+                    subjectMatched = true;
+                }
+                else if (requestedCanonicalLabel is not null
+                    && string.Equals(baseSubject, requestedCanonicalLabel, StringComparison.OrdinalIgnoreCase))
+                {
+                    subjectMatched = true;
+                }
+                else if (string.Equals(baseSubject, requestedSubjectTrimmed, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(row.Subject.Trim(), requestedSubjectTrimmed, StringComparison.OrdinalIgnoreCase))
+                {
+                    subjectMatched = true;
+                }
+            }
+
+            if (!subjectMatched)
+            {
+                continue;
+            }
+
+            // 2. Student attribution match
+            if (attributableCodes is not null)
+            {
+                string studentCode = (row.StudentCode ?? string.Empty).Trim();
+                if (!attributableCodes.Contains(studentCode))
+                {
+                    continue;
+                }
+            }
+
+            // 3. Old teacher match
+            bool teacherMatched = false;
+            if (request.ExpectedOldTeacherId.HasValue && request.ExpectedOldTeacherId.Value > 0)
+            {
+                if (row.TeacherId.HasValue && row.TeacherId.Value == request.ExpectedOldTeacherId.Value)
+                {
+                    teacherMatched = true;
+                }
+                else if ((!row.TeacherId.HasValue || row.TeacherId.Value <= 0) && expectedOldNameNormalized is not null && !string.IsNullOrWhiteSpace(row.TeacherName))
+                {
+                    string rowNameNormalized = LookupNormalizer.Normalize(row.TeacherName);
+                    if (string.Equals(rowNameNormalized, expectedOldNameNormalized, StringComparison.Ordinal))
+                    {
+                        teacherMatched = true;
+                    }
+                }
+            }
+            else if (expectedOldNameNormalized is not null)
+            {
+                if (!string.IsNullOrWhiteSpace(row.TeacherName))
+                {
+                    string rowNameNormalized = LookupNormalizer.Normalize(row.TeacherName);
+                    if (string.Equals(rowNameNormalized, expectedOldNameNormalized, StringComparison.Ordinal))
+                    {
+                        teacherMatched = true;
+                    }
+                }
+            }
+            else
+            {
+                // If neither was specified, consider matching
+                teacherMatched = true;
+            }
+
+            if (teacherMatched)
+            {
+                matched.Add(row);
+            }
+        }
+
+        return matched;
     }
 
     public Task SaveAsync(GradeRecord record, string? actor, CancellationToken ct = default)

@@ -32,6 +32,7 @@ public sealed class StageRulesViewModel : PageViewModel, IDisposable, IPageActiv
     private readonly IRuleEditAuthorizer authorizer;
     private readonly ISchoolYearProvider schoolYears;
     private readonly ICycleProvider cycles;
+    private readonly HistoricalRuleEditor? historicalRules;
 
     private readonly IAsyncRelayCommand loadCommand;
     private readonly IAsyncRelayCommand refreshCommand;
@@ -69,7 +70,9 @@ public sealed class StageRulesViewModel : PageViewModel, IDisposable, IPageActiv
         IRuleEditAuthorizer authorizer,
         ISchoolYearProvider schoolYears,
         ICycleProvider cycles,
-        ICommandErrorSink errors)
+        ICommandErrorSink errors,
+        HistoricalRuleEditor? historicalRules = null,
+        RulePackagePanelViewModel? packagePanel = null)
         : base(errors)
     {
         ArgumentNullException.ThrowIfNull(referenceData);
@@ -80,6 +83,12 @@ public sealed class StageRulesViewModel : PageViewModel, IDisposable, IPageActiv
         this.authorizer = authorizer;
         this.schoolYears = schoolYears;
         this.cycles = cycles;
+        this.historicalRules = historicalRules;
+        PackagePanel = packagePanel;
+        if (PackagePanel is not null)
+        {
+            PackagePanel.AfterPublicationAsync = RefreshAsync;
+        }
 
         Coefficients = new ObservableCollection<CoefficientRowViewModel>();
         ExamCounts = new ObservableCollection<ExamCountRowViewModel>();
@@ -192,6 +201,8 @@ public sealed class StageRulesViewModel : PageViewModel, IDisposable, IPageActiv
 
     public string SchoolYear => schoolYear;
 
+    public RulePackagePanelViewModel? PackagePanel { get; }
+
     public string CycleCode => cycleCode;
 
     public string CycleLabel => cycleLabel;
@@ -222,6 +233,9 @@ public sealed class StageRulesViewModel : PageViewModel, IDisposable, IPageActiv
     public bool CanEdit => authorizer.CanEditRules;
 
     public bool IsReadOnly => !CanEdit;
+
+    public string SaveActionText => historicalRules?.IsHistorical(SchoolYear) == true
+        ? "تأكيد تصحيح سنة سابقة" : "حفظ";
 
     public string ReadOnlyMessage => IsReadOnly
         ? "وضع القراءة فقط: لا تملك صلاحية تعديل المعطيات المرجعية."
@@ -418,7 +432,13 @@ public sealed class StageRulesViewModel : PageViewModel, IDisposable, IPageActiv
             OnPropertyChanged(nameof(CycleCode));
             OnPropertyChanged(nameof(HasContext));
             OnPropertyChanged(nameof(CanEdit));
+            OnPropertyChanged(nameof(SaveActionText));
             OnPropertyChanged(nameof(IsReadOnly));
+
+            if (PackagePanel is not null)
+            {
+                await PackagePanel.SetContextAsync(schoolYear, cycleCode, token).ConfigureAwait(true);
+            }
 
             CancelEdit();
             ClearRows();
@@ -587,7 +607,7 @@ public sealed class StageRulesViewModel : PageViewModel, IDisposable, IPageActiv
 
     public void BeginEditLabel(LabelRowViewModel? row)
     {
-        if (!CanEdit || row is null)
+        if (!CanEdit || row is null || historicalRules?.IsHistorical(SchoolYear) == true)
         {
             return;
         }
@@ -707,11 +727,11 @@ public sealed class StageRulesViewModel : PageViewModel, IDisposable, IPageActiv
     /// surfaces REASON_REQUIRED with zero writes.
     /// </summary>
     public Task SaveEditAsync(CancellationToken ct = default) =>
-        ExecuteWriteAsync(WriteAsync, "تم حفظ التصحيح المحلي وتحديث السجل.", ct);
+        ExecuteWriteAsync(WriteAsync, "تم حفظ التصحيح المحلي وتحديث السجل.", RuleCorrectionAction.Edit, ct);
 
     /// <summary>Resets the open row back to its official value.</summary>
     public Task ResetEditAsync(CancellationToken ct = default) =>
-        ExecuteWriteAsync(ResetToOfficialAsync, "تمت العودة إلى القيمة الرسمية وتحديث السجل.", ct);
+        ExecuteWriteAsync(ResetToOfficialAsync, "تمت العودة إلى القيمة الرسمية وتحديث السجل.", RuleCorrectionAction.Reset, ct);
 
     // ------------------------------------------------------------- loading
 
@@ -818,6 +838,7 @@ public sealed class StageRulesViewModel : PageViewModel, IDisposable, IPageActiv
     private async Task ExecuteWriteAsync(
         Func<RuleEditViewModel, CancellationToken, Task<RuleEditResult>> write,
         string successMessage,
+        RuleCorrectionAction action,
         CancellationToken ct)
     {
         RuleEditViewModel? edit = ActiveEdit;
@@ -855,7 +876,19 @@ public sealed class StageRulesViewModel : PageViewModel, IDisposable, IPageActiv
         ErrorCode = null;
         try
         {
-            RuleEditResult result = await write(edit, ct).ConfigureAwait(true);
+            RuleEditResult? result;
+            if (historicalRules?.IsHistorical(SchoolYear) == true)
+            {
+                result = await historicalRules.ApplyAsync(CaptureRuleChange(edit, action), ct).ConfigureAwait(true);
+            }
+            else
+            {
+                result = await write(edit, ct).ConfigureAwait(true);
+            }
+            if (result is null)
+            {
+                return;
+            }
             if (!result.Ok)
             {
                 string code = result.ErrorCode ?? StageRuleErrorCodes.RulesInputInvalid;
@@ -883,6 +916,22 @@ public sealed class StageRulesViewModel : PageViewModel, IDisposable, IPageActiv
                 StatusMessage = error.Message;
             }
         }
+    }
+
+    private RuleCorrectionChange CaptureRuleChange(RuleEditViewModel edit, RuleCorrectionAction action)
+    {
+        RuleCorrectionKind kind = edit.Kind switch
+        {
+            RuleEditKind.Coefficient => RuleCorrectionKind.Coefficient,
+            RuleEditKind.ExamCount => RuleCorrectionKind.ExamCount,
+            RuleEditKind.Weight => RuleCorrectionKind.Weight,
+            _ => throw new InvalidOperationException("Catalog labels cannot be changed through annual rule correction."),
+        };
+        return new RuleCorrectionChange(kind, action == RuleCorrectionAction.Reset, SchoolYear, CycleCode,
+            edit.LevelCode ?? WildcardCode, edit.StreamCode ?? WildcardCode, edit.SubjectCode ?? string.Empty,
+            kind == RuleCorrectionKind.Weight ? WeightDisplay.ToBasisPoints(edit.ExamWeightPercent) : edit.Value,
+            kind == RuleCorrectionKind.Weight ? WeightDisplay.ToBasisPoints(edit.ActivityWeightPercent) : 0,
+            edit.Reason!.Trim(), edit.MemoRef);
     }
 
     private Task<RuleEditResult> WriteAsync(RuleEditViewModel edit, CancellationToken ct) => edit.Kind switch
@@ -1131,6 +1180,7 @@ public sealed class StageRulesViewModel : PageViewModel, IDisposable, IPageActiv
         loadCts?.Cancel();
         loadCts?.Dispose();
         loadCts = null;
+        PackagePanel?.Dispose();
         base.Dispose();
     }
 }

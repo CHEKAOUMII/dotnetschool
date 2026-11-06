@@ -22,6 +22,13 @@ public sealed class StudentCommandAtomicityTests
     private const string Year = "2025/2026";
     private const string CycleCode = "C";
 
+    private sealed class TestClock : TimeProvider
+    {
+        public static readonly TestClock Instance = new();
+        public override DateTimeOffset GetUtcNow() => new(2025, 10, 15, 12, 0, 0, TimeSpan.Zero);
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
+
     [Fact]
     public async Task DepartureCommitsTheMovementAndTheStatusTogether()
     {
@@ -156,7 +163,8 @@ public sealed class StudentCommandAtomicityTests
             repo,
             new StubActorProvider(new ActorContext(
                 1, CycleCode, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin })),
-            db.Unit);
+            db.Unit,
+            clock: TestClock.Instance);
 
     private static AddMovementRequest Departure(string code) =>
         new(code, "departure", null, null, "2025-10-05", null, Year);

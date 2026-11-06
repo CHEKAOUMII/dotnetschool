@@ -27,7 +27,7 @@ public sealed record PageViewEntry(
 }
 
 /// <summary>
-/// The 25 shipped views with their navigation keys and view-model mappings.
+/// Shipped views with their navigation keys and view-model mappings.
 /// Used by Shell navigation via <see cref="INavigationService.RegisterFactory"/>.
 /// </summary>
 public static class PageRegistrations
@@ -60,8 +60,8 @@ public static class PageRegistrations
         new("staff-daily-report", typeof(Staff.DailyReportViewModel), typeof(Staff.Views.DailyReportView)),
         new("tracking-teachers-performance", typeof(Staff.PerformanceViewModel),
             typeof(Staff.Views.PerformanceView)),
-        new("timetable", typeof(Timetable.TimetableViewModel), typeof(Timetable.Views.TimetableView),
-            [typeof(ITimetableQuery)]),
+        new("timetable", typeof(Timetable.TimetableViewModel), typeof(Timetable.Views.TimetableView)),
+        new("timetable-redistribution", typeof(Timetable.TimetableRedistributionViewModel), typeof(Timetable.Views.TimetableRedistributionView)),
         new("reports-forms", typeof(Reports.ReportsViewModel), typeof(Reports.Views.ReportsView),
             [typeof(IReportRenderer)]),
         new("settings-school", typeof(Settings.SchoolIdentityViewModel), typeof(Settings.Views.SchoolIdentityView)),
@@ -84,6 +84,10 @@ public static class PageRegistrations
             Type vmType = entry.ViewModelType;
             navigation.RegisterFactory(entry.PageId, () => resolveViewModel(vmType));
         }
+
+        navigation.RegisterAlias("timetable-teachers", "timetable", "teachers");
+        navigation.RegisterAlias("timetable-students", "timetable", "students");
+        navigation.RegisterAlias("timetable-rooms", "timetable", "rooms");
     }
 
     /// <summary>Resolves the registration for a page id, or null when no view ships for it.</summary>

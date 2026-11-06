@@ -3,6 +3,7 @@ using System.IO;
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Pencil2.Application.Auth;
+using Pencil2.Application.Calendar;
 using Pencil2.Application.Teachers;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Lookups;
@@ -202,6 +203,36 @@ public sealed class TeacherPersistenceTests
         Assert.Equal(AffiliationErrors.UnknownCycle, unknown.Code);
     }
 
+    [Fact]
+    public async Task RestrictedActorCannotModifyOrDeactivateAnotherCycle()
+    {
+        await using TestDatabase db = await TestDatabase.CreateAsync();
+        await using (Pencil2DbContext setup = db.Factory.CreateDbContext())
+        {
+            setup.Cycles.Add(new Cycle { Code = "E", LabelAr = "E", IsActive = true });
+            await setup.SaveChangesAsync();
+        }
+
+        var teachers = new EfTeacherRepository(db.Factory, db.Scope);
+        var affiliations = new EfAffiliationRepository(db.Factory, db.Scope);
+        int teacherId = teachers.Add(NewTeacher("A-1"));
+        AffiliationService admin = CreateService(db, affiliations);
+        Assert.Null(await admin.ApplyMinistryImportAsync(new MinistryAffiliationImport(teacherId, Year, ["C", "E"], "xml")));
+
+        var actor = new StubActorProvider(new ActorContext(ActorId, "C", new HashSet<string> { Roles.Supervisor }));
+        AffiliationService restricted = CreateService(db, affiliations, actor);
+        await Assert.ThrowsAsync<AuthorizationException>(() => restricted.AddManualAsync(teacherId, Year, "E", "note"));
+        await Assert.ThrowsAsync<AuthorizationException>(() =>
+            restricted.ApplyMinistryImportAsync(new MinistryAffiliationImport(teacherId, Year, ["C"], "xml-2")));
+        IReadOnlyList<TeacherCycleAffiliation> rows = await affiliations.ListForTeacherAsync(teacherId, Year);
+        Assert.Equal(2, rows.Count);
+        Assert.All(rows, row => Assert.True(row.IsActive));
+        await Assert.ThrowsAsync<AuthorizationException>(() =>
+            restricted.ApplyMinistryImportAsync(new MinistryAffiliationImport(teacherId, Year, ["C", "E"], "xml-3")));
+        int anotherTeacher = teachers.Add(NewTeacher("A-2"));
+        Assert.Null(await restricted.AddManualAsync(anotherTeacher, Year, "C", "note"));
+    }
+
     private static Teacher NewTeacher(string? ppr) => new()
     {
         SchoolYear = Year,
@@ -210,12 +241,12 @@ public sealed class TeacherPersistenceTests
     };
 
     private static AffiliationService CreateService(
-        TestDatabase db, IAffiliationRepository repo) =>
-        new(
-            repo,
-            new StubActorProvider(new ActorContext(
-                ActorId, "C", new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin })),
-            db.Unit);
+        TestDatabase db, IAffiliationRepository repo, IActorProvider? actor = null)
+    {
+        actor ??= new StubActorProvider(new ActorContext(
+            ActorId, "C", new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin }));
+        return new(repo, actor, db.Unit, new AcademicWriteGuard(actor, PermissiveSchoolYearCalendarSnapshot.Instance, new FixedClock()));
+    }
 
     private static async Task<AuditLogEntry> LastAffiliationAuditAsync(
         TestDatabase db, int teacherId)
@@ -238,6 +269,12 @@ public sealed class TeacherPersistenceTests
         public long? UserId => ActorId;
 
         public string? UserName => "teacher-tests";
+    }
+
+    private sealed class FixedClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2025, 11, 4, 12, 0, 0, TimeSpan.Zero);
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
     }
 
     private sealed class TestDatabase : IAsyncDisposable

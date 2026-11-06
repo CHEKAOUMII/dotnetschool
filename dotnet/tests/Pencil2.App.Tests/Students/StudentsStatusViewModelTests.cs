@@ -97,6 +97,29 @@ public sealed class StudentsStatusViewModelTests
         Assert.True(vm.ExportCommand.CanExecute(null));
     }
 
+    private sealed class FakeSchoolYearProvider(string activeYear = "2026/2027") : Pencil2.App.Common.Session.ISchoolYearProvider
+    {
+        public Task<string?> GetActiveAsync(CancellationToken ct = default) => Task.FromResult<string?>(activeYear);
+        public Task<IReadOnlyList<string>> ListAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<string>>([activeYear]);
+        public Task SetActiveAsync(string schoolYear, CancellationToken ct = default) => Task.CompletedTask;
+        public event Action<string>? ActiveYearChanged { add { } remove { } }
+    }
+
+    [Fact]
+    public async Task ActivateAsyncSeedsSchoolYearFromProvider()
+    {
+        var yearProvider = new FakeSchoolYearProvider("2026/2027");
+        var vm = new StudentsStatusViewModel(
+            null!, null!, null!, new StubPrompts(), new RecordingErrorSink(),
+            FakeModuleAvailability.AllAvailable(), schoolYears: yearProvider);
+
+        Assert.Equal(string.Empty, vm.SchoolYear);
+
+        await vm.ActivateAsync();
+
+        Assert.Equal("2026/2027", vm.SchoolYear);
+    }
+
     private sealed class StubPrompts : IUserPrompts
     {
         public List<string> Toasts { get; } = [];

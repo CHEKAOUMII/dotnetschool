@@ -294,12 +294,17 @@ public sealed class AbsenceViewModelTests
 
     private static AbsenceService AbsenceService(IAbsenceRepository repo, AbsenceStudentOwner? owner = null) =>
         new(repo, new FakeStudentResolver { Owner = owner }, new StubUnitOfWork(),
-            new StubActorProvider(new ActorContext(1, Cycle, new HashSet<string> { Roles.Admin })));
+            new StubActorProvider(new ActorContext(1, Cycle, new HashSet<string> { Roles.Admin })),
+            timeProvider: new AcademicYear2025Clock());
 
     private static CorrespondenceService CorrespondenceService(
-        ICorrespondenceRepository repo, AbsenceStudentOwner? owner = null) =>
-        new(repo, new FakeStudentResolver { Owner = owner }, new StubUnitOfWork(),
-            new StubActorProvider(new ActorContext(1, Cycle, new HashSet<string> { Roles.Admin })));
+        ICorrespondenceRepository repo, AbsenceStudentOwner? owner = null)
+    {
+        var actor = new StubActorProvider(new ActorContext(1, Cycle, new HashSet<string> { Roles.Admin }));
+        var clock = new AcademicYear2025Clock();
+        var guard = new AcademicWriteGuard(actor, Pencil2.Application.Calendar.PermissiveSchoolYearCalendarSnapshot.Instance, clock);
+        return new(repo, new FakeStudentResolver { Owner = owner }, new StubUnitOfWork(), actor, guard);
+    }
 
     private static AbsenceDto Absence(string code, DateOnly date, AbsenceType type, double hours = 2) =>
         new(1, null, code, "تلميذ", "1AC-1", date, date.Month.ToString(CultureInfo.InvariantCulture), type, hours, 0, null, Year, Cycle);
@@ -838,5 +843,50 @@ public sealed class AbsenceViewModelTests
             2, Year, Cycle, false));
         await vm.RefreshAsync();
         Assert.False(vm.IsEmpty);
+    }
+
+    [Fact]
+    public async Task AbsencesViewModelReactivationUpdatesYearFromProvider()
+    {
+        var yearProvider = new FakeYearProvider { ActiveYear = "2025/2026" };
+        var repo = new FakeAbsenceRepository();
+        AbsencesViewModel vm = new(AbsenceService(repo), new RecordingErrorSink(), yearProvider);
+
+        await vm.ActivateAsync();
+        Assert.Equal("2025/2026", vm.SchoolYear);
+
+        yearProvider.ActiveYear = "2026/2027";
+        await vm.ActivateAsync();
+        Assert.Equal("2026/2027", vm.SchoolYear);
+    }
+
+    [Fact]
+    public async Task AbsenceAnalyticsViewModelReactivationUpdatesYearFromProvider()
+    {
+        var yearProvider = new FakeYearProvider { ActiveYear = "2025/2026" };
+        var repo = new FakeAbsenceRepository();
+        AbsenceAnalyticsViewModel vm = new(AbsenceService(repo), new RecordingErrorSink(), yearProvider);
+
+        await vm.ActivateAsync();
+        Assert.Equal("2025/2026", vm.SchoolYear);
+
+        yearProvider.ActiveYear = "2026/2027";
+        await vm.ActivateAsync();
+        Assert.Equal("2026/2027", vm.SchoolYear);
+    }
+
+    [Fact]
+    public async Task CorrespondenceViewModelReactivationUpdatesYearFromProvider()
+    {
+        var yearProvider = new FakeYearProvider { ActiveYear = "2025/2026" };
+        var repo = new FakeCorrespondenceRepository();
+        CorrespondenceViewModel vm = new(CorrespondenceService(repo), new RecordingErrorSink(), yearProvider);
+
+        await vm.ActivateAsync();
+        Assert.Equal("2025/2026", vm.SchoolYear);
+
+        yearProvider.ActiveYear = "2026/2027";
+        await vm.ActivateAsync();
+        Assert.Equal("2026/2027", vm.SchoolYear);
     }
 }

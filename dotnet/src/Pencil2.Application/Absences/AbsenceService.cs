@@ -1,6 +1,7 @@
 using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
 using Pencil2.Domain.Absences;
+using Pencil2.Domain.Calendar;
 using Pencil2.Domain.Common;
 
 namespace Pencil2.Application.Absences;
@@ -45,6 +46,7 @@ public sealed class AbsenceService
     private readonly TimeProvider _timeProvider;
     private readonly IHolidayProvider _holidays;
     private readonly IAcademicWriteGuard _guard;
+    private readonly IAbsenceCorrectionStore? _correctionStore;
 
     public AbsenceService(
         IAbsenceRepository repo,
@@ -53,7 +55,8 @@ public sealed class AbsenceService
         IActorProvider actor,
         TimeProvider? timeProvider = null,
         IHolidayProvider? holidays = null,
-        IAcademicWriteGuard? guard = null)
+        IAcademicWriteGuard? guard = null,
+        IAbsenceCorrectionStore? correctionStore = null)
     {
         ArgumentNullException.ThrowIfNull(repo);
         ArgumentNullException.ThrowIfNull(students);
@@ -65,7 +68,76 @@ public sealed class AbsenceService
         _actor = actor;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _holidays = holidays ?? new ConfiguredHolidayProvider();
-        _guard = guard ?? new AcademicWriteGuard(actor, () => new PermissiveAbsenceCalendarSnapshot());
+        _guard = guard ?? new AcademicWriteGuard(actor, () => new PermissiveAbsenceCalendarSnapshot(), _timeProvider);
+        _correctionStore = correctionStore;
+    }
+
+    public async Task<AbsenceCorrectionSnapshot?> GetHistoricalCorrectionSnapshotAsync(
+        long studentId, string schoolYear, DateOnly date, CancellationToken ct = default)
+    {
+        string year = RequireCorrectionContext(schoolYear, date, null);
+        ActorContext actor = _actor.Current;
+        string cycle = AccessPolicy.RequireCycle(actor);
+        if (_correctionStore is null)
+        {
+            throw new InvalidOperationException("Absence correction storage is not configured.");
+        }
+        AbsenceStudentOwner? owner = await _students.FindByIdAsync(studentId, year, cycle, ct).ConfigureAwait(false);
+        if (owner is null || owner.ForeignCycle)
+        {
+            return null;
+        }
+        return await _correctionStore.ReadSnapshotAsync(studentId, year, cycle, absenceDate: date, ct).ConfigureAwait(false);
+    }
+
+    public async Task CorrectHistoricalDayAsync(AbsenceCorrectionRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        AbsenceCorrection.Validate(request);
+        string year = RequireCorrectionContext(request.SchoolYear, request.AbsenceDate, request);
+        ConfirmedCorrection confirmation = ConfirmedCorrection.Current
+            ?? throw new InvalidOperationException("A historical absence correction requires a confirmed operation.");
+        if (!confirmation.Matches(AbsenceCorrection.For(request)) || confirmation.Reason != request.Reason.Trim())
+        {
+            throw new InvalidOperationException("The absence correction does not match its confirmation.");
+        }
+        if (_correctionStore is null)
+        {
+            throw new InvalidOperationException("Absence correction storage is not configured.");
+        }
+        _guard.Require(new AcademicWriteIntent(Capability.AbsencesWrite, year,
+            Section: request.Section, Date: request.AbsenceDate, StudentId: request.StudentId,
+            Operation: AbsenceCorrection.Operation));
+        AbsenceStudentOwner? owner = await _students.FindByIdAsync(
+            request.StudentId, year, request.CycleCode, ct).ConfigureAwait(false);
+        if (owner is null || owner.ForeignCycle || owner.Code != request.StudentCode)
+        {
+            throw new BusinessRuleException("تغير التلميذ أو السلك الدراسي؛ أعد تحميل البيانات.",
+                AcademicWriteGuardErrorCodes.NonCurrentYear);
+        }
+        if (request.AbsenceDate > DateOnly.FromDateTime(_timeProvider.GetLocalNow().DateTime))
+        {
+            throw new AbsenceValidationException("لا يمكن تصحيح الغياب لتاريخ مستقبلي", "FUTURE_DATE");
+        }
+        await _correctionStore.CorrectAsync(request, ct).ConfigureAwait(false);
+    }
+
+    private string RequireCorrectionContext(
+        string schoolYear, DateOnly date, AbsenceCorrectionRequest? request)
+    {
+        string year = RequireSchoolYear(schoolYear);
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Capability.AbsencesWrite);
+        AccessPolicy.Require(actor, Capability.YearReopen);
+        if (_actor is not ICorrectionSession session || session.CorrectionStamp.SelectedYear != year
+            || SchoolYearCalendar.FromDate(date) != year
+            || string.CompareOrdinal(year, SchoolYearCalendar.FromTimeProvider(_timeProvider)) >= 0
+            || request is not null && (request.CycleCode != actor.CycleCode || request.SchoolYear != year))
+        {
+            throw new BusinessRuleException("وجهة التصحيح لا تطابق جلسة العمل أو السنة الدراسية.",
+                AcademicWriteGuardErrorCodes.NonCurrentYear);
+        }
+        return year;
     }
 
     public async Task<MonthlyAbsenceImportResult> ImportMonthlyAsync(

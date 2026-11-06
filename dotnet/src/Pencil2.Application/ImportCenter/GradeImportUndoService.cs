@@ -61,7 +61,7 @@ public sealed class GradeImportUndoService : IGradeImportUndo
         _actor = actor;
         _unitOfWork = unitOfWork;
         _clock = clock ?? TimeProvider.System;
-        _guard = guard ?? new AcademicWriteGuard(actor, () => new PermissiveUndoCalendarSnapshot());
+        _guard = guard ?? new AcademicWriteGuard(actor, () => new PermissiveUndoCalendarSnapshot(), _clock);
     }
 
     /// <summary>

@@ -27,6 +27,11 @@ public sealed class FetSubjectMappingServiceTests
             string.Equals(schoolYear, ClosedYear, StringComparison.OrdinalIgnoreCase);
     }
 
+    private sealed class TestClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2025, 11, 5, 0, 0, 0, TimeSpan.Zero);
+    }
+
     private sealed class FakeSubjectAliasStore : ISubjectAliasStore
     {
         public List<SubjectAlias> Aliases { get; } = [];
@@ -82,6 +87,8 @@ public sealed class FetSubjectMappingServiceTests
     {
         public string? Json { get; set; }
         public int GetCalls { get; private set; }
+        public int Revision { get; set; } = 1;
+        public string GenerationId { get; set; } = Guid.NewGuid().ToString();
 
         public Task<TimetableDataRow?> GetAsync(string schoolYear, string cycleCode, CancellationToken ct = default)
         {
@@ -90,19 +97,41 @@ public sealed class FetSubjectMappingServiceTests
             {
                 SchoolYear = schoolYear,
                 CycleCode = cycleCode,
-                DataJson = Json
+                DataJson = Json,
+                Revision = Revision,
+                GenerationId = GenerationId,
             });
         }
 
-        public Task UpsertAsync(string schoolYear, string cycleCode, string json, CancellationToken ct = default)
+        public Task<IReadOnlyList<TimetableDataRow>> ListByYearAsync(string schoolYear, CancellationToken ct = default)
         {
+            var list = Json is null
+                ? (IReadOnlyList<TimetableDataRow>)[]
+                : [new TimetableDataRow { SchoolYear = schoolYear, CycleCode = DefaultCycle, DataJson = Json, Revision = Revision, GenerationId = GenerationId }];
+            return Task.FromResult(list);
+        }
+
+        public Task UpsertAsync(
+            string schoolYear,
+            string cycleCode,
+            string json,
+            int? expectedRevision = null,
+            string? expectedGenerationId = null,
+            string? policyJson = null,
+            CancellationToken ct = default)
+        {
+            Revision++;
             Json = json;
             return Task.CompletedTask;
         }
 
+        public Task UpsertAsync(string schoolYear, string cycleCode, string json, CancellationToken ct = default) =>
+            UpsertAsync(schoolYear, cycleCode, json, null, null, null, ct);
+
         public Task DeleteAsync(string schoolYear, string cycleCode, CancellationToken ct = default)
         {
             Json = null;
+            GenerationId = Guid.NewGuid().ToString();
             return Task.CompletedTask;
         }
     }
@@ -172,7 +201,7 @@ public sealed class FetSubjectMappingServiceTests
             actor,
             unitOfWork,
             auditSink,
-            guard ?? new AcademicWriteGuard(actor, () => new ClosedCalendarSnapshot()));
+            guard ?? new AcademicWriteGuard(actor, () => new ClosedCalendarSnapshot(), new TestClock()));
     }
 
     private static string BuildSampleV3TimetableJson()

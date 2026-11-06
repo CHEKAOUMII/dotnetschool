@@ -7,6 +7,7 @@ using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
 using Pencil2.Application.Students;
 using Pencil2.App.Services;
+using Pencil2.Application.Auth;
 using Pencil2.Domain.Students;
 using Xunit;
 
@@ -15,6 +16,27 @@ namespace Pencil2.App.Tests.Grades;
 /// <summary>M14: a sheet is saved as one atomic batch with audit attribution.</summary>
 public sealed class GradesSheetsViewModelTests
 {
+    [Fact]
+    public async Task ActivationLoadsSessionScopeAndNotifiesItsBoundFilter()
+    {
+        var context = new SessionContext();
+        context.SignIn(new SessionUser(1, "admin", null, "admin"));
+        var session = new AppSession(context, _ => Task.FromResult<IReadOnlyList<string>>([]));
+        await session.InitializeAfterLoginAsync();
+        await session.SetActiveSchoolYearAsync("2026/2027");
+        using var vm = new GradesSheetsViewModel(
+            new GradeService(new RecordingGradeStore(), TestActorProvider.Admin()), new RecordingErrorSink(),
+            schoolYears: session, cycles: session);
+        List<string?> changed = [];
+        vm.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+
+        await vm.ActivateAsync();
+
+        Assert.Equal("2026/2027", vm.Filter.SchoolYear);
+        Assert.Equal(CycleCodes.Collegial, vm.Filter.CycleCode);
+        Assert.Contains(nameof(vm.Filter), changed);
+    }
+
     private sealed class RecordingGradeStore : IGradeStore
     {
         public List<(IReadOnlyList<GradeRecord> Records, string? Actor)> Batches { get; } = new();
@@ -121,7 +143,7 @@ public sealed class GradesSheetsViewModelTests
         IMessageService? messages = null)
     {
         var viewModel = new GradesSheetsViewModel(
-            new GradeService(store, TestActorProvider.Admin()),
+            new GradeService(store, TestActorProvider.Admin(), clock: new AcademicYear2025Clock()),
             errors ?? new RecordingErrorSink(),
             null,
             students,

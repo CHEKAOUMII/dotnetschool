@@ -610,4 +610,162 @@
       </Setter.Value>
     </Setter>
   </Style>
+
+  <!-- ===== DateRangePicker: unified From/To inline inputs + days badge + calendar range popup ===== -->
+  <Style TargetType="{x:Type ctl:DateRangePicker}">
+    <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
+    <Setter Property="MinHeight" Value="{DynamicResource Pencil.ControlHeight}" />
+    <Setter Property="IsTabStop" Value="False" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type ctl:DateRangePicker}">
+          <Grid SnapsToDevicePixels="True">
+            <Border x:Name="Halo" Margin="-2" BorderThickness="2" BorderBrush="Transparent"
+                    CornerRadius="8" IsHitTestVisible="False" />
+            <Border x:Name="Root" Background="{DynamicResource Pencil.Surface}"
+                    BorderBrush="{DynamicResource Pencil.BorderStrong}" BorderThickness="1"
+                    CornerRadius="{DynamicResource Pencil.RadiusSm}">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <UniformGrid Grid.Column="0" Rows="1">
+                  <DockPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="FromPrefix" DockPanel.Dock="Left"
+                               Text="{x:Static ui:UiText.DateRangeFrom}"
+                               Style="{DynamicResource Ui.Text.Caption}"
+                               VerticalAlignment="Center" Margin="8,0,4,0" />
+                    <TextBox x:Name="PART_FromInput"
+                             Style="{StaticResource Ui.SearchBox.InnerInput}"
+                             Text="{Binding FromDate, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             FlowDirection="LeftToRight"
+                             VerticalAlignment="Center"
+                             ToolTip="YYYY-MM-DD"
+                             AutomationProperties.Name="{x:Static ui:UiText.DateRangeStartName}" />
+                  </DockPanel>
+
+                  <DockPanel x:Name="RangeToSegment" VerticalAlignment="Center">
+                    <Border DockPanel.Dock="Left" Width="1" Height="16"
+                            Background="{DynamicResource Pencil.Border}"
+                            VerticalAlignment="Center" Margin="4,0" />
+                    <TextBlock DockPanel.Dock="Left"
+                               Text="{x:Static ui:UiText.DateRangeTo}"
+                               Style="{DynamicResource Ui.Text.Caption}"
+                               VerticalAlignment="Center" Margin="4,0,4,0" />
+                    <TextBox x:Name="PART_ToInput"
+                             Style="{StaticResource Ui.SearchBox.InnerInput}"
+                             Text="{Binding ToDate, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             FlowDirection="LeftToRight"
+                             VerticalAlignment="Center"
+                             ToolTip="YYYY-MM-DD"
+                             AutomationProperties.Name="{x:Static ui:UiText.DateRangeEndName}" />
+                  </DockPanel>
+                </UniformGrid>
+
+                <Border x:Name="BadgeChip" Grid.Column="1"
+                        Style="{DynamicResource Ui.Chip.Primary}"
+                        Margin="4,0" VerticalAlignment="Center">
+                  <TextBlock Text="{TemplateBinding BadgeText}"
+                             Style="{DynamicResource Ui.Chip.Text}"
+                             AutomationProperties.LiveSetting="Polite" />
+                </Border>
+
+                <ToggleButton x:Name="PART_CalendarButton" Grid.Column="2"
+                              Style="{DynamicResource Ui.ToggleButton.Bare}"
+                              Width="32"
+                              IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                              ToolTip="{x:Static ui:UiText.DateRangeOpenCalendar}"
+                              AutomationProperties.Name="{x:Static ui:UiText.DateRangeOpenCalendar}">
+                  <TextBlock Text="{x:Static ui:Icons.Calendar}"
+                             Style="{DynamicResource Ui.Icon}"
+                             Foreground="{DynamicResource Pencil.Primary}"
+                             HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </ToggleButton>
+              </Grid>
+            </Border>
+
+            <Popup x:Name="PART_Popup" Placement="Bottom"
+                   PlacementTarget="{Binding ElementName=Root}"
+                   IsOpen="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                   StaysOpen="False" AllowsTransparency="True"
+                   PopupAnimation="Slide">
+              <Border Margin="0,4,0,0" Padding="12"
+                      Background="{DynamicResource Pencil.Surface}"
+                      BorderBrush="{DynamicResource Pencil.BorderStrong}" BorderThickness="1"
+                      CornerRadius="{DynamicResource Pencil.RadiusMd}"
+                      SnapsToDevicePixels="True">
+                <StackPanel>
+                  <TextBlock Text="{TemplateBinding StatusText}"
+                             Style="{DynamicResource Ui.Text.Caption}"
+                             Foreground="{DynamicResource Pencil.Primary}"
+                             FontWeight="SemiBold"
+                             Margin="0,0,0,8" />
+                  <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                    <Button x:Name="PART_TodayButton"
+                            Style="{DynamicResource Ui.Button.Toolbar}"
+                            Content="{x:Static ui:UiText.DateRangePresetToday}"
+                            Margin="0,0,4,0" />
+                    <Button x:Name="PART_TwoDaysButton"
+                            Style="{DynamicResource Ui.Button.Toolbar}"
+                            Content="{x:Static ui:UiText.DateRangePresetTwoDays}"
+                            Margin="0,0,4,0" />
+                    <Button x:Name="PART_ThreeDaysButton"
+                            Style="{DynamicResource Ui.Button.Toolbar}"
+                            Content="{x:Static ui:UiText.DateRangePresetThreeDays}"
+                            Margin="0,0,4,0" />
+                    <Button x:Name="PART_WeekButton"
+                            Style="{DynamicResource Ui.Button.Toolbar}"
+                            Content="{x:Static ui:UiText.DateRangePresetWeek}" />
+                  </StackPanel>
+                  <Calendar x:Name="PART_Calendar"
+                            SelectionMode="SingleRange"
+                            HorizontalAlignment="Center" />
+                </StackPanel>
+              </Border>
+            </Popup>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="BadgeText" Value="{x:Null}">
+              <Setter TargetName="BadgeChip" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="BadgeText" Value="">
+              <Setter TargetName="BadgeChip" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="IsRangeEnabled" Value="False">
+              <Setter TargetName="FromPrefix" Property="Visibility" Value="Collapsed" />
+              <Setter TargetName="RangeToSegment" Property="Visibility" Value="Collapsed" />
+              <Setter TargetName="PART_TwoDaysButton" Property="Visibility" Value="Collapsed" />
+              <Setter TargetName="PART_ThreeDaysButton" Property="Visibility" Value="Collapsed" />
+              <Setter TargetName="PART_WeekButton" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+              <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+              <Setter TargetName="Halo" Property="BorderBrush" Value="{DynamicResource Pencil.FocusRing}" />
+            </Trigger>
+            <Trigger Property="IsDropDownOpen" Value="True">
+              <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+              <Setter TargetName="Halo" Property="BorderBrush" Value="{DynamicResource Pencil.FocusRing}" />
+            </Trigger>
+            <Trigger Property="ctl:FormField.HasError" Value="True">
+              <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Pencil.Danger}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.45" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="Ui.Timetable.EmptyCell" TargetType="Border">
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Border}" />
+    <Setter Property="BorderThickness" Value="0.5" />
+    <Setter Property="Background" Value="{DynamicResource Pencil.Background}" />
+    <Setter Property="Opacity" Value="0.35" />
+    <Setter Property="Margin" Value="4" />
+    <Setter Property="CornerRadius" Value="{DynamicResource Pencil.RadiusSm}" />
+  </Style>
 </ResourceDictionary>

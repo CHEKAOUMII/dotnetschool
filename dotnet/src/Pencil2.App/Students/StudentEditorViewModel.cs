@@ -4,7 +4,11 @@
 
 using System.Windows.Input;
 using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Navigation;
+using Pencil2.App.Services;
+using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
+using Pencil2.Domain.Calendar;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Students;
 
@@ -13,29 +17,59 @@ namespace Pencil2.App.Students;
 /// <summary>Value/label pair for fixed-vocabulary editor dropdowns.</summary>
 public sealed record FormChoice(string Value, string Label);
 
-public sealed class StudentEditorViewModel : PageViewModel
+public sealed class StudentEditorViewModel : PageViewModel, IPageActivation
 {
     private readonly StudentQueryService _queries;
     private readonly StudentCommandService _commands;
     private readonly IUserPrompts _prompts;
+    private readonly ISchoolYearProvider? _schoolYears;
+    private readonly IActorProvider? _actors;
+    private readonly IMessageService? _messages;
+    private readonly TimeProvider _clock;
+    private readonly CorrectionExecution? _corrections;
     private long? _editingId;
     private DateTime? _loadedUpdatedAt;
     private string? _conflictMessage;
 
     public StudentEditorViewModel(
         StudentQueryService queries, StudentCommandService commands, IUserPrompts prompts,
-        ICommandErrorSink errors)
+        ICommandErrorSink errors, ISchoolYearProvider? schoolYears = null,
+        IActorProvider? actors = null, IMessageService? messages = null, TimeProvider? clock = null,
+        CorrectionExecution? corrections = null)
         : base(errors)
     {
         _queries = queries;
         _commands = commands;
         _prompts = prompts;
+        _schoolYears = schoolYears;
+        _actors = actors;
+        _messages = messages;
+        _clock = clock ?? TimeProvider.System;
+        _corrections = corrections;
         SaveCommand = GuardedCommand(ct => SaveAsync(ct));
-        NewCommand = GuardedCommand(_ => { BeginNew(SchoolYear); return Task.CompletedTask; });
+        CorrectCommand = GuardedCommand(ct => CorrectAsync(ct));
+        NewCommand = GuardedCommand(async ct =>
+        {
+            string year = _schoolYears != null ? (await _schoolYears.GetActiveAsync(ct).ConfigureAwait(true) ?? SchoolYear) : SchoolYear;
+            BeginNew(year);
+        });
         ReloadCommand = GuardedCommand(ct => _editingId.HasValue ? BeginEditAsync(_editingId.Value, ct) : Task.CompletedTask, () => !IsBusy && _editingId.HasValue);
     }
 
+    public async Task ActivateAsync(CancellationToken ct = default)
+    {
+        if (IsNew && string.IsNullOrWhiteSpace(SchoolYear) && _schoolYears != null)
+        {
+            string? year = await _schoolYears.GetActiveAsync(ct).ConfigureAwait(true);
+            if (!string.IsNullOrWhiteSpace(year))
+            {
+                BeginNew(year);
+            }
+        }
+    }
+
     public ICommand SaveCommand { get; }
+    public ICommand CorrectCommand { get; }
     public ICommand NewCommand { get; }
     public ICommand ReloadCommand { get; }
 
@@ -54,6 +88,30 @@ public sealed class StudentEditorViewModel : PageViewModel
     public bool HasConflict => !string.IsNullOrEmpty(_conflictMessage);
 
     public bool IsNew => _editingId is null;
+
+    public bool CanCorrect
+    {
+        get
+        {
+            if (_editingId is null || _actors is null || _messages is null || _schoolYears is null || _corrections is null)
+            {
+                return false;
+            }
+
+            try
+            {
+                string year = SchoolYearCalendar.ValidateSchoolYear(SchoolYear);
+                ActorContext actor = _actors.Current;
+                return string.CompareOrdinal(year, SchoolYearCalendar.FromTimeProvider(_clock)) < 0
+                    && AccessPolicy.IsAllowed(actor, Capability.YearReopen)
+                    && AccessPolicy.IsAllowed(actor, Capability.StudentsWrite);
+            }
+            catch (Exception ex) when (ex is AuthorizationException or ArgumentException)
+            {
+                return false;
+            }
+        }
+    }
 
     /// <summary>Gender dropdown: blank + M/F (labels via the gender.js port).</summary>
     public IReadOnlyList<FormChoice> GenderChoices { get; } =
@@ -168,6 +226,7 @@ public sealed class StudentEditorViewModel : PageViewModel
     public void BeginNew(string schoolYear)
     {
         _editingId = null;
+        OnPropertyChanged(nameof(CanCorrect));
         _loadedUpdatedAt = null;
         ConflictMessage = null;
         SchoolYear = schoolYear;
@@ -212,6 +271,8 @@ public sealed class StudentEditorViewModel : PageViewModel
             SchoolName = student.SchoolName;
             Status = student.Status;
             RegistrationType = student.RegistrationType;
+            SchoolYear = student.SchoolYear;
+            OnPropertyChanged(nameof(CanCorrect));
             Title = "تعديل تلميذ";
             ValidationError = null;
             MarkClean();
@@ -242,20 +303,12 @@ public sealed class StudentEditorViewModel : PageViewModel
             }
             else
             {
-                var fields = new Dictionary<string, object?>
-                {
-                    ["code"] = Code.Trim(), ["full_name"] = FullName.Trim(),
-                    ["family_name"] = BlankToNull(FamilyName), ["birth_date"] = BirthDate,
-                    ["birth_place"] = BlankToNull(BirthPlace), ["gender"] = BlankToNull(Gender),
-                    ["section"] = BlankToNull(Section), ["level"] = BlankToNull(Level),
-                    ["school_name"] = BlankToNull(SchoolName), ["school_year"] = SchoolYear.Trim(),
-                    ["status"] = BlankToNull(Status),
-                    ["registration_type"] = BlankToNull(RegistrationType),
-                };
+                var fields = EditFields();
                 var (success, error, _) = await _commands.UpdateAsync(_editingId.Value, fields, _loadedUpdatedAt, ct);
                 if (!success) { _prompts.Toast(error ?? "تعذر الحفظ", isError: true); return; }
                 _prompts.Toast("تم حفظ التعديلات");
             }
+
             ConflictMessage = null;
             MarkClean();
         }
@@ -266,6 +319,110 @@ public sealed class StudentEditorViewModel : PageViewModel
         }
         catch (Exception ex) { ReportError(ex); }
     }
+
+    private async Task CorrectAsync(CancellationToken ct)
+    {
+        if (!CanCorrect || !Validate() || _editingId is not long id
+            || _actors is null || _messages is null || _schoolYears is null)
+        {
+            return;
+        }
+
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        void Invalidate(string _) => cancellation.Cancel();
+        _schoolYears.ActiveYearChanged += Invalidate;
+        try
+        {
+            await ConfirmAndCorrectAsync(id, cancellation.Token);
+        }
+        finally
+        {
+            _schoolYears.ActiveYearChanged -= Invalidate;
+        }
+    }
+
+    private async Task ConfirmAndCorrectAsync(long id, CancellationToken ct)
+    {
+        IActorProvider actors = _actors!;
+        ISchoolYearProvider schoolYears = _schoolYears!;
+        ActorContext actor = actors.Current;
+        string year = SchoolYear.Trim();
+        if (await schoolYears.GetActiveAsync(ct) != year)
+        {
+            _prompts.Toast("تغيرت وجهة العمل؛ أعد تأكيد التصحيح.", isError: true);
+            return;
+        }
+
+        var fields = EditFields();
+        DateTime? expectedUpdatedAt = _loadedUpdatedAt;
+        var request = new StudentCorrectionRequest(id, year, fields, expectedUpdatedAt, string.Empty);
+        using PendingCorrection pending = _corrections!.Prepare(StudentCommandService.CorrectionFor(request, actor.CycleCode));
+        ConfirmResult confirmation = await _messages!.ConfirmAsync(new ConfirmRequest(
+            "تصحيح بيانات تاريخية",
+            $"تصحيح سجل التلميذ «{Code}» للسنة {year}، السلك {actor.CycleCode}، القسم {Section}.",
+            ConfirmType.Warning,
+            Detail: "قد يؤثر التصحيح في النتائج والوثائق. سيعدل هذا السجل السنوي فقط، ولن يغير سجلات السنوات الأخرى.",
+            ConfirmText: "تأكيد التصحيح",
+            RequireInput: true,
+            InputPlaceholder: "سبب التصحيح مطلوب"), ct);
+        if (!confirmation.Confirmed || ct.IsCancellationRequested)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(confirmation.Input))
+        {
+            _prompts.Toast("سبب التصحيح مطلوب", isError: true);
+            return;
+        }
+
+        ActorContext current = actors.Current;
+        if (current.UserId != actor.UserId || current.CycleCode != actor.CycleCode
+            || _editingId != id || SchoolYear.Trim() != year
+            || await schoolYears.GetActiveAsync(ct) != year)
+        {
+            _prompts.Toast("تغيرت وجهة العمل؛ أعد تأكيد التصحيح.", isError: true);
+            return;
+        }
+
+        using IDisposable busy = BeginBusy();
+        try
+        {
+            using ConfirmedCorrection confirmed = pending.Confirm(confirmation.Input);
+            request = request with { Reason = confirmation.Input.Trim() };
+            var (success, error, updated) = await confirmed.ExecuteAsync(
+                token => _commands.CorrectHistoricalStudentAsync(request, token), ct);
+            if (!success || updated != 1)
+            {
+                _prompts.Toast(error ?? "تعذر التصحيح", isError: true);
+                return;
+            }
+
+            ConflictMessage = null;
+            var currentRequest = request with { Fields = EditFields(), ExpectedUpdatedAt = _loadedUpdatedAt };
+            if (_editingId == id && StudentCommandService.CorrectionFor(currentRequest, actor.CycleCode) == confirmed.Operation)
+            {
+                MarkClean();
+            }
+            _prompts.Toast("تم تصحيح سجل التلميذ");
+        }
+        catch (BusinessRuleException ex) when (ex.Code == "CONCURRENT_CHANGE")
+        {
+            ConflictMessage = "تم تعديل بيانات التلميذ في جلسة أخرى؛ يرجى إعادة التحميل.";
+            _prompts.Toast("تعذر الحفظ لوجود تعارض في البيانات", isError: true);
+        }
+        catch (Exception ex) { ReportError(ex); }
+    }
+
+    private Dictionary<string, object?> EditFields() => new()
+    {
+        ["code"] = Code.Trim(), ["full_name"] = FullName.Trim(),
+        ["family_name"] = BlankToNull(FamilyName), ["birth_date"] = BirthDate,
+        ["birth_place"] = BlankToNull(BirthPlace), ["gender"] = BlankToNull(Gender),
+        ["section"] = BlankToNull(Section), ["level"] = BlankToNull(Level),
+        ["school_name"] = BlankToNull(SchoolName), ["school_year"] = SchoolYear.Trim(),
+        ["status"] = BlankToNull(Status), ["registration_type"] = BlankToNull(RegistrationType),
+    };
 
     private static string? BlankToNull(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();

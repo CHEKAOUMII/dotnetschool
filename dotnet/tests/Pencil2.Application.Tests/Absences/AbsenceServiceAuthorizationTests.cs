@@ -1,5 +1,6 @@
 using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
+using Pencil2.Application.Calendar;
 using Pencil2.Application.Data;
 using Pencil2.Application.Tests.Auth;
 using Pencil2.Domain.Absences;
@@ -10,8 +11,16 @@ namespace Pencil2.Application.Tests.Absences;
 /// <summary>Task 11: absence/correspondence writes are viewer-forbidden and actor-scoped.</summary>
 public sealed class AbsenceServiceAuthorizationTests
 {
-    private const string Year = "2025-2026";
+    private const string Year = "2025/2026";
     private const string ActorCycle = "Q";
+
+    private static readonly TimeProvider Clock = new FixedClock();
+
+    private sealed class FixedClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2025, 10, 7, 12, 0, 0, TimeSpan.Zero);
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
 
     private static readonly ActorContext Admin =
         new(1, ActorCycle, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin });
@@ -119,7 +128,7 @@ public sealed class AbsenceServiceAuthorizationTests
         };
         AbsenceService service = new(
             repo, resolver, new StubUnitOfWork(),
-            new StubActorProvider(Admin));
+            new StubActorProvider(Admin), timeProvider: Clock);
         Absence row = Row();
         row.CycleCode = "C";
         row.StudentId = 999;
@@ -144,7 +153,7 @@ public sealed class AbsenceServiceAuthorizationTests
         };
         AbsenceService service = new(
             repo, resolver, new StubUnitOfWork(),
-            new StubActorProvider(Admin));
+            new StubActorProvider(Admin), timeProvider: Clock);
         Absence row = Row();
         row.CycleCode = "C";
 
@@ -165,7 +174,8 @@ public sealed class AbsenceServiceAuthorizationTests
             Owner = new AbsenceStudentOwner(12, "ST-1", ActorCycle, ForeignCycle: false),
         };
         CorrespondenceService service = new(
-            repo, resolver, new StubUnitOfWork(), new StubActorProvider(Admin));
+            repo, resolver, new StubUnitOfWork(), new StubActorProvider(Admin),
+            guard: new AcademicWriteGuard(new StubActorProvider(Admin), PermissiveSchoolYearCalendarSnapshot.Instance, Clock));
 
         long id = await service.SaveAsync(new CorrespondenceLetter
         {
@@ -188,14 +198,15 @@ public sealed class AbsenceServiceAuthorizationTests
         new(repo, new StubResolver
         {
             Owner = new AbsenceStudentOwner(1, "ST-1", actor.CycleCode, ForeignCycle: false),
-        }, new StubUnitOfWork(), new StubActorProvider(actor));
+        }, new StubUnitOfWork(), new StubActorProvider(actor), timeProvider: Clock);
 
     private static CorrespondenceService CreateCorrespondenceService(
         ActorContext actor, ICorrespondenceRepository repo) =>
         new(repo, new StubResolver
         {
             Owner = new AbsenceStudentOwner(1, "ST-1", actor.CycleCode, ForeignCycle: false),
-        }, new StubUnitOfWork(), new StubActorProvider(actor));
+        }, new StubUnitOfWork(), new StubActorProvider(actor),
+        guard: new AcademicWriteGuard(new StubActorProvider(actor), PermissiveSchoolYearCalendarSnapshot.Instance, Clock));
 
     private static async Task AssertForbidden(Func<Task> action)
     {

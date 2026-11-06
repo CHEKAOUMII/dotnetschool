@@ -69,6 +69,7 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
 
     private bool _isActivated;
     private string _schoolYear = string.Empty;
+    private string? _loadedSchoolYear;
     private string? _errorMessage;
     private string? _seedNotice;
     private CompensationStats? _stats;
@@ -588,6 +589,7 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
         }
 
         Rows = rows;
+        _loadedSchoolYear = filter.SchoolYear;
         Total = result.Total;
         TotalPages = Math.Max(1, (int)Math.Ceiling((double)Total / PageSize));
         if (Page > TotalPages)
@@ -681,7 +683,7 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
         try
         {
             await _printer.PrintAsync(
-                new CompensationPrintRequest(rows, filterLabel, SchoolYear,
+                new CompensationPrintRequest(rows, filterLabel, _loadedSchoolYear ?? SchoolYear,
                     _clock.GetLocalNow().DateTime),
                 ct).ConfigureAwait(true);
         }

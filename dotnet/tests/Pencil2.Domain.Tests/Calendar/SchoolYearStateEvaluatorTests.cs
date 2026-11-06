@@ -11,7 +11,7 @@ public sealed class SchoolYearStateEvaluatorTests
     [Fact]
     public void SchoolYearIsPreparingOnDayBeforeStartDate()
     {
-        var targetDate = new DateOnly(2026, 8, 31);
+        var targetDate = new DateOnly(2026, 7, 31);
         SchoolYearState state = SchoolYearStateEvaluator.EvaluateState(Calendar2026, targetDate);
         Assert.Equal(SchoolYearState.Preparing, state);
     }
@@ -19,7 +19,7 @@ public sealed class SchoolYearStateEvaluatorTests
     [Fact]
     public void SchoolYearIsActiveOnStartDate()
     {
-        var targetDate = new DateOnly(2026, 9, 1);
+        var targetDate = new DateOnly(2026, 8, 1);
         SchoolYearState state = SchoolYearStateEvaluator.EvaluateState(Calendar2026, targetDate);
         Assert.Equal(SchoolYearState.Active, state);
     }
@@ -102,10 +102,25 @@ public sealed class SchoolYearStateEvaluatorTests
     public void YearWithNoRowUsesDefaultsDerivedFromName()
     {
         SchoolYearCalendar generated = SchoolYearCalendar.CreateDefault("2028/2029");
-        Assert.Equal(new DateOnly(2028, 9, 1), generated.StartDate);
+        Assert.Equal(new DateOnly(2028, 8, 1), generated.StartDate);
         Assert.Equal(new DateOnly(2029, 7, 31), generated.EndDate);
         Assert.Null(generated.ClosedAt);
         Assert.Null(generated.ReopenUntil);
+    }
+
+    [Theory]
+    [InlineData(2026, 7, 31, "2025/2026")]
+    [InlineData(2026, 8, 1, "2026/2027")]
+    [InlineData(2026, 8, 31, "2026/2027")]
+    [InlineData(2026, 9, 1, "2026/2027")]
+    [InlineData(2026, 12, 31, "2026/2027")]
+    [InlineData(2027, 1, 1, "2026/2027")]
+    [InlineData(2027, 7, 31, "2026/2027")]
+    [InlineData(2027, 8, 1, "2027/2028")]
+    public void FromDateComputesAugustThroughJulyYear(int year, int month, int day, string expectedYear)
+    {
+        DateOnly date = new(year, month, day);
+        Assert.Equal(expectedYear, SchoolYearCalendar.FromDate(date));
     }
 
     [Theory]
@@ -217,5 +232,30 @@ public sealed class SchoolYearStateEvaluatorTests
         Assert.True(SchoolYearStateEvaluator.IsWritable(SchoolYearState.Active));
         Assert.True(SchoolYearStateEvaluator.IsWritable(SchoolYearState.Reopened));
         Assert.False(SchoolYearStateEvaluator.IsWritable(SchoolYearState.Closed));
+    }
+
+    [Theory]
+    [InlineData("2026-08-01T00:30:00+14:00", "2026/2027")]
+    [InlineData("2026-07-31T23:30:00-12:00", "2025/2026")]
+    public void SchoolYearUsesTheSuppliedOffsetDateAtAugustBoundary(string timestamp, string expectedYear)
+    {
+        var localInstant = DateTimeOffset.Parse(timestamp, System.Globalization.CultureInfo.InvariantCulture);
+
+        Assert.Equal(expectedYear, SchoolYearCalendar.FromDateTime(localInstant));
+    }
+
+    [Fact]
+    public void CurrentSchoolYearUsesProviderTimeZoneAtAugustBoundary()
+    {
+        var zone = TimeZoneInfo.CreateCustomTimeZone("School +14", TimeSpan.FromHours(14), "School +14", "School +14");
+        var clock = new ZonedClock(new DateTimeOffset(2026, 7, 31, 12, 30, 0, TimeSpan.Zero), zone);
+
+        Assert.Equal("2026/2027", SchoolYearCalendar.FromTimeProvider(clock));
+    }
+
+    private sealed class ZonedClock(DateTimeOffset utcNow, TimeZoneInfo localTimeZone) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => utcNow;
+        public override TimeZoneInfo LocalTimeZone => localTimeZone;
     }
 }

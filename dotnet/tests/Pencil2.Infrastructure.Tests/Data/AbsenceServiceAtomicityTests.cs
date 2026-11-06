@@ -18,8 +18,15 @@ namespace Pencil2.Infrastructure.Tests.Data;
 /// </summary>
 public sealed class AbsenceServiceAtomicityTests
 {
-    private const string Year = "2025-2026";
+    private const string Year = "2025/2026";
     private const string CycleCode = "C";
+
+    private sealed class TestClock : TimeProvider
+    {
+        public static readonly TestClock Instance = new();
+        public override DateTimeOffset GetUtcNow() => new(2025, 10, 15, 12, 0, 0, TimeSpan.Zero);
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
 
     [Fact]
     public async Task SaveBulkFailureLeavesNoPartialRows()
@@ -170,7 +177,8 @@ public sealed class AbsenceServiceAtomicityTests
             new EfAbsenceStudentResolver(db.Factory, db.Scope),
             db.Unit,
             new StubActorProvider(new ActorContext(
-                1, "Q", new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin })));
+                1, "Q", new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin })),
+            TestClock.Instance);
 
         Absence row = NewAbsence("ST-Q", hours: 4);
         row.CycleCode = CycleCode;
@@ -219,7 +227,8 @@ public sealed class AbsenceServiceAtomicityTests
                 new EfAbsenceStudentResolver(db.Factory, db.Scope),
                 localUnit,
                 new StubActorProvider(new ActorContext(
-                    1, CycleCode, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin })));
+                    1, CycleCode, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin })),
+                TestClock.Instance);
             return await localService.RecordDailySaveAsync(Year, "S1", absenceDate, [dayRow], []);
         });
 
@@ -232,7 +241,8 @@ public sealed class AbsenceServiceAtomicityTests
                 new EfAbsenceStudentResolver(db.Factory, db.Scope),
                 localUnit,
                 new StubActorProvider(new ActorContext(
-                    1, CycleCode, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin })));
+                    1, CycleCode, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin })),
+                TestClock.Instance);
             return await localService.ImportMonthlyAsync(Year, [monthlyWrite]);
         });
 
@@ -254,7 +264,8 @@ public sealed class AbsenceServiceAtomicityTests
             new EfAbsenceStudentResolver(db.Factory, db.Scope),
             db.Unit,
             new StubActorProvider(new ActorContext(
-                1, CycleCode, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin })));
+                1, CycleCode, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin })),
+            TestClock.Instance);
 
     private static Absence NewAbsence(string code, double hours) => new()
     {

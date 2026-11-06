@@ -58,18 +58,21 @@ public sealed class StudentCardQuery : IStudentCardQuery
     private readonly IAbsenceRepository? _absences;
     private readonly IGradeStore? _grades;
     private readonly IStageRuleSetStore? _rules;
+    private readonly TimeProvider _clock;
 
     public StudentCardQuery(
         IActorProvider actor,
         IAbsenceRepository? absences = null,
         IGradeStore? grades = null,
-        IStageRuleSetStore? rules = null)
+        IStageRuleSetStore? rules = null,
+        TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
         _actor = actor;
         _absences = absences;
         _grades = grades;
         _rules = rules;
+        _clock = clock ?? TimeProvider.System;
     }
 
     [ReadOnlyOperation]
@@ -169,14 +172,15 @@ public sealed class StudentCardQuery : IStudentCardQuery
 
     private async Task<RuleSetPayload?> LoadRuleSetAsync(string year, string cycle, CancellationToken ct)
     {
-        if (_rules is null)
+        DateOnly? referenceDate = CalculationReferenceDate.ResolveDate(year, clock: _clock);
+        if (_rules is null || referenceDate is not { } date)
         {
             return null;
         }
 
         try
         {
-            return await _rules.GetActiveAsync(year, cycle, ct).ConfigureAwait(false);
+            return await _rules.GetForCalculationAsync(year, cycle, date, ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

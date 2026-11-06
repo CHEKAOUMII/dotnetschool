@@ -6,6 +6,8 @@
 using Pencil2.Application.Auth;
 using Pencil2.Application.Calendar;
 using Pencil2.Application.Data;
+using Pencil2.Domain.Calendar;
+using Pencil2.Domain.Common;
 using Pencil2.Domain.Teachers;
 
 namespace Pencil2.Application.Teachers;
@@ -82,11 +84,12 @@ public sealed class TeacherService
     private readonly TimeProvider _clock;
     private readonly IUnitOfWork? _unit;
     private readonly IAcademicWriteGuard _guard;
+    private readonly ITeacherCorrectionStore? _correctionStore;
 
     public TeacherService(
         ITeacherRepository repo, IActorProvider actor,
         TimeProvider? clock = null, IUnitOfWork? unit = null,
-        IAcademicWriteGuard? guard = null)
+        IAcademicWriteGuard? guard = null, ITeacherCorrectionStore? correctionStore = null)
     {
         ArgumentNullException.ThrowIfNull(repo);
         ArgumentNullException.ThrowIfNull(actor);
@@ -94,7 +97,8 @@ public sealed class TeacherService
         _actor = actor;
         _clock = clock ?? TimeProvider.System;
         _unit = unit;
-        _guard = guard ?? new AcademicWriteGuard(actor, () => PermissiveSchoolYearCalendarSnapshot.Instance);
+        _guard = guard ?? new AcademicWriteGuard(actor, () => PermissiveSchoolYearCalendarSnapshot.Instance, _clock);
+        _correctionStore = correctionStore;
     }
 
     public IReadOnlyList<TeacherListItem> List(string schoolYear, CancellationToken ct = default)
@@ -232,6 +236,107 @@ public sealed class TeacherService
 
     public Task<TeacherFailure?> DeleteAsync(int id, CancellationToken ct = default) =>
         ExecuteWriteAsync(token => Delete(id, token), ct);
+
+    public bool SupportsHistoricalCorrection => _correctionStore is not null && _unit is not null;
+
+    public async Task<TeacherCorrectionRequest> CaptureCorrectionAsync(
+        int id, TeacherUpsert fields, DateTime expectedUpdatedAt, CancellationToken ct = default)
+    {
+        TeacherUpsert normalized = NormalizeCorrectionFields(fields);
+        TeacherFailure? failure = Validate(normalized);
+        if (failure is not null)
+        {
+            throw new BusinessRuleException(failure.Message, failure.Code);
+        }
+
+        ActorContext actor = RequireCorrectionActor(normalized.SchoolYear);
+        TeacherCorrectionSnapshot snapshot = await RequireCorrectionSnapshotAsync(id, normalized.SchoolYear, expectedUpdatedAt, actor, ct)
+            .ConfigureAwait(false);
+        return new TeacherCorrectionRequest(id, normalized, expectedUpdatedAt,
+            TeacherCorrection.CycleScope(snapshot.Cycles), string.Empty);
+    }
+
+    public async Task<TeacherFailure?> CorrectHistoricalTeacherAsync(
+        TeacherCorrectionRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ConfirmedCorrection correction = ConfirmedCorrection.Current
+            ?? throw new InvalidOperationException("The teacher correction must run inside a confirmed operation.");
+        if (request.Fields != NormalizeCorrectionFields(request.Fields)
+            || !correction.Matches(TeacherCorrection.For(request, correction.Operation.CycleCode))
+            || request.Reason.Trim() != correction.Reason)
+        {
+            throw new InvalidOperationException("The teacher correction does not match the confirmed operation.");
+        }
+
+        TeacherFailure? failure = Validate(request.Fields);
+        if (failure is not null)
+        {
+            throw new BusinessRuleException(failure.Message, failure.Code);
+        }
+
+        ActorContext actor = RequireCorrectionActor(request.Fields.SchoolYear);
+        IUnitOfWork unit = _unit ?? throw new InvalidOperationException("Teacher correction requires a unit of work.");
+        ITeacherCorrectionStore store = _correctionStore
+            ?? throw new InvalidOperationException("Teacher correction persistence is not registered.");
+        await unit.ExecuteAsync(async token =>
+        {
+            TeacherCorrectionSnapshot snapshot = await RequireCorrectionSnapshotAsync(
+                request.TeacherId, request.Fields.SchoolYear, request.ExpectedUpdatedAt, actor, token).ConfigureAwait(false);
+            if (TeacherCorrection.CycleScope(snapshot.Cycles) != request.CycleScope)
+            {
+                throw new BusinessRuleException("تغير نطاق أسلاك الأستاذ؛ أعد تأكيد التصحيح.", "CONCURRENT_CHANGE");
+            }
+
+            _guard.Require(new AcademicWriteIntent(Capability.TeachersWrite, request.Fields.SchoolYear,
+                Operation: TeacherCorrection.Operation, TeacherId: request.TeacherId));
+            await store.UpdateAsync(request, token).ConfigureAwait(false);
+        }, ct).ConfigureAwait(false);
+        return null;
+    }
+
+    private ActorContext RequireCorrectionActor(string year)
+    {
+        string validatedYear = SchoolYearCalendar.ValidateSchoolYear(year);
+        if (string.CompareOrdinal(validatedYear, SchoolYearCalendar.FromTimeProvider(_clock)) >= 0)
+        {
+            throw new BusinessRuleException("التصحيح مخصص للسنوات السابقة فقط.", AcademicWriteGuardErrorCodes.NonCurrentYear);
+        }
+
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Capability.YearReopen);
+        AccessPolicy.Require(actor, Capability.TeachersWrite);
+        AccessPolicy.RequireCycle(actor);
+        return actor;
+    }
+
+    private async Task<TeacherCorrectionSnapshot> RequireCorrectionSnapshotAsync(
+        int id, string year, DateTime expectedUpdatedAt, ActorContext actor, CancellationToken ct)
+    {
+        ITeacherCorrectionStore store = _correctionStore
+            ?? throw new InvalidOperationException("Teacher correction persistence is not registered.");
+        TeacherCorrectionSnapshot? snapshot = await store.ReadAsync(id, ct).ConfigureAwait(false);
+        if (snapshot is null || snapshot.SchoolYear != year || !snapshot.Cycles.Contains(actor.CycleCode, StringComparer.Ordinal))
+        {
+            throw new BusinessRuleException("الأستاذ غير موجود في السنة والسلك المحددين.", AcademicWriteGuardErrorCodes.NonCurrentYear);
+        }
+
+        if (snapshot.UpdatedAt != expectedUpdatedAt)
+        {
+            throw new BusinessRuleException("تم تعديل بيانات الأستاذ في جلسة أخرى", "CONCURRENT_CHANGE");
+        }
+
+        foreach (string cycle in snapshot.Cycles)
+        {
+            CycleAccess.RequireActorCycle(actor, cycle);
+        }
+
+        return snapshot;
+    }
+
+    private static TeacherUpsert NormalizeCorrectionFields(TeacherUpsert fields) =>
+        new(fields.FullName.Trim(), fields.SchoolYear.Trim(), BlankToNull(fields.Ppr), BlankToNull(fields.Subject),
+            BlankToNull(fields.FunctionCode), BlankToNull(fields.Phone), BlankToNull(fields.Email));
 
     private async Task<TeacherFailure?> ExecuteWriteAsync(
         Func<CancellationToken, TeacherFailure?> write, CancellationToken ct)

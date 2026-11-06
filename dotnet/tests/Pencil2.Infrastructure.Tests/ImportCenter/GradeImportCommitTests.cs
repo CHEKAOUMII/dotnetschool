@@ -31,6 +31,13 @@ public sealed class GradeImportCommitTests
     private static readonly ActorContext Admin =
         new(1, CycleCodes.Collegial, new HashSet<string> { Roles.Admin });
 
+    private sealed class TestClock : TimeProvider
+    {
+        public static readonly TestClock Instance = new();
+        public override DateTimeOffset GetUtcNow() => new(2025, 10, 15, 12, 0, 0, TimeSpan.Zero);
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
+
     private sealed class StubActorProvider(ActorContext actor) : IActorProvider
     {
         public ActorContext Current { get; } = actor;
@@ -79,14 +86,14 @@ public sealed class GradeImportCommitTests
             Unit = new EfUnitOfWork(_scope);
             Grades = new EfGradeStore(_factory, _scope);
             ImportStore = new EfGradeImportStore(_factory, _scope);
-            Audit = new EfImportAuditSink(_factory, TimeProvider.System, _scope);
+            Audit = new EfImportAuditSink(_factory, TestClock.Instance, _scope);
             Committer = new GradesCommitter(
-                new GradeService(Grades, new StubActorProvider(Admin)),
+                new GradeService(Grades, new StubActorProvider(Admin), clock: TestClock.Instance),
                 ImportStore,
                 Unit,
-                TimeProvider.System);
+                TestClock.Instance);
             Undo = new GradeImportUndoService(
-                ImportStore, new StubActorProvider(Admin), Unit, TimeProvider.System);
+                ImportStore, new StubActorProvider(Admin), Unit, TestClock.Instance);
         }
 
         public EfUnitOfWork Unit { get; }
@@ -119,7 +126,8 @@ public sealed class GradeImportCommitTests
                 [Committer],
                 new StubActorProvider(Admin),
                 auditSink: auditSink,
-                unitOfWork: Unit);
+                unitOfWork: Unit,
+                clock: TestClock.Instance);
 
         public static ImportStageToken Stage(ImportPipeline pipeline, GradeDiff diff, params ImportRow[] rows) =>
             pipeline.RegisterStageForTesting(

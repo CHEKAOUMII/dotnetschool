@@ -6,6 +6,7 @@
 
 using Microsoft.EntityFrameworkCore;
 using Pencil2.Application.StageRules;
+using Pencil2.Domain.Calendar;
 using Pencil2.Domain.Grading;
 using Pencil2.Domain.Lookups;
 
@@ -53,6 +54,61 @@ public sealed class EfStageRuleSetStore : IStageRuleSetStore
             return null;
         }
 
+        return await LoadPayloadAsync(db, set, cycle, null, ct).ConfigureAwait(false);
+    }
+
+    public async Task<RuleSetPayload?> GetForCalculationAsync(
+        string schoolYear, string cycleCode, DateOnly referenceDate, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(schoolYear) || string.IsNullOrWhiteSpace(cycleCode)
+            || SchoolYearCalendar.FromDate(referenceDate) != schoolYear.Trim())
+        {
+            return null;
+        }
+
+        string year = schoolYear.Trim();
+        string cycle = cycleCode.Trim();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
+        List<RuleSet> sets = await db.RuleSets.AsNoTracking()
+            .Where(row => row.SchoolYear == year
+                && (row.Status == RuleSetStatuses.Active || row.Status == RuleSetStatuses.Closed))
+            .OrderByDescending(row => row.Revision).ToListAsync(ct).ConfigureAwait(false);
+        foreach (RuleSet set in sets)
+        {
+            RuleCyclePolicy? stored = await db.Set<RuleCyclePolicy>().AsNoTracking()
+                .SingleOrDefaultAsync(row => row.RuleSetId == set.Id && row.CycleCode == cycle, ct)
+                .ConfigureAwait(false);
+            if (stored is null)
+            {
+                if (set.Status == RuleSetStatuses.Active || (set == sets[0] && sets.All(s => s.Status == RuleSetStatuses.Closed)))
+                {
+                    return await LoadPayloadAsync(db, set, cycle,
+                        CalculationPolicy.Legacy(set.Id, set.Revision, cycle) with { ReferenceDate = referenceDate }, ct).ConfigureAwait(false);
+                }
+                continue;
+            }
+
+            var record = new PersistedPolicyRecord(set.Id, set.Revision, year, cycle, stored.Algorithm,
+                stored.EffectiveFrom, stored.EffectiveTo, stored.SourceKind, stored.MemoRef,
+                stored.SourceNote, stored.GradingJson);
+            CalculationPolicy? policy = PersistedCalculationPolicy.Parse(record);
+            if (policy is null)
+            {
+                return null;
+            }
+            if (policy.EffectiveFrom <= referenceDate && referenceDate <= policy.EffectiveTo)
+            {
+                return await LoadPayloadAsync(db, set, cycle, policy with { ReferenceDate = referenceDate }, ct).ConfigureAwait(false);
+            }
+        }
+
+        return null;
+    }
+
+    private static async Task<RuleSetPayload> LoadPayloadAsync(Pencil2DbContext db, RuleSet set,
+        string cycle, CalculationPolicy? policy, CancellationToken ct)
+    {
         int ruleSetId = set.Id;
         List<CoefficientRule> coefficients = await db.CoefficientRules
             .AsNoTracking()
@@ -82,6 +138,7 @@ public sealed class EfStageRuleSetStore : IStageRuleSetStore
             Coefficients = coefficients.Select(MapCoefficient).ToList(),
             ExamCounts = examCounts.Select(MapExamCount).ToList(),
             Weights = weights.Select(MapWeight).ToList(),
+            CalculationPolicy = policy,
         };
     }
 

@@ -23,6 +23,8 @@ public sealed class DbContextLeaseAllowlistTests
             "Design-time factory used by EF tooling outside the app's scope.",
         ["src/Pencil2.Infrastructure/Repositories/JsonStaffTimetableReader.cs"] =
             "The interim timetable_data reader loads one read-only JSON copy outside a unit (staff pages 4-6); it never writes.",
+        ["src/Pencil2.Infrastructure/Data/StageRules/EfRulePackageService.cs"] =
+            "Package preview/publish/export/list own standalone contexts: preview and list/export are read-only outside a unit, and publish wraps its writes in RuleRevisionPublisher.InTransactionAsync on just that context.",
     };
 
     private static readonly Regex ContextCreation = new(

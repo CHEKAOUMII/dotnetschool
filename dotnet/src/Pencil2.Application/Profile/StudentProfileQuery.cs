@@ -17,23 +17,36 @@ public sealed record StudentProfileDto(
     StudentAveragesResult? Averages, IReadOnlyList<StudentCardSubject> Subjects,
     IReadOnlyDictionary<string, double> SubjectAverages, bool GradesAvailable, bool RulesAvailable, bool Preliminary,
     double JustifiedHours, double UnjustifiedHours, IReadOnlyList<ProfileAbsenceMonth> AbsenceMonths,
-    bool AbsencesAvailable, IReadOnlyList<ProfileEnrollment> History, bool HistoryAvailable)
+    bool AbsencesAvailable, IReadOnlyList<ProfileEnrollment> History, bool HistoryAvailable,
+    CalculationReferenceDateSelection? ReferenceDate = null)
 {
     public int SubjectCount => Subjects.Count;
     public double TotalAbsenceHours => JustifiedHours + UnjustifiedHours;
+    public string? PassingText => Averages is { General: { } average, Metadata.Policy: { } policy }
+        ? policy.IsPassing(average) ? "ناجح" : "غير ناجح" : null;
+    public string? Mention => Averages is { General: { } average, Metadata.Policy: { } policy }
+        && policy.Mention(average) is { Ok: true } band ? band.Label : null;
+    public string? ReferenceDateLabel => ReferenceDate?.DisplayText;
 }
 
 public interface IStudentProfileQuery
 {
     Task<StudentProfileDto> BuildAsync(string studentCode, string schoolYear, CancellationToken ct = default);
+    Task<StudentProfileDto> BuildAsync(string studentCode, string schoolYear, DateOnly? referenceDate, CancellationToken ct = default) =>
+        BuildAsync(studentCode, schoolYear, ct);
 }
 
 public sealed class StudentProfileQuery(
     IActorProvider actor, IStudentRepository students, IGradeStore? grades = null,
-    IAbsenceRepository? absences = null, IStageRuleSetStore? rules = null) : IStudentProfileQuery
+    IAbsenceRepository? absences = null, IStageRuleSetStore? rules = null,
+    TimeProvider? clock = null) : IStudentProfileQuery
 {
     [ReadOnlyOperation]
-    public async Task<StudentProfileDto> BuildAsync(string studentCode, string schoolYear, CancellationToken ct = default)
+    public Task<StudentProfileDto> BuildAsync(string studentCode, string schoolYear, CancellationToken ct = default) =>
+        BuildAsync(studentCode, schoolYear, referenceDate: null, ct);
+
+    [ReadOnlyOperation]
+    public async Task<StudentProfileDto> BuildAsync(string studentCode, string schoolYear, DateOnly? referenceDate, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(studentCode);
         string cycle = AccessPolicy.RequireCycle(actor.Current);
@@ -61,15 +74,17 @@ public sealed class StudentProfileQuery(
         {
             historyAvailable = false;
         }
-        var gradeData = await LoadGradesAsync(studentCode, year, cycle, student?.Section, ct).ConfigureAwait(false);
+        CalculationReferenceDateSelection? selection =
+            CalculationReferenceDate.Resolve(year, referenceDate, clock ?? TimeProvider.System);
+        var gradeData = await LoadGradesAsync(studentCode, year, cycle, student?.Section, selection, ct).ConfigureAwait(false);
         var absenceData = await LoadAbsencesAsync(studentCode, year, cycle, ct).ConfigureAwait(false);
         return new StudentProfileDto(student, identityAvailable, gradeData.Averages, gradeData.Subjects,
             gradeData.SubjectAverages, gradeData.Available, gradeData.RulesAvailable, gradeData.Preliminary,
             absenceData.Justified, absenceData.Unjustified, absenceData.Months, absenceData.Available,
-            history, historyAvailable);
+            history, historyAvailable, selection);
     }
 
-    private async Task<GradeData> LoadGradesAsync(string code, string year, string cycle, string? section, CancellationToken ct)
+    private async Task<GradeData> LoadGradesAsync(string code, string year, string cycle, string? section, CalculationReferenceDateSelection? selection, CancellationToken ct)
     {
         if (grades is null)
         {
@@ -82,14 +97,25 @@ public sealed class StudentProfileQuery(
             var dedup = StudentGradeGrouping.Deduplicate(entered);
             var groups = StudentGradeGrouping.GroupBySubject(dedup);
             RuleSetPayload? ruleSet = null;
-            if (rules is not null)
+            if (rules is not null && selection is { Date: { } date })
             {
-                try { ruleSet = await rules.GetActiveAsync(year, cycle, ct).ConfigureAwait(false); }
+                try { ruleSet = await rules.GetForCalculationAsync(year, cycle, date, ct).ConfigureAwait(false); }
                 catch (Exception ex) when (ex is not OperationCanceledException) { }
             }
             string? branch = BranchDetection.DetectBranch(section);
             GradingContextInput context = new() { CycleCode = cycle, SchoolYear = year, StreamCode = branch, RuleSet = ruleSet };
             StudentAveragesResult averages = StudentAverages.ComputeStudentAverages(dedup, branch, context);
+            if (ruleSet?.CalculationPolicy is null)
+            {
+                averages = averages with
+                {
+                    Incomplete = true,
+                    Metadata = averages.Metadata with
+                    {
+                        Status = "incomplete", OfficialExportBlocked = true, Code = StageRuleErrorCodes.RulesUnavailable,
+                    },
+                };
+            }
             TermSubjectAverages first = StudentAverages.ComputeTermSubjectAverages(dedup, 1, branch, context);
             TermSubjectAverages second = StudentAverages.ComputeTermSubjectAverages(dedup, 2, branch, context);
             var annual = new Dictionary<string, double>(StringComparer.Ordinal);
@@ -103,7 +129,8 @@ public sealed class StudentProfileQuery(
                 .Select(x => new StudentCardSubject(x.Key, annual.TryGetValue(x.Key, out double average) ? average : null,
                     StudentGradeGrouping.BuildSemesterGroups(x.Value), StudentGradeGrouping.ShowSemesterHeaders(x.Value))).ToArray();
             bool preliminary = dedup.Any(x => IsSemester(x, 1)) && !dedup.Any(x => IsSemester(x, 2));
-            return new GradeData(averages, subjects, annual, true, ruleSet is { HasActiveSet: true }, preliminary);
+            return new GradeData(averages, subjects, annual, true,
+                ruleSet is { HasActiveSet: true, CalculationPolicy: not null }, preliminary);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

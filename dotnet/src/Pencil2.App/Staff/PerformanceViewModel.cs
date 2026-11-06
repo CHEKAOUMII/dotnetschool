@@ -46,6 +46,7 @@ public sealed class PerformanceViewModel : PageViewModel, IPageActivation, IDisp
     private bool _isActivated;
     private bool _reselecting;
     private string _schoolYear = string.Empty;
+    private string? _loadedSchoolYear;
     private string? _errorMessage;
     private PerformanceAnalysis? _analysis;
     private PerformanceTeacherOption? _selectedTeacher;
@@ -362,6 +363,7 @@ public sealed class PerformanceViewModel : PageViewModel, IPageActivation, IDisp
 
             PerformanceInputs inputs = BuildInputs(year, cycle);
             PerformanceAnalysis analysis = await _service.AnalyzeAsync(inputs, ct).ConfigureAwait(true);
+            _loadedSchoolYear = inputs.SchoolYear;
             ApplyAnalysis(analysis, inputs.TeacherKey);
             ErrorMessage = null;
         }
@@ -541,7 +543,7 @@ public sealed class PerformanceViewModel : PageViewModel, IPageActivation, IDisp
         try
         {
             await _printer.PrintAsync(
-                new PerformancePrintRequest(analysis, SchoolYear, ContextLabel, _clock.GetLocalNow().DateTime),
+                new PerformancePrintRequest(analysis, _loadedSchoolYear ?? SchoolYear, ContextLabel, _clock.GetLocalNow().DateTime),
                 ct).ConfigureAwait(true);
         }
         catch (OperationCanceledException)

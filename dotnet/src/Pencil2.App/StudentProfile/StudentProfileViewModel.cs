@@ -13,7 +13,9 @@ using Pencil2.App.Navigation;
 using Pencil2.App.StudentProfile.Tabs;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Absences;
+using Pencil2.Application.Issuance;
 using Pencil2.Application.Profile;
+using Pencil2.Application.StageRules;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Profile;
 using Pencil2.Domain.Grading;
@@ -22,7 +24,7 @@ namespace Pencil2.App.StudentProfile;
 
 public sealed record StudentProfileRequest(string StudentCode);
 
-public sealed class StudentProfileViewModel : PageViewModel, IDirtyAware, IPageActivation, INavigationTarget
+public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware, IPageActivation, INavigationTarget
 {
     private readonly ProfileTabService _tabs;
     private readonly Dictionary<string, ProfileTabViewModel> _tabViewModels;
@@ -37,6 +39,7 @@ public sealed class StudentProfileViewModel : PageViewModel, IDirtyAware, IPageA
     private readonly StudentQueryService? _students;
     private readonly INavigationService? _navigation;
     private readonly IStudentProfilePrintService? _printer;
+    private readonly ICalculationIssuanceStore? _issuanceStore;
     private IReadOnlyList<StudentDto> _pickerStudents = [];
     private string _searchTerm = string.Empty;
     private StudentDto? _selectedStudent;
@@ -55,6 +58,7 @@ public sealed class StudentProfileViewModel : PageViewModel, IDirtyAware, IPageA
     private readonly IAsyncRelayCommand<object?> _overwriteTabCommand;
     private readonly IAsyncRelayCommand _printPreviewCommand;
     private readonly IAsyncRelayCommand _blankTrackingCommand;
+    private readonly IAsyncRelayCommand _issuanceHistoryCommand;
     private string? _statusMessage;
     private string? _conflictedTabKey;
     private string? _conflictMessage;
@@ -62,8 +66,24 @@ public sealed class StudentProfileViewModel : PageViewModel, IDirtyAware, IPageA
     private bool _hasValidationErrors;
     private string _studentCode = string.Empty;
     private string _schoolYear = string.Empty;
+    private DateOnly? _referenceDate;
+    private string? _referenceDateText;
 
-    public StudentProfileViewModel(ProfileTabService tabs, IActorProvider actor, ICommandErrorSink errors, IStudentProfileQuery? profileQuery = null, IAcademicWriteGuard? writeGuard = null, ISchoolYearProvider? schoolYears = null, StudentQueryService? students = null, INavigationService? navigation = null, IStudentProfilePrintService? printer = null)
+    public StudentProfileViewModel(
+        ProfileTabService tabs,
+        IActorProvider actor,
+        ICommandErrorSink errors,
+        IStudentProfileQuery? profileQuery = null,
+        IAcademicWriteGuard? writeGuard = null,
+        ISchoolYearProvider? schoolYears = null,
+        StudentQueryService? students = null,
+        INavigationService? navigation = null,
+        IStudentProfilePrintService? printer = null,
+        ICalculationIssuanceStore? issuanceStore = null,
+        Pencil2.App.Services.IMessageService? messages = null,
+        ICorrectionSession? correctionSession = null,
+        CorrectionExecution? corrections = null,
+        TimeProvider? clock = null)
         : base(errors)
     {
         ArgumentNullException.ThrowIfNull(actor);
@@ -142,6 +162,32 @@ public sealed class StudentProfileViewModel : PageViewModel, IDirtyAware, IPageA
         _blankTrackingCommand = GuardedCommand(ct => PrintAsync(true, ct), () => _printer is not null && !IsBusy);
         PrintPreviewCommand = _printPreviewCommand;
         BlankTrackingCommand = _blankTrackingCommand;
+
+        _issuanceStore = issuanceStore;
+        _issuanceHistoryCommand = GuardedCommand(_ =>
+        {
+            if (_issuanceStore is not null && HasProfile && Profile?.Student is { } student)
+            {
+                var vm = new StudentProfileIssuanceHistoryViewModel(
+                    _issuanceStore,
+                    ErrorSink,
+                    student.Code,
+                    _loadedSchoolYear ?? SchoolYear,
+                    student.FullName,
+                    _actor.Current.CycleCode,
+                    _actor);
+                var dlg = new Views.StudentProfileIssuanceHistoryDialog
+                {
+                    DataContext = vm,
+                    Owner = System.Windows.Application.Current?.MainWindow,
+                };
+                dlg.ShowDialog();
+            }
+            return Task.CompletedTask;
+        }, () => _issuanceStore is not null && HasProfile && !IsBusy);
+        IssuanceHistoryCommand = _issuanceHistoryCommand;
+
+        InitializeCorrection(messages, correctionSession, corrections, clock);
     }
 
     public string StudentCode
@@ -164,12 +210,43 @@ public sealed class StudentProfileViewModel : PageViewModel, IDirtyAware, IPageA
         }
     }
 
+    public DateOnly? ReferenceDate
+    {
+        get => _referenceDate;
+        set
+        {
+            if (SetProperty(ref _referenceDate, value))
+            {
+                _referenceDateText = value?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                OnPropertyChanged(nameof(ReferenceDateText));
+            }
+        }
+    }
+
+    public string? ReferenceDateText
+    {
+        get => _referenceDateText;
+        set
+        {
+            if (SetProperty(ref _referenceDateText, value))
+            {
+                DateOnly? parsed = CalculationReferenceDate.TryParseDate(value);
+                if (parsed != _referenceDate)
+                {
+                    _referenceDate = parsed;
+                    OnPropertyChanged(nameof(ReferenceDate));
+                }
+            }
+        }
+    }
+
     public object? NavigationParameter => _request;
     public void SetNavigationParameter(object? parameter) => _request = parameter as StudentProfileRequest;
     public ICommand BackCommand { get; }
     public ICommand SelectStudentCommand { get; }
     public ICommand PrintPreviewCommand { get; }
     public ICommand BlankTrackingCommand { get; }
+    public ICommand IssuanceHistoryCommand { get; }
 
     private async Task PrintAsync(bool blank, CancellationToken ct)
     {
@@ -178,7 +255,7 @@ public sealed class StudentProfileViewModel : PageViewModel, IDirtyAware, IPageA
             return;
         }
         var tabs = _tabViewModels.ToDictionary(pair => pair.Key, pair => pair.Value.ToJson(), StringComparer.Ordinal);
-        await _printer.PreviewAsync(new StudentProfilePrintRequest(Profile, SchoolYear, tabs, RiskTab, GuidanceResult, blank, CycleLabel: CycleLabel), ct).ConfigureAwait(true);
+        await _printer.PreviewAsync(new StudentProfilePrintRequest(Profile, _loadedSchoolYear ?? SchoolYear, tabs, RiskTab, GuidanceResult, blank, CycleLabel: CycleLabel), ct).ConfigureAwait(true);
     }
     public string? PickerMessage { get => _pickerMessage; private set => SetProperty(ref _pickerMessage, value); }
     public StudentDto? SelectedStudent { get => _selectedStudent; set => SetProperty(ref _selectedStudent, value); }
@@ -336,15 +413,17 @@ public sealed class StudentProfileViewModel : PageViewModel, IDirtyAware, IPageA
             OnPropertyChanged(nameof(ShowPicker));
             OnPropertyChanged(nameof(ShowProfileState));
         }
-        if (e.PropertyName is null or nameof(IsBusy) or nameof(Risk) or nameof(HasProfile) or nameof(HasConflict) or nameof(CanWriteProfile))
+        if (e.PropertyName is null or nameof(IsBusy) or nameof(Risk) or nameof(HasProfile) or nameof(HasConflict) or nameof(CanWriteProfile) or nameof(SchoolYear))
         {
             _loadCommand.NotifyCanExecuteChanged();
             _saveTabCommand.NotifyCanExecuteChanged();
             _saveAllTabsCommand.NotifyCanExecuteChanged();
             _printPreviewCommand.NotifyCanExecuteChanged();
             _blankTrackingCommand.NotifyCanExecuteChanged();
+            _issuanceHistoryCommand.NotifyCanExecuteChanged();
             _reloadTabCommand.NotifyCanExecuteChanged();
             _overwriteTabCommand.NotifyCanExecuteChanged();
+            RaiseCorrectionState();
         }
     }
 
@@ -367,7 +446,7 @@ public sealed class StudentProfileViewModel : PageViewModel, IDirtyAware, IPageA
         string cycleCode = _actor.Current.CycleCode ?? string.Empty;
         string? actorCycle = _actor.Current.CycleCode;
         _guidanceProfile = _profileQuery is null ? null
-            : await _profileQuery.BuildAsync(studentCode, schoolYear, ct).ConfigureAwait(true);
+            : await _profileQuery.BuildAsync(studentCode, schoolYear, ReferenceDate, ct).ConfigureAwait(true);
         if (studentCode != StudentCode || schoolYear != SchoolYear || actorCycle != _actor.Current.CycleCode)
         {
             _guidanceProfile = null;
@@ -757,6 +836,12 @@ public sealed class StudentProfileViewModel : PageViewModel, IDirtyAware, IPageA
         }
 
         return output;
+    }
+
+    public override void Dispose()
+    {
+        DisposeCorrection();
+        base.Dispose();
     }
 }
 

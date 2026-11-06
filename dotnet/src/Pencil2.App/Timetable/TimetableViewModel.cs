@@ -1,42 +1,520 @@
-// Timetable views (room/teacher/student) over the DB-backed timetable data.
-// FET files are imported through the Import Center's reader/validator pipeline.
-// Spec: timetable.html, timetable-rooms/teachers/students.html, teachers-schedule,
-// timetable-redistribution.html.
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Common.Session;
+using Pencil2.App.Navigation;
+using Pencil2.Application.Auth;
+using Pencil2.App.Timetable.Output;
 using Pencil2.Application.Timetable;
 
 namespace Pencil2.App.Timetable;
 
-public enum TimetableViewKind
+public enum TimetableTab
 {
-    Teacher,
-    Room,
-    Class
+    Teachers = 0,
+    Students = 1,
+    Rooms = 2
 }
 
-public sealed class TimetableViewModel : PageViewModel
+public sealed class TeacherLookupItem
 {
-    private readonly ITimetableQuery _query;
-    private readonly IAsyncRelayCommand _loadCommand;
+    public string Key { get; }
+    public string SafeDisplayName { get; }
+    public string DisplayName { get; }
+    public int? TeacherId { get; }
+
+    public TeacherLookupItem(string key, string safeDisplayName, string displayName, int? teacherId = null)
+    {
+        Key = key ?? string.Empty;
+        SafeDisplayName = safeDisplayName ?? string.Empty;
+        DisplayName = displayName ?? string.Empty;
+        TeacherId = teacherId;
+    }
+
+    public override string ToString() => SafeDisplayName;
+}
+
+public sealed record TeacherAssignmentSummaryItem(
+    string ClassGroup,
+    string Subject,
+    string Room,
+    int WeeklyHours);
+
+public sealed record ClassAssignmentSummaryItem(
+    string Subject,
+    string Teacher,
+    string Room,
+    string Group,
+    int WeeklyHours);
+
+public sealed record RoomBookingSummaryItem(
+    string ClassGroup,
+    string Subject,
+    string Teacher,
+    int WeeklyHours);
+
+public sealed class TimetableViewModel : PageViewModel, IPageActivation, INavigationTarget, IDirtyAware, IDisposable
+{
+    private readonly TimetableUiDispatcher _uiDispatcher = new();
+    private readonly ITimetableWorkspaceSession? _session;
+    private readonly ISchoolYearProvider? _schoolYearProvider;
+    private readonly ICycleProvider? _cycleProvider;
+    private readonly ITimetableSaveService? _saveService;
+    private readonly ITimetableQuery? _query;
+    private readonly IActorProvider? _actorProvider;
+    private readonly ITimetableOutputService? _output;
+    private readonly INavigationService? _navigation;
+
+    private TimetableTab _activeTab = TimetableTab.Teachers;
+    private object? _navigationParameter;
+    private TimetableTeacherTabViewModel? _teacherTab;
+    private bool _isEditMode;
+
+    // Backwards-compatible fields for legacy ITimetableQuery
+    private readonly IAsyncRelayCommand? _loadCommand;
     private TimetableViewKind _viewKind = TimetableViewKind.Class;
     private string _selectedKey = string.Empty;
     private string _statusKey = "Timetable_EmptyState";
 
-    public TimetableViewModel(ITimetableQuery query, ICommandErrorSink errors)
+    // Teacher tab fields
+    private string _teacherSubjectFilter = string.Empty;
+    private string _teacherSearchText = string.Empty;
+    private TeacherLookupItem? _selectedTeacher;
+    private TimetableGridModel _teacherGridModel = TimetableGridModel.Empty;
+    private IReadOnlyList<TeacherAssignmentSummaryItem> _teacherAssignedSummaries = [];
+    private int _teacherWeeklyHours;
+    private int _teacherTotalLessons;
+
+    // Student tab fields
+    private string _studentLevelFilter = string.Empty;
+    private string _selectedClass = string.Empty;
+    private TimetableGridModel _classGridModel = TimetableGridModel.Empty;
+    private IReadOnlyList<ClassAssignmentSummaryItem> _classAssignmentsSummary = [];
+
+    // Room tab fields
+    private string _selectedRoom = string.Empty;
+    private TimetableGridModel _roomGridModel = TimetableGridModel.Empty;
+    private IReadOnlyList<RoomBookingSummaryItem> _roomBookingsSummary = [];
+
+    // Issues & Validation presentation projection (Phase A)
+    private TimetableIssueReport _issueReport = TimetableIssueReport.Empty;
+
+    // Stats
+    private int _totalTeacherCount;
+    private int _totalSubjectCount;
+    private int _totalClassCount;
+
+    private int _classOccupiedPeriods;
+    private int _classTotalLessons;
+    private int _classTeacherCount;
+    private int _classSubjectCount;
+
+    private int _roomOccupiedPeriods;
+    private int _roomTotalBookings;
+    private double _roomUtilizationPercentage;
+    private string _roomUtilizationText = "0 / 48 (0%)";
+    private bool _roomHasConflicts;
+
+    private bool _isEmpty = true;
+    private string _statusMessage = string.Empty;
+
+    public TimetableViewModel(
+        ITimetableWorkspaceSession session,
+        ISchoolYearProvider schoolYearProvider,
+        ICycleProvider cycleProvider,
+        ICommandErrorSink errors,
+        ITimetableSaveService? saveService = null,
+        IActorProvider? actorProvider = null,
+        ITimetableOutputService? output = null,
+        INavigationService? navigation = null)
         : base(errors)
     {
-        _query = query;
-        _loadCommand = GuardedCommand(ct => LoadAsync(ct), () => !IsBusy);
-        LoadCommand = _loadCommand;
+        _session = session ?? throw new ArgumentNullException(nameof(session));
+        _schoolYearProvider = schoolYearProvider ?? throw new ArgumentNullException(nameof(schoolYearProvider));
+        _cycleProvider = cycleProvider ?? throw new ArgumentNullException(nameof(cycleProvider));
+        _saveService = saveService;
+        _actorProvider = actorProvider;
+        _output = output;
+        _navigation = navigation;
+
+        SwitchTabCommand = GuardedSyncCommand<TimetableTab>(tab => ActiveTab = tab);
+        ExecuteTeacherSearchCommand = GuardedSyncCommand(ExecuteTeacherSearch);
+
+        ToggleEditModeCommand = GuardedSyncCommand(ToggleEditMode, () => CanMutate);
+        UndoCommand = GuardedSyncCommand(() => Undo(), () => CanMutate && Workspace?.CanUndo == true);
+        RedoCommand = GuardedSyncCommand(() => Redo(), () => CanMutate && Workspace?.CanRedo == true);
+        SaveCommand = GuardedCommand(ct => SaveAsync(ct), () => CanMutate && Workspace?.IsDirty == true);
+        CancelChangesCommand = GuardedSyncCommand(CancelChanges, () => CanMutate && Workspace?.IsDirty == true);
+        PrintCommand = GuardedCommand(PrintActiveTabAsync, () => CanOutput && !string.IsNullOrWhiteSpace(ActiveResource));
+        ExportXmlCommand = GuardedCommand(ExportXmlAsync, () => CanOutput);
+        ExportCsvCommand = GuardedCommand(ct => ExportChangesAsync(TimetableChangeReportFormat.Csv, ct), () => CanOutput);
+        ExportJsonCommand = GuardedCommand(ct => ExportChangesAsync(TimetableChangeReportFormat.Json, ct), () => CanOutput);
+        ImportCommand = GuardedCommand(OpenImportAsync, () => !IsBusy && _navigation is not null && _actorProvider is not null
+            && AccessPolicy.IsAllowed(_actorProvider.Current, Capability.ImportWrite));
+        EscapeCommand = GuardedSyncCommand(HandleEscape);
     }
 
-    public ObservableCollection<MergedBlock> Blocks { get; } = new();
+    internal TimetableViewModel(ITimetableQuery query, ICommandErrorSink errors)
+        : base(errors)
+    {
+        _query = query ?? throw new ArgumentNullException(nameof(query));
+        _loadCommand = GuardedCommand(ct => LoadAsync(ct), () => !IsBusy);
+        LoadCommand = _loadCommand;
 
-    public bool IsEmpty => Blocks.Count == 0;
+        SwitchTabCommand = GuardedSyncCommand<TimetableTab>(tab => ActiveTab = tab);
+        ExecuteTeacherSearchCommand = GuardedSyncCommand(ExecuteTeacherSearch);
+        ToggleEditModeCommand = GuardedSyncCommand(ToggleEditMode, () => false);
+        UndoCommand = GuardedSyncCommand(() => Undo(), () => false);
+        RedoCommand = GuardedSyncCommand(() => Redo(), () => false);
+        SaveCommand = GuardedCommand(_ => Task.CompletedTask, () => false);
+        CancelChangesCommand = GuardedSyncCommand(CancelChanges, () => false);
+        PrintCommand = GuardedCommand(PrintActiveTabAsync, () => false);
+        ExportXmlCommand = GuardedCommand(ExportXmlAsync, () => false);
+        ExportCsvCommand = GuardedCommand(ct => ExportChangesAsync(TimetableChangeReportFormat.Csv, ct), () => false);
+        ExportJsonCommand = GuardedCommand(ct => ExportChangesAsync(TimetableChangeReportFormat.Json, ct), () => false);
+        ImportCommand = GuardedCommand(OpenImportAsync, () => false);
+        EscapeCommand = GuardedSyncCommand(HandleEscape);
+    }
+
+    public ITimetableWorkspace? Workspace => _session?.CurrentWorkspace;
+    public bool CanWriteTimetable => _actorProvider is not null
+        && AccessPolicy.IsAllowed(_actorProvider.Current, Capability.TimetableWrite);
+    public bool CanMutate => CanWriteTimetable && !IsBusy && Workspace?.IsSaving != true;
+    public bool CanEditSchoolRules => CanMutate && _actorProvider is not null
+        && AccessPolicy.IsAllowed(_actorProvider.Current, Capability.RuleEdit);
+    public IReadOnlyList<int> DailyPeriodLimits { get; } = [1, 2, 3, 4, 5, 6, 7, 8];
+    public int DailyPeriodLimit
+    {
+        get => Workspace?.Policy.MaxDailyPeriodsPerClass ?? 7;
+        set
+        {
+            if (CanEditSchoolRules && Workspace is { } workspace && value is >= 1 and <= 8)
+            {
+                workspace.UpdateSchoolPolicy(workspace.Policy with { MaxDailyPeriodsPerClass = value });
+            }
+        }
+    }
+    public bool BlockInternalGaps
+    {
+        get => Workspace?.Policy.InternalGapSeverity == ViolationSeverity.Blocking;
+        set
+        {
+            if (CanEditSchoolRules && Workspace is { } workspace)
+            {
+                workspace.UpdateSchoolPolicy(workspace.Policy with { InternalGapSeverity = value ? ViolationSeverity.Blocking : ViolationSeverity.Warning });
+            }
+        }
+    }
+    public IReadOnlyList<TimetableWorkspaceChangeReport> ChangeReports => Workspace?.GetChangeReport() ?? [];
+    public IReadOnlyList<string> ClassAssignments => Workspace is { } workspace
+        ? workspace.GetClassLessons(SelectedClass).Select(a =>
+            $"{a.Subject.SubjectName} — {a.StudentsLabel} — {(a.Teacher ?? workspace.DraftDocument.ResolveTeacher(a.TeacherKey)).GetSafeDisplayName()} — {a.Room.OriginalLabel}").Distinct().ToArray()
+        : [];
+    public IReadOnlyList<string> ValidationMessages => Workspace is { } workspace
+        ? workspace.ValidationResult.Violations.Select(v => v.Message)
+            .Concat(workspace.ValidationResult.Diagnostics.Select(d => d.Message)).Distinct().ToArray()
+        : [];
+    public bool StrictRooms
+    {
+        get => Workspace?.Policy.StrictRooms == true;
+        set
+        {
+            if (CanMutate && Workspace is { } workspace && workspace.Policy.StrictRooms != value)
+            {
+                workspace.UpdatePolicy(workspace.Policy with { StrictRooms = value });
+                OnPropertyChanged(nameof(StrictRooms));
+            }
+        }
+    }
+
+    public new bool IsDirty => _session?.IsDirty ?? base.IsDirty;
+
+    public override string DirtyMessageKey => "Timetable_UnsavedChanges";
+
+    public TimetableTeacherTabViewModel? TeacherTab
+    {
+        get
+        {
+            if (_teacherTab is null && Workspace is not null)
+            {
+                _teacherTab = new TimetableTeacherTabViewModel(Workspace, CanWriteTimetable);
+            }
+            return _teacherTab;
+        }
+        private set
+        {
+            if (!ReferenceEquals(_teacherTab, value))
+            {
+                _teacherTab?.Dispose();
+                SetProperty(ref _teacherTab, value);
+            }
+        }
+    }
+
+    public bool IsEditMode
+    {
+        get => TeacherTab?.IsEditMode ?? _isEditMode;
+        set
+        {
+            if (value && !CanWriteTimetable)
+            {
+                return;
+            }
+            if (SetProperty(ref _isEditMode, value))
+            {
+                if (TeacherTab is not null)
+                {
+                    TeacherTab.IsEditMode = value;
+                }
+                ToggleEditModeCommand.NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    public IRelayCommand ToggleEditModeCommand { get; }
+    public IRelayCommand UndoCommand { get; }
+    public IRelayCommand RedoCommand { get; }
+    public IAsyncRelayCommand SaveCommand { get; }
+    public IRelayCommand CancelChangesCommand { get; }
+    public IRelayCommand PrintCommand { get; }
+    public IRelayCommand EscapeCommand { get; }
+    public IAsyncRelayCommand ExportXmlCommand { get; }
+    public IAsyncRelayCommand ExportCsvCommand { get; }
+    public IAsyncRelayCommand ExportJsonCommand { get; }
+    public IAsyncRelayCommand ImportCommand { get; }
+
+    private bool CanOutput => _output is not null && Workspace is not null && !IsBusy;
+    public string ActiveResource => ActiveTab switch
+    {
+        TimetableTab.Teachers => SelectedTeacher?.Key ?? string.Empty,
+        TimetableTab.Students => SelectedClass,
+        TimetableTab.Rooms => SelectedRoom,
+        _ => string.Empty,
+    };
+
+    // Phase A Issue & Clash presentation properties
+    public TimetableIssueReport IssueReport
+    {
+        get => _issueReport;
+        private set => SetProperty(ref _issueReport, value);
+    }
+
+    public int TotalClashCount => IssueReport.SchoolClashCount;
+    public int ConflictCount => TotalClashCount;
+    public bool HasConflicts => TotalClashCount > 0;
+    public bool HasClashes => TotalClashCount > 0;
+    public int TotalRuleFailureCount => IssueReport.SchoolRuleFailureCount;
+    public int TotalNoticeCount => IssueReport.SchoolNoticeCount;
+    public IReadOnlyList<TimetableIssueItem> SelectedResourceIssues => IssueReport.SelectedResourceIssues;
+    public int SelectedResourceClashCount => IssueReport.SelectedResourceClashCount;
+    public int SelectedResourceRuleFailureCount => IssueReport.SelectedResourceRuleFailureCount;
+    public int SelectedResourceNoticeCount => IssueReport.SelectedResourceNoticeCount;
+    public bool HasSelectedResourceIssues => IssueReport.HasSelectedResourceIssues;
+
+    private void ToggleEditMode()
+    {
+        IsEditMode = !IsEditMode;
+    }
+
+    public bool Undo()
+    {
+        if (!CanMutate)
+        {
+            return false;
+        }
+        bool undone = Workspace?.Undo() ?? false;
+        if (undone)
+        {
+            OnPropertyChanged(nameof(IsDirty));
+            UndoCommand.NotifyCanExecuteChanged();
+            RedoCommand.NotifyCanExecuteChanged();
+            SaveCommand.NotifyCanExecuteChanged();
+            CancelChangesCommand.NotifyCanExecuteChanged();
+        }
+        return undone;
+    }
+
+    public bool Redo()
+    {
+        if (!CanMutate)
+        {
+            return false;
+        }
+        bool redone = Workspace?.Redo() ?? false;
+        if (redone)
+        {
+            OnPropertyChanged(nameof(IsDirty));
+            UndoCommand.NotifyCanExecuteChanged();
+            RedoCommand.NotifyCanExecuteChanged();
+            SaveCommand.NotifyCanExecuteChanged();
+            CancelChangesCommand.NotifyCanExecuteChanged();
+        }
+        return redone;
+    }
+
+    public void CancelChanges()
+    {
+        if (!CanMutate)
+        {
+            return;
+        }
+        Workspace?.CancelChanges();
+        OnPropertyChanged(nameof(IsDirty));
+        UndoCommand.NotifyCanExecuteChanged();
+        RedoCommand.NotifyCanExecuteChanged();
+        SaveCommand.NotifyCanExecuteChanged();
+        CancelChangesCommand.NotifyCanExecuteChanged();
+        StatusMessage = "تم إلغاء التغييرات واستعادة الجدول المحفوظ.";
+    }
+
+    public async Task SaveAsync(CancellationToken ct = default)
+    {
+        if (Workspace is null || _saveService is null || !CanWriteTimetable)
+        {
+            return;
+        }
+
+        using IDisposable busy = BeginBusy();
+        var result = await Workspace.SaveAsync(_saveService, ct: ct).ConfigureAwait(true);
+        if (result.Success)
+        {
+            StatusMessage = "تم حفظ جدول الحصص بنجاح.";
+            OnPropertyChanged(nameof(IsDirty));
+            UndoCommand.NotifyCanExecuteChanged();
+            RedoCommand.NotifyCanExecuteChanged();
+            SaveCommand.NotifyCanExecuteChanged();
+            CancelChangesCommand.NotifyCanExecuteChanged();
+        }
+        else
+        {
+            StatusMessage = $"فشل الحفظ: {result.ErrorMessage}";
+        }
+    }
+
+    private async Task PrintActiveTabAsync(CancellationToken ct)
+    {
+        if (Workspace is not { } workspace || _output is null)
+        {
+            return;
+        }
+        using IDisposable busy = BeginBusy();
+        TimetableOutputKind kind = ActiveTab switch
+        {
+            TimetableTab.Students => TimetableOutputKind.Class,
+            TimetableTab.Rooms => TimetableOutputKind.Room,
+            _ => TimetableOutputKind.Teacher,
+        };
+        await _output.PrintAsync(new TimetablePrintRequest(workspace.SchoolYear, workspace.CycleCode,
+            workspace.IsDirty, kind, ActiveResource, workspace.DraftDocument, [])
+            { Validation = workspace.ValidationResult }, ct).ConfigureAwait(true);
+    }
+
+    private async Task ExportXmlAsync(CancellationToken ct)
+    {
+        if (Workspace is { } workspace && _output is not null)
+        {
+            using IDisposable busy = BeginBusy();
+            await _output.ExportTeachersXmlAsync(workspace, ct).ConfigureAwait(true);
+        }
+    }
+
+    private async Task ExportChangesAsync(TimetableChangeReportFormat format, CancellationToken ct)
+    {
+        if (Workspace is { } workspace && _output is not null)
+        {
+            using IDisposable busy = BeginBusy();
+            await _output.ExportChangesAsync(workspace, format, ct).ConfigureAwait(true);
+        }
+    }
+
+    private async Task OpenImportAsync(CancellationToken ct)
+    {
+        if (_navigation is not null && await _navigation.CanNavigateToAsync("settings-imports", ct).ConfigureAwait(true))
+        {
+            await _navigation.NavigateAsync("settings-imports", ct).ConfigureAwait(true);
+        }
+    }
+
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName == nameof(IsBusy) || e.PropertyName is nameof(SelectedTeacher) or nameof(SelectedClass) or nameof(SelectedRoom) or nameof(ActiveTab))
+        {
+            SaveCommand?.NotifyCanExecuteChanged();
+            CancelChangesCommand?.NotifyCanExecuteChanged();
+            ToggleEditModeCommand?.NotifyCanExecuteChanged();
+            OnPropertyChanged(nameof(CanMutate));
+            UndoCommand?.NotifyCanExecuteChanged();
+            RedoCommand?.NotifyCanExecuteChanged();
+            PrintCommand?.NotifyCanExecuteChanged();
+            ExportXmlCommand?.NotifyCanExecuteChanged();
+            ExportCsvCommand?.NotifyCanExecuteChanged();
+            ExportJsonCommand?.NotifyCanExecuteChanged();
+            ImportCommand?.NotifyCanExecuteChanged();
+        }
+    }
+
+    public void HandleEscape()
+    {
+        if (TeacherTab?.IsMoving == true)
+        {
+            TeacherTab.CancelMove();
+        }
+        else if (TeacherTab?.HasSelectedCells == true)
+        {
+            TeacherTab.ClearSelection();
+        }
+    }
+
+    public bool HandleShortcutKey(System.Windows.Input.Key key, System.Windows.Input.ModifierKeys modifiers, bool isSourceTextBox)
+    {
+        if (isSourceTextBox)
+        {
+            if (key is System.Windows.Input.Key.Z or System.Windows.Input.Key.Y)
+            {
+                return false;
+            }
+        }
+
+        if (modifiers == System.Windows.Input.ModifierKeys.Control)
+        {
+            if (key == System.Windows.Input.Key.E && ToggleEditModeCommand.CanExecute(null))
+            {
+                ToggleEditModeCommand.Execute(null);
+                return true;
+            }
+            if (key == System.Windows.Input.Key.Z && UndoCommand.CanExecute(null))
+            {
+                UndoCommand.Execute(null);
+                return true;
+            }
+            if (key == System.Windows.Input.Key.Y && RedoCommand.CanExecute(null))
+            {
+                RedoCommand.Execute(null);
+                return true;
+            }
+            if (key == System.Windows.Input.Key.P && PrintCommand.CanExecute(null))
+            {
+                PrintCommand.Execute(null);
+                return true;
+            }
+        }
+        else if (key == System.Windows.Input.Key.Escape)
+        {
+            if (EscapeCommand.CanExecute(null))
+            {
+                EscapeCommand.Execute(null);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Backwards-compatible legacy ITimetableQuery members
+    public ObservableCollection<MergedBlock> Blocks { get; } = new();
 
     public TimetableViewKind ViewKind
     {
@@ -56,19 +534,14 @@ public sealed class TimetableViewModel : PageViewModel
         private set => SetProperty(ref _statusKey, value);
     }
 
-    public ICommand LoadCommand { get; }
-
-    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
-    {
-        base.OnPropertyChanged(e);
-        if (e.PropertyName is null or nameof(IsBusy))
-        {
-            _loadCommand.NotifyCanExecuteChanged();
-        }
-    }
+    public ICommand? LoadCommand { get; }
 
     private async Task LoadAsync(CancellationToken ct)
     {
+        if (_query is null)
+        {
+            return;
+        }
         using IDisposable busy = BeginBusy();
         var lessons = await _query
             .GetLessonsAsync(ViewKind, SelectedKey, ct)
@@ -84,11 +557,779 @@ public sealed class TimetableViewModel : PageViewModel
     }
 
     public static string SlotLabel(string key, DayPeriod period) => TimetableSlots.SlotLabel(key, period);
-}
 
-/// <summary>DB-backed timetable read port (EF implementation in Infrastructure).</summary>
-public interface ITimetableQuery
-{
-    Task<IReadOnlyList<LessonCell>> GetLessonsAsync(
-        TimetableViewKind view, string key, CancellationToken ct = default);
+    public bool IsEmpty
+    {
+        get => _isEmpty;
+        private set => SetProperty(ref _isEmpty, value);
+    }
+
+    public string StatusMessage
+    {
+        get => _statusMessage;
+        set => SetProperty(ref _statusMessage, value);
+    }
+
+    public TimetableTab ActiveTab
+    {
+        get => _activeTab;
+        set
+        {
+            if (SetProperty(ref _activeTab, value))
+            {
+                OnPropertyChanged(nameof(ActiveTabIndex));
+                OnPropertyChanged(nameof(IsTeacherTabActive));
+                OnPropertyChanged(nameof(IsStudentTabActive));
+                OnPropertyChanged(nameof(IsRoomTabActive));
+                RefreshActiveTabGrid();
+                RefreshIssues();
+            }
+        }
+    }
+
+    public int ActiveTabIndex
+    {
+        get => (int)ActiveTab;
+        set
+        {
+            if (value >= 0 && value <= 2 && (int)ActiveTab != value)
+            {
+                ActiveTab = (TimetableTab)value;
+            }
+        }
+    }
+
+    public bool IsTeacherTabActive => ActiveTab == TimetableTab.Teachers;
+    public bool IsStudentTabActive => ActiveTab == TimetableTab.Students;
+    public bool IsRoomTabActive => ActiveTab == TimetableTab.Rooms;
+
+    public ICommand SwitchTabCommand { get; }
+    public ICommand ExecuteTeacherSearchCommand { get; }
+
+    #region Teacher Tab
+
+    public ObservableCollection<string> TeacherSubjectOptions { get; } = new();
+    public ObservableCollection<TeacherLookupItem> TeacherOptions { get; } = new();
+
+    public string TeacherSubjectFilter
+    {
+        get => _teacherSubjectFilter;
+        set
+        {
+            if (SetProperty(ref _teacherSubjectFilter, value))
+            {
+                FilterTeacherOptions();
+            }
+        }
+    }
+
+    public string TeacherSearchText
+    {
+        get => _teacherSearchText;
+        set
+        {
+            if (SetProperty(ref _teacherSearchText, value))
+            {
+                ExecuteTeacherSearch();
+            }
+        }
+    }
+
+    public TeacherLookupItem? SelectedTeacher
+    {
+        get => _selectedTeacher;
+        set
+        {
+            if (SetProperty(ref _selectedTeacher, value))
+            {
+                if (TeacherTab is { } teacherTab && Workspace is { } workspace)
+                {
+                    teacherTab.SelectedTeacher = value is null ? null : workspace.DraftDocument.ResolveTeacher(value.Key);
+                }
+                RefreshTeacherGrid();
+                RefreshIssues();
+            }
+        }
+    }
+
+    public TimetableGridModel TeacherGridModel
+    {
+        get => _teacherGridModel;
+        private set => SetProperty(ref _teacherGridModel, value);
+    }
+
+    public IReadOnlyList<TeacherAssignmentSummaryItem> TeacherAssignedSummaries
+    {
+        get => _teacherAssignedSummaries;
+        private set => SetProperty(ref _teacherAssignedSummaries, value);
+    }
+
+    public int TeacherWeeklyHours
+    {
+        get => _teacherWeeklyHours;
+        private set => SetProperty(ref _teacherWeeklyHours, value);
+    }
+
+    public int TeacherTotalLessons
+    {
+        get => _teacherTotalLessons;
+        private set => SetProperty(ref _teacherTotalLessons, value);
+    }
+
+    public int TotalTeacherCount
+    {
+        get => _totalTeacherCount;
+        private set => SetProperty(ref _totalTeacherCount, value);
+    }
+
+    public int TotalSubjectCount
+    {
+        get => _totalSubjectCount;
+        private set => SetProperty(ref _totalSubjectCount, value);
+    }
+
+    public int TotalClassCount
+    {
+        get => _totalClassCount;
+        private set => SetProperty(ref _totalClassCount, value);
+    }
+
+    #endregion
+
+    #region Student Tab
+
+    public ObservableCollection<string> StudentLevelOptions { get; } = new();
+    public ObservableCollection<string> ClassOptions { get; } = new();
+
+    public string StudentLevelFilter
+    {
+        get => _studentLevelFilter;
+        set
+        {
+            if (SetProperty(ref _studentLevelFilter, value))
+            {
+                FilterClassOptions();
+            }
+        }
+    }
+
+    public string SelectedClass
+    {
+        get => _selectedClass;
+        set
+        {
+            if (SetProperty(ref _selectedClass, value))
+            {
+                RefreshClassGrid();
+                RefreshIssues();
+            }
+        }
+    }
+
+    public TimetableGridModel ClassGridModel
+    {
+        get => _classGridModel;
+        private set => SetProperty(ref _classGridModel, value);
+    }
+
+    public IReadOnlyList<ClassAssignmentSummaryItem> ClassAssignmentsSummary
+    {
+        get => _classAssignmentsSummary;
+        private set => SetProperty(ref _classAssignmentsSummary, value);
+    }
+
+    public int ClassOccupiedPeriods
+    {
+        get => _classOccupiedPeriods;
+        private set => SetProperty(ref _classOccupiedPeriods, value);
+    }
+
+    public int ClassTotalLessons
+    {
+        get => _classTotalLessons;
+        private set => SetProperty(ref _classTotalLessons, value);
+    }
+
+    public int ClassTeacherCount
+    {
+        get => _classTeacherCount;
+        private set => SetProperty(ref _classTeacherCount, value);
+    }
+
+    public int ClassSubjectCount
+    {
+        get => _classSubjectCount;
+        private set => SetProperty(ref _classSubjectCount, value);
+    }
+
+    #endregion
+
+    #region Room Tab
+
+    public ObservableCollection<string> RoomOptions { get; } = new();
+
+    public string SelectedRoom
+    {
+        get => _selectedRoom;
+        set
+        {
+            if (SetProperty(ref _selectedRoom, value))
+            {
+                RefreshRoomGrid();
+                RefreshIssues();
+            }
+        }
+    }
+
+    public TimetableGridModel RoomGridModel
+    {
+        get => _roomGridModel;
+        private set => SetProperty(ref _roomGridModel, value);
+    }
+
+    public IReadOnlyList<RoomBookingSummaryItem> RoomBookingsSummary
+    {
+        get => _roomBookingsSummary;
+        private set => SetProperty(ref _roomBookingsSummary, value);
+    }
+
+    public int RoomOccupiedPeriods
+    {
+        get => _roomOccupiedPeriods;
+        private set => SetProperty(ref _roomOccupiedPeriods, value);
+    }
+
+    public int RoomTotalBookings
+    {
+        get => _roomTotalBookings;
+        private set => SetProperty(ref _roomTotalBookings, value);
+    }
+
+    public double RoomUtilizationPercentage
+    {
+        get => _roomUtilizationPercentage;
+        private set => SetProperty(ref _roomUtilizationPercentage, value);
+    }
+
+    public string RoomUtilizationText
+    {
+        get => _roomUtilizationText;
+        private set => SetProperty(ref _roomUtilizationText, value);
+    }
+
+    public bool RoomHasConflicts
+    {
+        get => _roomHasConflicts;
+        private set => SetProperty(ref _roomHasConflicts, value);
+    }
+
+    #endregion
+
+    #region INavigationTarget
+
+    public object? NavigationParameter => _navigationParameter;
+
+    public void SetNavigationParameter(object? parameter)
+    {
+        _navigationParameter = parameter;
+        if (parameter is null)
+        {
+            return;
+        }
+
+        if (parameter is TimetableTab tab)
+        {
+            ActiveTab = tab;
+            return;
+        }
+
+        string s = parameter.ToString()?.Trim() ?? string.Empty;
+        if (string.Equals(s, "teachers", StringComparison.OrdinalIgnoreCase))
+        {
+            ActiveTab = TimetableTab.Teachers;
+        }
+        else if (string.Equals(s, "students", StringComparison.OrdinalIgnoreCase)
+              || string.Equals(s, "classes", StringComparison.OrdinalIgnoreCase))
+        {
+            ActiveTab = TimetableTab.Students;
+        }
+        else if (string.Equals(s, "rooms", StringComparison.OrdinalIgnoreCase))
+        {
+            ActiveTab = TimetableTab.Rooms;
+        }
+        else if (Workspace is not null && Workspace.DraftDocument.Classes.Any(c => string.Equals(c, s, StringComparison.OrdinalIgnoreCase)))
+        {
+            ActiveTab = TimetableTab.Students;
+            SelectedClass = s;
+        }
+        else if (Workspace is not null && Workspace.DraftDocument.Activities.Any(a => string.Equals(a.TeacherKey, s, StringComparison.OrdinalIgnoreCase)))
+        {
+            ActiveTab = TimetableTab.Teachers;
+            var match = TeacherOptions.FirstOrDefault(t => string.Equals(t.Key, s, StringComparison.OrdinalIgnoreCase));
+            if (match is not null)
+            {
+                SelectedTeacher = match;
+            }
+        }
+    }
+
+    #endregion
+
+    #region Activation and Draft Management
+
+    public async Task ActivateAsync(CancellationToken ct = default)
+    {
+        using IDisposable busy = BeginBusy();
+
+        if (_session is not null)
+        {
+            string? schoolYear = _schoolYearProvider is not null
+                ? await _schoolYearProvider.GetActiveAsync(ct).ConfigureAwait(true)
+                : null;
+            string? cycleCode = _cycleProvider is not null
+                ? await _cycleProvider.GetActiveAsync(ct).ConfigureAwait(true)
+                : null;
+
+            if (string.IsNullOrWhiteSpace(schoolYear) || string.IsNullOrWhiteSpace(cycleCode))
+            {
+                StatusMessage = "اختر السنة الدراسية والسلك قبل فتح جدول الحصص.";
+                return;
+            }
+
+            var workspace = await _session.GetOrLoadWorkspaceAsync(schoolYear, cycleCode, ct).ConfigureAwait(true);
+            workspace.DraftChanged -= OnWorkspaceDraftChanged;
+            workspace.DraftChanged += OnWorkspaceDraftChanged;
+
+            TeacherTab = new TimetableTeacherTabViewModel(workspace, CanWriteTimetable)
+            {
+                IsEditMode = _isEditMode
+            };
+        }
+
+        PopulateAllCatalogs();
+        if (TeacherTab is { } teacherTab && SelectedTeacher is { } selectedTeacher && Workspace is { } currentWorkspace)
+        {
+            teacherTab.SelectedTeacher = currentWorkspace.DraftDocument.ResolveTeacher(selectedTeacher.Key);
+        }
+        RefreshActiveTabGrid();
+        RefreshIssues();
+    }
+
+    private void OnWorkspaceDraftChanged(object? sender, TimetableDraftChangedEventArgs e)
+    {
+        _uiDispatcher.Refresh(RefreshWorkspaceState);
+    }
+
+    private void RefreshWorkspaceState()
+    {
+        PopulateAllCatalogs();
+        RefreshActiveTabGrid();
+        RefreshIssues();
+        OnPropertyChanged(nameof(IsDirty));
+        OnPropertyChanged(nameof(CanMutate));
+        OnPropertyChanged(nameof(ChangeReports));
+        OnPropertyChanged(nameof(ValidationMessages));
+        OnPropertyChanged(nameof(StrictRooms));
+        OnPropertyChanged(nameof(DailyPeriodLimit));
+        OnPropertyChanged(nameof(BlockInternalGaps));
+        OnPropertyChanged(nameof(CanEditSchoolRules));
+        ToggleEditModeCommand.NotifyCanExecuteChanged();
+        UndoCommand.NotifyCanExecuteChanged();
+        RedoCommand.NotifyCanExecuteChanged();
+        SaveCommand.NotifyCanExecuteChanged();
+        CancelChangesCommand.NotifyCanExecuteChanged();
+    }
+
+    private void RefreshIssues()
+    {
+        IssueReport = TimetableIssueReport.Build(Workspace?.ValidationResult, Workspace?.DraftDocument, ActiveTab, ActiveResource);
+
+        OnPropertyChanged(nameof(TotalClashCount));
+        OnPropertyChanged(nameof(ConflictCount));
+        OnPropertyChanged(nameof(HasConflicts));
+        OnPropertyChanged(nameof(HasClashes));
+        OnPropertyChanged(nameof(TotalRuleFailureCount));
+        OnPropertyChanged(nameof(TotalNoticeCount));
+        OnPropertyChanged(nameof(SelectedResourceIssues));
+        OnPropertyChanged(nameof(SelectedResourceClashCount));
+        OnPropertyChanged(nameof(SelectedResourceRuleFailureCount));
+        OnPropertyChanged(nameof(SelectedResourceNoticeCount));
+        OnPropertyChanged(nameof(HasSelectedResourceIssues));
+    }
+
+    private void PopulateAllCatalogs()
+    {
+        if (Workspace is null)
+        {
+            IsEmpty = true;
+            return;
+        }
+
+        var doc = Workspace.DraftDocument;
+        IsEmpty = doc.Activities.Count == 0 && doc.Timetables.Count == 0;
+
+        // Teacher Tab Catalogs
+        string prevSubject = TeacherSubjectFilter;
+        TeacherSubjectOptions.Clear();
+        TeacherSubjectOptions.Add("جميع المواد");
+        foreach (string sub in doc.Subjects.Order(StringComparer.Ordinal))
+        {
+            TeacherSubjectOptions.Add(sub);
+        }
+        TeacherSubjectFilter = TeacherSubjectOptions.Contains(prevSubject) ? prevSubject : "جميع المواد";
+
+        FilterTeacherOptions();
+
+        // Student Tab Catalogs
+        string prevLevel = StudentLevelFilter;
+        StudentLevelOptions.Clear();
+        StudentLevelOptions.Add("جميع المستويات");
+        var levels = doc.Classes
+            .Select(ExtractLevel)
+            .Where(l => !string.IsNullOrWhiteSpace(l))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.Ordinal);
+        foreach (string lvl in levels)
+        {
+            StudentLevelOptions.Add(lvl);
+        }
+        StudentLevelFilter = StudentLevelOptions.Contains(prevLevel) ? prevLevel : "جميع المستويات";
+
+        FilterClassOptions();
+
+        // Room Tab Catalogs
+        string prevRoom = SelectedRoom;
+        RoomOptions.Clear();
+        var rooms = doc.Activities
+            .Where(a => !a.Room.IsEmpty)
+            .Select(a => a.Room.OriginalLabel)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.Ordinal);
+        foreach (string r in rooms)
+        {
+            RoomOptions.Add(r);
+        }
+        if (!string.IsNullOrWhiteSpace(prevRoom) && RoomOptions.Contains(prevRoom))
+        {
+            SelectedRoom = prevRoom;
+        }
+        else if (RoomOptions.Count > 0)
+        {
+            SelectedRoom = RoomOptions[0];
+        }
+
+        // Global Stats
+        TotalTeacherCount = doc.TeacherMetaByKey.Count > 0
+            ? doc.TeacherMetaByKey.Count
+            : doc.Activities.Select(a => a.TeacherKey).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        TotalSubjectCount = doc.Subjects.Count > 0
+            ? doc.Subjects.Count
+            : doc.Activities.Select(a => a.Subject.SubjectCode).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        TotalClassCount = doc.Classes.Count > 0
+            ? doc.Classes.Count
+            : doc.Activities.SelectMany(a => a.Classes).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+    }
+
+    private void FilterTeacherOptions()
+    {
+        if (Workspace is null)
+        {
+            TeacherOptions.Clear();
+            return;
+        }
+
+        var doc = Workspace.DraftDocument;
+        string? currentSelectedKey = SelectedTeacher?.Key;
+
+        var teachersByKey = new Dictionary<string, TeacherIdentity>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var meta in doc.Teachers)
+        {
+            teachersByKey[meta.Key] = doc.ResolveTeacher(meta.Key);
+        }
+        foreach (var kvp in doc.TeacherMetaByKey)
+        {
+            teachersByKey[kvp.Key] = doc.ResolveTeacher(kvp.Key);
+        }
+        foreach (var act in doc.Activities)
+        {
+            if (!teachersByKey.ContainsKey(act.TeacherKey))
+            {
+                teachersByKey[act.TeacherKey] = act.Teacher ?? doc.ResolveTeacher(act.TeacherKey);
+            }
+        }
+
+        var candidates = teachersByKey.Values.ToList();
+
+        if (!string.IsNullOrWhiteSpace(TeacherSubjectFilter) && TeacherSubjectFilter != "جميع المواد")
+        {
+            var matchingKeys = doc.Activities
+                .Where(a => string.Equals(a.Subject.SubjectName, TeacherSubjectFilter, StringComparison.OrdinalIgnoreCase)
+                         || string.Equals(a.Subject.SubjectCode, TeacherSubjectFilter, StringComparison.OrdinalIgnoreCase))
+                .Select(a => a.TeacherKey)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            candidates = candidates.Where(t => matchingKeys.Contains(t.TeacherKey)).ToList();
+        }
+
+        if (!string.IsNullOrWhiteSpace(TeacherSearchText))
+        {
+            string query = TeacherSearchText.Trim();
+            candidates = candidates.Where(t =>
+                t.GetSafeDisplayName().Contains(query, StringComparison.OrdinalIgnoreCase)
+                || (!string.IsNullOrWhiteSpace(t.TeacherName) && t.TeacherName.Contains(query, StringComparison.OrdinalIgnoreCase))
+                || (!string.IsNullOrWhiteSpace(t.DisplayName) && t.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase)))
+                .ToList();
+        }
+
+        TeacherOptions.Clear();
+        foreach (var t in candidates.OrderBy(t => t.GetSafeDisplayName(), StringComparer.Ordinal))
+        {
+            TeacherOptions.Add(new TeacherLookupItem(
+                t.TeacherKey,
+                t.GetSafeDisplayName(),
+                t.DisplayName,
+                t.TeacherId));
+        }
+
+        if (currentSelectedKey is not null)
+        {
+            SelectedTeacher = TeacherOptions.FirstOrDefault(t => string.Equals(t.Key, currentSelectedKey, StringComparison.OrdinalIgnoreCase))
+                ?? (TeacherOptions.Count > 0 ? TeacherOptions[0] : null);
+        }
+        else if (TeacherOptions.Count > 0)
+        {
+            SelectedTeacher = TeacherOptions[0];
+        }
+        else
+        {
+            SelectedTeacher = null;
+        }
+    }
+
+    private void ExecuteTeacherSearch()
+    {
+        if (Workspace is null || string.IsNullOrWhiteSpace(TeacherSearchText))
+        {
+            FilterTeacherOptions();
+            return;
+        }
+
+        string query = TeacherSearchText.Trim();
+
+        string? matchedClass = Workspace.DraftDocument.Classes.FirstOrDefault(c =>
+            string.Equals(c, query, StringComparison.OrdinalIgnoreCase))
+            ?? Workspace.DraftDocument.Activities.SelectMany(a => a.Classes).FirstOrDefault(c =>
+                string.Equals(c, query, StringComparison.OrdinalIgnoreCase));
+
+        if (matchedClass is not null)
+        {
+            ActiveTab = TimetableTab.Students;
+            SelectedClass = matchedClass;
+            StatusMessage = $"تم الانتقال إلى جدول القسم: {matchedClass}";
+            return;
+        }
+
+        FilterTeacherOptions();
+    }
+
+    private void FilterClassOptions()
+    {
+        if (Workspace is null)
+        {
+            ClassOptions.Clear();
+            return;
+        }
+
+        var doc = Workspace.DraftDocument;
+        string prevClass = SelectedClass;
+
+        var candidates = doc.Classes.Count > 0
+            ? doc.Classes
+            : doc.Activities.SelectMany(a => a.Classes).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+        if (!string.IsNullOrWhiteSpace(StudentLevelFilter) && StudentLevelFilter != "جميع المستويات")
+        {
+            candidates = candidates.Where(c => string.Equals(ExtractLevel(c), StudentLevelFilter, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+
+        ClassOptions.Clear();
+        foreach (string c in candidates.Order(StringComparer.Ordinal))
+        {
+            ClassOptions.Add(c);
+        }
+
+        if (!string.IsNullOrWhiteSpace(prevClass) && ClassOptions.Contains(prevClass))
+        {
+            SelectedClass = prevClass;
+        }
+        else if (ClassOptions.Count > 0)
+        {
+            SelectedClass = ClassOptions[0];
+        }
+        else
+        {
+            SelectedClass = string.Empty;
+        }
+    }
+
+    private void RefreshActiveTabGrid()
+    {
+        switch (ActiveTab)
+        {
+            case TimetableTab.Teachers:
+                RefreshTeacherGrid();
+                break;
+            case TimetableTab.Students:
+                RefreshClassGrid();
+                break;
+            case TimetableTab.Rooms:
+                RefreshRoomGrid();
+                break;
+        }
+    }
+
+    private void RefreshTeacherGrid()
+    {
+        if (Workspace is null || SelectedTeacher is null)
+        {
+            TeacherGridModel = TimetableGridModel.Empty;
+            TeacherAssignedSummaries = [];
+            TeacherWeeklyHours = 0;
+            TeacherTotalLessons = 0;
+            return;
+        }
+
+        var lessons = Workspace.GetTeacherLessons(SelectedTeacher.Key);
+        TeacherGridModel = TimetableGridModel.FromTeacher(lessons, Workspace.DraftDocument, Workspace.ValidationResult);
+        TeacherTab?.SyncGridModelStates(TeacherGridModel);
+
+        TeacherTotalLessons = lessons.Count;
+        TeacherWeeklyHours = lessons.Sum(a => a.Span.Duration);
+
+        // Build assigned classes summary for below the grid
+        TeacherAssignedSummaries = lessons
+            .GroupBy(a => (Class: a.StudentsLabel, Subject: a.Subject.SubjectName, Room: a.Room.OriginalLabel))
+            .Select(g => new TeacherAssignmentSummaryItem(
+                g.Key.Class,
+                g.Key.Subject,
+                string.IsNullOrWhiteSpace(g.Key.Room) ? "—" : g.Key.Room,
+                g.Sum(a => a.Span.Duration)))
+            .OrderBy(s => s.ClassGroup, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private void RefreshClassGrid()
+    {
+        if (Workspace is null || string.IsNullOrWhiteSpace(SelectedClass))
+        {
+            ClassGridModel = TimetableGridModel.Empty;
+            ClassAssignmentsSummary = [];
+            ClassOccupiedPeriods = 0;
+            ClassTotalLessons = 0;
+            ClassTeacherCount = 0;
+            ClassSubjectCount = 0;
+            return;
+        }
+
+        var lessons = Workspace.GetClassLessons(SelectedClass);
+        OnPropertyChanged(nameof(ClassAssignments));
+        ClassGridModel = TimetableGridModel.FromClass(lessons, Workspace.DraftDocument, Workspace.ValidationResult);
+
+        var stats = TimetableGridModel.CalculateStudentStats(lessons);
+        ClassOccupiedPeriods = stats.UniqueOccupiedPeriods;
+        ClassTotalLessons = stats.TotalLessons;
+        ClassTeacherCount = stats.TeacherCount;
+        ClassSubjectCount = stats.SubjectCount;
+
+        // Build structured assignment summary for below the grid
+        ClassAssignmentsSummary = lessons
+            .GroupBy(a => (
+                Subject: a.Subject.SubjectName,
+                TeacherKey: a.TeacherKey,
+                Room: a.Room.OriginalLabel,
+                Group: a.StudentGroups.FirstOrDefault(g => !g.IsWholeClass)?.Subgroup ?? "كامل القسم"))
+            .Select(g =>
+            {
+                var teacher = Workspace.DraftDocument.ResolveTeacher(g.Key.TeacherKey);
+                return new ClassAssignmentSummaryItem(
+                    g.Key.Subject,
+                    teacher.GetSafeDisplayName(),
+                    string.IsNullOrWhiteSpace(g.Key.Room) ? "—" : g.Key.Room,
+                    g.Key.Group,
+                    g.Sum(a => a.Span.Duration));
+            })
+            .OrderBy(s => s.Subject, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private void RefreshRoomGrid()
+    {
+        if (Workspace is null || string.IsNullOrWhiteSpace(SelectedRoom))
+        {
+            RoomGridModel = TimetableGridModel.Empty;
+            RoomBookingsSummary = [];
+            RoomOccupiedPeriods = 0;
+            RoomTotalBookings = 0;
+            RoomUtilizationPercentage = 0;
+            RoomUtilizationText = "0 / 48 (0%)";
+            RoomHasConflicts = false;
+            return;
+        }
+
+        var lessons = Workspace.GetRoomLessons(SelectedRoom);
+        RoomGridModel = TimetableGridModel.FromRoom(lessons, Workspace.DraftDocument, Workspace.ValidationResult);
+
+        var util = TimetableGridModel.CalculateRoomUtilization(lessons);
+        RoomOccupiedPeriods = util.UniqueOccupiedPeriods;
+        RoomTotalBookings = util.TotalBookings;
+        RoomUtilizationPercentage = util.UtilizationPercentage;
+        RoomUtilizationText = $"{util.UniqueOccupiedPeriods} / 48 ({util.UtilizationPercentage:F1}%)";
+
+        // Derive room overlap status from overlapping occupancy / validation, not bookings > periods!
+        RoomHasConflicts = TimetableIssueReport.HasRoomOverlapClash(Workspace.ValidationResult, SelectedRoom, lessons);
+
+        // Build room bookings summary for below the grid
+        RoomBookingsSummary = lessons
+            .GroupBy(a => (Class: a.StudentsLabel, Subject: a.Subject.SubjectName, TeacherKey: a.TeacherKey))
+            .Select(g =>
+            {
+                var teacher = Workspace.DraftDocument.ResolveTeacher(g.Key.TeacherKey);
+                return new RoomBookingSummaryItem(
+                    g.Key.Class,
+                    g.Key.Subject,
+                    teacher.GetSafeDisplayName(),
+                    g.Sum(a => a.Span.Duration));
+            })
+            .OrderBy(s => s.ClassGroup, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static string ExtractLevel(string className)
+    {
+        if (string.IsNullOrWhiteSpace(className))
+        {
+            return string.Empty;
+        }
+
+        int dash = className.IndexOfAny(['-', ' ', '_', '/']);
+        if (dash > 0)
+        {
+            return className[..dash].Trim();
+        }
+
+        return className.Trim();
+    }
+
+    public override void Dispose()
+    {
+        _teacherTab?.Dispose();
+        if (_session?.CurrentWorkspace is { } ws)
+        {
+            ws.DraftChanged -= OnWorkspaceDraftChanged;
+        }
+        base.Dispose();
+    }
+
+    #endregion
 }

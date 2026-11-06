@@ -34,7 +34,7 @@ public sealed class AbsenceAnalyticsViewModel : PageViewModel, IPageActivation
     /// <summary>H2: the page was permanently empty; it now seeds the active year and loads.</summary>
     public async Task ActivateAsync(CancellationToken ct = default)
     {
-        if (_schoolYears is not null && string.IsNullOrWhiteSpace(SchoolYear))
+        if (_schoolYears is not null)
         {
             string? year = await _schoolYears.GetActiveAsync(ct).ConfigureAwait(true);
             if (!string.IsNullOrWhiteSpace(year))

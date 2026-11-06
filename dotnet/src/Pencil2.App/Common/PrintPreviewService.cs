@@ -68,9 +68,14 @@ public sealed class PrintPreviewService
         {
             foreach ((string key, object? value) in request.ExtraFields)
             {
-                fields[key] = value;
+                if (!string.Equals(key, "schoolYear", StringComparison.OrdinalIgnoreCase))
+                {
+                    fields[key] = value;
+                }
             }
         }
+
+        fields["schoolYear"] = request.SchoolYear;
 
         return new ReportData(request.ReportId, fields, request.SchoolYear, request.CycleCode);
     }

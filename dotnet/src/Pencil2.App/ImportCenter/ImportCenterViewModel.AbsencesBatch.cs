@@ -240,6 +240,14 @@ public sealed partial class ImportCenterViewModel
                 {
                     ImportPreview preview = await _pipeline.PreviewWithRowsAsync(
                         ImportKind.Absences, path, Context, linkedCt).ConfigureAwait(true);
+                    if (linkedCt.IsCancellationRequested)
+                    {
+                        if (preview.Token is not null)
+                        {
+                            _pipeline.DiscardStage(preview.Token);
+                        }
+                        break;
+                    }
 
                     item.Review = preview.Review;
                     item.Rows = preview.Rows;

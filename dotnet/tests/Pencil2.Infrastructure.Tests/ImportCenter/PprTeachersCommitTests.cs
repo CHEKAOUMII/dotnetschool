@@ -1,6 +1,7 @@
-using System.Security.Cryptography;
-using Microsoft.EntityFrameworkCore;
-using Pencil2.Application.Auth;
+using System.Security.Cryptography;
+using Microsoft.EntityFrameworkCore;
+using Pencil2.Application.Auth;
+using Pencil2.Application.Calendar;
 using Pencil2.Application.ImportCenter;
 using Pencil2.Application.ImportCenter.Ppr;
 using Pencil2.Application.Teachers;
@@ -17,8 +18,25 @@ namespace Pencil2.Infrastructure.Tests.ImportCenter;
 
 public sealed class PprTeachersCommitTests
 {
-    private const string SchoolYear = "2025/2026";
-    private const long ActorId = 41;
+    private const string SchoolYear = "2025/2026";
+    private const long ActorId = 41;
+
+    private sealed class TestClock : TimeProvider
+    {
+        public static readonly TestClock Instance = new();
+        public override DateTimeOffset GetUtcNow() => new(2025, 10, 15, 12, 0, 0, TimeSpan.Zero);
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
+
+    private static AffiliationService CreateAffiliations(
+        StubActorProvider actor, TestDatabase db) =>
+        new(
+            new EfAffiliationRepository(db.Factory, db.Scope),
+            actor,
+            db.Unit,
+            guard: new AcademicWriteGuard(
+                actor, PermissiveSchoolYearCalendarSnapshot.Instance, TestClock.Instance),
+            clock: TestClock.Instance);
 
     [Fact]
     public async Task UpsertAliasRejectsInvalidInput()
@@ -40,10 +58,10 @@ public sealed class PprTeachersCommitTests
     public async Task CommitMergesByPprSeedsAliasesAndReplacesOnlyMinistryAffiliations()
     {
         await using TestDatabase db = await TestDatabase.CreateAsync();
-        var actor = ImportActor();
+        var actor = ImportActor(Roles.Admin);
         var store = new EfTeacherImportStore(db.Factory, db.Scope);
         var affiliationRepository = new EfAffiliationRepository(db.Factory, db.Scope);
-        var affiliations = new AffiliationService(affiliationRepository, actor, db.Unit);
+        var affiliations = CreateAffiliations(actor, db);
         var committer = new PprTeachersCommitter(
             store, affiliations, affiliationRepository, db.Unit, actor);
 
@@ -162,7 +180,7 @@ public sealed class PprTeachersCommitTests
         var actor = ImportActor();
         var store = new EfTeacherImportStore(db.Factory, db.Scope);
         var affiliationRepository = new EfAffiliationRepository(db.Factory, db.Scope);
-        var affiliations = new AffiliationService(affiliationRepository, actor, db.Unit);
+        var affiliations = CreateAffiliations(actor, db);
         var committer = new PprTeachersCommitter(
             store, affiliations, affiliationRepository, db.Unit, actor);
 
@@ -202,7 +220,7 @@ public sealed class PprTeachersCommitTests
         var affiliationRepository = new EfAffiliationRepository(db.Factory, db.Scope);
         var committer = new PprTeachersCommitter(
             store,
-            new AffiliationService(affiliationRepository, actor, db.Unit),
+            CreateAffiliations(actor, db),
             affiliationRepository,
             db.Unit,
             actor);
@@ -228,10 +246,10 @@ public sealed class PprTeachersCommitTests
     public async Task EmptyCycleListDoesNotDeactivateMinistryAffiliations()
     {
         await using TestDatabase db = await TestDatabase.CreateAsync();
-        var actor = ImportActor();
+        var actor = ImportActor(Roles.Admin);
         var store = new EfTeacherImportStore(db.Factory, db.Scope);
         var affiliationRepository = new EfAffiliationRepository(db.Factory, db.Scope);
-        var affiliations = new AffiliationService(affiliationRepository, actor, db.Unit);
+        var affiliations = CreateAffiliations(actor, db);
         var committer = new PprTeachersCommitter(
             store, affiliations, affiliationRepository, db.Unit, actor);
 
@@ -263,7 +281,7 @@ public sealed class PprTeachersCommitTests
         var affiliationRepository = new EfAffiliationRepository(db.Factory, db.Scope);
         var committer = new PprTeachersCommitter(
             store,
-            new AffiliationService(affiliationRepository, actor, db.Unit),
+            CreateAffiliations(actor, db),
             affiliationRepository,
             db.Unit,
             actor);
@@ -306,7 +324,7 @@ public sealed class PprTeachersCommitTests
             new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Viewer }));
         var committer = new PprTeachersCommitter(
             store,
-            new AffiliationService(affiliationRepository, readOnlyActor, db.Unit),
+            CreateAffiliations(readOnlyActor, db),
             affiliationRepository,
             db.Unit,
             readOnlyActor);
@@ -327,17 +345,18 @@ public sealed class PprTeachersCommitTests
         var affiliationRepository = new EfAffiliationRepository(db.Factory, db.Scope);
         var committer = new PprTeachersCommitter(
             store,
-            new AffiliationService(affiliationRepository, actor, db.Unit),
+            CreateAffiliations(actor, db),
             affiliationRepository,
             db.Unit,
             actor);
-        var pipeline = new ImportPipeline(
-            Array.Empty<IImportReader>(),
-            [new PassingPprValidator()],
-            [committer],
-            actor,
-            auditSink: new ThrowingAuditSink(),
-            unitOfWork: db.Unit);
+        var pipeline = new ImportPipeline(
+            Array.Empty<IImportReader>(),
+            [new PassingPprValidator()],
+            [committer],
+            actor,
+            auditSink: new ThrowingAuditSink(),
+            unitOfWork: db.Unit,
+            clock: TestClock.Instance);
         ImportRow row = Row(1,
             ("ppr", "00000125"),
             ("full_name", "Rollback Teacher"),
@@ -356,11 +375,11 @@ public sealed class PprTeachersCommitTests
         Assert.Empty(await affiliationRepository.ListForTeacherAsync(1, SchoolYear));
     }
 
-    private static StubActorProvider ImportActor() =>
+    private static StubActorProvider ImportActor(string role = Roles.Supervisor) =>
         new(new ActorContext(
             ActorId,
             "C",
-            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Supervisor }));
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { role }));
 
     private static ImportContext Context() =>
         new(SchoolYear, "school", "C", ActorId);

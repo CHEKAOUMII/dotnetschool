@@ -1,6 +1,6 @@
 // F15: writes audit_log rows inside the same transaction + enforces soft delete.
 // - EntityState.Deleted on ISoftDeletable is converted to a DeletedAt update (never a SQL DELETE).
-// - Only IAudited entities (core tables) get audit rows; AuditLogEntry itself is skipped.
+// - IAudited entities and selected confirmed-correction effects get audit rows.
 // - Optional per-operation reason via WithReason (AsyncLocal, e.g. restore/import flows).
 // - Task 6: the interceptor owns the write transaction and saves twice. The first
 //   save inserts/updates entities; audit rows are built afterwards so a Created
@@ -12,7 +12,13 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
+using Pencil2.Application.Auth;
+using Pencil2.Application.StageRules;
 using Pencil2.Domain.Common;
+using Pencil2.Domain.Lookups;
+using Pencil2.Domain.Students;
+using Pencil2.Infrastructure.Data;
+using Pencil2.Infrastructure.Data.StageRules;
 
 namespace Pencil2.Infrastructure.Audit;
 
@@ -92,6 +98,7 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
                 int entityCount = context.SaveChanges();
                 AddAuditRows(context, plans);
                 int auditCount = context.SaveChanges();
+                ConfirmedCorrection.Current?.RequireValid();
                 owned?.Commit();
                 return entityCount + auditCount;
             }
@@ -127,6 +134,7 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
                 int entityCount = await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                 AddAuditRows(context, plans);
                 int auditCount = await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                ConfirmedCorrection.Current?.RequireValid();
                 if (owned is not null)
                 {
                     await owned.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -194,12 +202,50 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
         var rawNow = _clock.GetUtcNow().UtcDateTime;
         var now = new DateTime(rawNow.Ticks - (rawNow.Ticks % TimeSpan.TicksPerMillisecond), DateTimeKind.Utc);
         long? actor = _currentUser.UserId;
-        string? reason = AmbientReason.Value;
+        ConfirmedCorrection? correction = ConfirmedCorrection.Current;
+        correction?.RequireValid();
+        RuleCorrectionPlan.Current?.BindAuditStamp(context, now);
+        StudentFileCorrectionPlan.Current?.BindAuditStamp(context, now);
+        string? reason = correction is null
+            ? AmbientReason.Value
+            : $"تصحيح تاريخي {correction.Operation.SchoolYear} ({correction.Operation.Name}): {correction.Reason}";
+        if (correction is not null && actor != correction.ActorId)
+        {
+            throw new InvalidOperationException("The audit actor does not match the confirmed correction.");
+        }
         var plans = new List<AuditPlan>();
 
         foreach (var entry in context.ChangeTracker.Entries().ToList())
         {
             if (entry.Entity is AuditLogEntry)
+            {
+                continue;
+            }
+
+            // The bounded grade adapter supplies its exact compact audit in the same save.
+            if (entry.Entity is Pencil2.Domain.Grading.GradeRecord
+                && correction?.Operation.Name == Pencil2.Application.Grades.GradeCorrection.Operation)
+            {
+                continue;
+            }
+
+            if (entry.Entity is Pencil2.Domain.Grading.GradeRecord
+                && correction?.Operation.Name == Pencil2.Application.Grades.GradeTeacherCorrection.Operation
+                && Pencil2.Infrastructure.Data.GradeTeacherCorrectionPlan.IsManagedCorrectionEffect(context, entry, correction))
+            {
+                continue;
+            }
+
+            if (entry.Entity is Pencil2.Domain.Students.StudentMovement or Pencil2.Domain.Students.Student
+                && correction?.Operation.Name == Pencil2.Application.Students.StudentMovementCorrection.Operation
+                && StudentMovementCorrectionPlan.IsManagedCorrectionEffect(context, entry, correction))
+            {
+                continue;
+            }
+
+            if (entry.Entity is Pencil2.Domain.Absences.AbsenceDay or Pencil2.Domain.Absences.Absence
+                && correction?.Operation.Name == Pencil2.Application.Absences.AbsenceCorrection.Operation
+                && Pencil2.Infrastructure.Data.AbsenceCorrectionPlan.IsManagedCorrectionEffect(context, entry, correction))
             {
                 continue;
             }
@@ -215,7 +261,10 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
 
             StampTimestamps(entry, now);
 
-            if (entry.Entity is not IAudited)
+            bool correctionAudit = correction is not null
+                && (entry.Entity is EducationLevel
+                    || correction.Operation.Name == RuleCorrection.Operation && entry.Entity is RuleChangeLog);
+            if (entry.Entity is not IAudited && !correctionAudit)
             {
                 continue;
             }
@@ -231,7 +280,7 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
                 action.Value,
                 entry.Entity.GetType().Name,
                 EntityIdOf(entry),
-                (entry.Entity as ICycleScoped)?.CycleCode,
+                correction?.Operation.CycleCode ?? (entry.Entity as ICycleScoped)?.CycleCode,
                 Snapshot(entry, original: true, action.Value),
                 Snapshot(entry, original: false, action.Value),
                 actor,
@@ -260,7 +309,7 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
                 ? Snapshot(plan.Entry, original: false, plan.Action)
                 : plan.AfterJson;
 
-            rows.Add(new AuditLogEntry
+            var audit = new AuditLogEntry
             {
                 UtcAt = plan.UtcAt,
                 ActorUserId = plan.ActorUserId,
@@ -271,7 +320,16 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
                 BeforeJson = plan.BeforeJson,
                 AfterJson = afterJson,
                 Reason = plan.Reason,
-            });
+            };
+            if (plan.Entry.Entity is RuleChangeLog log)
+            {
+                RuleCorrectionPlan.Current?.BindAuditRow(context, log, audit);
+            }
+            if (plan.Entry.Entity is StudentFile file)
+            {
+                StudentFileCorrectionPlan.Current?.BindAuditRow(context, file, audit);
+            }
+            rows.Add(audit);
         }
 
         context.AddRange(rows);

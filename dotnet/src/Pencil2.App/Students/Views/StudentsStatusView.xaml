@@ -35,6 +35,7 @@
         <ui:FormField Label="السنة الدراسية" Width="160" Margin="0,0,12,12">
           <TextBox Text="{Binding SchoolYear, UpdateSourceTrigger=PropertyChanged}"
                    FlowDirection="LeftToRight"
+                   IsReadOnly="True"
                    AutomationProperties.Name="السنة الدراسية" />
         </ui:FormField>
         <ui:FormField Label="الوضعية" Width="160" Margin="0,0,12,12">

@@ -79,6 +79,26 @@ public sealed class PrintPreviewServiceTests
     }
 
     [Fact]
+    public void BuildReportDataDoesNotAllowExtraFieldsToOverrideSchoolYear()
+    {
+        ReportData data = PrintPreviewService.BuildReportData(
+            Request() with
+            {
+                ExtraFields = new Dictionary<string, object?>
+                {
+                    ["groupBy"] = "specialty",
+                    ["schoolYear"] = "1999/2000",
+                    ["SchoolYear"] = "1999/2000",
+                },
+            },
+            SchoolIdentity.Defaults);
+
+        Assert.Equal("2025/2026", data.SchoolYear);
+        Assert.Equal("2025/2026", data.Fields["schoolYear"]);
+        Assert.Equal("specialty", data.Fields["groupBy"]);
+    }
+
+    [Fact]
     public async Task PreviewRejectsEmptyRowsWithoutRendering()
     {
         var renderer = new StubRenderer();

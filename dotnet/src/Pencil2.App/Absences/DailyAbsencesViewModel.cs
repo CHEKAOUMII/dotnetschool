@@ -9,6 +9,7 @@ using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Timetable;
 using Pencil2.Application.Absences;
+using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
 using Pencil2.Application.Timetable;
 using Pencil2.Domain.Absences;
@@ -52,6 +53,7 @@ public sealed class DailySlotCell : ObservableObject
 {
     private bool _isChecked;
     private bool _isEnabled = true;
+    private bool _isEntryEnabled = true;
     private bool _isTimetableActive = true;
     private bool _isLockedByFullDay;
 
@@ -68,6 +70,18 @@ public sealed class DailySlotCell : ObservableObject
     {
         get => _isEnabled;
         set => SetProperty(ref _isEnabled, value);
+    }
+
+    public bool IsEntryEnabled
+    {
+        get => _isEntryEnabled;
+        set
+        {
+            if (SetProperty(ref _isEntryEnabled, value))
+            {
+                UpdateEnabled();
+            }
+        }
     }
 
     public bool IsTimetableActive
@@ -96,7 +110,7 @@ public sealed class DailySlotCell : ObservableObject
 
     private void UpdateEnabled()
     {
-        IsEnabled = _isTimetableActive && !_isLockedByFullDay;
+        IsEnabled = _isEntryEnabled && _isTimetableActive && !_isLockedByFullDay;
     }
 }
 
@@ -107,6 +121,7 @@ public sealed class DailyAbsenceStudentRow : ObservableObject
     private string? _reason;
     private bool _isDirty;
     private bool _suppressDirty;
+    private bool _isEditable = true;
     private double _legacyHours;
     private readonly Action? _onEdited;
 
@@ -132,6 +147,22 @@ public sealed class DailyAbsenceStudentRow : ObservableObject
     public bool HasLegacyHours => LegacyHours > 0;
     public string? LegacyHoursText => HasLegacyHours ? $"{LegacyHours} س" : null;
     public string? LegacyHoursNote => HasLegacyHours ? $"ساعات سابقة: {LegacyHours}" : null;
+
+    /// <summary>False when the viewed date is an ordinary read-only (historical) date.</summary>
+    public bool IsEditable
+    {
+        get => _isEditable;
+        set
+        {
+            if (SetProperty(ref _isEditable, value))
+            {
+                foreach (DailySlotCell slot in Slots)
+                {
+                    slot.IsEntryEnabled = value;
+                }
+            }
+        }
+    }
 
     public void ClearLegacyHours()
     {
@@ -215,6 +246,7 @@ public sealed class DailyAbsenceStudentRow : ObservableObject
             {
                 foreach (DailySlotCell cell in e.NewItems)
                 {
+                    cell.IsEntryEnabled = _isEditable;
                     cell.PropertyChanged += (cellSender, cellArgs) =>
                     {
                         if (cellArgs.PropertyName == nameof(DailySlotCell.IsChecked) && !_suppressDirty)
@@ -265,7 +297,7 @@ public sealed class DailyAbsenceStudentRow : ObservableObject
 /// session status tracking (تتبع الحصص) for 11 slots, timetable integration,
 /// full-day lock toggle, and single unit-of-work save.
 /// </summary>
-public sealed class DailyAbsencesViewModel : PageViewModel, IPageActivation
+public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivation
 {
     public static readonly IReadOnlyList<string> SlotKeys =
     [
@@ -306,7 +338,9 @@ public sealed class DailyAbsencesViewModel : PageViewModel, IPageActivation
         [CycleCode] string cycleCode = "",
         TimeProvider? timeProvider = null,
         Pencil2.Application.Auth.IAcademicWriteGuard? guard = null,
-        IMessageService? messages = null)
+        IMessageService? messages = null,
+        Pencil2.Application.Auth.ICorrectionSession? correctionSession = null,
+        Pencil2.Application.Auth.CorrectionExecution? corrections = null)
         : base(errors)
     {
         ArgumentNullException.ThrowIfNull(service);
@@ -318,12 +352,34 @@ public sealed class DailyAbsencesViewModel : PageViewModel, IPageActivation
         _timeProvider = timeProvider ?? TimeProvider.System;
         _guard = guard;
         _messages = messages;
+        _correctionSession = correctionSession;
+        _correctionSessionEvents = correctionSession as ICorrectionSessionEvents;
+        if (_correctionSessionEvents is not null)
+        {
+            _correctionSessionEvents.ContextChanged += OnCorrectionSessionChanged;
+        }
+        _corrections = corrections;
         _date = DateOnly.FromDateTime(_timeProvider.GetLocalNow().DateTime);
 
         _saveCommand = GuardedCommand(SaveAsync, () => !IsBusy && CanSave);
         SaveCommand = _saveCommand;
         RefreshCommand = GuardedCommand(ct => LoadRosterAsync(ct));
+        BeginAbsenceCorrectionCommand = GuardedCommand(BeginAbsenceCorrectionAsync, () => CanCorrectAbsence);
+        ConfirmAbsenceCorrectionCommand = GuardedCommand(ConfirmAbsenceCorrectionAsync,
+            () => CorrectionEditor is not null && CanCorrectAbsence);
+        CancelAbsenceCorrectionCommand = GuardedSyncCommand(InvalidateAbsenceCorrection);
 
+        Students.CollectionChanged += (_, args) =>
+        {
+            if (args.NewItems is null)
+            {
+                return;
+            }
+            foreach (DailyAbsenceStudentRow row in args.NewItems)
+            {
+                row.IsEditable = !IsReadOnly;
+            }
+        };
         InitializeSessionSlots();
         ValidateDate();
         UpdateReadOnlyState();
@@ -575,9 +631,17 @@ public sealed class DailyAbsencesViewModel : PageViewModel, IPageActivation
             if (SetProperty(ref _isReadOnly, value))
             {
                 OnPropertyChanged(nameof(CanSave));
+                OnPropertyChanged(nameof(IsDailyEntryEnabled));
+                foreach (DailyAbsenceStudentRow row in Students)
+                {
+                    row.IsEditable = !value;
+                }
             }
         }
     }
+
+    /// <summary>Ordinary day/session entry is disabled on a historical read-only date.</summary>
+    public bool IsDailyEntryEnabled => !IsReadOnly;
 
     private string? _readOnlyReason;
     public string? ReadOnlyReason
@@ -613,8 +677,47 @@ public sealed class DailyAbsencesViewModel : PageViewModel, IPageActivation
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
+        if (_correctionDisposed)
+        {
+            return;
+        }
+
         _saveCommand?.NotifyCanExecuteChanged();
+        if (e.PropertyName is nameof(SchoolYear) or nameof(SelectedSection) or nameof(Date))
+        {
+            InvalidateAbsenceCorrection();
+        }
     }
+
+    public override void Dispose()
+    {
+        if (_correctionDisposed)
+        {
+            base.Dispose();
+            return;
+        }
+
+        _correctionDisposed = true;
+        if (_correctionSessionEvents is not null)
+        {
+            _correctionSessionEvents.ContextChanged -= OnCorrectionSessionChanged;
+        }
+
+        _correctionGeneration++;
+        _correctionCts?.Cancel();
+        _correctionCts?.Dispose();
+        _correctionCts = null;
+        _correctionContext = null;
+        // Silent clear: the bound UI may be owned by another thread during
+        // teardown. Raising PropertyChanged here would fault the binding's
+        // CanExecute requery; the page is discarded, so no live view needs
+        // the cleared-editor notification.
+        _correctionEditor = null;
+
+        base.Dispose();
+    }
+
+    private void OnCorrectionSessionChanged() => InvalidateAbsenceCorrection();
 
     public string? StatusMessage
     {
@@ -741,6 +844,7 @@ public sealed class DailyAbsencesViewModel : PageViewModel, IPageActivation
 
     public async Task LoadRosterAsync(CancellationToken ct = default)
     {
+        InvalidateAbsenceCorrection();
         _loadCts?.Cancel();
         _loadCts?.Dispose();
         _loadCts = CancellationTokenSource.CreateLinkedTokenSource(ct, PageToken);
@@ -855,6 +959,7 @@ public sealed class DailyAbsencesViewModel : PageViewModel, IPageActivation
                     AbsenceType = existingDay?.AbsenceType ?? AbsenceType.Unjustified,
                     Reason = existingDay?.Reason,
                     LegacyHours = legacyHours,
+                    IsEditable = !IsReadOnly,
                 };
 
                 HashSet<string> checkedSlots = [];

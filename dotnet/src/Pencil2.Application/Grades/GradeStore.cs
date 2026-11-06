@@ -6,6 +6,8 @@
 // below is the persistence port and must not be called directly by views.
 using System.Globalization;
 using Pencil2.Application.Auth;
+using Pencil2.Application.Teachers;
+using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
 
 namespace Pencil2.Application.Grades;
@@ -138,6 +140,23 @@ public interface IGradeStore
 
     Task<GradeRecord?> FindByIdAsync(int id, CancellationToken ct = default) =>
         Task.FromResult<GradeRecord?>(null);
+
+    /// <summary>
+    /// Narrowly scoped teacher-identity update for matching grade records during timetable redistribution.
+    /// Updates ONLY teacher metadata (teacher ID, teacher name, teacher resolution) for matching
+    /// records. NEVER touches student grades, marks, absence values, student IDs, or unselected records.
+    /// </summary>
+    Task<ReassignGradeTeacherResult> ReassignTeacherAsync(
+        ReassignGradeTeacherRequest request, CancellationToken ct = default) =>
+        Task.FromResult(new ReassignGradeTeacherResult(0, 0, []));
+
+    /// <summary>
+    /// Preview query finding matching grade records for potential reassignment.
+    /// Used to display affected records and counts for user review before confirming grade synchronization.
+    /// </summary>
+    Task<IReadOnlyList<GradeRecord>> PreviewReassignmentAsync(
+        ReassignGradeTeacherRequest request, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<GradeRecord>>([]);
 }
 
 /// <summary>
@@ -151,17 +170,26 @@ public sealed class GradeService
     private readonly IGradeStore _store;
     private readonly IActorProvider _actor;
     private readonly IAcademicWriteGuard _guard;
+    private readonly IGradeCorrectionStore? _correctionStore;
+    private readonly IGradeTeacherCorrectionStore? _teacherCorrectionStore;
+    private readonly TimeProvider _clock;
 
     public GradeService(
         IGradeStore store,
         IActorProvider actor,
-        IAcademicWriteGuard? guard = null)
+        IAcademicWriteGuard? guard = null,
+        IGradeCorrectionStore? correctionStore = null,
+        TimeProvider? clock = null,
+        IGradeTeacherCorrectionStore? teacherCorrectionStore = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(actor);
         _store = store;
         _actor = actor;
-        _guard = guard ?? new AcademicWriteGuard(actor, () => new PermissiveCalendarSnapshot());
+        _correctionStore = correctionStore;
+        _teacherCorrectionStore = teacherCorrectionStore;
+        _clock = clock ?? TimeProvider.System;
+        _guard = guard ?? new AcademicWriteGuard(actor, () => new PermissiveCalendarSnapshot(), _clock);
     }
 
     public Task<GradePage> ListAsync(GradeFilter filter, CancellationToken ct = default)
@@ -243,6 +271,229 @@ public sealed class GradeService
         }
 
         await _store.DeleteAsync(id, ActorId(_actor.Current), reason, ct).ConfigureAwait(false);
+    }
+
+    public Task<IReadOnlyList<GradeRecord>> PreviewReassignmentAsync(
+        ReassignGradeTeacherRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        string cycle = AccessPolicy.RequireCycle(_actor.Current);
+        var boundRequest = request with { CycleCode = cycle };
+        return _store.PreviewReassignmentAsync(boundRequest, ct);
+    }
+
+    public Task<ReassignGradeTeacherResult> ReassignTeacherAsync(
+        ReassignGradeTeacherRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        string cycle = AccessPolicy.RequireCycle(_actor.Current);
+        foreach (string semester in request.Semesters)
+        {
+            _guard.Require(AcademicWriteIntent.ForGrade(
+                request.SchoolYear,
+                section: request.ClassName,
+                subjectCode: request.Subject,
+                termCode: semester));
+        }
+
+        var boundRequest = request with { CycleCode = cycle };
+        return _store.ReassignTeacherAsync(boundRequest, ct);
+    }
+
+    public async Task<GradeCorrectionSnapshot?> GetCorrectionSnapshotAsync(int gradeId, CancellationToken ct = default)
+    {
+        if (gradeId <= 0)
+        {
+            return null;
+        }
+
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Capability.GradesWrite);
+        string cycle = AccessPolicy.RequireCycle(actor);
+
+        if (_correctionStore is null)
+        {
+            return null;
+        }
+
+        GradeCorrectionSnapshot? snapshot = await _correctionStore.ReadSnapshotAsync(gradeId, ct).ConfigureAwait(false);
+        if (snapshot is null)
+        {
+            return null;
+        }
+
+        if (!string.Equals(snapshot.CycleCode, cycle, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new AuthorizationException(AuthorizationErrorCodes.Forbidden, AcademicWriteGuard.DefaultForbiddenReason);
+        }
+
+        return snapshot;
+    }
+
+    public async Task CorrectHistoricalGradeAsync(GradeCorrectionRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        GradeCorrection.Validate(request);
+
+        string currentYear = Domain.Calendar.SchoolYearCalendar.FromTimeProvider(_clock);
+        if (string.CompareOrdinal(request.SchoolYear, currentYear) >= 0)
+        {
+            throw new BusinessRuleException("التصحيح مخصص للسنوات السابقة فقط.", AcademicWriteGuardErrorCodes.NonCurrentYear);
+        }
+
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Capability.YearReopen);
+        AccessPolicy.Require(actor, Capability.GradesWrite);
+        string cycle = AccessPolicy.RequireCycle(actor);
+        if (cycle != request.CycleCode)
+        {
+            throw new BusinessRuleException(
+                AcademicWriteGuard.DefaultCycleRequiredReason,
+                AuthorizationErrorCodes.CycleRequired);
+        }
+
+        ConfirmedCorrection correction = ConfirmedCorrection.Current
+            ?? throw new InvalidOperationException("The grade correction must run inside a confirmed operation.");
+        if (!correction.Matches(GradeCorrection.For(request, cycle))
+            || request.Reason.Trim() != correction.Reason)
+        {
+            throw new InvalidOperationException("The grade correction does not match the confirmed operation.");
+        }
+
+        _guard.Require(new AcademicWriteIntent(
+            Capability.GradesWrite,
+            request.SchoolYear,
+            Section: request.Section,
+            SubjectCode: request.SubjectCode ?? request.Subject,
+            TermCode: request.Semester,
+            GradeId: request.GradeId,
+            Operation: GradeCorrection.Operation));
+
+        if (_correctionStore is null)
+        {
+            throw new InvalidOperationException("Grade correction store is not configured.");
+        }
+
+        await _correctionStore.CorrectAsync(request, ct).ConfigureAwait(false);
+    }
+
+    public async Task<GradeTeacherCorrectionSnapshot?> GetTeacherCorrectionSnapshotAsync(int gradeId, CancellationToken ct = default)
+    {
+        if (gradeId <= 0)
+        {
+            return null;
+        }
+
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Capability.GradesWrite);
+        AccessPolicy.Require(actor, Capability.TeachersWrite);
+        if (!AssignmentReviewService.IsManager(actor))
+        {
+            throw new AuthorizationException(AuthorizationErrorCodes.Forbidden, AcademicWriteGuard.DefaultForbiddenReason);
+        }
+
+        string cycle = AccessPolicy.RequireCycle(actor);
+
+        if (_teacherCorrectionStore is null)
+        {
+            return null;
+        }
+
+        GradeTeacherCorrectionSnapshot? snapshot = await _teacherCorrectionStore.ReadSnapshotAsync(gradeId, ct).ConfigureAwait(false);
+        if (snapshot is null)
+        {
+            return null;
+        }
+
+        if (!string.Equals(snapshot.CycleCode, cycle, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new AuthorizationException(AuthorizationErrorCodes.Forbidden, AcademicWriteGuard.DefaultForbiddenReason);
+        }
+
+        return snapshot;
+    }
+
+    public async Task<IReadOnlyList<EligibleTeacherOption>> ListEligibleTeachersAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(schoolYear);
+        ArgumentException.ThrowIfNullOrWhiteSpace(cycleCode);
+
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Capability.GradesWrite);
+        AccessPolicy.Require(actor, Capability.TeachersWrite);
+        if (!AssignmentReviewService.IsManager(actor))
+        {
+            throw new AuthorizationException(AuthorizationErrorCodes.Forbidden, AcademicWriteGuard.DefaultForbiddenReason);
+        }
+
+        string cycle = AccessPolicy.RequireCycle(actor);
+        if (!string.Equals(cycleCode, cycle, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new AuthorizationException(AuthorizationErrorCodes.Forbidden, AcademicWriteGuard.DefaultForbiddenReason);
+        }
+
+        if (_teacherCorrectionStore is null)
+        {
+            return Array.Empty<EligibleTeacherOption>();
+        }
+
+        return await _teacherCorrectionStore.ListEligibleTeachersAsync(schoolYear, cycleCode, ct).ConfigureAwait(false);
+    }
+
+    public async Task CorrectHistoricalGradeTeacherAsync(GradeTeacherCorrectionRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        GradeTeacherCorrection.Validate(request);
+
+        string currentYear = Domain.Calendar.SchoolYearCalendar.FromTimeProvider(_clock);
+        if (string.CompareOrdinal(request.SchoolYear, currentYear) >= 0)
+        {
+            throw new BusinessRuleException("التصحيح مخصص للسنوات السابقة فقط.", AcademicWriteGuardErrorCodes.NonCurrentYear);
+        }
+
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Capability.YearReopen);
+        AccessPolicy.Require(actor, Capability.GradesWrite);
+        AccessPolicy.Require(actor, Capability.TeachersWrite);
+        if (!AssignmentReviewService.IsManager(actor))
+        {
+            throw new AuthorizationException(AuthorizationErrorCodes.Forbidden, "التصحيح مخصص للمديرين فقط.");
+        }
+
+        string cycle = AccessPolicy.RequireCycle(actor);
+        if (cycle != request.CycleCode)
+        {
+            throw new BusinessRuleException(
+                AcademicWriteGuard.DefaultCycleRequiredReason,
+                AuthorizationErrorCodes.CycleRequired);
+        }
+
+        ConfirmedCorrection correction = ConfirmedCorrection.Current
+            ?? throw new InvalidOperationException("The grade teacher correction must run inside a confirmed operation.");
+        if (!correction.Matches(GradeTeacherCorrection.For(request, cycle))
+            || request.Reason.Trim() != correction.Reason)
+        {
+            throw new InvalidOperationException("The grade teacher correction does not match the confirmed operation.");
+        }
+
+        _guard.Require(new AcademicWriteIntent(
+            Capability.GradesWrite,
+            request.SchoolYear,
+            Section: request.Section,
+            SubjectCode: request.SubjectCode ?? request.Subject,
+            TermCode: request.Semester,
+            GradeId: request.GradeId,
+            Operation: GradeTeacherCorrection.Operation,
+            CycleCode: request.CycleCode,
+            TargetDigest: GradeTeacherCorrection.For(request, cycle).Target.InputDigest));
+
+        if (_teacherCorrectionStore is null)
+        {
+            throw new InvalidOperationException("Grade teacher correction store is not configured.");
+        }
+
+        await _teacherCorrectionStore.CorrectAsync(request, ct).ConfigureAwait(false);
     }
 
     private void BindRecords(IReadOnlyList<GradeRecord> records)

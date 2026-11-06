@@ -17,10 +17,10 @@ namespace Pencil2.Application.Tests.Staff;
 
 public sealed class StaffAttendanceServiceTests
 {
-    private static readonly DateOnly Monday = new(2026, 10, 5);
-    private static readonly DateOnly Wednesday = new(2026, 10, 7);
-    private static readonly DateOnly Sunday = new(2026, 10, 11);
-    private static readonly DateOnly Today = new(2026, 10, 14);
+    private static readonly DateOnly Monday = new(2025, 10, 6);
+    private static readonly DateOnly Wednesday = new(2025, 10, 8);
+    private static readonly DateOnly Sunday = new(2025, 10, 12);
+    private static readonly DateOnly Today = new(2025, 10, 14);
 
     private static readonly ActorContext Writer =
         new(1, "collegial", new HashSet<string> { Roles.Principal });
@@ -30,6 +30,7 @@ public sealed class StaffAttendanceServiceTests
     private sealed class FixedClock : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => new(Today, TimeOnly.MinValue, TimeSpan.Zero);
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
     }
 
     private sealed class FixedSchoolYearProvider : ISchoolYearProvider
@@ -250,7 +251,7 @@ public sealed class StaffAttendanceServiceTests
             .SaveAsync(Absence(Monday, Wednesday));
 
         // Legacy fallback: no timetable data → every date kept, nothing filtered out.
-        Assert.Equal([Monday, new DateOnly(2026, 10, 6), Wednesday], outcome.KeptDates);
+        Assert.Equal([Monday, new DateOnly(2025, 10, 7), Wednesday], outcome.KeptDates);
         Assert.Equal(3, outcome.Saved);
         Assert.False(outcome.TimetableFiltered);
         Assert.Equal(3, repo.Records.Count);
@@ -439,7 +440,7 @@ public sealed class StaffAttendanceServiceTests
         Assert.Equal(["TC-3"], row.AffectedSections);
     }
 
-    private static DateOnly Tuesday() => new(2026, 10, 6);
+    private static DateOnly Tuesday() => new(2025, 10, 7);
 
     // ── Stats (PQ-A1) ──
 

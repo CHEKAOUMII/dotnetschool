@@ -11,6 +11,7 @@ using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
+using Pencil2.Application.Auth;
 using Pencil2.Application.Teachers;
 using Pencil2.Domain.Teachers;
 
@@ -22,7 +23,7 @@ public sealed record TeacherGridRow(int RowNumber, TeacherListItem Teacher);
 /// <summary>One filter dropdown entry: stored value plus Arabic label.</summary>
 public sealed record TeacherFilterOption(string Value, string Label);
 
-public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IPageActivation, IDisposable
+public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IPageActivation, IDisposable
 {
     internal const int SearchDebounceMs = 150;
     private const string LoadErrorMessage = "تعذر تحميل قائمة الأساتذة. حاول مرة أخرى.";
@@ -66,7 +67,7 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
     private TeacherGridRow? _selectedRow;
     private string _affiliationCycleCode = string.Empty;
     private string? _affiliationNote;
-
+    private string? _loadedSchoolYear;
     private List<TeacherListItem> _allItems = [];
     private IReadOnlyList<TeacherListItem> _filteredItems = [];
     private string _searchText = string.Empty;
@@ -92,7 +93,9 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
         ITeacherListPrintService? printer = null,
         TeacherDetailViewModel? detail = null,
         AssignmentReviewService? assignmentReview = null,
-        TeacherEditorViewModel? editor = null)
+        TeacherEditorViewModel? editor = null,
+        Pencil2.Application.Auth.IActorProvider? actorProvider = null,
+        CorrectionExecution? corrections = null)
         : base(errors)
     {
         _teachers = teachers;
@@ -103,6 +106,7 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
         _printer = printer;
         _detail = detail;
         _editor = editor;
+        InitializeCorrection(actorProvider, schoolYears, corrections, timeProvider);
         if (_detail is not null)
         {
             _detail.Deleted += OnDetailDeleted;
@@ -217,7 +221,15 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
     }
     private void OnDetailDeleted(object? sender, int id) { SelectedRow = null; _refreshCommand.Execute(null); }
     private void OnEditorSaved(object? sender, TeacherSavedEventArgs e) { IsEditorOpen = false; SelectedRow = null; _refreshCommand.Execute(null); }
-    private void OnSchoolYearChanged(string year) { SchoolYear = year; SelectedRow = null; _detail?.Close(); _refreshCommand.Execute(null); }
+    private void OnSchoolYearChanged(string year)
+    {
+        SchoolYear = year;
+        SelectedRow = null;
+        _detail?.Close();
+        _editor?.Cancel();
+        IsEditorOpen = false;
+        _refreshCommand.Execute(null);
+    }
 
     private bool HasSelectionAndCycle() =>
         !IsBusy && SelectedTeacher is not null && !string.IsNullOrWhiteSpace(AffiliationCycleCode);
@@ -225,6 +237,11 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
+        if (e.PropertyName is nameof(SelectedTeacher) or nameof(SchoolYear) or nameof(IsBusy))
+        {
+            RaiseCorrectionState();
+        }
+
         if (e.PropertyName is null
             or nameof(IsBusy)
             or nameof(SelectedTeacher)
@@ -262,8 +279,17 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
         if (_schoolYears is not null) { _schoolYears.ActiveYearChanged -= OnSchoolYearChanged; }
         _searchDebouncer.Dispose();
         _detailDebouncer.Dispose();
+        DisposeCorrection();
         base.Dispose();
     }
+
+    partial void InitializeCorrection(
+        Pencil2.Application.Auth.IActorProvider? actorProvider,
+        ISchoolYearProvider? schoolYears,
+        CorrectionExecution? corrections,
+        TimeProvider? timeProvider);
+
+    partial void DisposeCorrection();
 
     /// <summary>Filtered (unpaged) list; the grid binds <see cref="PagedRows"/>.</summary>
     public List<TeacherListItem> Items { get; private set; } = [];
@@ -335,8 +361,17 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
     public string AffiliationCycleCode
     {
         get => _affiliationCycleCode;
-        set => SetProperty(ref _affiliationCycleCode, value);
+        set
+        {
+            string previous = _affiliationCycleCode;
+            if (SetProperty(ref _affiliationCycleCode, value))
+            {
+                OnAffiliationCycleCodeChanged(previous, value);
+            }
+        }
     }
+
+    partial void OnAffiliationCycleCodeChanged(string? previous, string? current);
 
     public string? AffiliationNote
     {
@@ -374,6 +409,7 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
             string year = SchoolYear;
             bool reviewOnly = _showReviewQueueOnly;
             var items = await Task.Run(() => _teachers.List(year, ct), ct).ConfigureAwait(true);
+            _loadedSchoolYear = year;
             _resolveTeacherOptions = items;
             SelectedResolveTeacher = null;
             _allItems = (reviewOnly ? items.Where(t => t.NeedsReview) : items).ToList();
@@ -626,7 +662,7 @@ public sealed class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IP
         bool filtered = HasAnyFilter();
         string label = filtered ? "نتائج التصفية الحالية" : "كل الأساتذة";
         await _printer.PrintAsync(
-            new TeacherPrintRequest(rows, SchoolYear, label, _clock.GetLocalNow().DateTime),
+            new TeacherPrintRequest(rows, _loadedSchoolYear ?? SchoolYear, label, _clock.GetLocalNow().DateTime),
             ct).ConfigureAwait(true);
     }
 

@@ -1,6 +1,9 @@
 # Pencil2 .NET — School Architecture Plan
 
-Status: APPROVED FOR IMPLEMENTATION (2026-10-28), revised the same day after two reviews. Owner decisions approved by
+> [!WARNING]
+> **Superseded:** Academic context and school year resolution rules in this document have been superseded by the academic-context Single Source of Truth specification at [.scratch/ssot-academic-context/spec.md](../../.scratch/ssot-academic-context/spec.md). The current school year is date-derived from local time (August 1 through July 31), top bar selection is in-memory only, and settings do not mutate active session context.
+
+Status: PARTIALLY SUPERSEDED by SSOT (2026-11-03). Prior Status: APPROVED FOR IMPLEMENTATION (2026-10-28), revised the same day after two reviews. Owner decisions approved by
 the owner, CHEKAOUMI. Tasks marked **Blocked** wait for the input they name; everything else can start once Task 1 is
 green. Defaults chosen during the revision are listed under "Inputs still needed" so the owner can revert them.
 

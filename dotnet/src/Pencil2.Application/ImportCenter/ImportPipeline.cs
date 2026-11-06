@@ -10,6 +10,7 @@ using Pencil2.Application.Calendar;
 using Pencil2.Application.Data;
 using Pencil2.Application.ImportCenter.Fet;
 using Pencil2.Domain.Common;
+using Pencil2.Domain.Importing;
 
 namespace Pencil2.Application.ImportCenter;
 
@@ -95,6 +96,22 @@ public sealed record ImportCommitResult(
     /// audit row can name it and the UI can offer undo.
     /// </summary>
     public int? BatchId { get; init; }
+
+    /// <summary>
+    /// General import attempt ledger id (design §6.1). Set by the pipeline orchestration.
+    /// </summary>
+    public long? ImportBatchId { get; init; }
+
+    /// <summary>
+    /// Explicit validated unchanged outcome; not inferred from hash or save state alone.
+    /// Contradictory IsNoOp with committed writes or rejects is rejected.
+    /// </summary>
+    public bool IsNoOp { get; init; }
+
+    /// <summary>
+    /// Typed absence summary data, transporting count details to the audit sink.
+    /// </summary>
+    public AbsenceImportSummary? AbsenceSummary { get; init; }
 }
 
 public interface IImportReader
@@ -237,6 +254,9 @@ public sealed class ImportPipeline
     private readonly Func<Exception, string>? _logFailure;
     private readonly ImportStageStore _stages;
     private readonly IAcademicWriteGuard _guard;
+    private readonly IImportBatchStore? _batchStore;
+    private readonly TimeProvider _clock;
+    private static readonly string ProcessExecutorId = Guid.NewGuid().ToString("N");
 
     public ImportPipeline(
         IEnumerable<IImportReader> readers,
@@ -248,13 +268,22 @@ public sealed class ImportPipeline
         IUnitOfWork? unitOfWork = null,
         Func<Exception, string>? logFailure = null,
         ImportStageStore? stages = null,
-        IAcademicWriteGuard? guard = null)
+        IAcademicWriteGuard? guard = null,
+        IImportBatchStore? batchStore = null,
+        TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
         if (auditSink is not null && unitOfWork is null)
         {
             throw new ArgumentException(
                 "An import audit sink requires a unit of work so the audit row commits or rolls back with the import.",
+                nameof(unitOfWork));
+        }
+
+        if (batchStore is not null && unitOfWork is null)
+        {
+            throw new ArgumentException(
+                "An import batch store requires a unit of work so data writes and batch completion share a unit.",
                 nameof(unitOfWork));
         }
 
@@ -267,7 +296,9 @@ public sealed class ImportPipeline
         _unitOfWork = unitOfWork;
         _logFailure = logFailure;
         _stages = stages ?? new ImportStageStore();
-        _guard = guard ?? new AcademicWriteGuard(actor, () => PermissiveSchoolYearCalendarSnapshot.Instance);
+        _batchStore = batchStore;
+        _clock = clock ?? TimeProvider.System;
+        _guard = guard ?? new AcademicWriteGuard(actor, () => PermissiveSchoolYearCalendarSnapshot.Instance, _clock);
     }
 
     public IReadOnlyList<IImportReader> Readers => _readers;
@@ -341,6 +372,7 @@ public sealed class ImportPipeline
         ImportContext context,
         CancellationToken ct = default)
     {
+        long contextRevision = _stages.ContextRevision;
         ImportContext effectiveContext = BindContext(context);
 
         // Fail closed if destination context is unavailable
@@ -353,13 +385,13 @@ public sealed class ImportPipeline
 
         AcademicWriteDecision destinationYearDecision = _guard.Evaluate(
             AcademicWriteIntent.ForYear(Capability.ImportWrite, effectiveContext.SchoolYear));
-        if (destinationYearDecision.IsRefused && destinationYearDecision.Code == AcademicWriteGuardErrorCodes.YearClosed)
+        if (destinationYearDecision.IsRefused)
         {
             return Failed(new ImportFailure(
-                AcademicWriteGuardErrorCodes.YearClosed,
+                destinationYearDecision.Code!,
                 ImportSaveState.NoneSaved,
                 System.IO.Path.GetFileName(path),
-                [destinationYearDecision.Reason ?? AcademicWriteGuard.DefaultYearClosedReason]));
+                [destinationYearDecision.Reason!]));
         }
 
         // A kind-specific reader owns its kind: the generic readers must never
@@ -573,8 +605,9 @@ public sealed class ImportPipeline
             };
         }
 
+        ct.ThrowIfCancellationRequested();
         return new ImportPreview(review, rows, null, RegisterStage(
-            kind, path, sourceSha256, rows, review, effectiveContext, readerMetadata));
+            kind, path, sourceSha256, rows, review, effectiveContext, readerMetadata, contextRevision));
     }
 
     private static ImportPreview Failed(ImportFailure failure) =>
@@ -690,96 +723,258 @@ public sealed class ImportPipeline
                 ImportErrorCodes.Forbidden, ImportSaveState.NoneSaved, null, Array.Empty<string>()));
         }
 
+        ActorContext currentActor = _actor.Current;
         ImportStage? stage = _stages.Claim(token, out string? claimError);
         if (stage is null)
         {
-            return (null, new ImportFailure(
-                claimError ?? ImportErrorCodes.StageExpired, ImportSaveState.NoneSaved, null, Array.Empty<string>()));
+            string refusalCode = claimError ?? ImportErrorCodes.StageExpired;
+            return (null, await RecordUnstagedRefusalAsync(currentActor, refusalCode).ConfigureAwait(false));
+        }
+
+        if (stage.Context.ActorUserId != 0 && stage.Context.ActorUserId != currentActor.UserId)
+        {
+            _stages.Release(token);
+            return (null, await RecordUnstagedRefusalAsync(currentActor, ImportErrorCodes.Forbidden).ConfigureAwait(false));
+        }
+
+        long? startedBatchId = null;
+        if (_batchStore is not null)
+        {
+            ImportBatch batch = CreateStartedBatch(currentActor, stage);
+
+            try
+            {
+                startedBatchId = await _batchStore.CreateStartedAsync(batch, ct).ConfigureAwait(false);
+            }
+            catch
+            {
+                _stages.Release(token);
+                throw;
+            }
         }
 
         bool used = false;
         try
         {
+            string currentCycle = AccessPolicy.RequireCycle(currentActor);
+            if (!string.IsNullOrWhiteSpace(stage.Context.CycleCode)
+                && !string.Equals(stage.Context.CycleCode.Trim(), currentCycle, StringComparison.OrdinalIgnoreCase))
+            {
+                await FinalizeOutcomeAsync(startedBatchId, new ImportBatchCompletion(
+                    ImportBatchStatus.Rejected,
+                    _clock.GetUtcNow().UtcDateTime,
+                    CommittedCount: 0,
+                    SkippedCount: 0,
+                    RejectedCount: 0,
+                    ErrorCode: ImportErrorCodes.CycleMismatch)).ConfigureAwait(false);
+
+                return (null, new ImportFailure(
+                    ImportErrorCodes.CycleMismatch, ImportSaveState.NoneSaved, stage.FileName, Array.Empty<string>())
+                {
+                    ImportBatchId = startedBatchId,
+                });
+            }
+
             AcademicWriteDecision commitDecision = _guard.Evaluate(
                 AcademicWriteIntent.ForYear(Capability.ImportWrite, stage.Context.SchoolYear));
-            if (commitDecision.IsRefused && commitDecision.Code == AcademicWriteGuardErrorCodes.YearClosed)
+            if (commitDecision.IsRefused)
             {
+                await FinalizeOutcomeAsync(startedBatchId, new ImportBatchCompletion(
+                    ImportBatchStatus.Rejected,
+                    _clock.GetUtcNow().UtcDateTime,
+                    CommittedCount: 0,
+                    SkippedCount: 0,
+                    RejectedCount: 0,
+                    ErrorCode: commitDecision.Code)).ConfigureAwait(false);
+
                 return (null, new ImportFailure(
-                    AcademicWriteGuardErrorCodes.YearClosed,
+                    commitDecision.Code!,
                     ImportSaveState.NoneSaved,
                     stage.FileName,
-                    [commitDecision.Reason ?? AcademicWriteGuard.DefaultYearClosedReason]));
+                    [commitDecision.Reason!])
+                {
+                    ImportBatchId = startedBatchId,
+                });
             }
 
             try
             {
                 if (!await SourceMatchesStageAsync(stage, ct).ConfigureAwait(false))
                 {
+                    await FinalizeOutcomeAsync(startedBatchId, new ImportBatchCompletion(
+                        ImportBatchStatus.Rejected,
+                        _clock.GetUtcNow().UtcDateTime,
+                        CommittedCount: 0,
+                        SkippedCount: 0,
+                        RejectedCount: 0,
+                        ErrorCode: ImportErrorCodes.SourceChanged)).ConfigureAwait(false);
+
                     return (null, new ImportFailure(
                         ImportErrorCodes.SourceChanged, ImportSaveState.NoneSaved,
-                        stage.FileName, Array.Empty<string>()));
+                        stage.FileName, Array.Empty<string>())
+                    {
+                        ImportBatchId = startedBatchId,
+                    });
                 }
 
                 if (!stage.Review.CanCommit)
                 {
-                    return (null, BlockedReviewFailure(stage.Review));
+                    ImportFailure blockedFailure = BlockedReviewFailure(stage.Review) with { ImportBatchId = startedBatchId };
+                    await FinalizeOutcomeAsync(startedBatchId, new ImportBatchCompletion(
+                        ImportBatchStatus.Rejected,
+                        _clock.GetUtcNow().UtcDateTime,
+                        CommittedCount: 0,
+                        SkippedCount: 0,
+                        RejectedCount: stage.Review.Rejects.Count,
+                        ErrorCode: blockedFailure.Code)).ConfigureAwait(false);
+
+                    return (null, blockedFailure);
                 }
 
                 var committer = _committers.FirstOrDefault(c => c.Kind == stage.Kind);
                 if (committer is null)
                 {
+                    await FinalizeOutcomeAsync(startedBatchId, new ImportBatchCompletion(
+                        ImportBatchStatus.Rejected,
+                        _clock.GetUtcNow().UtcDateTime,
+                        CommittedCount: 0,
+                        SkippedCount: 0,
+                        RejectedCount: 0,
+                        ErrorCode: ImportErrorCodes.ImportUnavailable)).ConfigureAwait(false);
+
                     return (null, new ImportFailure(
                         ImportErrorCodes.ImportUnavailable, ImportSaveState.NoneSaved,
-                        stage.FileName, Array.Empty<string>()));
+                        stage.FileName, Array.Empty<string>())
+                    {
+                        ImportBatchId = startedBatchId,
+                    });
                 }
 
                 ImportContext commitContext = stage.Context with { ChangesConfirmed = changesConfirmed };
-                ImportCommitResult? result;
-                ImportFailure? failure;
-                if (_auditSink is null)
+                ImportCommitResult? result = null;
+                ImportFailure? failure = null;
+
+                if (_unitOfWork is null)
                 {
                     (result, failure) = await CommitValidatedAsync(
-                        committer, stage, commitContext, ct).ConfigureAwait(false);
+                        committer, stage, commitContext, startedBatchId, ct).ConfigureAwait(false);
                 }
                 else
                 {
-                    result = null;
-                    failure = null;
-                    await _unitOfWork!.ExecuteAsync(async unitToken =>
+                    try
                     {
-                        (ImportCommitResult? committed, ImportFailure? denied) =
-                            await CommitValidatedAsync(committer, stage, commitContext, unitToken).ConfigureAwait(false);
-                        result = committed;
-                        failure = denied;
-                    }, ct).ConfigureAwait(false);
+                        await _unitOfWork.ExecuteAsync(async unitToken =>
+                        {
+                            (ImportCommitResult? committed, ImportFailure? denied) =
+                                await CommitValidatedAsync(committer, stage, commitContext, startedBatchId, unitToken).ConfigureAwait(false);
+
+                            if (denied is not null)
+                            {
+                                throw new CommitRefusedException(denied);
+                            }
+
+                            result = committed;
+                        }, ct).ConfigureAwait(false);
+                    }
+                    catch (CommitRefusedException ex)
+                    {
+                        failure = ex.Failure;
+                    }
                 }
 
                 if (failure is not null)
                 {
-                    return (null, failure);
+                    await FinalizeOutcomeAsync(startedBatchId, new ImportBatchCompletion(
+                        failure.Code == ImportErrorCodes.ImportRollback ? ImportBatchStatus.Failed : ImportBatchStatus.Rejected,
+                        _clock.GetUtcNow().UtcDateTime,
+                        CommittedCount: 0,
+                        SkippedCount: 0,
+                        RejectedCount: failure.Code == ImportErrorCodes.ImportRollback ? 0 : failure.Details.Count,
+                        ErrorCode: failure.Code)).ConfigureAwait(false);
+
+                    return (null, failure with { ImportBatchId = startedBatchId });
                 }
 
                 _stages.Complete(token);
                 used = true;
                 return (result, null);
             }
+            catch (AuthorizationException exception)
+            {
+                await FinalizeOutcomeAsync(startedBatchId, new ImportBatchCompletion(
+                    ImportBatchStatus.Rejected, _clock.GetUtcNow().UtcDateTime,
+                    ErrorCode: exception.Code)).ConfigureAwait(false);
+
+                // Preserve the existing returned-failure contract; the ledger
+                // retains the authorization reason instead of labelling it Failed.
+                return (null, new ImportFailure(
+                    ImportErrorCodes.ImportRollback, ImportSaveState.NoneSaved,
+                    stage.FileName, FailureDetails(exception)) { ImportBatchId = startedBatchId });
+            }
             catch (OperationCanceledException)
             {
+                await FinalizeOutcomeAsync(startedBatchId, new ImportBatchCompletion(
+                    ImportBatchStatus.Cancelled,
+                    _clock.GetUtcNow().UtcDateTime,
+                    CommittedCount: 0,
+                    SkippedCount: 0,
+                    RejectedCount: 0)).ConfigureAwait(false);
+
                 throw;
             }
             catch (ImportCommitException ex)
             {
-                // The committer refused with a contract code (e.g. an unconfirmed grade
-                // change). Never collapse it into the generic rollback code.
+                await FinalizeOutcomeAsync(startedBatchId, new ImportBatchCompletion(
+                    ImportBatchStatus.Rejected,
+                    _clock.GetUtcNow().UtcDateTime,
+                    CommittedCount: 0,
+                    SkippedCount: 0,
+                    RejectedCount: 0,
+                    ErrorCode: ex.Code)).ConfigureAwait(false);
+
                 return (null, new ImportFailure(
-                    ex.Code, ImportSaveState.NoneSaved, stage.FileName, FailureDetails(ex)));
+                    ex.Code, ImportSaveState.NoneSaved, stage.FileName, FailureDetails(ex))
+                {
+                    ImportBatchId = startedBatchId,
+                });
             }
             catch (Exception ex) when (IsExpectedFailure(ex))
             {
+                await FinalizeOutcomeAsync(startedBatchId, new ImportBatchCompletion(
+                    ImportBatchStatus.Failed,
+                    _clock.GetUtcNow().UtcDateTime,
+                    CommittedCount: 0,
+                    SkippedCount: 0,
+                    RejectedCount: 0,
+                    ErrorCode: ImportErrorCodes.ImportRollback)).ConfigureAwait(false);
+
                 return (null, new ImportFailure(
                     ImportErrorCodes.ImportRollback, ImportSaveState.NoneSaved,
-                    stage.FileName, FailureDetails(ex)));
+                    stage.FileName, FailureDetails(ex))
+                {
+                    ImportBatchId = startedBatchId,
+                });
             }
+            catch (Exception)
+            {
+                await FinalizeOutcomeAsync(startedBatchId, new ImportBatchCompletion(
+                    ImportBatchStatus.Failed,
+                    _clock.GetUtcNow().UtcDateTime,
+                    CommittedCount: 0,
+                    SkippedCount: 0,
+                    RejectedCount: 0,
+                    ErrorCode: ImportErrorCodes.ImportRollback)).ConfigureAwait(false);
+
+                throw;
+            }
+        }
+        catch (AuthorizationException exception)
+        {
+            await FinalizeOutcomeAsync(startedBatchId, new ImportBatchCompletion(
+                ImportBatchStatus.Rejected,
+                _clock.GetUtcNow().UtcDateTime,
+                ErrorCode: exception.Code)).ConfigureAwait(false);
+            throw;
         }
         finally
         {
@@ -795,14 +990,21 @@ public sealed class ImportPipeline
     /// sees only rows the fresh review still accepts.
     /// </summary>
     private async Task<(ImportCommitResult? Result, ImportFailure? Failure)> CommitValidatedAsync(
-        IImportCommitter committer, ImportStage stage, ImportContext context, CancellationToken ct)
+        IImportCommitter committer,
+        ImportStage stage,
+        ImportContext context,
+        long? batchId,
+        CancellationToken ct)
     {
         var validator = _validators.FirstOrDefault(v => v.Kind == stage.Kind);
         if (validator is null)
         {
             return (null, new ImportFailure(
                 ImportErrorCodes.ImportUnavailable, ImportSaveState.NoneSaved,
-                stage.FileName, Array.Empty<string>()));
+                stage.FileName, Array.Empty<string>())
+            {
+                ImportBatchId = batchId,
+            });
         }
 
         ImportReviewReport review;
@@ -812,6 +1014,10 @@ public sealed class ImportPipeline
                 validator, stage.Rows, stage.FileName, context, stage.Metadata, ct)
                 .ConfigureAwait(false);
         }
+        catch (AuthorizationException)
+        {
+            throw;
+        }
         catch (OperationCanceledException)
         {
             throw;
@@ -820,12 +1026,15 @@ public sealed class ImportPipeline
         {
             return (null, new ImportFailure(
                 ImportErrorCodes.ImportRollback, ImportSaveState.NoneSaved,
-                stage.FileName, FailureDetails(ex)));
+                stage.FileName, FailureDetails(ex))
+            {
+                ImportBatchId = batchId,
+            });
         }
 
         if (!review.CanCommit)
         {
-            return (null, BlockedReviewFailure(review));
+            return (null, BlockedReviewFailure(review) with { ImportBatchId = batchId });
         }
 
         // The view-model asks for these acknowledgements; the commit layer must
@@ -838,7 +1047,10 @@ public sealed class ImportPipeline
             {
                 return (null, new ImportFailure(
                     unconfirmedCode, ImportSaveState.NoneSaved,
-                    stage.FileName, Array.Empty<string>()));
+                    stage.FileName, Array.Empty<string>())
+                {
+                    ImportBatchId = batchId,
+                });
             }
         }
 
@@ -857,12 +1069,93 @@ public sealed class ImportPipeline
                 validRows, review, context, stage.Metadata ?? EmptyMetadata, stage.SourceSha256, ct)
                 .ConfigureAwait(false)
             : await committer.CommitAsync(validRows, review, context, ct).ConfigureAwait(false);
-        if (_auditSink is not null && result.SaveState != ImportSaveState.NoneSaved && result.Kind != ImportKind.Absences)
+
+        if (batchId.HasValue)
+        {
+            result = result with { ImportBatchId = batchId.Value };
+        }
+
+        if (result.IsNoOp && (result.CommittedRows > 0 || result.Rejects.Count > 0 || result.SaveState != ImportSaveState.NoneSaved))
+        {
+            throw new InvalidOperationException(
+                "A committer returned a contradictory IsNoOp result with committed rows, rejects, or saved state.");
+        }
+
+        if (_auditSink is not null && result.SaveState != ImportSaveState.NoneSaved)
         {
             await _auditSink.RecordCommittedAsync(result, context, ct).ConfigureAwait(false);
         }
 
+        if (_batchStore is not null && batchId.HasValue)
+        {
+            DateTime finishUtc = _clock.GetUtcNow().UtcDateTime;
+            ImportBatchCompletion completion = ImportBatchOutcomes.FromResult(result, finishUtc);
+            bool completed = await _batchStore.CompleteAsync(batchId.Value, completion, ct).ConfigureAwait(false);
+            if (!completed)
+            {
+                throw new InvalidOperationException(
+                    $"Failed to complete import batch {batchId.Value} in the store.");
+            }
+        }
+
         return (result, null);
+    }
+
+    private ImportBatch CreateStartedBatch(ActorContext actor, ImportStage? stage) => new()
+    {
+        ActorUserId = actor.UserId,
+        Kind = stage?.Kind.ToString(),
+        SchoolYear = stage?.Context.SchoolYear,
+        CycleCode = stage?.Context.CycleCode,
+        SourceFileName = stage?.FileName,
+        SourceSha256 = stage?.SourceSha256,
+        ExecutorInstanceId = ProcessExecutorId,
+        StartedAtUtc = _clock.GetUtcNow().UtcDateTime,
+    };
+
+    private async Task<ImportFailure> RecordUnstagedRefusalAsync(ActorContext actor, string code)
+    {
+        long? batchId = null;
+        if (_batchStore is not null)
+        {
+            using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            try
+            {
+                batchId = await _batchStore.CreateStartedAsync(CreateStartedBatch(actor, null), cleanup.Token).ConfigureAwait(false);
+                await _batchStore.CompleteAsync(batchId.Value, new ImportBatchCompletion(
+                    ImportBatchStatus.Rejected, _clock.GetUtcNow().UtcDateTime, ErrorCode: code), cleanup.Token).ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                // Ledger cleanup must not replace the original refusal contract.
+                _logFailure?.Invoke(exception);
+            }
+        }
+
+        return new ImportFailure(code, ImportSaveState.NoneSaved, null, Array.Empty<string>()) { ImportBatchId = batchId };
+    }
+
+    private async Task FinalizeOutcomeAsync(long? batchId, ImportBatchCompletion completion)
+    {
+        if (_batchStore is null || !batchId.HasValue)
+        {
+            return;
+        }
+
+        using var cleanupCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        try
+        {
+            await _batchStore.CompleteAsync(batchId.Value, completion, cleanupCts.Token).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logFailure?.Invoke(ex);
+        }
+    }
+
+    private sealed class CommitRefusedException(ImportFailure failure) : Exception
+    {
+        public ImportFailure Failure { get; } = failure;
     }
 
     private static string? UnconfirmedAcknowledgement(
@@ -940,13 +1233,13 @@ public sealed class ImportPipeline
         IReadOnlyList<ImportRow> rows,
         ImportReviewReport review,
         ImportContext effectiveContext,
-        IReadOnlyDictionary<string, string?>? metadata) =>
+        IReadOnlyDictionary<string, string?>? metadata,
+        long contextRevision) =>
         _stages.Register(
-            kind, System.IO.Path.GetFileName(path), path, sourceSha256, rows, review, effectiveContext, metadata);
+            kind, System.IO.Path.GetFileName(path), path, sourceSha256, rows, review, effectiveContext, metadata, contextRevision);
 
     /// <summary>
-    /// Test seam: registers a stage without reading a file (the WPF view-model tests
-    /// preset a review). Production always goes through <see cref="PreviewWithRowsAsync"/>.
+    /// Discards a preview handle while allowing an already claimed commit to finish.
     /// </summary>
     public void DiscardStage(ImportStageToken? token)
     {
@@ -956,6 +1249,10 @@ public sealed class ImportPipeline
         }
     }
 
+    /// <summary>Invalidates pending preview stages without touching in-flight commits.</summary>
+    public int InvalidatePendingStages() => _stages.InvalidatePending();
+
+    /// <summary>Registers preset reviews for view-model tests without reading a file.</summary>
     public ImportStageToken RegisterStageForTesting(
         ImportKind kind,
         string fileName,

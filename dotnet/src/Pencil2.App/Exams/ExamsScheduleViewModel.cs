@@ -5,21 +5,48 @@ using System.ComponentModel;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Navigation;
+using Pencil2.App.Services;
 using Pencil2.Application.Exams;
 
 namespace Pencil2.App.Exams;
 
-public sealed class ExamsScheduleViewModel : PageViewModel
+public sealed class ExamsScheduleViewModel : PageViewModel, IPageActivation
 {
     private readonly IExamScheduleService _schedule;
+    private readonly ISchoolYearProvider? _schoolYears;
+    private readonly ICycleProvider? _cycles;
     private readonly IAsyncRelayCommand _loadCommand;
 
-    public ExamsScheduleViewModel(IExamScheduleService schedule, ICommandErrorSink errors)
+    public ExamsScheduleViewModel(
+        IExamScheduleService schedule,
+        ICommandErrorSink errors,
+        ISchoolYearProvider? schoolYears = null,
+        ICycleProvider? cycles = null)
         : base(errors)
     {
         _schedule = schedule;
+        _schoolYears = schoolYears;
+        _cycles = cycles;
         _loadCommand = GuardedCommand(ct => LoadAsync(ct), () => !IsBusy);
         LoadCommand = _loadCommand;
+    }
+
+    public async Task ActivateAsync(CancellationToken ct = default)
+    {
+        if (_schoolYears != null)
+        {
+            SchoolYear = await _schoolYears.GetActiveAsync(ct).ConfigureAwait(true) ?? string.Empty;
+        }
+
+        if (_cycles != null)
+        {
+            CycleCode = await _cycles.GetActiveAsync(ct).ConfigureAwait(true) ?? string.Empty;
+        }
+
+        OnPropertyChanged(nameof(SchoolYear));
+        OnPropertyChanged(nameof(CycleCode));
+        await LoadAsync(ct).ConfigureAwait(true);
     }
 
     public ObservableCollection<ExamSession> Sessions { get; } = new();

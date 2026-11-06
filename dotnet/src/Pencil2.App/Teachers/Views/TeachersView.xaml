@@ -101,6 +101,18 @@
                     VerticalAlignment="Center"
                     AutomationProperties.Name="عرض قائمة المراجعة فقط" />
         </ui:FormField>
+        <ui:FormField Label="سلك الانتماء" Width="130" Margin="0,0,12,12"
+                      Visibility="{Binding CanCorrectAffiliations, Converter={StaticResource Ui.BoolToVisibility}}">
+          <TextBox Text="{Binding AffiliationCycleCode, UpdateSourceTrigger=PropertyChanged}"
+                   AutomationProperties.Name="سلك الانتماء للتصحيح" />
+        </ui:FormField>
+        <Button Style="{StaticResource Ui.Button.Toolbar}"
+                Content="تصحيح الانتماء"
+                Command="{Binding BeginToolbarAffiliationCorrectionCommand}"
+                VerticalAlignment="Center"
+                Margin="0,0,8,12"
+                AutomationProperties.Name="تصحيح انتماء الأستاذ المحدد"
+                Visibility="{Binding CanCorrectAffiliations, Converter={StaticResource Ui.BoolToVisibility}}" />
         <Button Style="{StaticResource Ui.Button.Ghost}" Content="مسح التصفية" Command="{Binding ClearFiltersCommand}" VerticalAlignment="Center" AutomationProperties.Name="مسح كل الفلاتر" />
       </WrapPanel>
     </ui:PageScaffold.Filters>
@@ -124,6 +136,7 @@
       <ui:DetailDrawer.Content>
     <Grid>
       <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
@@ -229,7 +242,12 @@
                     Visibility="{Binding StatusMessage, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
       </Grid>
 
-      <ui:StateView Grid.Row="3"
+      <Border Grid.Row="3" Style="{StaticResource Ui.Card}" Margin="0,0,0,12"
+              Visibility="{Binding HasAffiliationCorrectionEditor, Converter={StaticResource Ui.BoolToVisibility}}">
+        <teachers:TeacherAffiliationCorrectionEditorView DataContext="{Binding AffiliationCorrectionEditor}" />
+      </Border>
+
+      <ui:StateView Grid.Row="4"
                     IsBusy="{Binding IsBusy}"
                     BusyText="جارٍ تحميل قائمة الأساتذة…"
                     IsEmpty="{Binding HasNoResults}"
@@ -336,6 +354,19 @@
                           CommandParameter="{Binding}"
                           ToolTip="عرض بطاقة الأستاذ"
                           AutomationProperties.Name="عرض بطاقة الأستاذ" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTemplateColumn CanUserSort="False" Width="88" Header="تصحيح">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <Button Style="{StaticResource Ui.Button.Toolbar}"
+                          Content="تصحيح"
+                          Command="{Binding DataContext.BeginAffiliationCorrectionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="{Binding}"
+                          ToolTip="تصحيح انتماء الأستاذ"
+                          AutomationProperties.Name="تصحيح انتماء الأستاذ"
+                          Visibility="{Binding DataContext.CanCorrectAffiliations, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Ui.BoolToVisibility}}" />
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>

@@ -2,6 +2,7 @@ using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
 using Pencil2.Application.Students;
 using Pencil2.Application.Tests.Auth;
+using Pencil2.Domain.Common;
 using Pencil2.Domain.Students;
 using Xunit;
 
@@ -16,12 +17,18 @@ public sealed class StudentMovementCommandTests
     private static readonly ActorContext Admin = new(
         1, "C", new HashSet<string>(StringComparer.Ordinal) { Roles.Admin });
 
+    // Fixtures use the 2025/2026 school year, so the injected clock must sit
+    // inside that year (1 Aug 2025 - 31 Jul 2026); otherwise the current-year
+    // guard refuses the write before the movement behavior is reached.
+    private static FixedTestClock CurrentYearClock() =>
+        new(new DateTimeOffset(2025, 10, 24, 9, 0, 0, TimeSpan.Zero));
+
     [Fact]
     public async Task InternalMovementInsertsTheMovementAndMovesTheSection()
     {
         RecordingStudentRepository repo = new();
         RecordingUnitOfWork unit = new();
-        StudentCommandService commands = new(repo, new StubActorProvider(Admin), unit);
+        StudentCommandService commands = new(repo, new StubActorProvider(Admin), unit, clock: CurrentYearClock());
 
         await commands.AddMovementAsync(
             new AddMovementRequest("M1", "internal", "S1", "S2", "2025-10-01", null, "2025/2026"));
@@ -39,7 +46,7 @@ public sealed class StudentMovementCommandTests
     public async Task DepartureMarksTheStudentInactive()
     {
         RecordingStudentRepository repo = new();
-        StudentCommandService commands = new(repo, new StubActorProvider(Admin), new RecordingUnitOfWork());
+        StudentCommandService commands = new(repo, new StubActorProvider(Admin), new RecordingUnitOfWork(), clock: CurrentYearClock());
 
         await commands.AddMovementAsync(
             new AddMovementRequest("M1", "departure", null, null, "2025-10-05", null, "2025/2026"));
@@ -52,7 +59,7 @@ public sealed class StudentMovementCommandTests
     public async Task ArrivalReactivatesTheStudent()
     {
         RecordingStudentRepository repo = new();
-        StudentCommandService commands = new(repo, new StubActorProvider(Admin), new RecordingUnitOfWork());
+        StudentCommandService commands = new(repo, new StubActorProvider(Admin), new RecordingUnitOfWork(), clock: CurrentYearClock());
 
         await commands.AddMovementAsync(
             new AddMovementRequest("M1", "arrival", null, null, "2025-10-06", null, "2025/2026"));
@@ -65,7 +72,7 @@ public sealed class StudentMovementCommandTests
     {
         RecordingStudentRepository repo = new() { FoundInCycle = false, ForeignCycle = true };
         RecordingUnitOfWork unit = new();
-        StudentCommandService commands = new(repo, new StubActorProvider(Admin), unit);
+        StudentCommandService commands = new(repo, new StubActorProvider(Admin), unit, clock: CurrentYearClock());
 
         await Assert.ThrowsAsync<AuthorizationException>(() => commands.AddMovementAsync(
             new AddMovementRequest("F1", "internal", "S1", "S2", "2025-10-01", null, "2025/2026")));
@@ -79,7 +86,7 @@ public sealed class StudentMovementCommandTests
     public async Task UnknownCodeIsAValidationError()
     {
         RecordingStudentRepository repo = new() { FoundInCycle = false, ForeignCycle = false };
-        StudentCommandService commands = new(repo, new StubActorProvider(Admin), new RecordingUnitOfWork());
+        StudentCommandService commands = new(repo, new StubActorProvider(Admin), new RecordingUnitOfWork(), clock: CurrentYearClock());
 
         StudentValidationException error = await Assert.ThrowsAsync<StudentValidationException>(
             () => commands.AddMovementAsync(
@@ -93,13 +100,29 @@ public sealed class StudentMovementCommandTests
     {
         RecordingStudentRepository repo = new();
         RecordingUnitOfWork unit = new();
-        StudentCommandService commands = new(repo, new StubActorProvider(Admin), unit);
+        StudentCommandService commands = new(repo, new StubActorProvider(Admin), unit, clock: CurrentYearClock());
 
         int deleted = await commands.DeleteByYearAsync("2025/2026");
 
         Assert.Equal(1, deleted);
         Assert.Equal(1, unit.Executions);
         Assert.Equal([("2025/2026", "C")], repo.YearDeletes);
+    }
+
+    [Fact]
+    public async Task MovementForNonCurrentYearIsRefusedBeforeAnyWrite()
+    {
+        RecordingStudentRepository repo = new();
+        StudentCommandService commands = new(repo, new StubActorProvider(Admin), new RecordingUnitOfWork(), clock: CurrentYearClock());
+
+        BusinessRuleException error = await Assert.ThrowsAsync<BusinessRuleException>(
+            () => commands.AddMovementAsync(
+                new AddMovementRequest("M1", "internal", "S1", "S2", "2024-10-01", null, "2024/2025")));
+
+        Assert.Equal(AcademicWriteGuardErrorCodes.NonCurrentYear, error.Code);
+        Assert.Empty(repo.Movements);
+        Assert.Empty(repo.SectionUpdates);
+        Assert.Empty(repo.StatusUpdates);
     }
 
     private sealed class StubActorProvider(ActorContext actor) : IActorProvider

@@ -469,15 +469,13 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
 
     private async Task RefreshCurrentPageAsync(CancellationToken ct = default)
     {
-        // Hard barrier like the Electron reload: re-navigate to the current
-        // page so a fresh view-model is built for the new year/cycle. The old
-        // content stays on screen until the new one replaces it. The caller
-        // already passed CanLeaveAsync, so go straight to navigation instead of
-        // asking the dirty page a second time.
+        // Hard barrier like the Electron reload: refresh the current page so a fresh
+        // view-model is built for the new year/cycle. The old content stays on screen
+        // until the new one replaces it. The caller already passed CanLeaveAsync, so
+        // go straight to navigation instead of asking the dirty page a second time.
         if (CurrentPageId is not null)
         {
-            object? parameter = (_navigation.CurrentViewModel as INavigationTarget)?.NavigationParameter;
-            await _navigation.NavigateAsync(CurrentPageId, parameter, ct).ConfigureAwait(true);
+            await _navigation.RefreshAsync(ct).ConfigureAwait(true);
         }
     }
 
@@ -558,7 +556,7 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
             return;
         }
 
-        if (!await _navigation.CanLeaveAsync(ct).ConfigureAwait(true))
+        if (!await _navigation.CanNavigateToAsync(id, ct).ConfigureAwait(true))
         {
             return;
         }

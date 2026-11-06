@@ -4,7 +4,8 @@ using Pencil2.Domain.Calendar;
 namespace Pencil2.Application.Calendar;
 
 /// <summary>
-/// Immutable snapshot of the school calendar used to evaluate write permissions and session defaults (D-SA1, D-SA11).
+/// Immutable snapshot used to evaluate write permissions and legacy calendar defaults (D-SA1, D-SA11).
+/// Session initialization uses the date-derived current school year independently.
 /// </summary>
 public interface ISchoolYearCalendarSnapshot
 {
@@ -94,14 +95,7 @@ public sealed record SchoolYearCalendarSnapshot : ISchoolYearCalendarSnapshot
     public string ResolveDefaultYear(string? storedYear, DateTimeOffset? now = null, string? fallbackYear = null)
     {
         DateTimeOffset effective = now ?? _clock.GetLocalNow();
-        string fallback = fallbackYear ?? AppSessionFallbackYear(effective);
+        string fallback = fallbackYear ?? SchoolYearCalendar.FromDateTime(effective);
         return SchoolYearStateEvaluator.ResolveDefaultYear(storedYear, Years, effective, fallback);
-    }
-
-    private static string AppSessionFallbackYear(DateTimeOffset now)
-    {
-        int year = now.Year;
-        int startYear = now.Month >= 9 ? year : year - 1;
-        return $"{startYear}/{startYear + 1}";
     }
 }

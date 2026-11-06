@@ -4,6 +4,8 @@ using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Teachers;
 using Pencil2.App.Tests.TestDoubles;
+using Pencil2.Application.Auth;
+using Pencil2.Application.Calendar;
 using Pencil2.Application.Data;
 using Pencil2.Application.Grades;
 using Pencil2.Application.Teachers;
@@ -472,9 +474,12 @@ public sealed class TeachersViewModelListTests
             TeacherName = "أ. العلمي",
         });
         SuggestionRepository suggestions = new();
+        var actor = TestActorProvider.Admin();
+        var clock = new AcademicYear2025Clock();
+        var guard = new AcademicWriteGuard(actor, PermissiveSchoolYearCalendarSnapshot.Instance, clock);
         var review = new AssignmentReviewService(
-            suggestions, TestActorProvider.Admin(), new FixedYear(), grades,
-            new FakeTeacherRepository(teachers));
+            suggestions, actor, new FixedYear(), grades,
+            new FakeTeacherRepository(teachers), clock, guard);
         TeachersViewModel vm = CreateViewModel(teachers, review: review);
 
         await vm.RefreshAsync();

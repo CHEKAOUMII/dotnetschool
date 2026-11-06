@@ -5,7 +5,11 @@
 using Pencil2.Application.Auth;
 using Pencil2.Application.Calendar;
 using Pencil2.Application.Data;
+using Pencil2.Domain.Calendar;
+using Pencil2.Domain.Common;
 using Pencil2.Domain.Students;
+using System.Security.Cryptography;
+using System.Text.Json;
 
 namespace Pencil2.Application.Students;
 
@@ -19,18 +23,30 @@ public interface IStudentYearClear
     Task<int> DeleteByYearAsync(string schoolYear, CancellationToken ct = default);
 }
 
-public sealed class StudentCommandService : IStudentYearClear
+public sealed record StudentCorrectionRequest(
+    long StudentId,
+    string SchoolYear,
+    IReadOnlyDictionary<string, object?> Fields,
+    DateTime? ExpectedUpdatedAt,
+    string Reason);
+
+public sealed partial class StudentCommandService : IStudentYearClear
 {
+    public const string CorrectStudentOperation = "student.update";
     private readonly IStudentRepository _repo;
     private readonly IActorProvider _actor;
     private readonly IUnitOfWork _unit;
     private readonly IAcademicWriteGuard _guard;
+    private readonly TimeProvider _clock;
+    private readonly IStudentFileCorrectionStore? _fileCorrections;
 
     public StudentCommandService(
         IStudentRepository repo,
         IActorProvider actor,
         IUnitOfWork unit,
-        IAcademicWriteGuard? guard = null)
+        IAcademicWriteGuard? guard = null,
+        TimeProvider? clock = null,
+        IStudentFileCorrectionStore? fileCorrections = null)
     {
         ArgumentNullException.ThrowIfNull(repo);
         ArgumentNullException.ThrowIfNull(actor);
@@ -38,7 +54,59 @@ public sealed class StudentCommandService : IStudentYearClear
         _repo = repo;
         _actor = actor;
         _unit = unit;
-        _guard = guard ?? new AcademicWriteGuard(actor, () => PermissiveSchoolYearCalendarSnapshot.Instance);
+        _clock = clock ?? TimeProvider.System;
+        _guard = guard ?? new AcademicWriteGuard(actor, () => PermissiveSchoolYearCalendarSnapshot.Instance, _clock);
+        _fileCorrections = fileCorrections;
+    }
+
+    public async Task CorrectHistoricalStudentFileAsync(
+        StudentFileCorrectionRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        StudentFileCorrection.Validate(request);
+
+        if (_fileCorrections is null)
+        {
+            throw new InvalidOperationException("Student file correction store is not configured.");
+        }
+
+        string year = SchoolYearCalendar.ValidateSchoolYear(request.SchoolYear);
+        string currentYear = SchoolYearCalendar.FromTimeProvider(_clock);
+        if (string.CompareOrdinal(year, currentYear) >= 0)
+        {
+            throw new BusinessRuleException(
+                "التصحيح مخصص للسنوات السابقة فقط.", AcademicWriteGuardErrorCodes.NonCurrentYear);
+        }
+
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Capability.YearReopen);
+        AccessPolicy.Require(actor, Capability.StudentFilesWrite);
+        string cycle = AccessPolicy.RequireCycle(actor);
+        if (!string.Equals(cycle, request.CycleCode, StringComparison.Ordinal))
+        {
+            throw new AuthorizationException(AuthorizationErrorCodes.Forbidden, string.Empty);
+        }
+
+        CorrectionOperation expectedOp = StudentFileCorrection.For(request, cycle);
+        ConfirmedCorrection correction = ConfirmedCorrection.Current
+            ?? throw new InvalidOperationException("The student file correction must run inside a confirmed operation.");
+        if (correction.ActorId != actor.UserId
+            || !correction.Matches(expectedOp)
+            || request.Reason.Trim() != correction.Reason)
+        {
+            throw new InvalidOperationException("The student file correction does not match the confirmed operation.");
+        }
+
+        _guard.Require(new AcademicWriteIntent(
+            Capability.StudentFilesWrite,
+            year,
+            StudentId: request.StudentId,
+            DocumentKey: request.DocKey.Trim(),
+            Operation: StudentFileCorrection.Operation,
+            TargetDigest: expectedOp.Target.InputDigest,
+            CycleCode: cycle));
+
+        await _fileCorrections.CorrectAsync(request, ct).ConfigureAwait(false);
     }
 
     /// <summary>students:add — required: code, full_name, school_year.</summary>
@@ -144,8 +212,12 @@ public sealed class StudentCommandService : IStudentYearClear
         long id, IReadOnlyDictionary<string, object?> fields, CancellationToken ct) =>
         UpdateAsync(id, fields, null, ct);
 
-    public async Task<(bool Success, string? Error, int Updated)> UpdateAsync(
+    public Task<(bool Success, string? Error, int Updated)> UpdateAsync(
         long id, IReadOnlyDictionary<string, object?> fields, DateTime? expectedUpdatedAt = null, CancellationToken ct = default)
+        => UpdateCoreAsync(id, fields, expectedUpdatedAt, null, ct);
+
+    private async Task<(bool Success, string? Error, int Updated)> UpdateCoreAsync(
+        long id, IReadOnlyDictionary<string, object?> fields, DateTime? expectedUpdatedAt, string? operation, CancellationToken ct)
     {
         ActorContext actor = _actor.Current;
         AccessPolicy.Require(actor, Capability.StudentsWrite);
@@ -169,14 +241,16 @@ public sealed class StudentCommandService : IStudentYearClear
         Student? existing = await _repo.GetByIdAsync(id, cycle, ct).ConfigureAwait(false);
         if (existing is not null && !string.IsNullOrWhiteSpace(existing.SchoolYear))
         {
-            _guard.Require(AcademicWriteIntent.ForYear(Capability.StudentsWrite, existing.SchoolYear));
+            _guard.Require(new AcademicWriteIntent(Capability.StudentsWrite, existing.SchoolYear, StudentId: id,
+                Operation: operation));
         }
 
         if (updates.TryGetValue("school_year", out object? year))
         {
             string newYear = StudentValidation.RequireSchoolYear(year as string);
             updates["school_year"] = newYear;
-            _guard.Require(AcademicWriteIntent.ForYear(Capability.StudentsWrite, newYear));
+            _guard.Require(new AcademicWriteIntent(Capability.StudentsWrite, newYear, StudentId: id,
+                Operation: operation));
         }
 
         if (updates.TryGetValue("status", out object? status))
@@ -191,6 +265,66 @@ public sealed class StudentCommandService : IStudentYearClear
 
         int updated = await _repo.UpdateFieldsAsync(id, cycle, updates, expectedUpdatedAt, ct);
         return (true, null, updated);
+    }
+
+    public async Task<(bool Success, string? Error, int Updated)> CorrectHistoricalStudentAsync(
+        StudentCorrectionRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var capturedFields = StudentValidation.NormalizeAliases(request.Fields);
+        if (capturedFields.Values.Any(value => value is not null and not string and not DateOnly))
+        {
+            throw new ArgumentException("Correction fields must contain immutable student values.", nameof(request));
+        }
+
+        request = request with { Fields = capturedFields };
+        string year = SchoolYearCalendar.ValidateSchoolYear(request.SchoolYear);
+        if (string.CompareOrdinal(year, SchoolYearCalendar.FromTimeProvider(_clock)) >= 0)
+        {
+            throw new BusinessRuleException("التصحيح مخصص للسنوات السابقة فقط.", AcademicWriteGuardErrorCodes.NonCurrentYear);
+        }
+
+        ConfirmedCorrection correction = ConfirmedCorrection.Current
+            ?? throw new InvalidOperationException("The student correction must run inside a confirmed operation.");
+        if (!correction.Matches(CorrectionFor(request, correction.Operation.CycleCode))
+            || request.Reason.Trim() != correction.Reason)
+        {
+            throw new InvalidOperationException("The student correction does not match the confirmed operation.");
+        }
+
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Capability.YearReopen);
+        AccessPolicy.Require(actor, Capability.StudentsWrite);
+        string cycle = AccessPolicy.RequireCycle(actor);
+        Student? student = await _repo.GetByIdAsync(request.StudentId, cycle, ct).ConfigureAwait(false);
+        if (student is null || student.SchoolYear != year)
+        {
+            throw new BusinessRuleException("لم يعد التلميذ موجوداً في السنة المحددة.", AcademicWriteGuardErrorCodes.NonCurrentYear);
+        }
+
+        var fields = StudentValidation.NormalizeAliases(request.Fields);
+        if (fields.TryGetValue("school_year", out object? requestedYear) && !Equals(requestedYear, year))
+        {
+            throw new BusinessRuleException("لا يمكن نقل سجل السنة أثناء التصحيح.", AcademicWriteGuardErrorCodes.NonCurrentYear);
+        }
+
+        ct.ThrowIfCancellationRequested();
+        return await UpdateCoreAsync(request.StudentId, fields, request.ExpectedUpdatedAt, CorrectStudentOperation, ct).ConfigureAwait(false);
+    }
+
+    public static CorrectionOperation CorrectionFor(StudentCorrectionRequest request, string cycle)
+    {
+        var fields = StudentValidation.NormalizeAliases(request.Fields);
+        bool sectionSpecified = fields.TryGetValue("section", out object? sectionValue);
+        string? section = sectionSpecified
+            ? (sectionValue as string)?.Trim()
+            : null;
+        var orderedFields = new SortedDictionary<string, object?>(fields, StringComparer.Ordinal);
+        byte[] serialized = JsonSerializer.SerializeToUtf8Bytes(new { Fields = orderedFields, request.ExpectedUpdatedAt });
+        string digest = Convert.ToHexString(SHA256.HashData(serialized));
+        return new CorrectionOperation(CorrectStudentOperation, request.SchoolYear, cycle, Capability.StudentsWrite,
+            new CorrectionTarget(nameof(Student), request.StudentId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                string.IsNullOrEmpty(section) ? null : section, digest, sectionSpecified));
     }
 
     /// <summary>students:delete — soft delete (DeletedAt + audit), cycle-scoped.</summary>
@@ -236,6 +370,15 @@ public sealed class StudentCommandService : IStudentYearClear
         if (items.Count > Student.MaxStatusBulkBatch)
         {
             throw new StudentValidationException("Batch size exceeds maximum of 500");
+        }
+
+        foreach (long studentId in items.Select(item => item.StudentId).Distinct())
+        {
+            Student? student = await _repo.GetByIdAsync(studentId, cycle, ct).ConfigureAwait(false);
+            if (student is not null)
+            {
+                _guard.Require(AcademicWriteIntent.ForYear(Capability.StudentsWrite, student.SchoolYear));
+            }
         }
 
         return await _repo.UpdateStatusBulkAsync(items, cycle, ct);

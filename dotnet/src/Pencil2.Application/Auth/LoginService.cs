@@ -11,6 +11,14 @@ public sealed class SessionContext
 {
     private readonly object _gate = new();
     private SessionUser? _current;
+    private long _generation;
+
+    public event Action? Changed;
+
+    public long Generation
+    {
+        get { lock (_gate) { return _generation; } }
+    }
 
     public SessionUser? Current
     {
@@ -29,7 +37,9 @@ public sealed class SessionContext
         lock (_gate)
         {
             _current = user;
+            _generation++;
         }
+        Changed?.Invoke();
     }
 
     public void SignOut()
@@ -37,7 +47,9 @@ public sealed class SessionContext
         lock (_gate)
         {
             _current = null;
+            _generation++;
         }
+        Changed?.Invoke();
     }
 }
 

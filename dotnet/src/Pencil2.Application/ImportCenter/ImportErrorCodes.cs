@@ -128,4 +128,9 @@ public sealed record ImportFailure(
     /// itself never switches.
     /// </summary>
     public DestinationSwitch? Switch { get; init; }
+
+    /// <summary>
+    /// Durable import attempt identity when an attempt was created before failure.
+    /// </summary>
+    public long? ImportBatchId { get; init; }
 }

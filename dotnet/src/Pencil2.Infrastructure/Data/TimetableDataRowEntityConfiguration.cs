@@ -20,6 +20,9 @@ public sealed class TimetableDataRowEntityConfiguration : IEntityTypeConfigurati
         builder.Property(e => e.CycleCode).HasColumnName("cycle_code").IsRequired();
         builder.Property(e => e.DataJson).HasColumnName("data_json").IsRequired();
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at");
+        builder.Property(e => e.Revision).HasColumnName("revision").IsConcurrencyToken().HasDefaultValue(1).IsRequired();
+        builder.Property(e => e.GenerationId).HasColumnName("generation_id").IsConcurrencyToken().HasDefaultValue("").IsRequired();
+        builder.Property(e => e.PolicyJson).HasColumnName("policy_json");
 
         builder.HasIndex(e => new { e.SchoolYear, e.CycleCode }).IsUnique();
     }

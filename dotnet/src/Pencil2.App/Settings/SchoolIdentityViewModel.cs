@@ -173,18 +173,6 @@ public sealed class SchoolIdentityViewModel : PageViewModel, IPageActivation
         AccessPolicy.Require(_actor.Current, Capability.SchoolSettingsWrite);
         using IDisposable busy = BeginBusy();
 
-        SchoolYearError = null;
-        string validatedYear;
-        try
-        {
-            validatedYear = StudentValidation.RequireSchoolYear(SchoolYear);
-        }
-        catch (StudentValidationException ex)
-        {
-            SchoolYearError = DescribeError(ex).Message;
-            return;
-        }
-
         try
         {
             var current = await _store.GetAsync(ct);
@@ -193,12 +181,9 @@ public sealed class SchoolIdentityViewModel : PageViewModel, IPageActivation
                 Country = Country, Ministry = Ministry, Academy = Academy,
                 Directorate = Directorate, SchoolName = SchoolName, SchoolCode = SchoolCode,
                 DirectorName = DirectorName, DirectorTitle = DirectorTitle,
-                City = City, Commune = Commune, SchoolYear = validatedYear, FooterText = FooterText,
+                City = City, Commune = Commune, FooterText = FooterText,
             }, ct);
-            if (_schoolYears is not null)
-            {
-                await _schoolYears.SetActiveAsync(validatedYear, ct);
-            }
+
             _prompts.Toast("تم حفظ هوية المؤسسة");
             MarkClean();
         }

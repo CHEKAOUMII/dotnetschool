@@ -12,6 +12,13 @@
     <ui:PageScaffold.Actions>
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
         <Button Style="{StaticResource Ui.Button.Toolbar}"
+                Command="{Binding BeginAbsenceCorrectionCommand}"
+                IsEnabled="{Binding CanCorrectAbsence}"
+                Margin="0,0,8,0"
+                AutomationProperties.Name="تصحيح غياب طالب في يوم سابق">
+          <TextBlock Text="تصحيح يوم لطالب" VerticalAlignment="Center" />
+        </Button>
+        <Button Style="{StaticResource Ui.Button.Toolbar}"
                 Command="{Binding RefreshCommand}"
                 Margin="0,0,8,0"
                 AutomationProperties.Name="تحديث لائحة الغياب اليومي">
@@ -57,6 +64,7 @@
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
         <RowDefinition Height="*" />
       </Grid.RowDefinitions>
 
@@ -96,10 +104,12 @@
                                Margin="0,0,0,4" />
                     <CheckBox Content="غير منجزة"
                               IsChecked="{Binding NotHeld}"
+                              IsEnabled="{Binding DataContext.IsDailyEntryEnabled, RelativeSource={RelativeSource AncestorType=UserControl}}"
                               Margin="0,0,0,4"
                               AutomationProperties.Name="{Binding Slot, StringFormat={}{0} - حصة غير منجزة}" />
                     <CheckBox Content="لا غياب"
                               IsChecked="{Binding NoAbsence}"
+                              IsEnabled="{Binding DataContext.IsDailyEntryEnabled, RelativeSource={RelativeSource AncestorType=UserControl}}"
                               AutomationProperties.Name="{Binding Slot, StringFormat={}{0} - لا يوجد غياب}" />
                   </StackPanel>
                 </Border>
@@ -109,8 +119,55 @@
         </StackPanel>
       </Border>
 
+      <Border Grid.Row="2" Margin="0,0,0,12">
+        <Border.Style>
+          <Style TargetType="Border" BasedOn="{StaticResource Ui.Card}">
+            <Setter Property="Visibility" Value="Visible" />
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding CorrectionEditor}" Value="{x:Null}">
+                <Setter Property="Visibility" Value="Collapsed" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </Border.Style>
+        <StackPanel DataContext="{Binding CorrectionEditor}">
+          <TextBlock Text="تصحيح غياب طالب واحد" Style="{StaticResource Ui.Text.Subtitle}" />
+          <TextBlock Text="{Binding Snapshot.StudentName}" FontWeight="SemiBold" Margin="0,8,0,0" />
+          <TextBlock Text="{Binding OldDayText, StringFormat=الحالة السابقة: {0}}" TextWrapping="Wrap" Margin="0,4,0,8" />
+          <WrapPanel>
+            <CheckBox Content="تصحيح إلى يوم كامل" IsChecked="{Binding IsFullDay}" Margin="0,0,12,8" />
+            <CheckBox Content="مسح السجل الخاطئ" IsChecked="{Binding ClearDay}" Margin="0,0,12,8" />
+            <ComboBox SelectedValue="{Binding AbsenceType}" SelectedValuePath="Tag" Width="140" Margin="0,0,12,8"
+                      AutomationProperties.Name="مبررية الغياب للتصحيح">
+              <ComboBoxItem Content="غير مبرر" Tag="{x:Static domain:AbsenceType.Unjustified}" />
+              <ComboBoxItem Content="مبرر" Tag="{x:Static domain:AbsenceType.Justified}" />
+            </ComboBox>
+          </WrapPanel>
+          <ItemsControl ItemsSource="{Binding Slots}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <CheckBox Content="{Binding Key}" IsChecked="{Binding Selected}" Margin="0,0,8,8" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBox Text="{Binding Reason, UpdateSourceTrigger=PropertyChanged}" MinWidth="260"
+                   ToolTip="التبرير المسجل للغياب" AutomationProperties.Name="التبرير المسجل للغياب" />
+          <TextBlock Text="{Binding NewDayText, StringFormat=الحالة المطلوبة: {0}}" TextWrapping="Wrap" Margin="0,8,0,4" />
+          <TextBlock Text="يُعرض أثر المجموع الشهري قبل التأكيد؛ تحفظ العملية الذرية مع سبب التصحيح." TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,8,0,0">
+            <Button Style="{StaticResource Ui.Button.Primary}" Command="{Binding DataContext.ConfirmAbsenceCorrectionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                    Content="اعتماد التصحيح" Margin="0,0,8,0" />
+            <Button Style="{StaticResource Ui.Button.Toolbar}" Command="{Binding DataContext.CancelAbsenceCorrectionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                    Content="إلغاء" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
       <!-- Student Roster Grid -->
-      <ui:StateView Grid.Row="2"
+      <ui:StateView Grid.Row="3"
                     IsBusy="{Binding IsBusy}"
                     BusyText="جارٍ تحميل لائحة التلاميذ…"
                     IsEmpty="{Binding IsEmpty}"
@@ -119,6 +176,8 @@
                     EmptyText="حدد المستوى والقسم لعرض لائحة التلاميذ وتسجيل الغياب."
                     RetryCommand="{Binding RefreshCommand}">
         <DataGrid ItemsSource="{Binding Students}"
+                  SelectedItem="{Binding SelectedCorrectionStudent, Mode=TwoWay}"
+                  IsReadOnly="{Binding IsReadOnly}"
                   AutoGenerateColumns="False"
                   CanUserAddRows="False"
                   CanUserDeleteRows="False"
@@ -138,6 +197,7 @@
                 <DataTemplate>
                   <ComboBox SelectedValue="{Binding AbsenceType, UpdateSourceTrigger=PropertyChanged}"
                             SelectedValuePath="Tag"
+                            IsEnabled="{Binding IsEditable}"
                             AutomationProperties.Name="نوع الغياب">
                     <ComboBoxItem Content="غير مبرر" Tag="{x:Static domain:AbsenceType.Unjustified}" />
                     <ComboBoxItem Content="مبرر" Tag="{x:Static domain:AbsenceType.Justified}" />
@@ -150,6 +210,7 @@
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <CheckBox IsChecked="{Binding IsFullDay, UpdateSourceTrigger=PropertyChanged}"
+                            IsEnabled="{Binding IsEditable}"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
                             AutomationProperties.Name="{Binding FullName, StringFormat={}{0} – غياب يوم كامل}" />

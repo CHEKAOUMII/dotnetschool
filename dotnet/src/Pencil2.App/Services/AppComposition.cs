@@ -13,6 +13,7 @@ using Pencil2.App.Shell;
 using Pencil2.App.Startup;
 using Pencil2.App.Students;
 using Pencil2.App.Timetable;
+using Pencil2.App.Timetable.Output;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Exams;
@@ -21,11 +22,14 @@ using Pencil2.Application.ImportCenter;
 using Pencil2.Application.ImportCenter.Fet;
 using Pencil2.Application.ImportCenter.NotesCc;
 using Pencil2.Application.ImportCenter.Ppr;
+using Pencil2.Application.Issuance;
 using Pencil2.Application.Profile;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.StageRules;
 using Pencil2.Application.Students;
 using Pencil2.Application.Teachers;
+using Pencil2.Application.Timetable;
+using Pencil2.App.StudentProfile;
 using Pencil2.Domain.Common;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Infrastructure.Repositories;
@@ -48,7 +52,7 @@ public static class AppComposition
         services.AddSingleton<AppSession>(sp =>
         {
             IDbContextFactory<Pencil2DbContext> factory = sp.GetRequiredService<IDbContextFactory<Pencil2DbContext>>();
-            return new AppSession(
+            var session = new AppSession(
                 sp.GetRequiredService<SessionContext>(),
                 async userId =>
                 {
@@ -60,8 +64,12 @@ public static class AppComposition
                 () => sp.GetRequiredService<IStudentRepository>(),
                 sp.GetService<TimeProvider>() ?? TimeProvider.System,
                 sp.GetService<Pencil2.Application.Calendar.ISchoolCalendar>());
+            ImportStageStore stageStore = sp.GetRequiredService<ImportStageStore>();
+            session.ContextChanged += () => stageStore.InvalidatePending();
+            return session;
         });
         services.AddSingleton<IActorProvider>(sp => sp.GetRequiredService<AppSession>());
+        services.AddSingleton<ICorrectionSession>(sp => sp.GetRequiredService<AppSession>());
         services.AddSingleton<ICycleProvider>(sp => sp.GetRequiredService<AppSession>());
         services.AddSingleton<ISchoolYearProvider>(sp => sp.GetRequiredService<AppSession>());
         services.AddSingleton<Pencil2.Application.Staff.ISchoolYearProvider>(sp =>
@@ -78,6 +86,7 @@ public static class AppComposition
 
     public static IServiceCollection AddPencil2Application(this IServiceCollection services)
     {
+        services.AddCorrectionExecution();
         services.AddSingleton<IUserPrompts, WpfUserPrompts>();
         services.AddSingleton<IModuleAvailability, ModuleAvailability>();
         services.AddTransient<Pencil2.Application.Auth.IAcademicWriteGuard, Pencil2.Application.Auth.AcademicWriteGuard>();
@@ -100,9 +109,14 @@ public static class AppComposition
             sp.GetRequiredService<IActorProvider>(),
             sp.GetService<IAbsenceRepository>(),
             sp.GetService<IGradeStore>(),
-            sp.GetService<IStageRuleSetStore>()));
+            sp.GetService<IStageRuleSetStore>(),
+            sp.GetService<TimeProvider>()));
         services.AddTransient<IStudentListPrintService, FlowDocumentStudentListPrintService>();
-        services.AddTransient<Pencil2.App.StudentProfile.IStudentProfilePrintService, Pencil2.App.StudentProfile.StudentProfilePrintService>();
+        services.AddTransient<ICalculationIssuanceStore, EfCalculationIssuanceStore>();
+        services.AddTransient<IProfilePrinterAdapter, WpfProfilePrinterAdapter>();
+        services.AddTransient<IStudentProfilePrintCoordinator, StudentProfilePrintCoordinator>();
+        services.AddTransient<IStudentProfilePrintService, StudentProfilePrintService>();
+        services.AddTransient<StudentProfileViewModel>();
         // Unresolved-reference worklist (re-resolve callback unwired: no runtime
         // re-import API exists; Accept/Reject/Refresh are fully functional).
         services.AddTransient<Pencil2.Infrastructure.Importer.LookupResolve.UnresolvedWorklistService>();
@@ -181,9 +195,12 @@ public static class AppComposition
         services.AddTransient<IImportCommitter, Pencil2.Application.ImportCenter.Absences.AbsencesCommitter>();
         services.AddTransient<FetTeacherMappingService>();
         services.AddTransient<FetSubjectMappingService>();
+        services.AddTransient<FetSectionMappingService>();
         services.AddTransient<GradeImportUndoService>();
         services.AddTransient<IGradeImportUndo>(sp => sp.GetRequiredService<GradeImportUndoService>());
         services.AddSingleton<ImportStageStore>();
+        // Typed import-attempt metadata history (ticket 04, metadata milestone).
+        services.AddTransient<ImportBatchHistoryService>();
         services.AddTransient<ImportPipeline>(sp =>
         {
             ILocalizer localizer = sp.GetRequiredService<ILocalizer>();
@@ -210,16 +227,29 @@ public static class AppComposition
                     return id;
                 },
                 stages: sp.GetRequiredService<ImportStageStore>(),
-                guard: sp.GetService<Pencil2.Application.Auth.IAcademicWriteGuard>());
+                guard: sp.GetService<Pencil2.Application.Auth.IAcademicWriteGuard>(),
+                batchStore: sp.GetRequiredService<IImportBatchStore>(),
+                clock: sp.GetService<TimeProvider>());
         });
         services.AddTransient<Pencil2.App.ImportCenter.ImportCenterViewModel>();
         services.AddTransient<Pencil2.App.Absences.DailyAbsencesViewModel>();
+
+        // Timetable Rebuild: Validator, Save Service, and Shared Workspace Session
+        services.AddSingleton<ITimetableValidator, TimetableValidator>();
+        services.AddTransient<ITimetableSaveService, TimetableSaveService>();
+        services.AddTransient<ITimetableGradeSyncParticipantFactory, GradeReassignmentParticipantFactory>();
+        services.AddTransient<GradeReassignmentReviewService>();
+        services.AddSingleton<ITimetableWorkspaceSession, TimetableWorkspaceSession>();
+        services.AddTimetableOutputServices();
+        services.AddTransient<ICandidateTeachersProvider, TimetableCandidateTeachersProvider>();
+        services.AddTransient<Pencil2.App.Timetable.TimetableRedistributionViewModel>();
 
         AddUnavailable<IOrientationRepository>(services);
         AddUnavailable<IStageTransitionRepository>(services);
         // IGradeStore is real now (EfGradeStore, registered by the Infrastructure layer).
         services.AddSingleton<IStageRuleSetStore, Pencil2.Infrastructure.Data.StageRules.EfStageRuleSetStore>();
-        AddUnavailable<ITimetableQuery>(services);
+        services.AddTransient<ITimetableQuery, JsonTimetableQuery>();
+        services.AddTransient<Pencil2.App.Timetable.TimetableViewModel>();
         AddUnavailable<IExamScheduleService>(services);
         AddUnavailable<IReportRenderer>(services);
         AddUnavailable<IStudentStatusExcelExporter>(services);

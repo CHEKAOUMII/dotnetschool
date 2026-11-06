@@ -8,7 +8,7 @@ namespace Pencil2.App.Tests;
 /// <summary>Builds the exact production container against a throw-away data folder.</summary>
 internal sealed class TestHost : IDisposable
 {
-    public TestHost(string? dir = null, bool encrypted = true, bool keepFiles = false)
+    public TestHost(string? dir = null, bool encrypted = true, bool keepFiles = false, TimeProvider? clock = null)
     {
         _keepFiles = keepFiles;
         DataDir = dir ?? Path.Combine(Path.GetTempPath(), "pencil2-apptests-" + Guid.NewGuid().ToString("N"));
@@ -21,6 +21,10 @@ internal sealed class TestHost : IDisposable
         }).Build();
         ServiceCollection services = new();
         AppHostFactory.ConfigureServices(services, config);
+        if (clock is not null)
+        {
+            services.AddSingleton(clock);
+        }
         // Restore ends with a relaunch. Tests must never spawn a process, so the
         // production restart hook is replaced with a recording no-op by default.
         Restart = new RecordingAppRestart();

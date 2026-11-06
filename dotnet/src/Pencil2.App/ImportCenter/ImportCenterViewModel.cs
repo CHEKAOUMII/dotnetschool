@@ -52,10 +52,14 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
     private readonly ITimetableDataStore? _timetableDataStore;
     private readonly FetTeacherMappingService? _fetTeacherMappingService;
     private readonly FetSubjectMappingService? _fetSubjectMappingService;
+    private readonly FetSectionMappingService? _fetSectionMappingService;
     private readonly IUnitOfWork? _unitOfWork;
     private readonly IImportLifecycleAuditSink? _importAuditSink;
     private readonly AbsenceService? _absenceService;
     private readonly DatabaseLifecycle? _databaseLifecycle;
+    private readonly IMessageService? _messages;
+    private readonly TimeProvider? _clock;
+    private readonly CorrectionExecution? _corrections;
 
     private readonly IAsyncRelayCommand _previewCommand;
     private readonly IAsyncRelayCommand _commitCommand;
@@ -117,10 +121,14 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         ITimetableDataStore? timetableDataStore = null,
         FetTeacherMappingService? fetTeacherMappingService = null,
         FetSubjectMappingService? fetSubjectMappingService = null,
+        FetSectionMappingService? fetSectionMappingService = null,
         IUnitOfWork? unitOfWork = null,
         IImportLifecycleAuditSink? importAuditSink = null,
         AbsenceService? absenceService = null,
-        DatabaseLifecycle? databaseLifecycle = null)
+        DatabaseLifecycle? databaseLifecycle = null,
+        IMessageService? messages = null,
+        TimeProvider? clock = null,
+        CorrectionExecution? corrections = null)
         : base(errors)
     {
         _pipeline = pipeline;
@@ -142,10 +150,14 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         _timetableDataStore = timetableDataStore;
         _fetTeacherMappingService = fetTeacherMappingService;
         _fetSubjectMappingService = fetSubjectMappingService;
+        _fetSectionMappingService = fetSectionMappingService;
         _unitOfWork = unitOfWork;
         _importAuditSink = importAuditSink;
         _absenceService = absenceService;
         _databaseLifecycle = databaseLifecycle;
+        _messages = messages;
+        _clock = clock;
+        _corrections = corrections;
 
         _previewCommand = GuardedCommand(
             ct => PreviewAsync(ct),
@@ -185,7 +197,7 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         SkipDepartedCommand = _skipDepartedCommand;
         _switchDestinationCommand = GuardedCommand(
             ct => SwitchDestinationAsync(ct),
-            () => !IsBusy && CanSwitch);
+            () => false);
         SwitchDestinationCommand = _switchDestinationCommand;
         _undoGradeImportCommand = GuardedCommand<object?>(
             (parameter, ct) => UndoGradeImportAsync(parameter as RecentImportItem, ct),
@@ -202,8 +214,8 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
     /// <summary>Called by the shell each time the page is shown.</summary>
     public async Task ActivateAsync(CancellationToken ct = default)
     {
+        _resumeSlot?.Clear();
         await RefreshStateAsync(ct).ConfigureAwait(true);
-        await ResumePendingImportAsync(ct).ConfigureAwait(true);
     }
 
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
@@ -374,7 +386,23 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
 
     internal ImportStageToken? StageTokenForTesting => _stageToken;
 
-    public ImportContext Context { get; set; } = new(string.Empty, string.Empty, string.Empty, 0);
+    private ImportContext _context = new(string.Empty, string.Empty, string.Empty, 0);
+    public ImportContext Context
+    {
+        get => _context;
+        set
+        {
+            if (SetProperty(ref _context, value))
+            {
+                OnPropertyChanged(nameof(IsHistoricalYear));
+                OnPropertyChanged(nameof(IsFutureYear));
+                OnPropertyChanged(nameof(CanCorrectMappings));
+                OnPropertyChanged(nameof(SaveMappingsText));
+                OnPropertyChanged(nameof(SaveSectionMappingsText));
+                NotifyFetMappingCommands();
+            }
+        }
+    }
 
     public string StatusKey
     {
@@ -515,7 +543,10 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         }
     }
 
-    public bool IsSwitchButtonVisible => IsSwitchBannerVisible && CanSwitch;
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "WPF binding target")]
+    public bool IsSwitchButtonVisible => false;
+
+    public string HeaderGuidanceText => _localizer.GetString("Import_Switch_HeaderGuidance");
 
     public bool IsSwitchNotAllowed =>
         IsSwitchBannerVisible && !CanSwitch && _switchNotAllowedText.Length > 0;
@@ -662,9 +693,22 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
     {
         using IDisposable busy = BeginBusy();
         ClearSwitchBanner();
+        string previousYear = Context.SchoolYear;
+        string previousCycle = Context.CycleCode;
+        long previousActor = Context.ActorUserId;
+
         if (!await TryBuildDestinationContextAsync(ct).ConfigureAwait(true))
         {
             return;
+        }
+
+        bool contextChanged = (!string.IsNullOrEmpty(previousYear) && !string.Equals(previousYear, Context.SchoolYear, StringComparison.OrdinalIgnoreCase))
+            || (!string.IsNullOrEmpty(previousCycle) && !string.Equals(previousCycle, Context.CycleCode, StringComparison.OrdinalIgnoreCase))
+            || (previousActor != 0 && previousActor != Context.ActorUserId);
+
+        if (contextChanged)
+        {
+            InvalidatePendingPreview();
         }
 
         try
@@ -685,6 +729,55 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
             StatusKey = "Import_Failed";
             FailureMessage = _localizer.GetString("Import_Error_IMPORT_UNAVAILABLE");
         }
+    }
+
+    private void InvalidatePendingPreview()
+    {
+        _pipeline.InvalidatePendingStages();
+
+        if (_stageToken is not null)
+        {
+            _pipeline.DiscardStage(_stageToken);
+            _stageToken = null;
+        }
+
+        if (BatchFiles.Count > 0)
+        {
+            foreach (BatchFileItem file in BatchFiles)
+            {
+                if (file.Token is not null)
+                {
+                    _pipeline.DiscardStage(file.Token);
+                }
+            }
+            ClearBatch();
+        }
+
+        if (AbsenceBatchFiles.Count > 0)
+        {
+            foreach (AbsenceBatchItem file in AbsenceBatchFiles)
+            {
+                if (file.StageToken is not null)
+                {
+                    _pipeline.DiscardStage(file.StageToken);
+                }
+            }
+            ClearAbsenceBatch();
+        }
+
+        Review = null;
+        _keptRows = Array.Empty<ImportRow>();
+        Rejects.Clear();
+        ReviewWarnings.Clear();
+        FilteredRejects.Clear();
+        UnmappableCodes.Clear();
+        DepartedStudents.Clear();
+        ChangesConfirmed = false;
+        IsStaleFileWarningVisible = false;
+        AcknowledgeStaleFile = false;
+        FailureMessage = null;
+        StatusKey = "Import_Idle";
+        ClearSwitchBanner();
     }
 
     private async Task<bool> TryBuildDestinationContextAsync(CancellationToken ct)
@@ -1258,6 +1351,15 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         {
             ImportPreview preview = await _pipeline.PreviewWithRowsAsync(SelectedCard.Kind, FilePath, Context, ct)
                 .ConfigureAwait(true);
+            if (ct.IsCancellationRequested)
+            {
+                if (preview.Token is not null)
+                {
+                    _pipeline.DiscardStage(preview.Token);
+                }
+                return;
+            }
+
             var review = preview.Review;
             var failure = preview.Failure;
             _keptRows = preview.Rows;

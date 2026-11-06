@@ -113,7 +113,7 @@
   <data name="Import_Card_Fet_Status_NeedsReview" xml:space="preserve"><value>يتطلب مراجعة المطابقات</value></data>
   <data name="Import_Card_Fet_Status_Unavailable" xml:space="preserve"><value>غير متاح بعد</value></data>
   <data name="Import_Fet_Mapping_Title" xml:space="preserve"><value>مراجعة مطابقة جدول FET</value></data>
-  <data name="Import_Fet_Mapping_Description" xml:space="preserve"><value>تحقق من مطابقة أسماء الأساتذة والمواد قبل اعتماد حصص الجدول.</value></data>
+  <data name="Import_Fet_Mapping_Description" xml:space="preserve"><value>تحقق من مطابقة أسماء الأساتذة والمواد والأقسام قبل اعتماد حصص الجدول.</value></data>
   <data name="Import_Fet_Mapping_Teachers" xml:space="preserve"><value>مطابقة الأساتذة</value></data>
   <data name="Import_Fet_Mapping_Subjects" xml:space="preserve"><value>مطابقة المواد</value></data>
   <data name="Import_Fet_Mapping_Source" xml:space="preserve"><value>القيمة في ملف FET</value></data>
@@ -203,6 +203,7 @@
   <data name="Import_Switch_Button" xml:space="preserve"><value>التبديل إلى {0}</value></data>
   <data name="Import_Switch_NoStudents" xml:space="preserve"><value>لا يوجد تلاميذ في {0}؛ استورد لائحة التلاميذ أولاً.</value></data>
   <data name="Import_Switch_CycleNotAllowed" xml:space="preserve"><value>هذا السلك غير مسموح به لحسابك.</value></data>
+  <data name="Import_Switch_HeaderGuidance" xml:space="preserve"><value>يرجى اختيار السنة أو السلك من الشريط العلوي.</value></data>
   <data name="Import_Departed_Title" xml:space="preserve"><value>كشف التلاميذ غير الواردين في اللائحة (المغادرون)</value></data>
   <data name="Import_Departed_Desc" xml:space="preserve"><value>تم رصد تلاميذ مسجلين سابقاً لم تتضمنهم اللائحة الجديدة؛ يمكنك تحيين وضعياتهم دفعة واحدة:</value></data>
   <data name="Import_Departed_UpdateBtn" xml:space="preserve"><value>تطبيق تحيين الوضعيات</value></data>
@@ -361,6 +362,7 @@
   <data name="StaffAttendance.TypeLate" xml:space="preserve"><value>تأخر</value></data>
   <data name="StaffAttendance.MedicalReason" xml:space="preserve"><value>شهادة طبية</value></data>
   <data name="StaffAttendance.AllTypes" xml:space="preserve"><value>كل الأنواع</value></data>
+  <data name="StaffAttendance.AllSubjects" xml:space="preserve"><value>كل المواد</value></data>
   <data name="StaffAttendance.PeriodFullDay" xml:space="preserve"><value>يوم كامل</value></data>
   <data name="StaffAttendance.PeriodMorning" xml:space="preserve"><value>صباحاً (08:00–12:00)</value></data>
   <data name="StaffAttendance.PeriodAfternoon" xml:space="preserve"><value>مساءً (14:00–18:00)</value></data>
@@ -454,4 +456,18 @@
   <data name="Import_Batch_GroupFiles" xml:space="preserve"><value>{0} ملف/ملفات</value></data>
   <data name="Import_ConfirmChanges" xml:space="preserve"><value>أؤكد تعديل {0} نقطة محفوظة</value></data>
   <data name="Import_ConfirmChangesBatch" xml:space="preserve"><value>أؤكد كل التعديلات ({0})</value></data>
+  <data name="Timetable.ExitUnsavedMessage" xml:space="preserve"><value>لديك تغييرات غير محفوظة في جدول الحصص. هل تريد حفظها أم تجاهلها أم البقاء؟</value></data>
+  <data name="Common.Save" xml:space="preserve"><value>حفظ</value></data>
+  <data name="Common.Discard" xml:space="preserve"><value>تجاهل التغييرات</value></data>
+  <data name="Common.Stay" xml:space="preserve"><value>البقاء</value></data>
+  <data name="Timetable_UnsavedChanges" xml:space="preserve"><value>توجد تغييرات غير محفوظة في جدول الحصص.</value></data>
+  <data name="Import_Fet_Step3_Tab" xml:space="preserve"><value>3 مطابقة الأقسام ({0} متبقية)</value></data>
+  <data name="Import_Fet_Step3_Title" xml:space="preserve"><value>مطابقة أقسام جدول FET</value></data>
+  <data name="Import_Fet_Step3_Description" xml:space="preserve"><value>طابق أسماء الأقسام في ملف FET مع الأقسام الرسمية للسنة الدراسية والسلك المحددين. لن يتغير اسم أي قسم رسمي، ولا تُحفظ المطابقة إلا عند اعتمادها.</value></data>
+  <data name="Import_Fet_Step3_Confirm" xml:space="preserve"><value>حفظ مطابقة الأقسام</value></data>
+  <data name="Import_Fet_Step3_Context" xml:space="preserve"><value>{0} حصة · {1} أساتذة · {2} أفواج</value></data>
+  <data name="Import_Fet_Step3_AutomationName" xml:space="preserve"><value>مطابقة قسم في ملف FET: {0}</value></data>
+  <data name="Import_Fet_Section_Stale" xml:space="preserve"><value>غير صالح</value></data>
+  <data name="Import_Fet_Section_StaleNotice" xml:space="preserve"><value>القسم المستهدف في المراجعة السابقة لم يعد صالحاً لهذه السنة والسلك؛ اختر قسماً آخر.</value></data>
+  <data name="Import_Fet_Section_Saved" xml:space="preserve"><value>تم حفظ مطابقات الأقسام.</value></data>
 </root>

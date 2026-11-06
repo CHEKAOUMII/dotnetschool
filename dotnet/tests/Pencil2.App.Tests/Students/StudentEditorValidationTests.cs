@@ -34,7 +34,8 @@ public sealed class StudentEditorValidationTests
             host.Services.GetRequiredService<StudentQueryService>(),
             host.Services.GetRequiredService<StudentCommandService>(),
             prompts,
-            errors ?? new RecordingErrorSink());
+            errors ?? new RecordingErrorSink(),
+            host.Services.GetService<Pencil2.App.Common.Session.ISchoolYearProvider>());
 
     private static async Task<(TestHost Host, string Year, string Cycle)> SignedInHostAsync()
     {
@@ -236,6 +237,49 @@ public sealed class StudentEditorValidationTests
             await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)vm.ReloadCommand).ExecuteAsync(null);
             Assert.False(vm.HasConflict);
             Assert.Equal("تعديل خارجي", vm.FullName);
+        }
+    }
+
+    [Fact]
+    public async Task ActivateAsyncSeedsActiveYearForNewStudent()
+    {
+        (TestHost host, string year, string cycle) = await SignedInHostAsync();
+        using (host)
+        {
+            var prompts = new StubPrompts();
+            var vm = CreateVm(host, cycle, prompts);
+            Assert.Equal(string.Empty, vm.SchoolYear);
+            Assert.True(vm.IsNew);
+
+            await vm.ActivateAsync();
+
+            Assert.Equal(year, vm.SchoolYear);
+        }
+    }
+
+    [Fact]
+    public async Task BeginEditAsyncPreservesStudentRecordYear()
+    {
+        (TestHost host, string year, string cycle) = await SignedInHostAsync();
+        using (host)
+        {
+            var repo = host.Services.GetRequiredService<IStudentRepository>();
+            long id = await repo.InsertAsync(new Student
+            {
+                Code = "RECORD-YEAR",
+                FullName = "Record Year Student",
+                SchoolYear = year,
+                CycleCode = cycle,
+            });
+
+            var prompts = new StubPrompts();
+            var vm = CreateVm(host, cycle, prompts);
+            vm.SchoolYear = year;
+
+            await vm.BeginEditAsync(id);
+
+            Assert.Equal(year, vm.SchoolYear);
+            Assert.Equal("Record Year Student", vm.FullName);
         }
     }
 }

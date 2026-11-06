@@ -75,14 +75,23 @@ public sealed class ViewSmokeTests
             host.Services.GetRequiredService<SessionContext>()
                 .SignIn(new SessionUser(1, "admin", null, WellKnownRoles.Admin));
             object viewModel = ActivatorUtilities.GetServiceOrCreateInstance(host.Services, entry.ViewModelType);
+            FrameworkElement? view = null;
             try
             {
-                var view = (FrameworkElement)Activator.CreateInstance(entry.ViewType)!;
+                view = (FrameworkElement)Activator.CreateInstance(entry.ViewType)!;
                 view.DataContext = viewModel;
                 Layout(view);
             }
             finally
             {
+                // Detach before dispose on the owning dispatcher: the view's
+                // buttons re-query CanExecute on PropertyChanged, and the host
+                // teardown disposes the container off this thread.
+                if (view is not null)
+                {
+                    view.DataContext = null;
+                }
+
                 (viewModel as IDisposable)?.Dispose();
             }
         });
@@ -359,14 +368,16 @@ public sealed class ViewSmokeTests
             .SignIn(new SessionUser(1, "admin", null, WellKnownRoles.Admin));
         ImportCenterViewModel viewModel =
             ActivatorUtilities.GetServiceOrCreateInstance<ImportCenterViewModel>(host.Services);
+        var view = new ImportCenterView { DataContext = viewModel };
         try
         {
             AssertHistoryKindHeader(
-                new ImportCenterView { DataContext = viewModel },
+                view,
                 viewModel.ImportKindHeaderText);
         }
         finally
         {
+            view.DataContext = null;
             (viewModel as IDisposable)?.Dispose();
         }
     }

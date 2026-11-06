@@ -32,6 +32,12 @@
                       Title="تعذر الحفظ"
                       Message="راجع الحقول المحددة أدناه ثم أعد المحاولة." />
 
+          <ui:InfoBar Severity="Warning"
+                      IsOpen="{Binding IsReadOnlyYear}"
+                      IsClosable="False"
+                      Title="سجل خارج السنة الحالية"
+                      Message="للقراءة فقط. يمكن تصحيح السنوات السابقة بصلاحية خاصة؛ يؤثر التصحيح في هذا السجل السنوي وأسلاكه المرتبطة." />
+
           <ui:InfoBar Severity="Danger"
                       Title="تعارض في التعديل"
                       Message="{Binding ConflictMessage}"
@@ -49,7 +55,7 @@
               <TextBlock Text="بيانات الأستاذ" Style="{StaticResource Ui.Text.Subtitle}"
                          Margin="0,0,0,12" />
 
-              <Grid>
+              <Grid IsEnabled="{Binding CanEditFields}">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="*" />
                   <ColumnDefinition Width="*" />
@@ -130,6 +136,14 @@
                 <TextBlock Text="حفظ" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
+            <Button Style="{StaticResource Ui.Button.Toolbar}"
+                    Content="بدء تصحيح تاريخي"
+                    Command="{Binding BeginCorrectionCommand}"
+                    Visibility="{Binding CanCorrect, Converter={StaticResource Ui.BoolToVisibility}}" />
+            <Button Style="{StaticResource Ui.Button.Primary}"
+                    Content="مراجعة وتأكيد التصحيح"
+                    Command="{Binding CorrectCommand}"
+                    Visibility="{Binding IsCorrectionMode, Converter={StaticResource Ui.BoolToVisibility}}" />
             <Button Style="{StaticResource Ui.Button.Ghost}"
                     Content="إلغاء"
                     Command="{Binding CancelCommand}"

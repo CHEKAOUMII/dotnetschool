@@ -11,6 +11,13 @@ namespace Pencil2.Infrastructure.Tests.ImportCenter;
 /// <summary>P2: the audit row and imported rows commit or roll back together.</summary>
 public sealed class ImportAuditAtomicityTests
 {
+    private sealed class TestClock : TimeProvider
+    {
+        public static readonly TestClock Instance = new();
+        public override DateTimeOffset GetUtcNow() => new(2025, 10, 15, 12, 0, 0, TimeSpan.Zero);
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
+
     private sealed class StubActorProvider(ActorContext actor) : IActorProvider
     {
         public ActorContext Current { get; } = actor;
@@ -79,10 +86,11 @@ public sealed class ImportAuditAtomicityTests
                 [new AmbientCycleCommitter(scope)],
                 actor,
                 auditSink: new ThrowingAuditSink(),
-                unitOfWork: unit);
+                unitOfWork: unit,
+                clock: TestClock.Instance);
 
             var context = new ImportContext(
-                SchoolYear: "2025-2026",
+                SchoolYear: "2025/2026",
                 InstitutionCode: "LYCEE_IBN_SINA",
                 CycleCode: "qualifiant",
                 ActorUserId: 1);

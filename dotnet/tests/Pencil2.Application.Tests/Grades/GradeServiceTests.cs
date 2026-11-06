@@ -10,6 +10,11 @@ namespace Pencil2.Application.Tests.Grades;
 
 public sealed class GradeServiceTests
 {
+    private sealed class AcademicYearClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2025, 11, 5, 12, 0, 0, TimeSpan.Zero);
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
     private static readonly ActorContext Teacher =
         new(7, CycleCodes.Collegial, new HashSet<string> { Roles.Teacher });
 
@@ -17,7 +22,7 @@ public sealed class GradeServiceTests
     public async Task ListOverwritesAForeignCycleFilter()
     {
         var store = new RecordingGradeStore();
-        var service = new GradeService(store, new StubActorProvider(Teacher));
+        var service = new GradeService(store, new StubActorProvider(Teacher), clock: new AcademicYearClock());
         var filter = new GradeFilter
         {
             SchoolYear = "2025/2026",
@@ -34,7 +39,7 @@ public sealed class GradeServiceTests
     public async Task ListByStudentUsesTheActorCycle()
     {
         var store = new RecordingGradeStore();
-        var service = new GradeService(store, new StubActorProvider(Teacher));
+        var service = new GradeService(store, new StubActorProvider(Teacher), clock: new AcademicYearClock());
 
         await service.ListByStudentAsync("S1", "2025/2026");
 
@@ -45,7 +50,7 @@ public sealed class GradeServiceTests
     public async Task SaveStampsTheActorIdAndCycle()
     {
         var store = new RecordingGradeStore();
-        var service = new GradeService(store, new StubActorProvider(Teacher));
+        var service = new GradeService(store, new StubActorProvider(Teacher), clock: new AcademicYearClock());
         var record = new GradeRecord
         {
             SchoolYear = "2025/2026",
@@ -64,7 +69,7 @@ public sealed class GradeServiceTests
     public async Task SaveManyWithResultsStampsTheActorIdAndCycle()
     {
         var store = new RecordingGradeStore();
-        var service = new GradeService(store, new StubActorProvider(Teacher));
+        var service = new GradeService(store, new StubActorProvider(Teacher), clock: new AcademicYearClock());
         var record = new GradeRecord
         {
             SchoolYear = "2025/2026",
@@ -87,7 +92,7 @@ public sealed class GradeServiceTests
     public async Task SaveRefusesARecordFromAnotherCycle()
     {
         var store = new RecordingGradeStore();
-        var service = new GradeService(store, new StubActorProvider(Teacher));
+        var service = new GradeService(store, new StubActorProvider(Teacher), clock: new AcademicYearClock());
         var record = new GradeRecord
         {
             SchoolYear = "2025/2026",
@@ -119,7 +124,7 @@ public sealed class GradeServiceTests
                 Grade = 15,
             },
         };
-        var service = new GradeService(store, new StubActorProvider(Teacher));
+        var service = new GradeService(store, new StubActorProvider(Teacher), clock: new AcademicYearClock());
 
         AuthorizationException error =
             await Assert.ThrowsAsync<AuthorizationException>(() => service.DeleteAsync(42, "test reason"));

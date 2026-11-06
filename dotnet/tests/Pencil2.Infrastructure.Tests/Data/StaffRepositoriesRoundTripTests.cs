@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 using Pencil2.Application.ImportCenter;
 using Pencil2.Application.Staff;
 using Pencil2.Application.Auth;
+using Pencil2.Application.Calendar;
 using Pencil2.Application.Grades;
 using Pencil2.Application.Teachers;
 using Pencil2.Application.Timetable;
@@ -531,12 +532,17 @@ public sealed class StaffRepositoriesRoundTripTests
                 await db.SaveChangesAsync();
             }
 
+            var adminActor = new AdminActor();
+            var fixedClock = new MutableClock(new DateTimeOffset(2025, 10, 15, 12, 0, 0, TimeSpan.Zero));
             var service = new AssignmentReviewService(
                 new EfAssignmentReviewRepository(factory),
-                new AdminActor(),
+                adminActor,
                 new FixedYearProvider(),
                 new EfGradeStore(factory),
-                new EfTeacherRepository(factory));
+                new EfTeacherRepository(factory),
+                clock: fixedClock,
+                guard: new AcademicWriteGuard(
+                    adminActor, PermissiveSchoolYearCalendarSnapshot.Instance, fixedClock));
 
             IReadOnlyList<UnresolvedGradeGroup> groups = await service.GetUnresolvedGradesAsync();
             UnresolvedGradeGroup group = Assert.Single(groups);

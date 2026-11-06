@@ -136,10 +136,12 @@ public sealed class AuditAndBackupTests
             IBackupService backup = host.Services.GetRequiredService<IBackupService>();
             BackupManifest manifest = await backup.CreateBackupAsync();
             string path = Directory.GetFiles(host.DataDir, manifest.FileName, SearchOption.AllDirectories).Single();
-            await using (FileStream fs = new(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite))
+            await using (FileStream fs = new(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
             {
                 fs.Seek(4096, SeekOrigin.Begin);
-                fs.WriteByte(0xFF);
+                int b = fs.ReadByte();
+                fs.Seek(4096, SeekOrigin.Begin);
+                fs.WriteByte((byte)(b ^ 0xFF));
             }
 
             Assert.False((await backup.ValidateBackupAsync(path)).IsValid);

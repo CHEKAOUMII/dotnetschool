@@ -20,12 +20,12 @@
     <ui:PageScaffold.Filters>
       <WrapPanel Orientation="Horizontal">
         <ui:FormField Label="السلك" Width="160" Margin="0,0,12,0">
-          <TextBox Text="{Binding CycleCode, UpdateSourceTrigger=PropertyChanged}"
+          <TextBox Text="{Binding CycleCode, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="True"
                    FlowDirection="LeftToRight"
                    AutomationProperties.Name="سلك الامتحانات" />
         </ui:FormField>
         <ui:FormField Label="السنة الدراسية" Width="160" Margin="0,0,12,0">
-          <TextBox Text="{Binding SchoolYear, UpdateSourceTrigger=PropertyChanged}"
+          <TextBox Text="{Binding SchoolYear, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="True"
                    FlowDirection="LeftToRight"
                    AutomationProperties.Name="السنة الدراسية للامتحانات" />
         </ui:FormField>

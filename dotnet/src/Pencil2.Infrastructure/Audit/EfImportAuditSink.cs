@@ -35,33 +35,88 @@ public sealed class EfImportAuditSink : IImportAuditSink, IImportLifecycleAuditS
         ArgumentNullException.ThrowIfNull(result);
         ArgumentNullException.ThrowIfNull(context);
 
-        var summary = new SortedDictionary<string, object?>(StringComparer.Ordinal)
-        {
-            ["kind"] = result.Kind.ToString(),
-            ["fileName"] = result.FileName,
-            ["committedRows"] = result.CommittedRows,
-            ["skippedRows"] = result.SkippedRows,
-            ["rejectCount"] = result.Rejects.Count,
-            ["saveState"] = result.SaveState.ToString(),
-        };
-
-        if (result.BatchId.HasValue)
-        {
-            summary["batchId"] = result.BatchId.Value;
-        }
-
         bool isGrade = result.Kind == ImportKind.Grades && result.BatchId.HasValue;
         bool isAbsence = result.Kind == ImportKind.Absences;
+
+        string afterJson;
+        if (isAbsence)
+        {
+            Dictionary<string, object?> details;
+            if (result.AbsenceSummary is not null)
+            {
+                details = new Dictionary<string, object?>
+                {
+                    ["kind"] = result.Kind.ToString(),
+                    ["fileName"] = result.FileName,
+                    ["saveState"] = result.SaveState.ToString(),
+                    ["rejectCount"] = result.Rejects.Count,
+                    ["layout"] = result.AbsenceSummary.Layout,
+                    ["section"] = result.AbsenceSummary.Section,
+                    ["months"] = result.AbsenceSummary.Months,
+                    ["applied"] = result.AbsenceSummary.Applied,
+                    ["cleared"] = result.AbsenceSummary.Cleared,
+                    ["skipped"] = result.AbsenceSummary.Skipped,
+                    ["committedRows"] = result.CommittedRows,
+                    ["skippedRows"] = result.SkippedRows,
+                };
+            }
+            else
+            {
+                details = new Dictionary<string, object?>
+                {
+                    ["kind"] = result.Kind.ToString(),
+                    ["fileName"] = result.FileName,
+                    ["saveState"] = result.SaveState.ToString(),
+                    ["rejectCount"] = result.Rejects.Count,
+                    ["committedRows"] = result.CommittedRows,
+                    ["skippedRows"] = result.SkippedRows,
+                };
+            }
+
+            if (result.ImportBatchId.HasValue)
+            {
+                details["importBatchId"] = result.ImportBatchId.Value;
+            }
+
+            afterJson = JsonSerializer.Serialize(details);
+        }
+        else
+        {
+            var summary = new SortedDictionary<string, object?>(StringComparer.Ordinal)
+            {
+                ["kind"] = result.Kind.ToString(),
+                ["fileName"] = result.FileName,
+                ["committedRows"] = result.CommittedRows,
+                ["skippedRows"] = result.SkippedRows,
+                ["rejectCount"] = result.Rejects.Count,
+                ["saveState"] = result.SaveState.ToString(),
+            };
+
+            if (result.BatchId.HasValue)
+            {
+                summary["batchId"] = result.BatchId.Value;
+            }
+
+            if (result.ImportBatchId.HasValue)
+            {
+                summary["importBatchId"] = result.ImportBatchId.Value;
+            }
+
+            afterJson = JsonSerializer.Serialize(summary);
+        }
+
         var entry = new AuditLogEntry
         {
             UtcAt = _clock.GetUtcNow().UtcDateTime,
             ActorUserId = context.ActorUserId,
             Action = AuditAction.Imported,
             EntityType = isGrade ? "Grade" : isAbsence ? "Absence" : "ImportRun",
-            EntityId = isGrade ? result.BatchId!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : result.Kind.ToString(),
+            EntityId = isGrade
+                ? result.BatchId!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                : result.Kind.ToString(),
             CycleCode = context.CycleCode,
             BeforeJson = null,
-            AfterJson = JsonSerializer.Serialize(summary),
+            AfterJson = afterJson,
             Reason = result.FileName.Length <= ReasonMaxLength
                 ? result.FileName
                 : result.FileName[..ReasonMaxLength],
@@ -69,37 +124,6 @@ public sealed class EfImportAuditSink : IImportAuditSink, IImportLifecycleAuditS
 
         // Join the import's ambient transaction when the pipeline opened one;
         // otherwise this lease owns a standalone context for the audit write.
-        await using DbContextLease lease = _db.Lease();
-        Pencil2DbContext db = lease.Context;
-        db.AuditLog.Add(entry);
-        await db.SaveChangesAsync(ct).ConfigureAwait(false);
-    }
-
-    public async Task RecordAbsenceImportedAsync(
-        ImportCommitResult result,
-        ImportContext context,
-        IReadOnlyDictionary<string, object?> details,
-        CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(result);
-        ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(details);
-
-        var entry = new AuditLogEntry
-        {
-            UtcAt = _clock.GetUtcNow().UtcDateTime,
-            ActorUserId = context.ActorUserId,
-            Action = AuditAction.Imported,
-            EntityType = "Absence",
-            EntityId = result.Kind.ToString(),
-            CycleCode = context.CycleCode,
-            BeforeJson = null,
-            AfterJson = JsonSerializer.Serialize(details),
-            Reason = result.FileName.Length <= ReasonMaxLength
-                ? result.FileName
-                : result.FileName[..ReasonMaxLength],
-        };
-
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext db = lease.Context;
         db.AuditLog.Add(entry);
@@ -158,6 +182,32 @@ public sealed class EfImportAuditSink : IImportAuditSink, IImportLifecycleAuditS
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
     }
 
+    public async Task RecordFetSectionMappingsSavedAsync(
+        int mappingCount,
+        string schoolYear,
+        string cycleCode,
+        long actorUserId,
+        CancellationToken ct = default)
+    {
+        var entry = new AuditLogEntry
+        {
+            UtcAt = _clock.GetUtcNow().UtcDateTime,
+            ActorUserId = actorUserId,
+            Action = AuditAction.Updated,
+            EntityType = "FetSectionMapping",
+            EntityId = schoolYear,
+            CycleCode = cycleCode,
+            BeforeJson = null,
+            AfterJson = JsonSerializer.Serialize(new { mappingCount }),
+            Reason = "FET section mappings saved",
+        };
+
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
+        db.AuditLog.Add(entry);
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+    }
+
     public async Task RecordFetTimetableClearedAsync(
         string schoolYear,
         string cycleCode,
@@ -181,5 +231,67 @@ public sealed class EfImportAuditSink : IImportAuditSink, IImportLifecycleAuditS
         Pencil2DbContext db = lease.Context;
         db.AuditLog.Add(entry);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task RecordFetTeacherMappingCorrectionAsync(
+        string schoolYear,
+        string cycleCode,
+        long actorUserId,
+        string reason,
+        string beforeJson,
+        string afterJson,
+        CancellationToken ct = default)
+    {
+        var entry = new AuditLogEntry
+        {
+            UtcAt = GetFetAuditTime(),
+            ActorUserId = actorUserId,
+            Action = AuditAction.Updated,
+            EntityType = "FetTeacherMapping",
+            EntityId = schoolYear,
+            CycleCode = cycleCode,
+            BeforeJson = beforeJson,
+            AfterJson = afterJson,
+            Reason = $"{schoolYear} {cycleCode}: {reason.Trim()}",
+        };
+
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
+        db.AuditLog.Add(entry);
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task RecordFetSectionMappingCorrectionAsync(
+        string schoolYear,
+        string cycleCode,
+        long actorUserId,
+        string reason,
+        string beforeJson,
+        string afterJson,
+        CancellationToken ct = default)
+    {
+        var entry = new AuditLogEntry
+        {
+            UtcAt = GetFetAuditTime(),
+            ActorUserId = actorUserId,
+            Action = AuditAction.Updated,
+            EntityType = "FetSectionMapping",
+            EntityId = schoolYear,
+            CycleCode = cycleCode,
+            BeforeJson = beforeJson,
+            AfterJson = afterJson,
+            Reason = $"{schoolYear} {cycleCode}: {reason.Trim()}",
+        };
+
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
+        db.AuditLog.Add(entry);
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+    }
+
+    private DateTime GetFetAuditTime()
+    {
+        DateTime utc = _clock.GetUtcNow().UtcDateTime;
+        return new DateTime(utc.Ticks - utc.Ticks % TimeSpan.TicksPerMillisecond, DateTimeKind.Utc);
     }
 }

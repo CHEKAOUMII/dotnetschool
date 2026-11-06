@@ -140,13 +140,12 @@
                          Margin="0,0,12,0"
                          VerticalAlignment="Center"
                          Visibility="{Binding HasSwitchStudentsNote, Converter={StaticResource Ui.BoolToVisibility}}" />
-              <Button Content="{Binding SwitchButtonText}"
-                      Style="{StaticResource Ui.Button.Primary}"
-                      Command="{Binding SwitchDestinationCommand}"
-                      AutomationProperties.Name="{Binding SwitchButtonText}"
-                      IsTabStop="True"
-                      VerticalAlignment="Center"
-                      Visibility="{Binding IsSwitchButtonVisible, Converter={StaticResource Ui.BoolToVisibility}}" />
+              <TextBlock Text="{Binding HeaderGuidanceText}"
+                         Style="{StaticResource Ui.Text.BodyStrong}"
+                         TextWrapping="Wrap"
+                         MaxWidth="340"
+                         VerticalAlignment="Center"
+                         Visibility="{Binding CanSwitch, Converter={StaticResource Ui.BoolToVisibility}}" />
               <TextBlock Text="{Binding SwitchNotAllowedText}"
                          Style="{StaticResource Ui.Text.BodyStrong}"
                          Foreground="{DynamicResource Pencil.Danger}"
@@ -240,14 +239,12 @@
                                                    Margin="0,0,12,0"
                                                    VerticalAlignment="Center"
                                                    Visibility="{Binding HasStudentsNote, Converter={StaticResource Ui.BoolToVisibility}}" />
-                                        <Button Content="{Binding SwitchButtonText}"
-                                                Style="{StaticResource Ui.Button.Primary}"
-                                                Command="{Binding DataContext.SwitchToGroupCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                CommandParameter="{Binding}"
-                                                AutomationProperties.Name="{Binding SwitchButtonText}"
-                                                IsTabStop="True"
-                                                VerticalAlignment="Center"
-                                                Visibility="{Binding IsSwitchButtonVisible, Converter={StaticResource Ui.BoolToVisibility}}" />
+                                        <TextBlock Text="{Binding HeaderGuidanceText}"
+                                                   Style="{StaticResource Ui.Text.BodyStrong}"
+                                                   TextWrapping="Wrap"
+                                                   MaxWidth="320"
+                                                   VerticalAlignment="Center"
+                                                   Visibility="{Binding IsGuidanceVisible, Converter={StaticResource Ui.BoolToVisibility}}" />
                                         <TextBlock Text="{Binding NotAllowedText}"
                                                    Style="{StaticResource Ui.Text.BodyStrong}"
                                                    Foreground="{DynamicResource Pencil.Danger}"
@@ -632,6 +629,8 @@
                                   <ColumnDefinition Width="*" />
                                   <ColumnDefinition Width="12" />
                                   <ColumnDefinition Width="*" />
+                                  <ColumnDefinition Width="12" />
+                                  <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <Button Grid.Column="0"
                                         Content="{Binding Step1TabText}"
@@ -657,6 +656,22 @@
                                     <Style TargetType="Button" BasedOn="{StaticResource Ui.Button}">
                                       <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsStep2Active}" Value="True">
+                                          <Setter Property="Background" Value="{DynamicResource Pencil.Primary}" />
+                                          <Setter Property="Foreground" Value="{DynamicResource Pencil.OnPrimary}" />
+                                          <Setter Property="FontWeight" Value="SemiBold" />
+                                        </DataTrigger>
+                                      </Style.Triggers>
+                                    </Style>
+                                  </Button.Style>
+                                </Button>
+                                <Button Grid.Column="4"
+                                        Content="{Binding Step3TabText}"
+                                        Command="{Binding GoToStep3Command}"
+                                        AutomationProperties.Name="{Binding Step3TabText}">
+                                  <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource Ui.Button}">
+                                      <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsStep3Active}" Value="True">
                                           <Setter Property="Background" Value="{DynamicResource Pencil.Primary}" />
                                           <Setter Property="Foreground" Value="{DynamicResource Pencil.OnPrimary}" />
                                           <Setter Property="FontWeight" Value="SemiBold" />
@@ -728,7 +743,7 @@
                                             <GroupStyle>
                                               <GroupStyle.HeaderTemplate>
                                                 <DataTemplate>
-                                                  <TextBlock Text="{Binding Name}" Style="{StaticResource Ui.Text.Caption}" FontWeight="SemiBold" Margin="4,2" />
+                                                  <TextBlock Text="{Binding Name}" Style="{StaticResource Ui.Text.Caption}" FontWeight="SemiBold" Margin="4,4" />
                                                 </DataTemplate>
                                               </GroupStyle.HeaderTemplate>
                                             </GroupStyle>
@@ -781,7 +796,7 @@
                                               <GroupStyle>
                                                 <GroupStyle.HeaderTemplate>
                                                   <DataTemplate>
-                                                    <TextBlock Text="{Binding Name}" Style="{StaticResource Ui.Text.Caption}" FontWeight="SemiBold" Margin="4,2" />
+                                                    <TextBlock Text="{Binding Name}" Style="{StaticResource Ui.Text.Caption}" FontWeight="SemiBold" Margin="4,4" />
                                                   </DataTemplate>
                                                 </GroupStyle.HeaderTemplate>
                                               </GroupStyle>
@@ -845,7 +860,7 @@
                                 <ItemsControl ItemsSource="{Binding FetMappings}">
                                   <ItemsControl.ItemTemplate>
                                     <DataTemplate DataType="{x:Type local:FetTeacherMappingItem}">
-                                      <Grid Margin="0,0,0,10">
+                                      <Grid Margin="0,0,0,8">
                                         <Grid.ColumnDefinitions>
                                           <ColumnDefinition Width="2*" />
                                           <ColumnDefinition Width="*" />
@@ -891,7 +906,7 @@
                                               <GroupStyle>
                                                 <GroupStyle.HeaderTemplate>
                                                   <DataTemplate>
-                                                    <TextBlock Text="{Binding Name}" Style="{StaticResource Ui.Text.Caption}" FontWeight="SemiBold" Margin="4,2" />
+                                                    <TextBlock Text="{Binding Name}" Style="{StaticResource Ui.Text.Caption}" FontWeight="SemiBold" Margin="4,4" />
                                                   </DataTemplate>
                                                 </GroupStyle.HeaderTemplate>
                                               </GroupStyle>
@@ -915,6 +930,83 @@
                                   <Button Content="{Binding Step1TabText}"
                                           Command="{Binding GoToStep1Command}"
                                           AutomationProperties.Name="{Binding Step1TabText}"
+                                          Margin="0,0,8,0" />
+                                  <Button Content="{Binding SkipMappingsText}"
+                                          Command="{Binding SkipMappingsCommand}"
+                                          AutomationProperties.Name="{Binding SkipMappingsText}"
+                                          IsTabStop="True" />
+                                </StackPanel>
+                              </StackPanel>
+                              <!-- Step 3: Sections -->
+                              <StackPanel Visibility="{Binding IsStep3Active, Converter={StaticResource Ui.BoolToVisibility}}">
+                                <TextBlock Text="{Binding Step3TitleText}"
+                                           Style="{StaticResource Ui.Text.BodyStrong}"
+                                           Margin="0,0,0,8" />
+                                <TextBlock Text="{Binding Step3DescriptionText}"
+                                           Style="{StaticResource Ui.Text.Caption}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,0,8" />
+                                <Grid Margin="0,0,0,8">
+                                  <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="2*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="2*" />
+                                  </Grid.ColumnDefinitions>
+                                  <TextBlock Text="{Binding MappingTeacherHeaderText}" Style="{StaticResource Ui.Text.Caption}" />
+                                  <TextBlock Grid.Column="1" Text="{Binding MappingStatusHeaderText}" Style="{StaticResource Ui.Text.Caption}" />
+                                  <TextBlock Grid.Column="2" Text="{Binding MappingChoiceHeaderText}" Style="{StaticResource Ui.Text.Caption}" />
+                                </Grid>
+
+                                <ItemsControl ItemsSource="{Binding FetSectionMappings}">
+                                  <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type local:FetSectionMappingItem}">
+                                      <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                          <ColumnDefinition Width="2*" />
+                                          <ColumnDefinition Width="*" />
+                                          <ColumnDefinition Width="2*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center">
+                                          <TextBlock Text="{Binding SourceName}"
+                                                     Style="{StaticResource Ui.Text.BodyStrong}"
+                                                     TextWrapping="Wrap" />
+                                          <TextBlock Text="{Binding ContextText}"
+                                                     Style="{StaticResource Ui.Text.Caption}"
+                                                     TextWrapping="Wrap" />
+                                          <TextBlock Text="{Binding StaleNotice}"
+                                                     Style="{StaticResource Ui.Text.Caption}"
+                                                     Foreground="{DynamicResource Pencil.Warning}"
+                                                     Visibility="{Binding IsStale, Converter={StaticResource Ui.BoolToVisibility}}"
+                                                     TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="1"
+                                                   Text="{Binding StatusText}"
+                                                   Style="{StaticResource Ui.Text.Caption}"
+                                                   VerticalAlignment="Center"
+                                                   TextWrapping="Wrap" />
+                                        <ComboBox Grid.Column="2"
+                                                  ItemsSource="{Binding SectionOptions}"
+                                                  SelectedValuePath="SectionCode"
+                                                  SelectedValue="{Binding SelectedSectionCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                  DisplayMemberPath="DisplayText"
+                                                  AutomationProperties.Name="{Binding AutomationName}"
+                                                  IsTextSearchEnabled="True"
+                                                  ScrollViewer.CanContentScroll="False"
+                                                  VirtualizingPanel.IsVirtualizing="False" />
+                                      </Grid>
+                                    </DataTemplate>
+                                  </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,8,0,0">
+                                  <Button Content="{Binding SaveSectionMappingsText}"
+                                          Command="{Binding SaveSectionMappingsCommand}"
+                                          AutomationProperties.Name="{Binding SaveSectionMappingsText}"
+                                          Style="{StaticResource Ui.Button.Primary}"
+                                          Margin="0,0,8,0" />
+                                  <Button Content="{Binding Step2TabText}"
+                                          Command="{Binding GoToStep2Command}"
+                                          AutomationProperties.Name="{Binding Step2TabText}"
                                           Margin="0,0,8,0" />
                                   <Button Content="{Binding SkipMappingsText}"
                                           Command="{Binding SkipMappingsCommand}"

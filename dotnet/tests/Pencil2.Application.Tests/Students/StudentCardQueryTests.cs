@@ -23,7 +23,13 @@ public sealed class StudentCardQueryTests
         IAbsenceRepository? absences = null,
         IGradeStore? grades = null,
         IStageRuleSetStore? rules = null) =>
-        new(new StubActorProvider(Actor), absences, grades, rules);
+        new(new StubActorProvider(Actor), absences, grades, rules, new FixedClock());
+
+    private sealed class FixedClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2025, 10, 1, 0, 0, 0, TimeSpan.Zero);
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
 
     [Fact]
     public async Task BuildAsyncRejectsNullStudentAndMissingCycle()
@@ -398,11 +404,17 @@ public sealed class StudentCardQueryTests
 
         public Task<RuleSetPayload?> GetActiveAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
             Task.FromResult(_payload);
+
+        public Task<RuleSetPayload?> GetForCalculationAsync(string schoolYear, string cycleCode, DateOnly referenceDate, CancellationToken ct = default) =>
+            Task.FromResult(_payload);
     }
 
     private sealed class ThrowingRuleSetStore : IStageRuleSetStore
     {
         public Task<RuleSetPayload?> GetActiveAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new InvalidOperationException("rules down");
+
+        public Task<RuleSetPayload?> GetForCalculationAsync(string schoolYear, string cycleCode, DateOnly referenceDate, CancellationToken ct = default) =>
             throw new InvalidOperationException("rules down");
     }
 }

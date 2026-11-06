@@ -46,6 +46,13 @@ public sealed record FetUnresolvedTeacher(
     public string? PrimarySubjectLabel => SubjectOptions?.FirstOrDefault(o => o.IsTeacherSubject)?.Label;
 }
 
+public sealed record FetTeacherReview(
+    string SchoolYear, string CycleCode, long ActorUserId, int Revision, string GenerationId,
+    CorrectionSessionStamp? SessionStamp);
+
+public sealed record FetTeacherMappingReport(
+    IReadOnlyList<FetUnresolvedTeacher> Items, FetTeacherReview? Review);
+
 public sealed class FetTeacherMappingConflictException(
     string sourceName,
     string existingTeacherName)
@@ -77,7 +84,8 @@ public sealed class FetTeacherMappingService
     private readonly ISubjectAliasStore? _subjectAliasStore;
     private readonly IAcademicWriteGuard _guard;
 
-    private sealed record MappingDestination(string SchoolYear, string CycleCode, long ActorUserId);
+    private sealed record MappingDestination(
+        string SchoolYear, string CycleCode, long ActorUserId, CorrectionSessionStamp? SessionStamp);
 
     private sealed record TeacherDirectory(
         IReadOnlyList<Teacher> Teachers,
@@ -97,11 +105,23 @@ public sealed class FetTeacherMappingService
         Dictionary<string, JsonObject> TeachersByKey,
         Dictionary<string, SavedTeacherMetadata> MetadataByKey,
         IReadOnlyList<string> UnresolvedTeacherKeys,
-        HashSet<string> UnresolvedKeySet);
+        HashSet<string> UnresolvedKeySet,
+        int Revision = 1,
+        string GenerationId = "",
+        string? PolicyJson = null);
 
-    private sealed record PendingTeacherMapping(string Key, string SourceName, Teacher Teacher);
+    private sealed record PendingTeacherMapping(
+        string Key,
+        string SourceName,
+        Teacher Teacher,
+        int? OldTeacherId = null,
+        int? ExistingAliasId = null,
+        TeacherAlias? ExistingAlias = null,
+        int? DocumentTeacherId = null);
 
     private sealed record SlotContext(IReadOnlyList<string> Subjects, IReadOnlyList<string> Classes);
+
+    private readonly IFetMappingCorrectionPlanScope _planScope;
 
     public FetTeacherMappingService(
         ITeacherImportStore teacherStore,
@@ -111,7 +131,8 @@ public sealed class FetTeacherMappingService
         IUnitOfWork unitOfWork,
         IImportLifecycleAuditSink auditSink,
         ISubjectAliasStore? subjectAliasStore = null,
-        IAcademicWriteGuard? guard = null)
+        IAcademicWriteGuard? guard = null,
+        IFetMappingCorrectionPlanScope? planScope = null)
     {
         ArgumentNullException.ThrowIfNull(teacherStore);
         ArgumentNullException.ThrowIfNull(timetableStore);
@@ -127,74 +148,207 @@ public sealed class FetTeacherMappingService
         _auditSink = auditSink;
         _subjectAliasStore = subjectAliasStore;
         _guard = guard ?? new AcademicWriteGuard(actorProvider, () => PermissiveSchoolYearCalendarSnapshot.Instance);
+        _planScope = planScope ?? NullFetMappingCorrectionPlanScope.Instance;
     }
 
     public async Task<IReadOnlyList<FetUnresolvedTeacher>> GetUnresolvedAsync(
-        CancellationToken ct = default)
-    {
-        MappingDestination? destination = await GetReadableDestinationAsync(ct).ConfigureAwait(true);
-        if (destination is null)
-        {
-            return [];
-        }
-
-        return await Task.Run(() => ReadUnresolvedAsync(destination, null, ct), ct).ConfigureAwait(false);
-    }
+        CancellationToken ct = default) =>
+        (await GetReviewAsync(null, includeResolved: false, ct).ConfigureAwait(false)).Items;
 
     public async Task<IReadOnlyList<FetUnresolvedTeacher>> GetUnresolvedAsync(
         FetMappingReadData snapshot, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
+        return (await GetReviewAsync(snapshot, includeResolved: false, ct).ConfigureAwait(false)).Items;
+    }
+
+    public Task<FetTeacherMappingReport> GetReviewAsync(
+        FetMappingReadData? snapshot, CancellationToken ct) =>
+        GetReviewAsync(snapshot, includeResolved: false, ct);
+
+    public async Task<FetTeacherMappingReport> GetReviewAsync(
+        FetMappingReadData? snapshot = null,
+        bool includeResolved = false,
+        CancellationToken ct = default)
+    {
         MappingDestination? destination = await GetReadableDestinationAsync(ct).ConfigureAwait(true);
-        if (destination is null || destination.SchoolYear != snapshot.SchoolYear
-            || !string.Equals(destination.CycleCode, snapshot.CycleCode, StringComparison.OrdinalIgnoreCase))
+        if (destination is null)
+        {
+            return new FetTeacherMappingReport([], null);
+        }
+
+        if (snapshot is not null && (destination.SchoolYear != snapshot.SchoolYear
+            || !string.Equals(destination.CycleCode, snapshot.CycleCode, StringComparison.OrdinalIgnoreCase)))
         {
             throw new InvalidOperationException("The FET mapping snapshot no longer matches the active destination.");
         }
 
-        return await Task.Run(() => ReadUnresolvedAsync(destination, snapshot, ct), ct).ConfigureAwait(false);
+        return await Task.Run(() => ReadUnresolvedAsync(destination, snapshot, includeResolved, ct), ct).ConfigureAwait(false);
     }
 
-    private async Task<IReadOnlyList<FetUnresolvedTeacher>> ReadUnresolvedAsync(
-        MappingDestination destination, FetMappingReadData? snapshot, CancellationToken ct)
+    private async Task<FetTeacherMappingReport> ReadUnresolvedAsync(
+        MappingDestination destination, FetMappingReadData? snapshot, bool includeResolved, CancellationToken ct)
     {
         TimetableDataRow? timetable = snapshot is not null
             ? snapshot.Timetable
             : await _timetableStore.GetAsync(destination.SchoolYear, destination.CycleCode, ct).ConfigureAwait(false);
         if (timetable is null)
         {
-            return [];
+            return new FetTeacherMappingReport([], null);
         }
 
         SavedFetDocument savedDocument = ValidateSavedDocument(ParseObject(timetable.DataJson));
-        if (savedDocument.UnresolvedTeacherKeys.Count == 0)
+        IReadOnlyList<FetUnresolvedTeacher> items = [];
+        if (savedDocument.UnresolvedTeacherKeys.Count > 0 || includeResolved)
         {
-            return [];
+            TeacherDirectory directory = await LoadTeacherDirectoryAsync(destination.SchoolYear, ct, snapshot?.Teachers)
+                .ConfigureAwait(false);
+            IReadOnlyList<SubjectAlias> aliases = _subjectAliasStore is not null
+                ? await _subjectAliasStore.ListByCycleAsync(destination.CycleCode, ct).ConfigureAwait(false)
+                : [];
+            items = BuildUnresolvedTeachers(savedDocument, directory, aliases, includeResolved);
         }
 
-        TeacherDirectory directory = await LoadTeacherDirectoryAsync(destination.SchoolYear, ct, snapshot?.Teachers)
-            .ConfigureAwait(false);
-        IReadOnlyList<SubjectAlias> aliases = _subjectAliasStore is not null
-            ? await _subjectAliasStore.ListByCycleAsync(destination.CycleCode, ct).ConfigureAwait(false)
-            : [];
+        if (await GetReadableDestinationAsync(ct).ConfigureAwait(false) != destination)
+        {
+            throw new InvalidOperationException("The FET mapping destination changed during review.");
+        }
 
-        return BuildUnresolvedTeachers(savedDocument, directory, aliases);
+        return new FetTeacherMappingReport(items, new FetTeacherReview(
+            destination.SchoolYear, destination.CycleCode, destination.ActorUserId,
+            timetable.Revision, timetable.GenerationId, destination.SessionStamp));
     }
 
     public async Task SaveAsync(
         IReadOnlyList<(string Key, int TeacherId)> mappings,
+        FetTeacherReview review,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(mappings);
+        ArgumentNullException.ThrowIfNull(review);
         if (mappings.Count == 0)
         {
             return;
         }
 
         MappingDestination destination = await GetWritableDestinationAsync(ct).ConfigureAwait(false);
-        ValidateMappings(mappings);
+        RequireReviewDestination(review, destination);
+        var capturedMappings = mappings.ToArray();
+        ValidateMappings(capturedMappings);
         await _unitOfWork.ExecuteAsync(
-            token => SaveMappingsWithinUnitOfWorkAsync(mappings, destination, token),
+            token => SaveMappingsWithinUnitOfWorkAsync(capturedMappings, destination, review, token),
+            ct).ConfigureAwait(false);
+    }
+
+    public async Task<FetTeacherCorrectionRequest> CaptureCorrectionAsync(
+        IReadOnlyList<(string Key, int TeacherId)> mappings,
+        FetTeacherReview review,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(mappings);
+        ArgumentNullException.ThrowIfNull(review);
+        if (mappings.Count == 0)
+        {
+            throw new ArgumentException("At least one teacher mapping is required.", nameof(mappings));
+        }
+
+        MappingDestination? destination = await GetReadableDestinationAsync(ct).ConfigureAwait(false);
+        if (destination is null)
+        {
+            throw new InvalidOperationException("No active school year is available for FET teacher mapping.");
+        }
+
+        RequireReviewDestination(review, destination);
+        var capturedMappings = mappings.ToArray();
+        ValidateMappings(capturedMappings);
+
+        TimetableDataRow? timetable = await _timetableStore
+            .GetAsync(destination.SchoolYear, destination.CycleCode, ct)
+            .ConfigureAwait(false);
+        if (timetable is null || string.IsNullOrWhiteSpace(timetable.DataJson))
+        {
+            throw new InvalidOperationException("The active FET timetable is no longer available.");
+        }
+
+        if (timetable.Revision != review.Revision || timetable.GenerationId != review.GenerationId)
+        {
+            throw new InvalidOperationException("The FET timetable changed since the teacher mapping review.");
+        }
+
+        string dataHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(timetable.DataJson)));
+        SavedFetDocument document = ValidateSavedDocument(ParseObject(timetable.DataJson));
+        TeacherDirectory directory = await LoadTeacherDirectoryAsync(destination.SchoolYear, ct)
+            .ConfigureAwait(false);
+
+        List<PendingTeacherMapping> pending = BuildPendingMappings(
+            capturedMappings,
+            document,
+            directory,
+            destination.SchoolYear,
+            isCorrection: true);
+
+        IReadOnlyList<FetTeacherMappingEntry> entries = Array.AsReadOnly(pending.Select(p =>
+            new FetTeacherMappingEntry(
+                p.Key,
+                p.SourceName,
+                p.Teacher.Id,
+                p.Teacher.FullName,
+                p.DocumentTeacherId,
+                p.DocumentTeacherId.HasValue && directory.ById.TryGetValue(p.DocumentTeacherId.Value, out var ot) ? ot.FullName : null,
+                p.ExistingAliasId,
+                p.ExistingAlias?.AliasName,
+                p.ExistingAlias?.AliasNormalized,
+                p.ExistingAlias?.Source,
+                p.ExistingAlias?.NormalizerVersion,
+                p.ExistingAlias?.DeletedAt is not null,
+                p.ExistingAlias?.TeacherId,
+                p.ExistingAlias?.CreatedAt,
+                p.ExistingAlias?.UpdatedAt,
+                p.ExistingAlias?.DeletedAt)).ToArray());
+
+        return new FetTeacherCorrectionRequest(
+            destination.SchoolYear,
+            destination.CycleCode,
+            entries,
+            timetable.Revision,
+            timetable.GenerationId,
+            dataHash,
+            string.Empty,
+            timetable.UpdatedAt);
+    }
+
+    public async Task CorrectHistoricalMappingsAsync(
+        FetTeacherCorrectionRequest request,
+        FetTeacherReview review,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(review);
+
+        ConfirmedCorrection? correction = ConfirmedCorrection.Current;
+        if (correction is null)
+        {
+            throw new InvalidOperationException("No active correction confirmation is present.");
+        }
+        correction.RequireValid();
+
+        CorrectionOperation operation = FetMappingCorrection.ForTeacher(request, review.CycleCode);
+        if (!correction.Matches(operation) || correction.Reason != request.Reason)
+        {
+            throw new InvalidOperationException("The correction confirmation does not match the teacher mapping request.");
+        }
+
+        MappingDestination destination = await GetWritableDestinationAsync(ct, FetMappingCorrection.TeacherOperation)
+            .ConfigureAwait(false);
+        RequireReviewDestination(review, destination);
+
+        if (request.SchoolYear != destination.SchoolYear || request.CycleCode != destination.CycleCode)
+        {
+            throw new InvalidOperationException("The correction request destination does not match the active destination.");
+        }
+
+        await _unitOfWork.ExecuteAsync(
+            token => CorrectTeacherMappingsWithinUnitOfWorkAsync(request, destination, review, correction, token),
             ct).ConfigureAwait(false);
     }
 
@@ -207,10 +361,11 @@ public sealed class FetTeacherMappingService
         string year = activeYear?.Trim() ?? string.Empty;
         return year.Length == 0
             ? null
-            : new MappingDestination(year, cycle, actor.UserId);
+            : new MappingDestination(year, cycle, actor.UserId,
+                (_actorProvider as ICorrectionSession)?.CorrectionStamp);
     }
 
-    private async Task<MappingDestination> GetWritableDestinationAsync(CancellationToken ct)
+    private async Task<MappingDestination> GetWritableDestinationAsync(CancellationToken ct, string? operation = null)
     {
         ActorContext actor = _actorProvider.Current;
         AccessPolicy.Require(actor, Capability.ImportWrite);
@@ -223,9 +378,19 @@ public sealed class FetTeacherMappingService
         }
 
         // Closed-year guard enforcement
-        _guard.Require(AcademicWriteIntent.ForYear(Capability.ImportWrite, year));
+        _guard.Require(new AcademicWriteIntent(Capability.ImportWrite, year, Operation: operation));
 
-        return new MappingDestination(year, cycle, actor.UserId);
+        return new MappingDestination(year, cycle, actor.UserId,
+            (_actorProvider as ICorrectionSession)?.CorrectionStamp);
+    }
+
+    private static void RequireReviewDestination(FetTeacherReview review, MappingDestination destination)
+    {
+        if (review.SchoolYear != destination.SchoolYear || review.CycleCode != destination.CycleCode
+            || review.ActorUserId != destination.ActorUserId || review.SessionStamp != destination.SessionStamp)
+        {
+            throw new InvalidOperationException("The FET teacher review no longer matches the destination.");
+        }
     }
 
     private static void ValidateMappings(IReadOnlyList<(string Key, int TeacherId)> mappings)
@@ -247,19 +412,238 @@ public sealed class FetTeacherMappingService
     private async Task SaveMappingsWithinUnitOfWorkAsync(
         IReadOnlyList<(string Key, int TeacherId)> mappings,
         MappingDestination destination,
+        FetTeacherReview review,
         CancellationToken ct)
     {
+        if (await GetWritableDestinationAsync(ct).ConfigureAwait(false) != destination)
+        {
+            throw new InvalidOperationException("The FET mapping destination changed during the operation.");
+        }
+
         SavedFetDocument document = await LoadSavedDocumentAsync(destination, ct).ConfigureAwait(false);
+        if (document.Revision != review.Revision || document.GenerationId != review.GenerationId)
+        {
+            throw new InvalidOperationException("The FET timetable changed since the teacher mapping review.");
+        }
         TeacherDirectory directory = await LoadTeacherDirectoryAsync(destination.SchoolYear, ct)
             .ConfigureAwait(false);
         List<PendingTeacherMapping> pending = BuildPendingMappings(
             mappings,
             document,
             directory,
-            destination.SchoolYear);
+            destination.SchoolYear,
+            isCorrection: false);
 
         await ApplyMappingsAsync(pending, document, destination, ct).ConfigureAwait(false);
         await SaveDocumentAndAuditAsync(document, pending.Count, destination, ct).ConfigureAwait(false);
+        if (await GetWritableDestinationAsync(ct).ConfigureAwait(false) != destination)
+        {
+            throw new InvalidOperationException("The FET mapping destination changed during the operation.");
+        }
+    }
+
+    private async Task CorrectTeacherMappingsWithinUnitOfWorkAsync(
+        FetTeacherCorrectionRequest request,
+        MappingDestination destination,
+        FetTeacherReview review,
+        ConfirmedCorrection correction,
+        CancellationToken ct)
+    {
+        correction.RequireValid();
+        MappingDestination confirmed = await GetWritableDestinationAsync(ct, FetMappingCorrection.TeacherOperation)
+            .ConfigureAwait(false);
+        if (confirmed != destination)
+        {
+            throw new InvalidOperationException("The write destination changed during the mapping operation; nothing was saved.");
+        }
+
+        TimetableDataRow? timetable = await _timetableStore
+            .GetAsync(destination.SchoolYear, destination.CycleCode, ct)
+            .ConfigureAwait(false);
+        if (timetable is null || string.IsNullOrWhiteSpace(timetable.DataJson))
+        {
+            throw new InvalidOperationException("The active FET timetable is no longer available.");
+        }
+
+        if (timetable.Revision != request.ExpectedRevision || timetable.GenerationId != request.ExpectedGenerationId
+            || timetable.UpdatedAt != request.ExpectedTimetableUpdatedAt)
+        {
+            throw new InvalidOperationException("The FET timetable changed since the correction was prepared.");
+        }
+
+        string currentHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(timetable.DataJson)));
+        if (currentHash != request.ExpectedDataHash)
+        {
+            throw new InvalidOperationException("The FET timetable content changed since the correction was prepared.");
+        }
+
+        SavedFetDocument document = ValidateSavedDocument(ParseObject(timetable.DataJson)) with
+        {
+            Revision = timetable.Revision,
+            GenerationId = timetable.GenerationId,
+            PolicyJson = timetable.PolicyJson,
+        };
+
+        TeacherDirectory directory = await LoadTeacherDirectoryAsync(destination.SchoolYear, ct)
+            .ConfigureAwait(false);
+
+        var mappings = request.Mappings.Select(m => (m.Key, m.TeacherId)).ToArray();
+        ValidateMappings(mappings);
+
+        List<PendingTeacherMapping> pending = BuildPendingMappings(
+            mappings,
+            document,
+            directory,
+            destination.SchoolYear,
+            isCorrection: true);
+
+        foreach (FetTeacherMappingEntry entry in request.Mappings)
+        {
+            PendingTeacherMapping match = pending.Single(p => p.Key == entry.Key.Trim());
+            if (match.SourceName != entry.SourceName
+                || match.Teacher.Id != entry.TeacherId
+                || match.Teacher.FullName != entry.TeacherName
+                || match.DocumentTeacherId != entry.PreviousTeacherId
+                || entry.PreviousTeacherName != (entry.PreviousTeacherId is int previousId
+                    && directory.ById.TryGetValue(previousId, out Teacher? previousTeacher) ? previousTeacher.FullName : null)
+                || match.ExistingAliasId != entry.ExistingAliasId)
+            {
+                throw new InvalidOperationException("The correction request does not match the persisted FET state.");
+            }
+
+            TeacherAlias? persisted = match.ExistingAlias;
+            if (persisted is null)
+            {
+                if (entry.ExistingAliasName is not null || entry.ExistingAliasNormalized is not null
+                    || entry.ExistingAliasSource is not null || entry.ExistingAliasNormalizerVersion.HasValue
+                    || entry.ExistingAliasDeleted || entry.ExistingAliasTeacherId.HasValue
+                    || entry.ExistingAliasCreatedAt.HasValue || entry.ExistingAliasUpdatedAt.HasValue
+                    || entry.ExistingAliasDeletedAt.HasValue)
+                {
+                    throw new InvalidOperationException("The correction request does not match the persisted FET state.");
+                }
+            }
+            else if (entry.ExistingAliasName != persisted.AliasName
+                || entry.ExistingAliasNormalized != persisted.AliasNormalized
+                || entry.ExistingAliasSource != persisted.Source
+                || entry.ExistingAliasNormalizerVersion != persisted.NormalizerVersion
+                || entry.ExistingAliasDeleted != (persisted.DeletedAt is not null)
+                || entry.ExistingAliasTeacherId != persisted.TeacherId
+                || entry.ExistingAliasCreatedAt != persisted.CreatedAt
+                || entry.ExistingAliasUpdatedAt != persisted.UpdatedAt
+                || entry.ExistingAliasDeletedAt != persisted.DeletedAt
+                || persisted.SchoolYear != destination.SchoolYear)
+            {
+                throw new InvalidOperationException("The correction request does not match the persisted FET state.");
+            }
+        }
+
+        string originalDataJson = timetable.DataJson;
+
+        // Apply mappings to clone to compute exact deterministic expectedDataJson
+        SavedFetDocument expectedDoc = ValidateSavedDocument(ParseObject(originalDataJson)) with
+        {
+            Revision = timetable.Revision,
+            GenerationId = timetable.GenerationId,
+            PolicyJson = timetable.PolicyJson,
+        };
+        foreach (PendingTeacherMapping m in pending)
+        {
+            if (expectedDoc.UnresolvedKeySet.Contains(m.Key))
+            {
+                RemoveUnresolvedKey(expectedDoc, m.Key);
+            }
+            PatchTeacherArray(expectedDoc, m);
+            PatchTeacherMetadata(RequireObjectEntry(expectedDoc.TeacherMetadataByKey, m.Key), m);
+        }
+        string expectedDataJson = expectedDoc.Root.ToJsonString(JsonOptions);
+        string expectedNewHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(expectedDataJson)));
+
+        string beforeJson = JsonSerializer.Serialize(new
+        {
+            revision = timetable.Revision,
+            generationId = timetable.GenerationId,
+            timetableHash = currentHash,
+            unresolvedTeacherKeys = document.UnresolvedTeacherKeys,
+            mappings = pending.Select(p => new
+            {
+                key = p.Key,
+                sourceName = p.SourceName,
+                previousTeacherId = p.OldTeacherId,
+                previousMatchStatus = document.MetadataByKey.TryGetValue(p.Key, out var m2) ? m2.MatchStatus : null,
+            }).ToArray(),
+        }, JsonOptions);
+
+        string afterJson = JsonSerializer.Serialize(new
+        {
+            revision = timetable.Revision + 1,
+            generationId = timetable.GenerationId,
+            timetableHash = expectedNewHash,
+            mappings = pending.Select(p => new
+            {
+                key = p.Key,
+                sourceName = p.SourceName,
+                teacherId = p.Teacher.Id,
+                teacherName = p.Teacher.FullName,
+            }).ToArray(),
+        }, JsonOptions);
+
+        var frozenAliases = request.Mappings.ToDictionary(m => m.Key.Trim(), StringComparer.Ordinal);
+        var planAliases = pending.Select(p =>
+        {
+            FetTeacherMappingEntry frozen = frozenAliases[p.Key];
+            return new FetTeacherMappingPlanItem(p.Teacher.Id, p.SourceName, frozen.ExistingAliasTeacherId, p.ExistingAliasId,
+                frozen.ExistingAliasName, frozen.ExistingAliasNormalized, frozen.ExistingAliasSource,
+                frozen.ExistingAliasNormalizerVersion, frozen.ExistingAliasDeleted, frozen.ExistingAliasTeacherId,
+                frozen.ExistingAliasCreatedAt, frozen.ExistingAliasUpdatedAt, frozen.ExistingAliasDeletedAt);
+        }).ToList();
+
+        CorrectionOperation operation = FetMappingCorrection.ForTeacher(request, destination.CycleCode);
+
+        await _planScope.ExecuteAtomicallyAsync(async () =>
+        {
+        using (_planScope.EnterTeacherPlan(
+            operation,
+            correction.Reason,
+            destination.SchoolYear,
+            destination.CycleCode,
+            destination.ActorUserId,
+            timetable.Id,
+            timetable.Revision + 1,
+            timetable.GenerationId,
+            timetable.PolicyJson,
+            originalDataJson,
+            expectedDataJson,
+            request.ExpectedTimetableUpdatedAt!.Value,
+            planAliases,
+            beforeJson,
+            afterJson))
+        {
+            await ApplyMappingsAsync(pending, document, destination, ct).ConfigureAwait(false);
+
+            await _timetableStore.UpsertAsync(
+                destination.SchoolYear,
+                destination.CycleCode,
+                document.Root.ToJsonString(JsonOptions),
+                expectedRevision: document.Revision,
+                expectedGenerationId: document.GenerationId,
+                policyJson: document.PolicyJson,
+                ct: ct).ConfigureAwait(false);
+
+            await _auditSink.RecordFetTeacherMappingCorrectionAsync(
+                destination.SchoolYear,
+                destination.CycleCode,
+                destination.ActorUserId,
+                correction.Reason,
+                beforeJson,
+                afterJson,
+                ct).ConfigureAwait(false);
+
+            await _planScope.RequireCompletedAsync(ct).ConfigureAwait(false);
+        }
+        }, ct).ConfigureAwait(false);
+
+        RequireReviewDestination(review, await GetWritableDestinationAsync(ct, FetMappingCorrection.TeacherOperation).ConfigureAwait(false));
     }
 
     private async Task<SavedFetDocument> LoadSavedDocumentAsync(
@@ -274,7 +658,12 @@ public sealed class FetTeacherMappingService
             throw new InvalidOperationException("The active FET timetable is no longer available.");
         }
 
-        return ValidateSavedDocument(ParseObject(timetable.DataJson));
+        return ValidateSavedDocument(ParseObject(timetable.DataJson)) with
+        {
+            Revision = timetable.Revision,
+            GenerationId = timetable.GenerationId,
+            PolicyJson = timetable.PolicyJson,
+        };
     }
 
     private async Task<TeacherDirectory> LoadTeacherDirectoryAsync(
@@ -299,10 +688,15 @@ public sealed class FetTeacherMappingService
     private static List<FetUnresolvedTeacher> BuildUnresolvedTeachers(
         SavedFetDocument document,
         TeacherDirectory directory,
-        IReadOnlyList<SubjectAlias>? aliases)
+        IReadOnlyList<SubjectAlias>? aliases,
+        bool includeResolved = false)
     {
-        var unresolved = new List<FetUnresolvedTeacher>(document.UnresolvedTeacherKeys.Count);
-        foreach (string key in document.UnresolvedTeacherKeys)
+        IEnumerable<string> keys = includeResolved
+            ? document.MetadataByKey.Keys
+            : document.UnresolvedTeacherKeys;
+
+        var unresolved = new List<FetUnresolvedTeacher>();
+        foreach (string key in keys)
         {
             unresolved.Add(BuildUnresolvedTeacher(key, document, directory, aliases));
         }
@@ -376,6 +770,10 @@ public sealed class FetTeacherMappingService
             primarySubjectLabel,
             isTemporaryName);
 
+        if (metadata.TeacherId.HasValue)
+        {
+            candidates.AddAutomatic([metadata.TeacherId.Value]);
+        }
         candidates.AddAutomatic(resolution.CandidateTeacherIds.Concat(metadata.CandidateTeacherIds));
         candidates.AddSuggested();
 
@@ -384,7 +782,7 @@ public sealed class FetTeacherMappingService
         candidates.AddUnclassified();
         candidates.AddOther();
 
-        preselectedTeacherId = candidates.PreselectedTeacherId;
+        preselectedTeacherId = metadata.TeacherId ?? candidates.PreselectedTeacherId;
         return candidates.Items;
     }
 
@@ -1118,12 +1516,13 @@ public sealed class FetTeacherMappingService
         IReadOnlyList<(string Key, int TeacherId)> mappings,
         SavedFetDocument document,
         TeacherDirectory directory,
-        string schoolYear)
+        string schoolYear,
+        bool isCorrection = false)
     {
         var pending = new List<PendingTeacherMapping>(mappings.Count);
         foreach ((string key, int teacherId) in mappings)
         {
-            pending.Add(CreatePendingMapping((key, teacherId), document, directory, schoolYear));
+            pending.Add(CreatePendingMapping((key, teacherId), document, directory, schoolYear, isCorrection));
         }
 
         return pending;
@@ -1133,14 +1532,41 @@ public sealed class FetTeacherMappingService
         (string Key, int TeacherId) mapping,
         SavedFetDocument document,
         TeacherDirectory directory,
-        string schoolYear)
+        string schoolYear,
+        bool isCorrection)
     {
         string key = mapping.Key.Trim();
-        SavedTeacherMetadata metadata = GetUnresolvedMetadata(key, document);
+        SavedTeacherMetadata metadata = isCorrection
+            ? GetMetadata(key, document)
+            : GetUnresolvedMetadata(key, document);
         Teacher teacher = GetTeacherForSchoolYear(mapping.TeacherId, schoolYear, directory);
-        var pending = new PendingTeacherMapping(key, metadata.SourceName, teacher);
-        EnsureAliasAvailable(pending, schoolYear, directory);
+
+        string normalizedAlias = TeacherNameKey.NormalizeIdentityKey(metadata.SourceName);
+        TeacherAlias? existingAlias = directory.Aliases.FirstOrDefault(alias =>
+            string.Equals(alias.SchoolYear, schoolYear, StringComparison.Ordinal)
+            && string.Equals(
+                TeacherNameKey.NormalizeIdentityKey(alias.AliasName),
+                normalizedAlias,
+                StringComparison.Ordinal));
+
+        int? oldTeacherId = existingAlias?.TeacherId ?? metadata.TeacherId;
+        int? existingAliasId = existingAlias?.Id;
+
+        var pending = new PendingTeacherMapping(key, metadata.SourceName, teacher, oldTeacherId, existingAliasId,
+            existingAlias is null ? null : new TeacherAlias { Id = existingAlias.Id, TeacherId = existingAlias.TeacherId, AliasName = existingAlias.AliasName, AliasNormalized = existingAlias.AliasNormalized, Source = existingAlias.Source, SchoolYear = existingAlias.SchoolYear, NormalizerVersion = existingAlias.NormalizerVersion, CreatedAt = existingAlias.CreatedAt, UpdatedAt = existingAlias.UpdatedAt, DeletedAt = existingAlias.DeletedAt },
+            metadata.TeacherId);
+        EnsureAliasAvailable(pending, schoolYear, directory, isCorrection);
         return pending;
+    }
+
+    private static SavedTeacherMetadata GetMetadata(string key, SavedFetDocument document)
+    {
+        if (document.MetadataByKey.TryGetValue(key, out SavedTeacherMetadata? metadata))
+        {
+            return metadata;
+        }
+
+        throw new InvalidOperationException($"FET teacher '{key}' is not found in the timetable document.");
     }
 
     private static SavedTeacherMetadata GetUnresolvedMetadata(string key, SavedFetDocument document)
@@ -1171,7 +1597,8 @@ public sealed class FetTeacherMappingService
     private static void EnsureAliasAvailable(
         PendingTeacherMapping mapping,
         string schoolYear,
-        TeacherDirectory directory)
+        TeacherDirectory directory,
+        bool isCorrection)
     {
         string normalizedAlias = TeacherNameKey.NormalizeIdentityKey(mapping.SourceName);
         if (normalizedAlias.Length == 0)
@@ -1191,6 +1618,12 @@ public sealed class FetTeacherMappingService
             return;
         }
 
+        if (isCorrection && mapping.OldTeacherId.HasValue && conflict.TeacherId == mapping.OldTeacherId.Value)
+        {
+            // Intentional retargeting of the existing alias from old teacher to new teacher
+            return;
+        }
+
         Teacher? owner = directory.ById.GetValueOrDefault(conflict.TeacherId);
         throw new FetTeacherMappingConflictException(
             mapping.SourceName,
@@ -1205,17 +1638,34 @@ public sealed class FetTeacherMappingService
     {
         foreach (PendingTeacherMapping mapping in mappings)
         {
-            await _teacherStore.UpsertAliasAsync(
-                mapping.Teacher.Id,
-                destination.SchoolYear,
-                mapping.SourceName,
-                ManualAliasSource,
-                ct).ConfigureAwait(false);
+            if (mapping.OldTeacherId.HasValue && mapping.OldTeacherId.Value != mapping.Teacher.Id)
+            {
+                await _teacherStore.RetargetAliasAsync(
+                    mapping.OldTeacherId.Value,
+                    mapping.Teacher.Id,
+                    destination.SchoolYear,
+                    mapping.SourceName,
+                    ManualAliasSource,
+                    ct).ConfigureAwait(false);
+            }
+            else
+            {
+                await _teacherStore.UpsertAliasAsync(
+                    mapping.Teacher.Id,
+                    destination.SchoolYear,
+                    mapping.SourceName,
+                    ManualAliasSource,
+                    ct).ConfigureAwait(false);
+            }
+
             PatchTeacherMetadata(RequireObjectEntry(
                 document.TeacherMetadataByKey,
                 mapping.Key), mapping);
             PatchTeacherArray(document, mapping);
-            RemoveUnresolvedKey(document, mapping.Key);
+            if (document.UnresolvedKeySet.Contains(mapping.Key))
+            {
+                RemoveUnresolvedKey(document, mapping.Key);
+            }
         }
     }
 
@@ -1229,7 +1679,10 @@ public sealed class FetTeacherMappingService
             destination.SchoolYear,
             destination.CycleCode,
             document.Root.ToJsonString(JsonOptions),
-            ct).ConfigureAwait(false);
+            expectedRevision: document.Revision,
+            expectedGenerationId: document.GenerationId,
+            policyJson: document.PolicyJson,
+            ct: ct).ConfigureAwait(false);
         await _auditSink.RecordFetTeacherMappingsSavedAsync(
             mappingCount,
             destination.SchoolYear,

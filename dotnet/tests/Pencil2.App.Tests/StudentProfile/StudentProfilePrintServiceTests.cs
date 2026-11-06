@@ -90,4 +90,26 @@ public sealed class StudentProfilePrintServiceTests
             Assert.True(paginator.PageCount > 1);
         });
     }
+
+    [Fact]
+    public void DocumentWithIssuanceKeyRendersIssuanceReference()
+    {
+        WpfTestApp.Run(() =>
+        {
+            StudentProfilePrintRequest request = new(
+                SeededProfile(),
+                "2025/2026",
+                Tabs,
+                null,
+                null,
+                Blank: false,
+                IssuanceKey: "ISS-2025-2026-TESTKEY42");
+
+            FlowDocument document = StudentProfilePrintService.BuildDocument(request, SchoolIdentity.Defaults);
+            string text = new TextRange(document.ContentStart, document.ContentEnd).Text;
+
+            Assert.Contains("مرجع الإصدار", text, StringComparison.Ordinal);
+            Assert.Contains("ISS-2025-2026-TESTKEY42", text, StringComparison.Ordinal);
+        });
+    }
 }

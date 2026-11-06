@@ -284,7 +284,7 @@ public sealed partial class ImportCenterViewModel
             (parameter, ct) => parameter is BatchGroupItem group
                 ? SwitchToGroupAsync(group, ct)
                 : Task.CompletedTask,
-            parameter => !IsBusy && parameter is BatchGroupItem { CanSwitch: true, IsActive: false });
+            parameter => false);
         _cancelBatchCommand = GuardedSyncCommand(CancelBatch, () => IsBatchRunning);
 
         BatchFiles.CollectionChanged += (_, _) => UpdateBatchState();
@@ -610,6 +610,15 @@ public sealed partial class ImportCenterViewModel
                 ImportPreview preview = await _pipeline
                     .PreviewWithRowsAsync(ImportKind.Grades, item.Path, Context, ct)
                     .ConfigureAwait(true);
+                if (ct.IsCancellationRequested)
+                {
+                    if (preview.Token is not null)
+                    {
+                        _pipeline.DiscardStage(preview.Token);
+                    }
+                    break;
+                }
+
                 if (preview.Review is not null)
                 {
                     item.ApplyPreview(preview.Review, preview.Rows, preview.Token);
@@ -922,6 +931,7 @@ public sealed partial class ImportCenterViewModel
 
     public override void Dispose()
     {
+        InvalidatePendingPreview();
         _batchCts?.Cancel();
         _batchCts?.Dispose();
         _batchCts = null;

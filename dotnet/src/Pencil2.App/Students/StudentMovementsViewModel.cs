@@ -3,37 +3,115 @@
 // from the student code; unknown/foreign-cycle codes surface as validation toasts.
 
 using System.Windows.Input;
+using Microsoft.Extensions.DependencyInjection;
 using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Navigation;
+using Pencil2.App.Services;
+using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
+using CommunityToolkit.Mvvm.Input;
+using Pencil2.Domain.Calendar;
 
 namespace Pencil2.App.Students;
 
-public sealed class StudentMovementsViewModel : PageViewModel
+public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActivation
 {
     private readonly StudentQueryService _queries;
     private readonly StudentCommandService _commands;
     private readonly IUserPrompts _prompts;
-    private readonly TimeProvider _clock;
+    private readonly ISchoolYearProvider? _schoolYears;
+    private TimeProvider _clock;
 
     public StudentMovementsViewModel(
-        StudentQueryService queries, StudentCommandService commands, IUserPrompts prompts,
-        ICommandErrorSink errors, TimeProvider? clock = null)
+        StudentQueryService queries,
+        StudentCommandService commands,
+        IUserPrompts prompts,
+        ICommandErrorSink errors,
+        ISchoolYearProvider? schoolYears = null,
+        TimeProvider? clock = null)
+        : this(queries, commands, prompts, errors, schoolYears, null, null, null, null, clock)
+    {
+    }
+
+    [ActivatorUtilitiesConstructor]
+    public StudentMovementsViewModel(
+        StudentQueryService queries,
+        StudentCommandService commands,
+        IUserPrompts prompts,
+        ICommandErrorSink errors,
+        ISchoolYearProvider? schoolYears,
+        StudentMovementCorrectionService? movementCorrectionService,
+        ICorrectionSession? correctionSession,
+        CorrectionExecution? corrections,
+        IMessageService? messages,
+        TimeProvider? clock = null)
         : base(errors)
     {
         _queries = queries;
         _commands = commands;
         _prompts = prompts;
+        _schoolYears = schoolYears;
         _clock = clock ?? TimeProvider.System;
         _movementDate = _clock.GetLocalNow().DateTime.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
         LoadCommand = GuardedCommand(ct => LoadAsync(ct));
-        AddCommand = GuardedCommand(ct => AddAsync(ct));
+        AddCommand = GuardedCommand(ct => AddAsync(ct), () => CanAddMovement);
+        CancelCorrectionCommand = GuardedSyncCommand(CancelCorrection);
+        BeginHistoricalCorrectionCommand = GuardedCommand(ct => BeginHistoricalCorrectionAsync(ct), () => CanCorrectHistoricalMovement);
+
+        InitializeCorrection(movementCorrectionService, correctionSession, corrections, messages, _clock);
+    }
+
+    public async Task ActivateAsync(CancellationToken ct = default)
+    {
+        if (_schoolYears != null)
+        {
+            SchoolYear = await _schoolYears.GetActiveAsync(ct).ConfigureAwait(true) ?? string.Empty;
+        }
+
+        await LoadAsync(ct).ConfigureAwait(true);
     }
 
     public ICommand LoadCommand { get; }
     public ICommand AddCommand { get; }
 
+    public bool IsHistoricalYear =>
+        !string.IsNullOrWhiteSpace(SchoolYear)
+        && string.CompareOrdinal(SchoolYear, SchoolYearCalendar.FromTimeProvider(_clock)) < 0;
+
+    public bool CanAddMovement => !IsHistoricalYear && !IsBusy;
+
     private string _schoolYear = string.Empty;
-    public string SchoolYear { get => _schoolYear; set => SetProperty(ref _schoolYear, value); }
+    public string SchoolYear
+    {
+        get => _schoolYear;
+        set
+        {
+            if (SetProperty(ref _schoolYear, value))
+            {
+                OnPropertyChanged(nameof(IsHistoricalYear));
+                OnPropertyChanged(nameof(CanAddMovement));
+                (AddCommand as IAsyncRelayCommand)?.NotifyCanExecuteChanged();
+                OnCorrectionContextChanged();
+            }
+        }
+    }
+
+    private StudentMovementRow? _selectedRow;
+    public StudentMovementRow? SelectedRow
+    {
+        get => _selectedRow;
+        set
+        {
+            if (SetProperty(ref _selectedRow, value))
+            {
+                OnPropertyChanged(nameof(HasSelectedMovement));
+                CancelCorrection();
+                RaiseCorrectionState();
+            }
+        }
+    }
+
+    public bool HasSelectedMovement => SelectedRow is not null && SelectedRow.Id > 0;
 
     private IReadOnlyList<StudentMovementRow> _rows = Array.Empty<StudentMovementRow>();
     public IReadOnlyList<StudentMovementRow> Rows

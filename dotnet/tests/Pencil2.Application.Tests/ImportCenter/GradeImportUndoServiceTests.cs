@@ -175,8 +175,10 @@ public sealed class GradeImportUndoServiceTests
     {
         var store = new FakeImportStore();
         var unit = new ImmediateUnitOfWork();
+        var clock = new ImportTestClock();
+        var actorProvider = new StubActor(actor ?? Writer);
         var service = new GradeImportUndoService(
-            store, new StubActor(actor ?? Writer), unit, TimeProvider.System);
+            store, actorProvider, unit, clock);
         return (service, store, unit);
     }
 

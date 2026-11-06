@@ -22,18 +22,22 @@ namespace Pencil2.App.ImportCenter;
 public sealed partial class ImportCenterViewModel
 {
     private IAsyncRelayCommand _saveMappingsCommand = null!;
+    private IAsyncRelayCommand _saveSectionMappingsCommand = null!;
     private IAsyncRelayCommand _saveSubjectMappingsCommand = null!;
     private IAsyncRelayCommand _loadFetMappingsCommand = null!;
     private IRelayCommand _reviewMappingsCommand = null!;
     private IRelayCommand _skipMappingsCommand = null!;
     private IRelayCommand _goToStep1Command = null!;
     private IRelayCommand _goToStep2Command = null!;
+    private IRelayCommand _goToStep3Command = null!;
     private bool _isMappingPanelVisible;
     private bool _isFetTimetableLoaded;
     private int _mappingStep = 1;
     private bool _showMatchedSubjects;
     private bool _replacingFetMappings;
     private bool _fetMappingsNeedRefresh;
+    private FetTeacherReview? _teacherReview;
+    private FetSectionReview? _sectionReview;
     private int _fetMappingsRevision;
     private FetMappingReadData? _pendingFetReadData;
     private FetMappingSnapshot? _pendingFetMappings;
@@ -42,14 +46,17 @@ public sealed partial class ImportCenterViewModel
     public ObservableCollection<FetSubjectMappingItem> UnmatchedSubjectMappings { get; } = new();
     public ObservableCollection<FetSubjectMappingItem> MatchedSubjectMappings { get; } = new();
     public ObservableCollection<FetTeacherMappingItem> FetMappings { get; } = new();
+    public ObservableCollection<FetSectionMappingItem> FetSectionMappings { get; } = new();
     internal Task? FetMappingsLoad => _loadFetMappingsCommand.ExecutionTask;
 
     public ICommand SaveMappingsCommand => _saveMappingsCommand;
     public ICommand SaveSubjectMappingsCommand => _saveSubjectMappingsCommand;
+    public ICommand SaveSectionMappingsCommand => _saveSectionMappingsCommand;
     public ICommand ReviewMappingsCommand => _reviewMappingsCommand;
     public ICommand SkipMappingsCommand => _skipMappingsCommand;
     public ICommand GoToStep1Command => _goToStep1Command;
     public ICommand GoToStep2Command => _goToStep2Command;
+    public ICommand GoToStep3Command => _goToStep3Command;
 
     public int MappingStep
     {
@@ -60,6 +67,7 @@ public sealed partial class ImportCenterViewModel
             {
                 OnPropertyChanged(nameof(IsStep1Active));
                 OnPropertyChanged(nameof(IsStep2Active));
+                OnPropertyChanged(nameof(IsStep3Active));
                 OnPropertyChanged(nameof(HasUnresolvedSubjectsWarning));
             }
         }
@@ -67,6 +75,7 @@ public sealed partial class ImportCenterViewModel
 
     public bool IsStep1Active => MappingStep == 1;
     public bool IsStep2Active => MappingStep == 2;
+    public bool IsStep3Active => MappingStep == 3;
 
     public bool ShowMatchedSubjects
     {
@@ -76,14 +85,21 @@ public sealed partial class ImportCenterViewModel
 
     public int UnresolvedSubjectCount => UnmatchedSubjectMappings.Count;
     public int MatchedSubjectCount => MatchedSubjectMappings.Count;
+    public int UnresolvedSectionCount => FetSectionMappings.Count(item => item.SectionCode is null);
 
     public string Step1TabText => _localizer.GetString("Import_Fet_Step1_Tab", UnresolvedSubjectCount);
     public string Step2TabText => _localizer.GetString("Import_Fet_Step2_Tab", FetMappings.Count);
+    public string Step3TabText => _localizer.GetString("Import_Fet_Step3_Tab", UnresolvedSectionCount);
 
     public string Step1TitleText => _localizer.GetString("Import_Fet_Step1_Title");
     public string Step1DescriptionText => _localizer.GetString("Import_Fet_Step1_Description");
     public string SaveSubjectMappingsText => _localizer.GetString("Import_Fet_Step1_Confirm");
     public string ShowMatchedSubjectsText => _localizer.GetString("Import_Fet_Step1_MatchedExpander", MatchedSubjectCount);
+    public string Step3TitleText => _localizer.GetString("Import_Fet_Step3_Title");
+    public string Step3DescriptionText => _localizer.GetString("Import_Fet_Step3_Description");
+    public string SaveSectionMappingsText => IsHistoricalYear
+        ? "تصحيح مطابقات الأقسام"
+        : _localizer.GetString("Import_Fet_Step3_Confirm");
 
     public bool HasUnresolvedSubjectsWarning => MappingStep == 2 && UnresolvedSubjectCount > 0;
     public string UnresolvedSubjectsWarningText => _localizer.GetString("Import_Fet_Step2_UnresolvedSubjectsWarning");
@@ -113,23 +129,36 @@ public sealed partial class ImportCenterViewModel
     }
 
     public bool IsUnresolvedBannerVisible =>
-        SelectedCard?.Kind == ImportKind.FetTimetable && (UnresolvedSubjectCount > 0 || FetMappings.Count > 0);
+        SelectedCard?.Kind == ImportKind.FetTimetable
+        && (UnresolvedSubjectCount > 0 || FetMappings.Count > 0 || UnresolvedSectionCount > 0);
 
     public string UnresolvedTeacherCountText
     {
         get
         {
-            if (UnresolvedSubjectCount > 0 && FetMappings.Count > 0)
+            // Preserve the historical teacher-only banner verbatim.
+            if (UnresolvedSubjectCount == 0 && UnresolvedSectionCount == 0)
             {
-                return $"{Step1TabText}  ·  {Step2TabText}";
+                return _localizer.GetString("Import_Fet_UnresolvedBanner", FetMappings.Count);
             }
 
+            List<string> parts = [];
             if (UnresolvedSubjectCount > 0)
             {
-                return Step1TabText;
+                parts.Add(Step1TabText);
             }
 
-            return _localizer.GetString("Import_Fet_UnresolvedBanner", FetMappings.Count);
+            if (FetMappings.Count > 0)
+            {
+                parts.Add(Step2TabText);
+            }
+
+            if (UnresolvedSectionCount > 0)
+            {
+                parts.Add(Step3TabText);
+            }
+
+            return string.Join("  ·  ", parts);
         }
     }
 
@@ -141,8 +170,78 @@ public sealed partial class ImportCenterViewModel
     public string MappingChoiceHeaderText => _localizer.GetString("Import_Fet_Mapping_Target");
     public string Step1ContextHeaderText => _localizer.GetString("Import_Fet_Step1_ContextHeader");
     public string Step2SubjectHeaderText => _localizer.GetString("Import_Fet_Step2_SubjectHeader");
-    public string SaveMappingsText => _localizer.GetString("Import_Fet_Mapping_Confirm");
+    public string SaveMappingsText => IsHistoricalYear
+        ? "تصحيح مطابقات الأساتذة"
+        : _localizer.GetString("Import_Fet_Mapping_Confirm");
     public string SkipMappingsText => _localizer.GetString("Import_Fet_Mapping_Skip");
+
+    public bool IsHistoricalYear
+    {
+        get
+        {
+            try
+            {
+                string year = Context.SchoolYear;
+                if (string.IsNullOrWhiteSpace(year))
+                {
+                    return false;
+                }
+
+                string validated = Pencil2.Domain.Calendar.SchoolYearCalendar.ValidateSchoolYear(year);
+                string currentYear = Pencil2.Domain.Calendar.SchoolYearCalendar.FromTimeProvider(_clock ?? TimeProvider.System);
+                return string.CompareOrdinal(validated, currentYear) < 0;
+            }
+            catch (ArgumentException)
+            {
+                return false;
+            }
+        }
+    }
+
+    public bool IsFutureYear
+    {
+        get
+        {
+            try
+            {
+                string year = Context.SchoolYear;
+                if (string.IsNullOrWhiteSpace(year))
+                {
+                    return false;
+                }
+
+                string validated = Pencil2.Domain.Calendar.SchoolYearCalendar.ValidateSchoolYear(year);
+                string currentYear = Pencil2.Domain.Calendar.SchoolYearCalendar.FromTimeProvider(_clock ?? TimeProvider.System);
+                return string.CompareOrdinal(validated, currentYear) > 0;
+            }
+            catch (ArgumentException)
+            {
+                return false;
+            }
+        }
+    }
+
+    public bool CanCorrectMappings
+    {
+        get
+        {
+            if (!IsHistoricalYear || _messages is null || _corrections is null)
+            {
+                return false;
+            }
+
+            try
+            {
+                ActorContext actor = _actorProvider.Current;
+                return AccessPolicy.IsAllowed(actor, Capability.YearReopen)
+                    && AccessPolicy.IsAllowed(actor, Capability.ImportWrite);
+            }
+            catch (Exception ex) when (ex is AuthorizationException or ArgumentException)
+            {
+                return false;
+            }
+        }
+    }
 
     public FetTimetableSummary? FetSummary => Review?.FetSummary;
 
@@ -193,9 +292,21 @@ public sealed partial class ImportCenterViewModel
         _saveMappingsCommand = GuardedCommand(
             ct => SaveFetMappingsAsync(ct),
             () => !IsBusy
+                && !IsFutureYear
                 && _fetTeacherMappingService is not null
+                && _teacherReview is not null
                 && FetMappings.Any(mapping => mapping.SelectedTeacherId is > 0)
-                && !HasDuplicateTeacherSelection);
+                && !HasDuplicateTeacherSelection
+                && (!IsHistoricalYear || CanCorrectMappings));
+
+        _saveSectionMappingsCommand = GuardedCommand(
+            ct => SaveFetSectionMappingsAsync(ct),
+            () => !IsBusy
+                && !IsFutureYear
+                && _fetSectionMappingService is not null
+                && _sectionReview is not null
+                && FetSectionMappings.Any(mapping => mapping.HasChanges)
+                && (!IsHistoricalYear || CanCorrectMappings));
 
         _goToStep1Command = GuardedSyncCommand(
             () => MappingStep = 1,
@@ -205,11 +316,15 @@ public sealed partial class ImportCenterViewModel
             () => MappingStep = 2,
             () => !IsBusy && MappingStep != 2);
 
+        _goToStep3Command = GuardedSyncCommand(
+            () => MappingStep = 3,
+            () => !IsBusy && MappingStep != 3);
+
         _reviewMappingsCommand = GuardedSyncCommand(
             () => IsMappingPanelVisible = true,
             () => !IsBusy
                 && SelectedCard?.Kind == ImportKind.FetTimetable
-                && (UnresolvedSubjectCount > 0 || FetMappings.Count > 0));
+                && (UnresolvedSubjectCount > 0 || FetMappings.Count > 0 || FetSectionMappings.Count > 0));
 
         _skipMappingsCommand = GuardedSyncCommand(
             () => IsMappingPanelVisible = false,
@@ -217,6 +332,7 @@ public sealed partial class ImportCenterViewModel
 
         FetMappings.CollectionChanged += OnFetMappingsChanged;
         FetSubjectMappings.CollectionChanged += OnFetSubjectMappingsChanged;
+        FetSectionMappings.CollectionChanged += OnFetSectionMappingsChanged;
         PropertyChanged += OnFetSummarySourceChanged;
     }
 
@@ -245,7 +361,7 @@ public sealed partial class ImportCenterViewModel
                 else
                 {
                     ApplyPendingFetMappings();
-                    UpdateMappingPanelVisibility(UnresolvedSubjectCount + FetMappings.Count, openWhenUnresolved: true);
+                    UpdateMappingPanelVisibility(UnresolvedSubjectCount + FetMappings.Count + UnresolvedSectionCount, openWhenUnresolved: true);
                 }
             }
             else
@@ -262,10 +378,12 @@ public sealed partial class ImportCenterViewModel
     {
         _saveMappingsCommand?.NotifyCanExecuteChanged();
         _saveSubjectMappingsCommand?.NotifyCanExecuteChanged();
+        _saveSectionMappingsCommand?.NotifyCanExecuteChanged();
         _reviewMappingsCommand?.NotifyCanExecuteChanged();
         _skipMappingsCommand?.NotifyCanExecuteChanged();
         _goToStep1Command?.NotifyCanExecuteChanged();
         _goToStep2Command?.NotifyCanExecuteChanged();
+        _goToStep3Command?.NotifyCanExecuteChanged();
     }
 
     private void OnFetMappingsChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -293,6 +411,36 @@ public sealed partial class ImportCenterViewModel
 
         ReevaluateTeacherDuplicates();
         OnPropertyChanged(nameof(Step2TabText));
+        OnPropertyChanged(nameof(IsUnresolvedBannerVisible));
+        OnPropertyChanged(nameof(UnresolvedTeacherCountText));
+        NotifyFetMappingCommands();
+    }
+
+    private void OnFetSectionMappingsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (_replacingFetMappings)
+        {
+            return;
+        }
+
+        if (e.OldItems is not null)
+        {
+            foreach (FetSectionMappingItem item in e.OldItems)
+            {
+                item.PropertyChanged -= OnSectionMappingItemPropertyChanged;
+            }
+        }
+
+        if (e.NewItems is not null)
+        {
+            foreach (FetSectionMappingItem item in e.NewItems)
+            {
+                item.PropertyChanged += OnSectionMappingItemPropertyChanged;
+            }
+        }
+
+        OnPropertyChanged(nameof(Step3TabText));
+        OnPropertyChanged(nameof(UnresolvedSectionCount));
         OnPropertyChanged(nameof(IsUnresolvedBannerVisible));
         OnPropertyChanged(nameof(UnresolvedTeacherCountText));
         NotifyFetMappingCommands();
@@ -361,6 +509,14 @@ public sealed partial class ImportCenterViewModel
         if (e.PropertyName == nameof(FetSubjectMappingItem.SelectedSubjectCode))
         {
             _saveSubjectMappingsCommand?.NotifyCanExecuteChanged();
+        }
+    }
+
+    private void OnSectionMappingItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(FetSectionMappingItem.SelectedSectionCode))
+        {
+            _saveSectionMappingsCommand?.NotifyCanExecuteChanged();
         }
     }
 
@@ -485,7 +641,7 @@ public sealed partial class ImportCenterViewModel
         if (SelectedCard?.Kind == ImportKind.FetTimetable)
         {
             ApplyPendingFetMappings();
-            UpdateMappingPanelVisibility(UnresolvedSubjectCount + FetMappings.Count, openWhenUnresolved);
+            UpdateMappingPanelVisibility(UnresolvedSubjectCount + FetMappings.Count + UnresolvedSectionCount, openWhenUnresolved);
         }
         else
         {
@@ -518,16 +674,21 @@ public sealed partial class ImportCenterViewModel
             ct.ThrowIfCancellationRequested();
         }
 
-        IReadOnlyList<FetUnresolvedTeacher> unresolved = [];
+        FetTeacherMappingReport? teacherReport = null;
         if (_fetTeacherMappingService is not null)
         {
-            unresolved = await (snapshot is null
-                ? _fetTeacherMappingService.GetUnresolvedAsync(ct)
-                : _fetTeacherMappingService.GetUnresolvedAsync(snapshot, ct)).ConfigureAwait(true);
+            teacherReport = await _fetTeacherMappingService.GetReviewAsync(snapshot, ct).ConfigureAwait(true);
             ct.ThrowIfCancellationRequested();
         }
 
-        return new FetMappingSnapshot(subjectReport, unresolved);
+        FetSectionMappingReport? sectionReport = null;
+        if (_fetSectionMappingService is not null)
+        {
+            sectionReport = await _fetSectionMappingService.GetAllAsync(ct).ConfigureAwait(true);
+            ct.ThrowIfCancellationRequested();
+        }
+
+        return new FetMappingSnapshot(subjectReport, teacherReport, sectionReport);
     }
 
     private void ApplyPendingFetMappings()
@@ -553,11 +714,23 @@ public sealed partial class ImportCenterViewModel
                 }
             }
 
-            foreach (FetUnresolvedTeacher mapping in snapshot.Teachers)
+            _teacherReview = snapshot.Teachers?.Review;
+            foreach (FetUnresolvedTeacher mapping in snapshot.Teachers?.Items ?? [])
             {
                 var mappingItem = new FetTeacherMappingItem(mapping, _localizer);
                 mappingItem.PropertyChanged += OnTeacherMappingItemPropertyChanged;
                 FetMappings.Add(mappingItem);
+            }
+
+            if (snapshot.Sections is { } sectionReport)
+            {
+                _sectionReview = sectionReport.Review;
+                foreach (FetSectionItem section in sectionReport.Items)
+                {
+                    var sectionItem = new FetSectionMappingItem(section, sectionReport.CanonicalSections, _localizer);
+                    sectionItem.PropertyChanged += OnSectionMappingItemPropertyChanged;
+                    FetSectionMappings.Add(sectionItem);
+                }
             }
         }
         finally
@@ -567,11 +740,26 @@ public sealed partial class ImportCenterViewModel
 
         OnFetSubjectMappingsChanged(null, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
         OnFetMappingsChanged(null, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+        OnFetSectionMappingsChanged(null, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
         MappingStep = UnmatchedSubjectMappings.Count > 0 ? 1 : 2;
+    }
+
+    internal void SetTeacherReviewForTesting(FetTeacherReview review)
+    {
+        _teacherReview = review;
+        NotifyFetMappingCommands();
+    }
+
+    internal void SetSectionReviewForTesting(FetSectionReview review)
+    {
+        _sectionReview = review;
+        NotifyFetMappingCommands();
     }
 
     private void ClearFetMappings()
     {
+        _teacherReview = null;
+        _sectionReview = null;
         foreach (FetSubjectMappingItem mapping in FetSubjectMappings)
         {
             mapping.PropertyChanged -= OnSubjectMappingItemPropertyChanged;
@@ -582,6 +770,11 @@ public sealed partial class ImportCenterViewModel
             mapping.PropertyChanged -= OnTeacherMappingItemPropertyChanged;
         }
 
+        foreach (FetSectionMappingItem mapping in FetSectionMappings)
+        {
+            mapping.PropertyChanged -= OnSectionMappingItemPropertyChanged;
+        }
+
         _replacingFetMappings = true;
         try
         {
@@ -589,6 +782,7 @@ public sealed partial class ImportCenterViewModel
             UnmatchedSubjectMappings.Clear();
             MatchedSubjectMappings.Clear();
             FetMappings.Clear();
+            FetSectionMappings.Clear();
         }
         finally
         {
@@ -597,10 +791,13 @@ public sealed partial class ImportCenterViewModel
 
         OnFetSubjectMappingsChanged(null, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
         OnFetMappingsChanged(null, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+        OnFetSectionMappingsChanged(null, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
     }
 
     private sealed record FetMappingSnapshot(
-        FetSubjectMappingReport? Subjects, IReadOnlyList<FetUnresolvedTeacher> Teachers);
+        FetSubjectMappingReport? Subjects,
+        FetTeacherMappingReport? Teachers,
+        FetSectionMappingReport? Sections);
 
     private void UpdateMappingPanelVisibility(int unresolvedCount, bool openWhenUnresolved)
     {
@@ -653,7 +850,7 @@ public sealed partial class ImportCenterViewModel
     private async Task SaveFetMappingsAsync(CancellationToken ct)
     {
         FetTeacherMappingService? service = _fetTeacherMappingService;
-        if (service is null)
+        if (service is null || _teacherReview is not { } review)
         {
             return;
         }
@@ -664,8 +861,218 @@ public sealed partial class ImportCenterViewModel
             return;
         }
 
+        if (IsFutureYear)
+        {
+            throw new InvalidOperationException("Writing to future school years is denied.");
+        }
+
+        if (IsHistoricalYear)
+        {
+            await CorrectFetTeacherMappingsAsync(service, mappings, review, ct).ConfigureAwait(true);
+            return;
+        }
+
         using IDisposable busy = BeginBusy();
-        await SaveMappingsWithErrorHandlingAsync(service, mappings, ct).ConfigureAwait(true);
+        await SaveMappingsWithErrorHandlingAsync(service, mappings, review, ct).ConfigureAwait(true);
+    }
+
+    private async Task CorrectFetTeacherMappingsAsync(
+        FetTeacherMappingService service,
+        IReadOnlyList<(string Key, int TeacherId)> mappings,
+        FetTeacherReview review,
+        CancellationToken ct)
+    {
+        if (!CanCorrectMappings || _corrections is null || _messages is null)
+        {
+            throw new InvalidOperationException("Historical mapping correction is not available for this destination.");
+        }
+
+        FetTeacherCorrectionRequest request;
+        using (BeginBusy())
+        {
+            try
+            {
+                request = await service.CaptureCorrectionAsync(mappings, review, ct).ConfigureAwait(true);
+            }
+            catch (Exception ex)
+            {
+                ShowMappingSaveError(ex);
+                return;
+            }
+        }
+
+        CorrectionOperation operation = FetMappingCorrection.ForTeacher(request, review.CycleCode);
+        using PendingCorrection pending = _corrections.Prepare(operation);
+
+        string title = "تصحيح مطابقات الأساتذة لجدول الحصص التاريخي";
+        string message = $"تصحيح مطابقات الأساتذة للسنة {review.SchoolYear} والسلك {review.CycleCode}.";
+        string detail = $"تنبيه: مطابقات الأساتذة (TeacherAlias) سنوية وليست مرتبطة بسلك محدد، وبالتالي ستكون مرئية لجميع أسلاك هذه السنة الدراسية ({review.SchoolYear})، في حين يتم تحديث جدول الحصص الخاص بالسلك الحالي فقط ({review.CycleCode})، مما يؤثر على نتائج ووثائق جداول الحصص لتلك السنة.\n"
+            + $"الأساتذة المحددون: {string.Join("، ", request.Mappings.Select(m => $"{m.SourceName} -> {m.TeacherName}"))}";
+
+        ConfirmResult answer = await _messages.ConfirmAsync(new ConfirmRequest(
+            title,
+            message,
+            ConfirmType.Warning,
+            Detail: detail,
+            ConfirmText: "تأكيد التصحيح",
+            RequireInput: true,
+            InputPlaceholder: "سبب التصحيح مطلوب"), ct).ConfigureAwait(true);
+
+        if (!answer.Confirmed || ct.IsCancellationRequested)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(answer.Input))
+        {
+            FailureMessage = "سبب التصحيح مطلوب";
+            _prompts.Toast(FailureMessage, isError: true);
+            return;
+        }
+
+        using IDisposable busy = BeginBusy();
+        try
+        {
+            using ConfirmedCorrection confirmed = pending.Confirm(answer.Input.Trim());
+            await confirmed.ExecuteAsync(token => service.CorrectHistoricalMappingsAsync(request with { Reason = answer.Input.Trim() }, review, token), ct).ConfigureAwait(true);
+
+            IsMappingPanelVisible = false;
+            await RefreshTeacherAndTimetableCardsAsync(ct).ConfigureAwait(true);
+            _prompts.Toast(_localizer.GetString("Import_Fet_MappingSaved"));
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (FetTeacherMappingConflictException conflict)
+        {
+            ShowMappingConflict(conflict);
+        }
+        catch (Exception ex)
+        {
+            ShowMappingSaveError(ex);
+        }
+    }
+
+    private async Task SaveFetSectionMappingsAsync(CancellationToken ct)
+    {
+        FetSectionMappingService? service = _fetSectionMappingService;
+        if (service is null || _sectionReview is not { } review)
+        {
+            return;
+        }
+
+        var mappings = FetSectionMappings
+            .Where(mapping => mapping.HasChanges)
+            .Select(mapping => (mapping.SourceName, mapping.SelectedSectionCode!))
+            .ToList();
+
+        if (mappings.Count == 0)
+        {
+            return;
+        }
+
+        if (IsFutureYear)
+        {
+            throw new InvalidOperationException("Writing to future school years is denied.");
+        }
+
+        if (IsHistoricalYear)
+        {
+            await CorrectFetSectionMappingsAsync(service, mappings, review, ct).ConfigureAwait(true);
+            return;
+        }
+
+        using IDisposable busy = BeginBusy();
+        try
+        {
+            await service.SaveAsync(mappings, review, ct).ConfigureAwait(true);
+            IsMappingPanelVisible = false;
+            await RefreshTeacherAndTimetableCardsAsync(ct).ConfigureAwait(true);
+            _prompts.Toast(_localizer.GetString("Import_Fet_Section_Saved"));
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            ShowMappingSaveError(ex);
+        }
+    }
+
+    private async Task CorrectFetSectionMappingsAsync(
+        FetSectionMappingService service,
+        IReadOnlyList<(string SourceName, string SectionCode)> mappings,
+        FetSectionReview review,
+        CancellationToken ct)
+    {
+        if (!CanCorrectMappings || _corrections is null || _messages is null)
+        {
+            throw new InvalidOperationException("Historical mapping correction is not available for this destination.");
+        }
+
+        FetSectionCorrectionRequest request;
+        using (BeginBusy())
+        {
+            try
+            {
+                request = await service.CaptureCorrectionAsync(mappings, review, ct).ConfigureAwait(true);
+            }
+            catch (Exception ex)
+            {
+                ShowMappingSaveError(ex);
+                return;
+            }
+        }
+
+        CorrectionOperation operation = FetMappingCorrection.ForSection(request, review.CycleCode);
+        using PendingCorrection pending = _corrections.Prepare(operation);
+
+        string title = "تصحيح مطابقات الأقسام لجدول الحصص التاريخي";
+        string message = $"تصحيح مطابقات الأقسام للسنة {review.SchoolYear} والسلك {review.CycleCode}.";
+        string detail = $"تنبيه: سيتم تحديث مطابقات الأقسام وتعديل أنشطة جدول الحصص التاريخي للسلك المحدد ({review.CycleCode}) للسنة {review.SchoolYear}، مما يؤثر على نتائج ووثائق جداول الحصص لتلك السنة دون تعديل السجلات القانونية للأقسام.\n"
+            + $"الأقسام المحددة: {string.Join("، ", request.Mappings.Select(m => $"{m.SourceName} -> {m.SectionCode}"))}";
+
+        ConfirmResult answer = await _messages.ConfirmAsync(new ConfirmRequest(
+            title,
+            message,
+            ConfirmType.Warning,
+            Detail: detail,
+            ConfirmText: "تأكيد التصحيح",
+            RequireInput: true,
+            InputPlaceholder: "سبب التصحيح مطلوب"), ct).ConfigureAwait(true);
+
+        if (!answer.Confirmed || ct.IsCancellationRequested)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(answer.Input))
+        {
+            FailureMessage = "سبب التصحيح مطلوب";
+            _prompts.Toast(FailureMessage, isError: true);
+            return;
+        }
+
+        using IDisposable busy = BeginBusy();
+        try
+        {
+            using ConfirmedCorrection confirmed = pending.Confirm(answer.Input.Trim());
+            await confirmed.ExecuteAsync(token => service.CorrectHistoricalMappingsAsync(request with { Reason = answer.Input.Trim() }, review, token), ct).ConfigureAwait(true);
+
+            IsMappingPanelVisible = false;
+            await RefreshTeacherAndTimetableCardsAsync(ct).ConfigureAwait(true);
+            _prompts.Toast(_localizer.GetString("Import_Fet_Section_Saved"));
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            ShowMappingSaveError(ex);
+        }
     }
 
     private List<(string Key, int TeacherId)> GetSelectedTeacherMappings() =>
@@ -677,11 +1084,12 @@ public sealed partial class ImportCenterViewModel
     private async Task SaveMappingsWithErrorHandlingAsync(
         FetTeacherMappingService service,
         IReadOnlyList<(string Key, int TeacherId)> mappings,
+        FetTeacherReview review,
         CancellationToken ct)
     {
         try
         {
-            await SaveFetMappingsCoreAsync(service, mappings, ct).ConfigureAwait(true);
+            await SaveFetMappingsCoreAsync(service, mappings, review, ct).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {
@@ -700,9 +1108,10 @@ public sealed partial class ImportCenterViewModel
     private async Task SaveFetMappingsCoreAsync(
         FetTeacherMappingService service,
         IReadOnlyList<(string Key, int TeacherId)> mappings,
+        FetTeacherReview review,
         CancellationToken ct)
     {
-        await service.SaveAsync(mappings, ct).ConfigureAwait(true);
+        await service.SaveAsync(mappings, review, ct).ConfigureAwait(true);
         IsMappingPanelVisible = false;
         await RefreshTeacherAndTimetableCardsAsync(ct).ConfigureAwait(true);
         _prompts.Toast(_localizer.GetString("Import_Fet_MappingSaved"));
@@ -1039,11 +1448,6 @@ public sealed class FetTeacherMappingItem : ObservableObject
         CandidateOptionsView = CollectionViewSource.GetDefaultView(AllCandidates);
         CandidateOptionsView.Filter = FilterCandidate;
         CandidateOptionsView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(FetTeacherCandidateOption.GroupLabel)));
-
-        if (mapping.PreselectedTeacherId.HasValue)
-        {
-            _selectedTeacherId = mapping.PreselectedTeacherId.Value;
-        }
     }
 
     private bool FilterCandidate(object obj)
@@ -1107,3 +1511,88 @@ public sealed record FetTeacherCandidateOption(
     string GroupLabel,
     string Group,
     string? SubjectCode);
+
+public sealed class FetSectionMappingItem : ObservableObject
+{
+    private string? _selectedSectionCode;
+    private readonly string? _initialSectionCode;
+
+    public string SourceName { get; }
+    public string MatchStatus { get; }
+    public string? SectionCode { get; }
+    public string? StaleSectionCode { get; }
+    public bool IsStale => StaleSectionCode is not null;
+    public int LessonCount { get; }
+    public int TeacherCount { get; }
+    public IReadOnlyList<string> TeacherNames { get; }
+    public IReadOnlyList<string> Subgroups { get; }
+    public string ContextText { get; }
+    public string StatusText { get; }
+    public string StaleNotice { get; }
+    public string AutomationName { get; }
+    public IReadOnlyList<FetSectionOptionItem> SectionOptions { get; }
+    public bool HasChanges => !string.IsNullOrWhiteSpace(SelectedSectionCode)
+        && !string.Equals(SelectedSectionCode, _initialSectionCode, StringComparison.OrdinalIgnoreCase);
+
+    public string? SelectedSectionCode
+    {
+        get => _selectedSectionCode;
+        set => SetProperty(ref _selectedSectionCode, value);
+    }
+
+    public FetSectionMappingItem(
+        FetSectionItem item,
+        IReadOnlyList<FetSectionOption> canonicalSections,
+        ILocalizer localizer)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(canonicalSections);
+        ArgumentNullException.ThrowIfNull(localizer);
+
+        SourceName = item.SourceName;
+        MatchStatus = item.MatchStatus;
+        SectionCode = item.SectionCode;
+        StaleSectionCode = item.StaleSectionCode;
+        LessonCount = item.LessonCount;
+        TeacherCount = item.TeacherCount;
+        TeacherNames = item.TeacherNames;
+        Subgroups = item.Subgroups;
+
+        ContextText = localizer.GetString(
+            "Import_Fet_Step3_Context",
+            LessonCount,
+            TeacherCount,
+            Subgroups.Count);
+
+        StatusText = item.MatchStatus switch
+        {
+            "exact" or "manual" or "confirmed" => localizer.GetString("Import_Fet_Status_Matched"),
+            "suggested" or "alias-suggested" => localizer.GetString("Import_Fet_Step1_Status_Suggested"),
+            "ambiguous" => localizer.GetString("Import_Fet_Status_Ambiguous"),
+            "stale" => localizer.GetString("Import_Fet_Section_Stale"),
+            _ => localizer.GetString("Import_Fet_Status_Unmatched"),
+        };
+
+        StaleNotice = localizer.GetString("Import_Fet_Section_StaleNotice");
+        AutomationName = localizer.GetString("Import_Fet_Step3_AutomationName", item.SourceName);
+
+        // Suggestions are not choices until the user selects them.
+        _selectedSectionCode = item.MatchStatus switch
+        {
+            "exact" or "manual" or "confirmed" => item.SectionCode,
+            _ => null,
+        };
+        _initialSectionCode = _selectedSectionCode;
+
+        SectionOptions = canonicalSections
+            .Select(option => new FetSectionOptionItem(
+                option.SectionCode,
+                string.IsNullOrWhiteSpace(option.DisplayName) || string.Equals(option.DisplayName, option.SectionCode, StringComparison.Ordinal)
+                    ? option.SectionCode
+                    : $"{option.SectionCode} — {option.DisplayName}"))
+            .OrderBy(option => option.SectionCode, StringComparer.Ordinal)
+            .ToList();
+    }
+}
+
+public sealed record FetSectionOptionItem(string SectionCode, string DisplayText);

@@ -37,6 +37,7 @@ public sealed class ImportPipelineClosedYearTests
     private sealed class TestReader : IKindImportReader
     {
         private readonly IReadOnlyDictionary<string, string?> _metadata;
+        public int Calls { get; private set; }
 
         public TestReader(IReadOnlyDictionary<string, string?>? metadata = null)
         {
@@ -54,12 +55,36 @@ public sealed class ImportPipelineClosedYearTests
 
         public Task<ImportReadResult> ReadWithMetadataAsync(string path, CancellationToken ct = default)
         {
+            Calls++;
             IReadOnlyList<ImportRow> rows =
             [
                 new ImportRow(1, new Dictionary<string, string?> { ["code"] = "G123456789" }),
             ];
             return Task.FromResult(new ImportReadResult(rows, _metadata));
         }
+    }
+
+    [Theory]
+    [InlineData("2025/2026")]
+    [InlineData("2027/2028")]
+    public async Task NonCurrentDestinationIsRefusedBeforeReadingSource(string schoolYear)
+    {
+        var reader = new TestReader();
+        var pipeline = new ImportPipeline(
+            readers: [reader],
+            validators: [new TestValidator()],
+            committers: [new TestCommitter()],
+            actor: new StubActorProvider(PrincipalActor),
+            clock: new ImportTestClock(2026));
+
+        ImportPreview preview = await pipeline.PreviewAsync(
+            ImportKind.MassarStudents, "students.xlsx", new ImportContext(schoolYear, "INST1", ActorCycle, 1));
+
+        Assert.Equal(AcademicWriteGuardErrorCodes.NonCurrentYear, preview.Failure?.Code);
+        Assert.Equal(ImportSaveState.NoneSaved, preview.Failure?.SaveState);
+        Assert.Null(preview.Review);
+        Assert.Null(preview.Token);
+        Assert.Equal(0, reader.Calls);
     }
 
     private sealed class TestValidator : IImportValidator
@@ -121,7 +146,7 @@ public sealed class ImportPipelineClosedYearTests
     public async Task PreviewOnClosedDestinationYearReturnsYearClosedFailure()
     {
         StubActorProvider actorProvider = new(PrincipalActor);
-        AcademicWriteGuard guard = new(actorProvider, new ClosedCalendarSnapshot());
+        AcademicWriteGuard guard = new(actorProvider, new ClosedCalendarSnapshot(), new ImportTestClock(2026));
         ImportPipeline pipeline = CreatePipeline(guard);
 
         ImportContext context = new(ClosedYear, "INST1", ActorCycle, 1);
@@ -137,7 +162,7 @@ public sealed class ImportPipelineClosedYearTests
     public async Task PreviewOnClosedFileMetadataYearReturnsYearClosedFailure()
     {
         StubActorProvider actorProvider = new(PrincipalActor);
-        AcademicWriteGuard guard = new(actorProvider, new ClosedCalendarSnapshot());
+        AcademicWriteGuard guard = new(actorProvider, new ClosedCalendarSnapshot(), new ImportTestClock(2026));
         Dictionary<string, string?> metadata = new(StringComparer.OrdinalIgnoreCase)
         {
             ["schoolYear"] = ClosedYear,
@@ -157,7 +182,7 @@ public sealed class ImportPipelineClosedYearTests
     {
         StubActorProvider actorProvider = new(PrincipalActor);
         ClosedCalendarSnapshot calendar = new();
-        AcademicWriteGuard guard = new(actorProvider, calendar);
+        AcademicWriteGuard guard = new(actorProvider, calendar, new ImportTestClock(2026));
         ImportStageStore stageStore = new();
         ImportPipeline pipeline = CreatePipeline(guard, stageStore: stageStore);
 
@@ -193,7 +218,7 @@ public sealed class ImportPipelineClosedYearTests
     {
         StubActorProvider actorProvider = new(PrincipalActor);
         var calendar = new SwitchableCalendarSnapshot();
-        var guard = new AcademicWriteGuard(actorProvider, calendar);
+        var guard = new AcademicWriteGuard(actorProvider, calendar, new ImportTestClock(2026));
         ImportPipeline pipeline = CreatePipeline(guard);
         ImportContext context = new(ActiveYear, "INST1", ActorCycle, 1);
         ImportPreview preview = await pipeline.PreviewAsync(ImportKind.MassarStudents, "students.xlsx", context);
@@ -215,7 +240,7 @@ public sealed class ImportPipelineClosedYearTests
     public async Task CalendarFailureDuringCommitAllowsRetry()
     {
         var calendar = new SwitchableCalendarSnapshot();
-        var guard = new AcademicWriteGuard(new StubActorProvider(PrincipalActor), calendar);
+        var guard = new AcademicWriteGuard(new StubActorProvider(PrincipalActor), calendar, new ImportTestClock(2026));
         ImportPipeline pipeline = CreatePipeline(guard);
         ImportContext context = new(ActiveYear, "INST1", ActorCycle, 1);
         ImportPreview preview = await pipeline.PreviewAsync(ImportKind.MassarStudents, "students.xlsx", context);
@@ -235,7 +260,7 @@ public sealed class ImportPipelineClosedYearTests
     public async Task PreviewAndCommitOnActiveYearSucceedNormally()
     {
         StubActorProvider actorProvider = new(PrincipalActor);
-        AcademicWriteGuard guard = new(actorProvider, new ClosedCalendarSnapshot());
+        AcademicWriteGuard guard = new(actorProvider, new ClosedCalendarSnapshot(), new ImportTestClock(2026));
         ImportPipeline pipeline = CreatePipeline(guard);
 
         ImportContext context = new(ActiveYear, "INST1", ActorCycle, 1);

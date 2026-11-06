@@ -162,7 +162,8 @@ public sealed class EfStageRuleSetStoreTests
         {
             await using (Pencil2DbContext db = factory.CreateDbContext())
             {
-                RuleSet set = await db.RuleSets.SingleAsync();
+                RuleSet previous = await db.RuleSets.SingleAsync();
+                RuleSet set = await RuleRevisionPublisher.CloneDraftAsync(db, previous, "principal", "custom", default);
                 db.CoefficientRules.Add(new CoefficientRule
                 {
                     RuleSetId = set.Id,
@@ -175,7 +176,7 @@ public sealed class EfStageRuleSetStoreTests
                     UpdatedBy = "principal",
                     Reason = "custom",
                 });
-                await db.SaveChangesAsync();
+                await RuleRevisionPublisher.PublishAsync(db, set, previous, default);
             }
 
             RuleSetPayload payload = await LoadPayloadAsync(factory, CycleCodes.Qualifiant);

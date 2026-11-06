@@ -422,6 +422,12 @@ public sealed class ShellViewModelTests
         public int ActivationCalls => Volatile.Read(ref activation.Value);
     }
 
+    private sealed class SettableTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
+
     private static async Task<DirtyShell> NewDirtyShellAsync(ConfirmMessages messages, ResxLocalizer localizer)
     {
         NavigationService navigation = new(messages, localizer);
@@ -433,11 +439,13 @@ public sealed class ShellViewModelTests
         {
             Current = SchoolIdentity.Defaults with { SchoolYear = "2025/2026" },
         };
+        SettableTimeProvider clock = new(new DateTimeOffset(2025, 10, 15, 12, 0, 0, TimeSpan.Zero));
         AppSession session = new(
             sessionContext,
             _ => Task.FromResult<IReadOnlyList<string>>([]),
             () => store,
-            studentRepoFactory: null);
+            studentRepoFactory: null,
+            clock: clock);
         await session.InitializeAfterLoginAsync();
         ActivationCounter activation = new();
         session.AddActivationHandler((_, _) =>
@@ -447,7 +455,7 @@ public sealed class ShellViewModelTests
         });
 
         ShellViewModel vm = NewShell(
-            new PageRegistry(), navigation, messages, localizer, session, session);
+            new PageRegistry(), navigation, messages, localizer, session, session, timeProvider: clock);
         await vm.LoadCyclesAsync();
         await vm.LoadSchoolYearsAsync();
         await navigation.NavigateAsync("dirty");
@@ -505,8 +513,8 @@ public sealed class ShellViewModelTests
         await vm.SwitchSchoolYearAsync("2026/2027");
 
         Assert.Equal("2026/2027", shell.Session.ActiveSchoolYear);
-        Assert.Equal("2026/2027", shell.Store.Current.SchoolYear);
-        Assert.Equal(1, shell.Store.SaveCalls);
+        Assert.Equal("2025/2026", shell.Store.Current.SchoolYear);
+        Assert.Equal(0, shell.Store.SaveCalls);
         Assert.Equal(1, shell.ActivationCalls);
         Assert.Equal("2026/2027", vm.SelectedSchoolYear);
         Assert.Equal(1, messages.ConfirmCalls);

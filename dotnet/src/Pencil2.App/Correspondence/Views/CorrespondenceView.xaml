@@ -22,6 +22,7 @@
       <ui:FormField Label="السنة الدراسية" Width="160">
         <TextBox Text="{Binding SchoolYear, UpdateSourceTrigger=PropertyChanged}"
                  FlowDirection="LeftToRight"
+                 IsReadOnly="True"
                  AutomationProperties.Name="السنة الدراسية" />
       </ui:FormField>
     </ui:PageScaffold.Filters>

@@ -1,0 +1,25 @@
+# Wire the historical grade correction editor into the real grid
+Status: ready-for-agent
+Delivery: implemented directly by parent and integrated with21; validation/25-historical-grade-ui.md
+Owner: parent direct implementation after planning-only return
+Related: 21
+
+Two broad OpenCode21 continuations ended after read-only investigation. Parent compared22 grade-related files with the fresh checkpoint: zero changed files. This small task must produce actual UI code and tests, not another architecture inventory.21 backend/audit hardening remains parent-owned and unaccepted; do not edit it or claim this slice completes21.
+
+Own ONLY GradesSheets/GradeRow/GradeCorrectionEditor portions of dotnet/src/Pencil2.App/Grades/GradesViewModels.cs, dotnet/src/Pencil2.App/Grades/Views/GradesSheetsView.xaml and a dedicated App grade correction UI test file. Preserve GradesResultsViewModel in the same source file. Production registration should normally resolve added optional actor/clock/CorrectionExecution dependencies through existing AddTransient; verify, and report a precise missing hook rather than editing shared registration. No Infrastructure/Application/core guard/schema/issuance/FET changes.
+
+Existing APIs are GradeService.GetCorrectionSnapshotAsync(id) and CorrectHistoricalGradeAsync(request), GradeCorrection.For(request,cycle), GradeCorrection.Validate(request), CorrectionExecution.Prepare -> pending.Confirm(reason) -> confirmed.ExecuteAsync, and IMessageService.ConfirmAsync with RequireInput. GradeCorrectionSnapshot/Request immutable records are already defined in Application/Grades/GradeCorrection.cs. GradeCorrectionEditorViewModel already contains ProposedGrade, IsJustifiedAbsence, snapshot, confirm/cancel commands but has no callers. Reuse it.
+
+Implement SelectedRow binding and a historical selected-row correction button. Ordinary historical grid/Save remain read-only. Only an actual historical data year and GradesWrite+YearReopen actor with correction dependencies can open the editor. Viewer, current and future years cannot open this exception. Fetch the authoritative snapshot, verify year/cycle/selection/session after the await, then expose the actual editor. Show clear Arabic student/subject/assessment/semester/data-year/old values and fields for new finite0..20 grade or justified absence. The main grid's incomplete projection must never be used to reconstruct ownership/provenance for persistence.
+
+Capture a full ICorrectionSession stamp when opening the editor; reject changing login/roles/year/cycle/selection/load/disposal, including switching away and back. Invalidate the editor on activation/reload/disposal and applicable session context changes. On confirm, freeze proposed values into a GradeCorrectionRequest and validate; Prepare its exact operation BEFORE the confirmation dialog. Display old/new/year/student/subject warning, including that subsequent calculations can change while stored prior issuance stays immutable. Require a nonblank reason, then Confirm/Execute through GradeService. Dialog cancellation/blank reason/stale context writes nothing. Reload/reconcile only after successful execution and show honest feedback. Do not enable arbitrary historical grid edits or bulk saves.
+
+Tests must exercise the real VM and real GradeService with a real guard/fixed clock plus fake correction persistence port (the UI boundary under test). Check selected-row success and exact immutable request, invalid grade/absence, cancel, blank reason, viewer/current/future refusal, context/login/role change during snapshot load/dialog, changed proposal during dialog, selection/reload/disposal invalidation. Keep existing GradesSheets tests unchanged in behavior. Backend migrated persistence proof is21's separate gate.
+
+Read mandatory repo/domain/tracker docs in a batch, then the three named UI files/contract and relevant existing test helper. Do not survey entire grade store/EF/audit/FET modules. Start editing once those direct seams are understood. Run normal Release App tests for the new tests and GradesSheets; record actual build blockers without altering another lane. Deliver validation/25-historical-grade-ui.md with concrete changed files/commands/results and explicit UI-only status. No subagents, dependencies, skips, weakened assertions, commits or live databases.
+
+## Comments
+
+2026-11-05 parent delivery: actual toolbar, selected-row binding, editor/confirmation/session lifetime and production PageViewModelFactory wiring are verified.21 new UI cases plus17 existing GradesSheets cases passed; real guarded backend validation is recorded with21. This supersedes the former queued/investigation state without changing canonical Status.
+
+Concurrent18 owns FET,20 issuance. Parent owns21 backend effect/audit transaction hardening. Current parent checkpoint before this task: zero-warning solution build; combined194 Application,81 App and14 Infrastructure passes. Those do not include any new grade correction tests. Apply existing fixed-clock/WPF dispatcher fixture patterns.

@@ -26,6 +26,14 @@ public sealed class ApplicationAuthorizationArchitectureTests
         "RequireWriteCycle",
         "BindRecords",
         "GetWritableDestinationAsync",
+        // Established correction capture guards: RequireCorrectionActor checks
+        // YearReopen + the write capability + cycle for a previous year, and
+        // GetReadableDestinationAsync is the read counterpart of the already
+        // allowed writable destination (it checks the settings-imports page).
+        // EveryPrivateGuardHelperCallsAccessPolicyOrAcademicWriteGuard verifies
+        // each definition in src still calls AccessPolicy.
+        "RequireCorrectionActor",
+        "GetReadableDestinationAsync",
     };
 
     private static readonly HashSet<string> AllowedGuardHelpers = new(StringComparer.Ordinal)
@@ -33,6 +41,8 @@ public sealed class ApplicationAuthorizationArchitectureTests
         "RequireWriteCycle",
         "BindRecords",
         "GetWritableDestinationAsync",
+        "RequireCorrectionActor",
+        "GetReadableDestinationAsync",
         "RecordDailySaveAsync",
         "ExecuteWriteAsync",
     };
@@ -75,12 +85,32 @@ public sealed class ApplicationAuthorizationArchitectureTests
                 "DiscardStage is in-memory cleanup; RegisterStageForTesting is a test seam.",
             ["Pencil2.Application.Timetable.MergedBlock"] =
                 "Timetable slot data model helper.",
+            ["Pencil2.Application.Timetable.TimetableDocument"] =
+                "Pure document identity resolution and cloning; no persistence or external writes.",
+            ["Pencil2.Application.Timetable.OtherCycleOccupancy"] =
+                "Immutable availability evidence and pure joint-activity predicates; no writes.",
+            ["Pencil2.Application.Timetable.TimetableWorkspace"] =
+                "Session-owned draft/history; every persistent save delegates to TimetableSaveService, which checks actor, capability, cycle, rules and calendar.",
+            ["Pencil2.Application.Timetable.TimetableWorkspaceSession"] =
+                "In-memory draft coordination; exit Save delegates through the guarded workspace save service. It never writes the repository directly.",
+            ["Pencil2.Application.Timetable.GradeReassignmentParticipantFactory"] =
+                "Constructs a transaction participant only. TimetableSaveService owns authorization; the participant also checks GradesWrite and term locks using the trusted transaction actor.",
+            ["Pencil2.Application.Timetable.GradeReassignmentReviewService"] =
+                "Read-only grade preview with an explicit actor; checks GradesWrite and term locks, performs no writes.",
+            ["Pencil2.Application.Timetable.GradeReassignmentSaveParticipant"] =
+                "Runs inside guarded TimetableSaveService with its trusted actor context, checks GradesWrite and term locks before grade metadata updates.",
             ["Pencil2.Application.Auth.AcademicWriteGuard"] =
                 "The write guard implementation itself; provides the authorization and write-guard boundary.",
             ["Pencil2.Application.Calendar.PermissiveSchoolYearCalendarSnapshot"] =
                 "Permissive calendar snapshot for tests and default service fallbacks; reports no year closed and performs no writes.",
             ["Pencil2.Application.Teachers.AssignmentReviewService"] =
                 "Uses legacy IsManager role check; scheduled for migration in Tasks 14-15.",
+            ["Pencil2.Application.Auth.PendingCorrection"] =
+                "Authorization machinery token: internal constructor only callable from CorrectionExecution, holds the ICorrectionSession and the prepared operation, Confirm delegates to ConfirmedCorrection.RequireValid; performs no persistence writes itself.",
+            ["Pencil2.Application.Auth.ConfirmedCorrection"] =
+                "Authorization machinery token: internal constructor only callable from PendingCorrection.Confirm, RequireValid re-checks session actor, cycle, stamp, closed state, YearReopen and the operation capability, Matches/ExecuteAsync call RequireValid, Dispose only marks closed; performs no persistence writes itself.",
+            ["Pencil2.Application.ImportCenter.Fet.NullFetMappingCorrectionPlanScope"] =
+                "Null in-memory plan scope for unit tests outside EF: EnterTeacherPlan/EnterSectionPlan return a no-op scope, ExecuteAtomicallyAsync runs the supplied operation, RequireCompletedAsync is already completed; never touches persistence.",
         };
 
     [Fact]
@@ -134,7 +164,7 @@ public sealed class ApplicationAuthorizationArchitectureTests
                 }
 
                 calls++;
-                if (!lines[i].Contains("Capability.", StringComparison.Ordinal))
+                if (!NamesSpecificCapability(lines[i]))
                 {
                     offenders.Add($"{Relative(file)}:{i + 1}: {lines[i].Trim()}");
                 }
@@ -364,6 +394,68 @@ public sealed class ApplicationAuthorizationArchitectureTests
     }
 
     [Fact]
+    public void ScannerPassesOnEstablishedCorrectionGuardHelpersAndSnapshotRead()
+    {
+        const string sampleSource =
+            """
+            namespace Pencil2.Application.Sample;
+
+            public sealed class CorrectionCaptureService
+            {
+                private readonly IActorProvider _actor;
+
+                public CorrectionCaptureService(IActorProvider actor)
+                {
+                    _actor = actor;
+                }
+
+                public string CaptureCorrectionAsync()
+                {
+                    RequireCorrectionActor("2025/2026");
+                    return "captured";
+                }
+
+                public string CaptureMappingAsync()
+                {
+                    GetReadableDestinationAsync();
+                    return "captured";
+                }
+
+                [ReadOnlyOperation]
+                public string ReadSnapshotAsync() => "snapshot";
+
+                public string ReadAnythingElse() => "not exempt";
+
+                private void RequireCorrectionActor(string year)
+                {
+                    AccessPolicy.Require(_actor.Current, Capability.YearReopen);
+                }
+
+                private void GetReadableDestinationAsync()
+                {
+                    AccessPolicy.Require(_actor.Current, Capability.ImportWrite);
+                }
+            }
+            """;
+
+        List<string> offenders = ScanSampleSource(sampleSource);
+        Assert.Single(offenders);
+        Assert.Contains("CorrectionCaptureService.ReadAnythingElse", offenders[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ScannerAcceptsOperationCapabilityButRejectsGenericCapability()
+    {
+        Assert.True(NamesSpecificCapability("AccessPolicy.Require(actor, Capability.StudentsWrite);"));
+        Assert.True(NamesSpecificCapability("AccessPolicy.Require(actor, operation.Capability);"));
+        Assert.True(NamesSpecificCapability("if (!AccessPolicy.IsAllowed(actor, Operation.Capability))"));
+        Assert.False(NamesSpecificCapability("AccessPolicy.Require(actor, capability);"));
+        Assert.False(NamesSpecificCapability("AccessPolicy.Require(actor, someEnum);"));
+        Assert.False(NamesSpecificCapability("AccessPolicy.Require(actor, arbitrary.Capability);"));
+        Assert.False(NamesSpecificCapability("AccessPolicy.Require(actor, operation.CapabilityFallback);"));
+    }
+
+    [Fact]
     public void TheGenericPermissionEnumIsGone()
     {
         Assert.DoesNotContain(
@@ -417,6 +509,18 @@ public sealed class ApplicationAuthorizationArchitectureTests
         return HasReadPrefix(method.Name);
     }
 
+    // A call names a specific capability either as a literal
+    // (Capability.StudentsWrite) or as the typed Capability member carried by
+    // an already-built operation/intent (operation.Capability,
+    // Operation.Capability, intent.Capability). The latter is the established
+    // delegation used by CorrectionExecution and AcademicWriteGuard: the
+    // operation is constructed with a literal Capability at its call site, so
+    // the member access is a specific capability, not a generic permission.
+    // A call naming neither (for example a bare enum variable) still fails.
+    private static bool NamesSpecificCapability(string line) =>
+        line.Contains("Capability.", StringComparison.Ordinal)
+        || Regex.IsMatch(line, @"\b(?:operation|Operation|intent)\.Capability\b", RegexOptions.CultureInvariant);
+
     private static bool IsWriteMethod(MethodInfo method)
     {
         if (method.IsSpecialName)
@@ -437,10 +541,14 @@ public sealed class ApplicationAuthorizationArchitectureTests
         return !IsReadMethod(method);
     }
 
+    // ICorrectionSession extends IActorProvider, so a constructor taking the
+    // session (CorrectionExecution) resolves the actor from the provider just
+    // as a direct IActorProvider parameter does.
     private static bool HasActorProvider(Type type) =>
         type.GetConstructors()
             .Any(ctor => ctor.GetParameters()
-                .Any(parameter => parameter.ParameterType == typeof(IActorProvider)));
+                .Any(parameter => parameter.ParameterType == typeof(IActorProvider)
+                    || parameter.ParameterType == typeof(ICorrectionSession)));
 
     private static string? SourceFor(Type type, IEnumerable<string> sources)
     {
@@ -552,7 +660,8 @@ public sealed class ApplicationAuthorizationArchitectureTests
             }
 
             string attr = m.Groups["attr"].Value;
-            bool isReadOnly = attr.Contains("[ReadOnlyOperation]", StringComparison.Ordinal) || HasReadPrefix(name);
+            bool isReadOnly = attr.Contains("[ReadOnlyOperation]", StringComparison.Ordinal)
+                || HasReadPrefix(name);
             if (isReadOnly)
             {
                 continue;

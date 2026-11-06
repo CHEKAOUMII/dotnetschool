@@ -34,6 +34,16 @@ public static class CycleAccess
     public static bool HasFullCycleAccess(string? role) =>
         FullAccessRoles.Contains(Roles.ResolveRole(role));
 
+    public static void RequireActorCycle(ActorContext actor, string cycleCode)
+    {
+        string activeCycle = AccessPolicy.RequireCycle(actor);
+        if (string.IsNullOrWhiteSpace(cycleCode)
+            || (!actor.Roles.Any(HasFullCycleAccess) && !string.Equals(activeCycle, cycleCode, StringComparison.Ordinal)))
+        {
+            throw new AuthorizationException(AuthorizationErrorCodes.Forbidden, string.Empty);
+        }
+    }
+
     /// <summary>
     /// Row-129 guard: a change must never leave a user without at least one
     /// usable supported cycle when they had one before.

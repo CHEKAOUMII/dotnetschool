@@ -98,6 +98,7 @@ public sealed class MvvmArchitectureTests
         "src/Pencil2.App/Startup/LoginWindow.xaml.cs::Login_Click",
         "src/Pencil2.App/Startup/LoginWindow.xaml.cs::ChangePassword_Click",
         "src/Pencil2.App/Students/Views/StudentCardDialog.xaml.cs::OnDataContextChanged",
+        "src/Pencil2.App/StudentProfile/Views/StudentProfileIssuanceHistoryDialog.xaml.cs::OnDataContextChanged",
         "src/Pencil2.App/Shell/ShellWindow.xaml.cs::OnClosing",
     };
 

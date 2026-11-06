@@ -211,7 +211,11 @@ public static class RoleCapabilities
         Capability.UserAdmin,
         Capability.RuleEdit,
         Capability.YearReopen,
+        Capability.TimetableWrite,
     }.ToFrozenSet();
+
+    /// <summary>Fixed write capabilities for all roles.</summary>
+    public static IReadOnlySet<Capability> AllFixed => EveryCapability;
 
     private static readonly FrozenDictionary<string, FrozenSet<Capability>> Grants =
         BuildGrants();
@@ -276,7 +280,7 @@ public static class RoleCapabilities
 
         foreach (string role in NonViewerStaff)
         {
-            Grant(role, Capability.StudentFilesWrite, Capability.AbsencesWrite, Capability.ProfileWrite);
+            Grant(role, Capability.StudentFilesWrite, Capability.AbsencesWrite, Capability.ProfileWrite, Capability.TimetableWrite);
         }
 
         foreach (string role in Register)

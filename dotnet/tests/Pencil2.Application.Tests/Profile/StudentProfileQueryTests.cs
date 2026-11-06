@@ -62,7 +62,7 @@ public sealed class StudentProfileQueryTests
         GradeRecord otherCycle = Grade("الرياضيات", 2, "1");
         otherCycle.CycleCode = "Q";
         var grades = new GradeStore([Grade("الرياضيات", 10, "1"), Grade("الرياضيات", 10, "2"), Grade("اللغة العربية", 20, "1"), previousYear, otherCycle]);
-        var query = new StudentProfileQuery(Actor(), proxy, grades, rules: new RuleStore());
+        var query = new StudentProfileQuery(Actor(), proxy, grades, rules: new RuleStore(), clock: new FixedClock());
         StudentProfileDto result = await query.BuildAsync("M1", "2025/2026");
         Assert.Equal(15, result.Averages!.Term1);
         Assert.Equal(10, result.Averages.Term2);
@@ -73,18 +73,50 @@ public sealed class StudentProfileQueryTests
         Assert.False(result.Preliminary);
     }
 
+    [Fact]
+    public async Task HistoricalSchoolYearLoadsRulesWithResolvedReferenceDate()
+    {
+        var proxy = DispatchProxy.Create<IStudentRepository, StudentRepositoryProxy>();
+        ((StudentRepositoryProxy)proxy).Rows = [Student("2024/2025", "C")];
+        GradeRecord mathT1 = Grade("الرياضيات", 14, "1");
+        mathT1.SchoolYear = "2024/2025";
+        var grades = new GradeStore([mathT1]);
+        var query = new StudentProfileQuery(Actor(), proxy, grades, rules: new RuleStore(), clock: new FixedClock());
+
+        // Default historical reference date (July 31, 2025)
+        StudentProfileDto result = await query.BuildAsync("M1", "2024/2025");
+
+        Assert.True(result.RulesAvailable);
+        Assert.NotNull(result.Averages);
+        Assert.Equal(14, result.Averages.General);
+        Assert.NotNull(result.ReferenceDate);
+        Assert.True(result.ReferenceDate.IsHistoricalDefault);
+        Assert.Equal(new DateOnly(2025, 7, 31), result.ReferenceDate.Date);
+        Assert.Equal("ناجح", result.PassingText);
+    }
+
     private sealed class RuleStore : IStageRuleSetStore
     {
+        public Task<RuleSetPayload?> GetForCalculationAsync(string schoolYear, string cycleCode, DateOnly referenceDate, CancellationToken ct = default) =>
+            GetActiveAsync(schoolYear, cycleCode, ct);
+
         public Task<RuleSetPayload?> GetActiveAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
             Task.FromResult<RuleSetPayload?>(new RuleSetPayload
             {
                 RuleSet = new StageRuleSet { Id = 1, Status = RuleSetStatuses.Active },
+                CalculationPolicy = CalculationPolicy.Legacy(1, 1, cycleCode),
                 Coefficients =
                 [
                     new CoefficientRuleRow { RuleSetId = 1, CycleCode = "C", LevelCode = "*", StreamCode = "*", SubjectCode = "MATH", Coefficient = 1, Source = RuleSource.Official },
                     new CoefficientRuleRow { RuleSetId = 1, CycleCode = "C", LevelCode = "*", StreamCode = "*", SubjectCode = "ARABIC", Coefficient = 1, Source = RuleSource.Official },
                 ],
             });
+    }
+
+    private sealed class FixedClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2025, 10, 1, 0, 0, 0, TimeSpan.Zero);
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
     }
 
     private static StubActorProvider Actor() => new(new ActorContext(1, "C", new HashSet<string> { Roles.Admin }));

@@ -18,7 +18,8 @@ public sealed record StudentAveragesResult(
     double? Term1, double? Term2, double? General, bool Incomplete, ResultMetadata Metadata);
 
 public sealed record ResultMetadata(
-    string Status, bool OfficialExportBlocked, IReadOnlyList<GradingContext> MissingCoefficients, string? Code = null);
+    string Status, bool OfficialExportBlocked, IReadOnlyList<GradingContext> MissingCoefficients, string? Code = null,
+    CalculationPolicy? Policy = null, DateOnly? ReferenceDate = null);
 
 public sealed record TermSubjectAverages(
     IReadOnlyDictionary<string, double> Values, bool Incomplete, string? Code);
@@ -111,9 +112,13 @@ public static class StudentAverages
         string? code = missing.Count > 0
             ? StageRuleErrorCodes.MissingRule
             : (result1.Code ?? result2.Code);
+        var policy = context?.RuleSet?.CalculationPolicy;
+        DateOnly? refDate = policy?.ReferenceDate;
         var metadata = incomplete
-            ? new ResultMetadata("incomplete", true, missing, code)
-            : new ResultMetadata("complete", false, Array.Empty<GradingContext>());
+            ? new ResultMetadata("incomplete", true, missing, code, policy, refDate)
+            : new ResultMetadata(policy?.IsLegacy == true ? "legacy" : "complete",
+                false, Array.Empty<GradingContext>(),
+                Policy: policy, ReferenceDate: refDate);
 
         return new StudentAveragesResult(result1.Value, result2.Value, general, incomplete, metadata);
     }

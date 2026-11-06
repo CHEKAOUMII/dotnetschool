@@ -49,12 +49,12 @@ public sealed class AbsenceValidationTests
         {
             StudentCode = "ST-1",
             AbsenceDate = futureDate,
-            SchoolYear = "2025-2026",
+            SchoolYear = "2025/2026",
             AbsenceType = AbsenceType.Unjustified,
         };
 
         var ex = await Assert.ThrowsAsync<AbsenceValidationException>(
-            () => service.RecordDailySaveAsync("2025-2026", "S1", futureDate, [dayRow], []));
+            () => service.RecordDailySaveAsync("2025/2026", "S1", futureDate, [dayRow], []));
         Assert.Equal("FUTURE_DATE", ex.Code);
     }
 
@@ -72,12 +72,12 @@ public sealed class AbsenceValidationTests
         {
             StudentCode = "FOREIGN-1",
             AbsenceDate = validDate,
-            SchoolYear = "2025-2026",
+            SchoolYear = "2025/2026",
             AbsenceType = AbsenceType.Unjustified,
         };
 
         var ex = await Assert.ThrowsAsync<AbsenceValidationException>(
-            () => service.RecordDailySaveAsync("2025-2026", "S1", validDate, [dayRow], []));
+            () => service.RecordDailySaveAsync("2025/2026", "S1", validDate, [dayRow], []));
         Assert.Equal("CYCLE_SCOPE_MISMATCH", ex.Code);
     }
 
@@ -96,20 +96,20 @@ public sealed class AbsenceValidationTests
         {
             StudentCode = "ST-1",
             AbsenceDate = sunday,
-            SchoolYear = "2025-2026",
+            SchoolYear = "2025/2026",
         };
         var exSunday = await Assert.ThrowsAsync<AbsenceValidationException>(
-            () => service.RecordDailySaveAsync("2025-2026", "S1", sunday, [dayRowSunday], []));
+            () => service.RecordDailySaveAsync("2025/2026", "S1", sunday, [dayRowSunday], []));
         Assert.Equal("SUNDAY", exSunday.Code);
 
         var dayRowHoliday = new AbsenceDay
         {
             StudentCode = "ST-1",
             AbsenceDate = holiday,
-            SchoolYear = "2025-2026",
+            SchoolYear = "2025/2026",
         };
         var exHoliday = await Assert.ThrowsAsync<AbsenceValidationException>(
-            () => service.RecordDailySaveAsync("2025-2026", "S1", holiday, [dayRowHoliday], []));
+            () => service.RecordDailySaveAsync("2025/2026", "S1", holiday, [dayRowHoliday], []));
         Assert.Equal("HOLIDAY", exHoliday.Code);
     }
 

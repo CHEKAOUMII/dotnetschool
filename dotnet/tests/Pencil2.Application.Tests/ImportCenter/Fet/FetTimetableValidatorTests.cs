@@ -71,23 +71,39 @@ public sealed class FetTimetableValidatorTests
             string schoolYear, string cycleCode, CancellationToken ct = default) =>
             Task.FromResult(Documents.GetValueOrDefault((schoolYear, cycleCode)));
 
+        public Task<IReadOnlyList<TimetableDataRow>> ListByYearAsync(
+            string schoolYear, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<TimetableDataRow>>(
+                Documents.Where(kvp => kvp.Key.SchoolYear == schoolYear).Select(kvp => kvp.Value).ToList());
+
         public Task UpsertAsync(
             string schoolYear,
             string cycleCode,
             string json,
+            int? expectedRevision = null,
+            string? expectedGenerationId = null,
+            string? policyJson = null,
             CancellationToken ct = default)
         {
             SavedSchoolYear = schoolYear;
             SavedCycleCode = cycleCode;
             SavedJson = json;
+            int nextRev = Documents.TryGetValue((schoolYear, cycleCode), out var existing) ? existing.Revision + 1 : 1;
+            string genId = existing is not null ? existing.GenerationId : Guid.NewGuid().ToString();
             Documents[(schoolYear, cycleCode)] = new TimetableDataRow
             {
                 SchoolYear = schoolYear,
                 CycleCode = cycleCode,
                 DataJson = json,
+                Revision = nextRev,
+                GenerationId = genId,
+                PolicyJson = policyJson ?? existing?.PolicyJson,
             };
             return Task.CompletedTask;
         }
+
+        public Task UpsertAsync(string schoolYear, string cycleCode, string json, CancellationToken ct = default) =>
+            UpsertAsync(schoolYear, cycleCode, json, null, null, null, ct);
 
         public Task DeleteAsync(
             string schoolYear, string cycleCode, CancellationToken ct = default)

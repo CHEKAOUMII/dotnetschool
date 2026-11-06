@@ -4,6 +4,8 @@
 
 using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
+using Pencil2.Domain.Calendar;
+using Pencil2.Domain.Common;
 using Pencil2.Domain.Teachers;
 
 namespace Pencil2.Application.Teachers;
@@ -60,8 +62,17 @@ public sealed class AffiliationService
     private readonly IAffiliationRepository _repo;
     private readonly IActorProvider _actor;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IAcademicWriteGuard _guard;
+    private readonly IAffiliationCorrectionStore? _correctionStore;
+    private readonly TimeProvider _clock;
 
-    public AffiliationService(IAffiliationRepository repo, IActorProvider actor, IUnitOfWork unitOfWork)
+    public AffiliationService(
+        IAffiliationRepository repo,
+        IActorProvider actor,
+        IUnitOfWork unitOfWork,
+        IAcademicWriteGuard? guard = null,
+        IAffiliationCorrectionStore? correctionStore = null,
+        TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(repo);
         ArgumentNullException.ThrowIfNull(actor);
@@ -69,6 +80,74 @@ public sealed class AffiliationService
         _repo = repo;
         _actor = actor;
         _unitOfWork = unitOfWork;
+        _correctionStore = correctionStore;
+        _clock = clock ?? TimeProvider.System;
+        _guard = guard ?? new AcademicWriteGuard(actor, () => null, _clock);
+    }
+
+    public bool SupportsHistoricalCorrection => _correctionStore is not null && _unitOfWork is not null;
+
+    public async Task<AffiliationCorrectionSnapshot?> CaptureCorrectionAsync(
+        int teacherId, string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        if (_correctionStore is null)
+        {
+            throw new InvalidOperationException("Affiliation correction persistence is not registered.");
+        }
+
+        string year = SchoolYearCalendar.ValidateSchoolYear(schoolYear);
+        ActorContext actor = RequireCorrectionActor(year);
+        CycleAccess.RequireActorCycle(actor, cycleCode);
+
+        return await _correctionStore.ReadSnapshotAsync(teacherId, year, cycleCode, ct).ConfigureAwait(false);
+    }
+
+    public async Task<AffiliationFailure?> CorrectHistoricalAffiliationAsync(
+        AffiliationCorrectionRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ConfirmedCorrection correction = ConfirmedCorrection.Current
+            ?? throw new InvalidOperationException("The affiliation correction must run inside a confirmed operation.");
+
+        if (!correction.Matches(AffiliationCorrection.For(request, correction.Operation.CycleCode))
+            || request.Reason.Trim() != correction.Reason)
+        {
+            throw new InvalidOperationException("The affiliation correction does not match the confirmed operation.");
+        }
+
+        AffiliationCorrection.Validate(request);
+        ActorContext actor = RequireCorrectionActor(request.SchoolYear);
+        CycleAccess.RequireActorCycle(actor, request.CycleCode);
+
+        if (_correctionStore is null)
+        {
+            throw new InvalidOperationException("Affiliation correction persistence is not registered.");
+        }
+
+        _guard.Require(new AcademicWriteIntent(Capability.TeachersWrite, request.SchoolYear,
+            Operation: AffiliationCorrection.Operation, TeacherId: request.TeacherId,
+            CycleCode: request.CycleCode,
+            TargetDigest: AffiliationCorrection.For(request, correction.Operation.CycleCode).Target.InputDigest));
+
+        await _correctionStore.CorrectAsync(request, ct).ConfigureAwait(false);
+        return null;
+    }
+
+    private ActorContext RequireCorrectionActor(string year)
+    {
+        string validatedYear = SchoolYearCalendar.ValidateSchoolYear(year);
+        if (string.CompareOrdinal(validatedYear, SchoolYearCalendar.FromTimeProvider(_clock)) >= 0)
+        {
+            throw new BusinessRuleException(
+                "التصحيح مخصص للسنوات السابقة فقط.",
+                AcademicWriteGuardErrorCodes.NonCurrentYear);
+        }
+
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Capability.YearReopen);
+        AccessPolicy.Require(actor, Capability.TeachersWrite);
+        AccessPolicy.RequireCycle(actor);
+        return actor;
     }
 
     /// <summary>
@@ -86,7 +165,9 @@ public sealed class AffiliationService
         }
 
         string year = (schoolYear ?? string.Empty).Trim();
+        _guard.Require(AcademicWriteIntent.ForYear(Capability.TeachersWrite, year));
         string cycle = (cycleCode ?? string.Empty).Trim();
+        CycleAccess.RequireActorCycle(_actor.Current, cycle);
         return await _unitOfWork.ExecuteAsync(async token =>
         {
             var failure = await RequireTeacherInYearAsync(teacherId, year, token)
@@ -119,7 +200,9 @@ public sealed class AffiliationService
     {
         AccessPolicy.Require(_actor.Current, Capability.TeachersWrite);
         string year = (schoolYear ?? string.Empty).Trim();
+        _guard.Require(AcademicWriteIntent.ForYear(Capability.TeachersWrite, year));
         string cycle = (cycleCode ?? string.Empty).Trim();
+        CycleAccess.RequireActorCycle(_actor.Current, cycle);
         return await _unitOfWork.ExecuteAsync(async token =>
         {
             var failure = await RequireTeacherInYearAsync(teacherId, year, token)
@@ -160,6 +243,7 @@ public sealed class AffiliationService
         ArgumentNullException.ThrowIfNull(import);
         AccessPolicy.Require(_actor.Current, Capability.TeachersWrite);
         string year = (import.SchoolYear ?? string.Empty).Trim();
+        _guard.Require(AcademicWriteIntent.ForYear(Capability.TeachersWrite, year));
         return await _unitOfWork.ExecuteAsync(async token =>
         {
             var failure = await RequireTeacherInYearAsync(import.TeacherId, year, token)
@@ -172,6 +256,7 @@ public sealed class AffiliationService
             foreach (string requested in import.CycleCodes)
             {
                 string cycle = (requested ?? string.Empty).Trim();
+                CycleAccess.RequireActorCycle(_actor.Current, cycle);
                 var cycleFailure = await RequireInstitutionCycleAsync(cycle, token).ConfigureAwait(false);
                 if (cycleFailure is not null)
                 {
@@ -183,6 +268,11 @@ public sealed class AffiliationService
                 .ConfigureAwait(false);
             var wanted = new HashSet<string>(
                 import.CycleCodes.Select(c => (c ?? string.Empty).Trim()), StringComparer.Ordinal);
+            foreach (var row in current.Where(a =>
+                         a.Source == AffiliationSource.Ministry && a.IsActive && !wanted.Contains(a.CycleCode)))
+            {
+                CycleAccess.RequireActorCycle(_actor.Current, row.CycleCode);
+            }
 
             foreach (string cycle in wanted)
             {

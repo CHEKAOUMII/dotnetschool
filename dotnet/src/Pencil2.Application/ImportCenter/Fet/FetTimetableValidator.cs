@@ -1,5 +1,6 @@
 using Pencil2.Application.ImportCenter;
 using Pencil2.Application.Teachers;
+using Pencil2.Application.Timetable;
 using Pencil2.Domain.Grading;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Teachers;
@@ -17,10 +18,14 @@ public static class FetTimetableErrorCodes
     public const string TeacherPlaceholder = "FET_TEACHER_PLACEHOLDER";
     public const string SubjectCodeUnknown = "FET_SUBJECT_CODE_UNKNOWN";
     public const string SubjectUnmatched = "FET_SUBJECT_UNMATCHED";
+    public const string SectionUnmatched = "FET_SECTION_UNMATCHED";
+    public const string SectionAmbiguous = "FET_SECTION_AMBIGUOUS";
     public const string ClassCycleUnknown = "FET_CLASS_CYCLE_UNKNOWN";
     public const string OtherCycleSkipped = "FET_OTHER_CYCLE_SKIPPED";
     public const string ReplacesExisting = "FET_REPLACES_EXISTING";
     public const string TimetableTooLarge = "FET_TIMETABLE_TOO_LARGE";
+    public const string ClassOverlap = "FET_CLASS_OVERLAP";
+    public const string RoomOverlap = "FET_ROOM_OVERLAP";
 }
 
 public sealed class FetTimetableValidator : IKindImportValidator
@@ -179,6 +184,7 @@ public sealed class FetTimetableValidator : IKindImportValidator
 
         AddUnknownSubjectWarning(row, state);
         AddUnmatchedSubjectWarning(row, session, state);
+        CheckClassAndRoomDiagnostics(row, state);
         state.ValidRows++;
     }
 
@@ -344,6 +350,86 @@ public sealed class FetTimetableValidator : IKindImportValidator
             FetTimetableRowRules.ReadText(row, "period").ToLowerInvariant(),
             FetTimetableRowRules.ReadText(row, "slot_key").ToUpperInvariant());
 
+    private static void CheckClassAndRoomDiagnostics(ImportRow row, ValidationState state)
+    {
+        string day = FetTimetableRowRules.ReadText(row, "day_ar");
+        string period = FetTimetableRowRules.ReadText(row, "period").ToLowerInvariant();
+        string slot = FetTimetableRowRules.ReadText(row, "slot_key").ToUpperInvariant();
+        string positionKey = $"{day}\u001F{period}\u001F{slot}";
+        string activityId = FetTimetableRowRules.ReadText(row, "activity_id");
+
+        // 1. Class / group overlap checks
+        string students = FetTimetableRowRules.ReadText(row, "students_all");
+        if (students.Length == 0)
+        {
+            students = FetTimetableRowRules.ReadText(row, "students");
+        }
+
+        IReadOnlyList<StudentGroupReference> groups = StudentGroupReference.ParseAll(students);
+        if (!state.ClaimedGroupsByPosition.TryGetValue(positionKey, out var claimedGroups))
+        {
+            claimedGroups = [];
+            state.ClaimedGroupsByPosition[positionKey] = claimedGroups;
+        }
+
+        bool classWarned = false;
+        foreach (StudentGroupReference group in groups)
+        {
+            if (group.ClassName.Length == 0)
+            {
+                continue;
+            }
+
+            foreach (var claimed in claimedGroups)
+            {
+                bool sameJointActivity = !string.IsNullOrWhiteSpace(activityId)
+                    && string.Equals(activityId, claimed.ActivityId, StringComparison.Ordinal);
+                if (!sameJointActivity && group.Overlaps(claimed.Group))
+                {
+                    if (!classWarned)
+                    {
+                        state.Warnings.Add(new RowReject(
+                            row.RowNumber,
+                            FetTimetableErrorCodes.ClassOverlap,
+                            $"تضارب في جدول القسم «{group.FormattedLabel}» في {day} {period} {slot}."));
+                        classWarned = true;
+                    }
+                    break;
+                }
+            }
+
+            claimedGroups.Add((group, activityId, row.RowNumber));
+        }
+
+        // 2. Room overlap checks
+        string room = FetTimetableRowRules.ReadText(row, "room");
+        RoomIdentity roomIdentity = RoomIdentity.Create(room);
+        if (!roomIdentity.IsEmpty)
+        {
+            if (!state.ClaimedRoomsByPosition.TryGetValue(positionKey, out var claimedRooms))
+            {
+                claimedRooms = [];
+                state.ClaimedRoomsByPosition[positionKey] = claimedRooms;
+            }
+
+            foreach (var claimed in claimedRooms)
+            {
+                bool sameJointActivity = !string.IsNullOrWhiteSpace(activityId)
+                    && string.Equals(activityId, claimed.ActivityId, StringComparison.Ordinal);
+                if (!sameJointActivity && roomIdentity.Matches(claimed.Room))
+                {
+                    state.Warnings.Add(new RowReject(
+                        row.RowNumber,
+                        FetTimetableErrorCodes.RoomOverlap,
+                        $"تضارب في القاعة «{room}» في {day} {period} {slot}."));
+                    break;
+                }
+            }
+
+            claimedRooms.Add((roomIdentity, activityId, row.RowNumber));
+        }
+    }
+
     private static void AddUnknownSubjectWarning(ImportRow row, ValidationState state)
     {
         string subjectCode = FetTimetableRowRules.ReadText(row, "subject_raw");
@@ -496,6 +582,8 @@ public sealed class FetTimetableValidator : IKindImportValidator
         public HashSet<string> Subjects { get; } = new(StringComparer.Ordinal);
         public HashSet<string> Classes { get; } = new(StringComparer.Ordinal);
         public HashSet<string> ClaimedSlots { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, List<(StudentGroupReference Group, string ActivityId, int RowNumber)>> ClaimedGroupsByPosition { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, List<(RoomIdentity Room, string ActivityId, int RowNumber)>> ClaimedRoomsByPosition { get; } = new(StringComparer.Ordinal);
         public int SkippedOtherCycle { get; set; }
         public int ValidRows { get; set; }
     }

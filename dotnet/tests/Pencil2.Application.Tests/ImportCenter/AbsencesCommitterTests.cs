@@ -23,6 +23,8 @@ public sealed class AbsencesCommitterTests
     private static readonly ActorContext AdminActor =
         new(42, CycleCodes.Collegial, new HashSet<string> { Roles.Admin });
 
+    private static readonly TimeProvider Clock = new ImportTestClock();
+
     private static readonly ImportContext Context =
         new(Year, "10401E", CycleCodes.Collegial, 42);
 
@@ -127,36 +129,24 @@ public sealed class AbsencesCommitterTests
     private sealed class RecordingAuditSink : IImportAuditSink
     {
         public ImportCommitResult? RecordedResult { get; private set; }
-        public ImportContext? RecordedContext { get; private set; }
-        public IReadOnlyDictionary<string, object?>? RecordedDetails { get; private set; }
 
         public Task RecordCommittedAsync(ImportCommitResult result, ImportContext context, CancellationToken ct = default)
         {
             RecordedResult = result;
-            RecordedContext = context;
             return Task.CompletedTask;
         }
 
-        public Task RecordAbsenceImportedAsync(ImportCommitResult result, ImportContext context, IReadOnlyDictionary<string, object?> details, CancellationToken ct = default)
-        {
-            RecordedResult = result;
-            RecordedContext = context;
-            RecordedDetails = details;
-            return Task.CompletedTask;
-        }
     }
 
     [Fact]
-    public async Task CommitAsyncMapsRowsToMonthlyAbsenceWriteCallsServiceRecordsAudit()
+    public async Task MonthlyWritesProduceTypedSummaryForThePipelineAudit()
     {
         var repo = new RecordingAbsenceRepo();
         var resolver = new FakeStudentResolver();
         var uow = new ImmediateUnitOfWork();
         var actor = new StubActor(AdminActor);
-        var auditSink = new RecordingAuditSink();
-
-        var absenceService = new AbsenceService(repo, resolver, uow, actor);
-        var committer = new AbsencesCommitter(absenceService, uow, auditSink);
+        var absenceService = new AbsenceService(repo, resolver, uow, actor, timeProvider: Clock);
+        var committer = new AbsencesCommitter(absenceService, uow);
 
         // Row 1: Code1, month 10, justified has (2 days, 6 hours), unjustified has (0 days, 0 hours) -> cleared
         // Row 2: Code2, month 10, justified has blank (null) -> skipped, unjustified has (1 day, 3 hours)
@@ -238,19 +228,15 @@ public sealed class AbsencesCommitterTests
         Assert.Equal(0, result.SkippedRows);
         Assert.Equal(ImportSaveState.FullySaved, result.SaveState);
 
-        // Assert audit record was written
-        Assert.NotNull(auditSink.RecordedResult);
-        Assert.NotNull(auditSink.RecordedDetails);
-        var details = auditSink.RecordedDetails;
-        Assert.Equal("L2", details["layout"]);
-        Assert.Equal("1APIC-1", details["section"]);
-        Assert.Equal(2, details["applied"]);
-        Assert.Equal(1, details["cleared"]);
-        Assert.Equal(0, details["skipped"]);
-        Assert.Equal(ImportKind.Absences.ToString(), details["kind"]);
-        Assert.Equal(FileName, details["fileName"]);
-        Assert.Equal(ImportSaveState.FullySaved.ToString(), details["saveState"]);
-        Assert.Equal(0, details["rejectCount"]);
+        // Assert typed absence summary was attached for the shared pipeline audit owner
+        Assert.NotNull(result.AbsenceSummary);
+        Assert.Equal("L2", result.AbsenceSummary.Layout);
+        Assert.Equal("1APIC-1", result.AbsenceSummary.Section);
+        Assert.Equal(2, result.AbsenceSummary.Applied);
+        Assert.Equal(1, result.AbsenceSummary.Cleared);
+        Assert.Equal(0, result.AbsenceSummary.Skipped);
+        Assert.Single(result.AbsenceSummary.Months);
+        Assert.Equal("10", result.AbsenceSummary.Months[0]);
     }
 
     [Fact]
@@ -269,7 +255,7 @@ public sealed class AbsencesCommitterTests
         var resolver = new FakeStudentResolver();
         var uow = new ImmediateUnitOfWork();
         var actor = new StubActor(AdminActor);
-        var absenceService = new AbsenceService(repo, resolver, uow, actor);
+        var absenceService = new AbsenceService(repo, resolver, uow, actor, timeProvider: Clock);
         var committer = new AbsencesCommitter(absenceService, uow);
 
         var validRows = new[]
@@ -336,7 +322,7 @@ public sealed class AbsencesCommitterTests
         var resolver = new FakeStudentResolver();
         var uow = new ImmediateUnitOfWork();
         var actor = new StubActor(AdminActor);
-        var absenceService = new AbsenceService(repo, resolver, uow, actor);
+        var absenceService = new AbsenceService(repo, resolver, uow, actor, timeProvider: Clock);
         var committer = new AbsencesCommitter(absenceService, uow);
 
         var validRows = new[]
@@ -396,9 +382,9 @@ public sealed class AbsencesCommitterTests
         var actor = new StubActor(AdminActor);
         var auditSink = new RecordingAuditSink();
 
-        var absenceService = new AbsenceService(repo, resolver, uow, actor);
+        var absenceService = new AbsenceService(repo, resolver, uow, actor, timeProvider: Clock);
         var validator = new AbsencesValidator(studentRepo, repo);
-        var committer = new AbsencesCommitter(absenceService, uow, auditSink);
+        var committer = new AbsencesCommitter(absenceService, uow);
 
         var pipeline = new ImportPipeline(
             readers: Array.Empty<IImportReader>(),
@@ -407,7 +393,8 @@ public sealed class AbsencesCommitterTests
             actor: actor,
             stages: new ImportStageStore(),
             unitOfWork: uow,
-            auditSink: auditSink);
+            auditSink: auditSink,
+            clock: Clock);
 
         string[] months = ["09", "10", "11", "12", "01", "02", "03", "04", "05", "06"];
         var rows = new List<ImportRow>();

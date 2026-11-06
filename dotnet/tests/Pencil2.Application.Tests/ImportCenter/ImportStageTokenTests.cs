@@ -62,6 +62,22 @@ public sealed class ImportStageTokenTests : IDisposable
         }
     }
 
+    private sealed class PausedReader : IImportReader
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Continue { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public bool CanRead(string fileName) => true;
+
+        public async Task<IReadOnlyList<ImportRow>> ReadAsync(
+            string path, ImportKind kind, CancellationToken ct = default)
+        {
+            Started.TrySetResult();
+            await Continue.Task.WaitAsync(ct);
+            return await new Reader().ReadAsync(path, kind, ct);
+        }
+    }
+
     private sealed class Committer : IImportCommitter
     {
         public int Calls { get; private set; }
@@ -85,6 +101,7 @@ public sealed class ImportStageTokenTests : IDisposable
     {
         public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Continue { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public int Calls { get; private set; }
 
         public ImportKind Kind => ImportKind.MassarStudents;
 
@@ -92,6 +109,7 @@ public sealed class ImportStageTokenTests : IDisposable
             IReadOnlyList<ImportRow> validRows, ImportReviewReport review, ImportContext context,
             CancellationToken ct = default)
         {
+            Calls++;
             Started.TrySetResult();
             await Continue.Task.WaitAsync(ct);
             return new ImportCommitResult(
@@ -120,12 +138,13 @@ public sealed class ImportStageTokenTests : IDisposable
             work(ct);
     }
 
-    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; } = now;
-
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
+    // Context() uses the 2025/2026 school year, so the pipeline's guard clock
+    // must sit inside that year (1 Aug 2025 - 31 Jul 2026). Without an injected
+    // clock the guard uses the system year and Preview fails before the reader
+    // runs, leaving Token null. The same clock instance backs the stage store
+    // so preview/commit observe one deterministic instant.
+    private static FixedTestClock CurrentYearClock() =>
+        new(new DateTimeOffset(2025, 10, 24, 9, 0, 0, TimeSpan.Zero));
 
     private static ImportReviewReport Review(int validRows, IReadOnlyList<RowReject> rejects) =>
         new(ImportKind.MassarStudents, "students.csv", 2, validRows, rejects, Array.Empty<string>(), true);
@@ -134,15 +153,20 @@ public sealed class ImportStageTokenTests : IDisposable
         new("2025/2026", "INST1", "collegial", 1);
 
     private static ImportPipeline Pipeline(
-        Validator validator, IImportCommitter committer, AuditSink? audit = null, ImportStageStore? stages = null) =>
-        new(
+        Validator validator, IImportCommitter committer, AuditSink? audit = null, ImportStageStore? stages = null,
+        FixedTestClock? clock = null)
+    {
+        FixedTestClock effectiveClock = clock ?? CurrentYearClock();
+        return new(
             [new Reader()],
             [validator],
             [committer],
             new StubActorProvider(Writer),
             auditSink: audit,
             unitOfWork: audit is null ? null : new ImmediateUnit(),
-            stages: stages);
+            stages: stages ?? new ImportStageStore(effectiveClock),
+            clock: effectiveClock);
+    }
 
     [Fact]
     public async Task DoubleCommitReturnsAlreadyCommittedAndWritesOneAuditRow()
@@ -193,10 +217,10 @@ public sealed class ImportStageTokenTests : IDisposable
     [Fact]
     public async Task ExpiredTokenIsRejectedWithoutCommitting()
     {
-        var clock = new FixedClock(new DateTimeOffset(2026, 10, 24, 9, 0, 0, TimeSpan.Zero));
+        var clock = CurrentYearClock();
         var store = new ImportStageStore(clock);
         var committer = new Committer();
-        ImportPipeline pipeline = Pipeline(new Validator(), committer, stages: store);
+        ImportPipeline pipeline = Pipeline(new Validator(), committer, stages: store, clock: clock);
 
         ImportPreview preview = await pipeline.PreviewAsync(
             ImportKind.MassarStudents, _path, Context());
@@ -213,7 +237,7 @@ public sealed class ImportStageTokenTests : IDisposable
     [Fact]
     public void StoreHoldsAFullFolderOfLivePreviewsForThirtyMinutes()
     {
-        var clock = new FixedClock(new DateTimeOffset(2026, 10, 24, 9, 0, 0, TimeSpan.Zero));
+        var clock = CurrentYearClock();
         var store = new ImportStageStore(clock);
         IReadOnlyList<ImportRow> rows = [new ImportRow(1, new Dictionary<string, string?> { ["code"] = "S1" })];
 
@@ -245,10 +269,10 @@ public sealed class ImportStageTokenTests : IDisposable
     [Fact]
     public async Task ActiveCommitSurvivesExpiryCleanupAndRejectsConcurrentCommit()
     {
-        var clock = new FixedClock(new DateTimeOffset(2026, 10, 24, 9, 0, 0, TimeSpan.Zero));
+        var clock = CurrentYearClock();
         var store = new ImportStageStore(clock);
         var committer = new PausedCommitter();
-        ImportPipeline pipeline = Pipeline(new Validator(), committer, stages: store);
+        ImportPipeline pipeline = Pipeline(new Validator(), committer, stages: store, clock: clock);
         ImportPreview preview = await pipeline.PreviewAsync(ImportKind.MassarStudents, _path, Context());
         Assert.NotNull(preview.Token);
 
@@ -327,5 +351,199 @@ public sealed class ImportStageTokenTests : IDisposable
         Assert.Equal(2, validator.Calls);
         Assert.Equal(1, committer.Calls);
         Assert.Equal(1, Assert.Single(committer.LastRows).RowNumber);
+    }
+
+    [Fact]
+    public async Task CommitRejectedWhenActorUserIdDiffersFromStage()
+    {
+        var validator = new Validator();
+        var committer = new Committer();
+        var clock = CurrentYearClock();
+        var store = new ImportStageStore(clock);
+        ImportPipeline pipeline1 = new(
+            [new Reader()],
+            [validator],
+            [committer],
+            new StubActorProvider(new ActorContext(1, "collegial", new HashSet<string> { "principal" })),
+            stages: store,
+            clock: clock);
+
+        ImportPreview preview = await pipeline1.PreviewAsync(
+            ImportKind.MassarStudents, _path, Context());
+        Assert.NotNull(preview.Token);
+
+        ImportPipeline pipeline2 = new(
+            [new Reader()],
+            [validator],
+            [committer],
+            new StubActorProvider(new ActorContext(2, "collegial", new HashSet<string> { "principal" })),
+            stages: store,
+            clock: clock);
+
+        var (result, failure) = await pipeline2.CommitAsync(preview.Token!);
+
+        Assert.Null(result);
+        Assert.NotNull(failure);
+        Assert.Equal(ImportErrorCodes.Forbidden, failure.Code);
+        Assert.Equal(0, committer.Calls);
+    }
+
+    [Fact]
+    public async Task CommitRejectedWhenActorCycleDiffersFromStage()
+    {
+        var validator = new Validator();
+        var committer = new Committer();
+        var clock = CurrentYearClock();
+        var store = new ImportStageStore(clock);
+        ImportPipeline pipeline1 = new(
+            [new Reader()],
+            [validator],
+            [committer],
+            new StubActorProvider(new ActorContext(1, "collegial", new HashSet<string> { "principal" })),
+            stages: store,
+            clock: clock);
+
+        ImportPreview preview = await pipeline1.PreviewAsync(
+            ImportKind.MassarStudents, _path, Context());
+        Assert.NotNull(preview.Token);
+
+        ImportPipeline pipeline2 = new(
+            [new Reader()],
+            [validator],
+            [committer],
+            new StubActorProvider(new ActorContext(1, "qualifiant", new HashSet<string> { "principal" })),
+            stages: store,
+            clock: clock);
+
+        var (result, failure) = await pipeline2.CommitAsync(preview.Token!);
+
+        Assert.Null(result);
+        Assert.NotNull(failure);
+        Assert.Equal(ImportErrorCodes.CycleMismatch, failure.Code);
+        Assert.Equal(0, committer.Calls);
+    }
+
+    [Fact]
+    public async Task InvalidatePendingPreventsReplayAfterSwitchingAwayAndBack()
+    {
+        var validator = new Validator();
+        var committer = new Committer();
+        var clock = CurrentYearClock();
+        var store = new ImportStageStore(clock);
+        ImportPipeline pipeline = new(
+            [new Reader()],
+            [validator],
+            [committer],
+            new StubActorProvider(new ActorContext(1, "collegial", new HashSet<string> { "principal" })),
+            stages: store,
+            clock: clock);
+
+        ImportPreview preview = await pipeline.PreviewAsync(
+            ImportKind.MassarStudents, _path, Context());
+        Assert.NotNull(preview.Token);
+
+        // Context switch away (e.g. year or cycle changed in session) invalidates pending stages
+        store.InvalidatePending();
+
+        // Switching back to the original context does not allow reusing the old token
+        var (result, failure) = await pipeline.CommitAsync(preview.Token!);
+
+        Assert.Null(result);
+        Assert.NotNull(failure);
+        Assert.Equal(ImportErrorCodes.StageExpired, failure.Code);
+        Assert.Equal(0, committer.Calls);
+    }
+
+    [Fact]
+    public async Task InvalidatePendingPreservesClaimedInFlightCommits()
+    {
+        var committer = new PausedCommitter();
+        var clock = CurrentYearClock();
+        var store = new ImportStageStore(clock);
+        ImportPipeline pipeline = Pipeline(new Validator(), committer, stages: store, clock: clock);
+        ImportPreview preview = await pipeline.PreviewAsync(ImportKind.MassarStudents, _path, Context());
+        Assert.NotNull(preview.Token);
+
+        Task<(ImportCommitResult? Result, ImportFailure? Failure)> commitTask = pipeline.CommitAsync(preview.Token);
+        await committer.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        // While commit is in-flight (Status == Committing), a destination/context switch occurs
+        int invalidated = store.InvalidatePending();
+        Assert.Equal(0, invalidated); // Claimed stage was not pending, so not removed
+
+        committer.Continue.SetResult();
+        var (committed, failure) = await commitTask;
+
+        Assert.Null(failure);
+        Assert.NotNull(committed);
+        Assert.Equal(1, committer.Calls);
+    }
+
+    [Fact]
+    public async Task ContextChangeDuringCancelledCommitPreventsRetryOfOldToken()
+    {
+        var committer = new PausedCommitter();
+        ImportPipeline pipeline = Pipeline(new Validator(), committer);
+        ImportPreview preview = await pipeline.PreviewAsync(ImportKind.MassarStudents, _path, Context());
+        Assert.NotNull(preview.Token);
+        using var cancellation = new CancellationTokenSource();
+
+        var committing = pipeline.CommitAsync(preview.Token, cancellation.Token);
+        await committer.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        pipeline.InvalidatePendingStages();
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => committing);
+
+        committer.Continue.SetResult();
+        var (result, failure) = await pipeline.CommitAsync(preview.Token);
+
+        Assert.Null(result);
+        Assert.Equal(ImportErrorCodes.StageExpired, failure?.Code);
+        Assert.Equal(1, committer.Calls);
+    }
+
+    [Fact]
+    public async Task ContextChangeDuringPreviewPreventsLateTokenFromBeingCommitted()
+    {
+        var reader = new PausedReader();
+        var committer = new Committer();
+        var clock = CurrentYearClock();
+        ImportPipeline pipeline = new(
+            [reader], [new Validator()], [committer], new StubActorProvider(Writer),
+            stages: new ImportStageStore(clock), clock: clock);
+
+        var previewing = pipeline.PreviewAsync(ImportKind.MassarStudents, _path, Context());
+        await reader.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        pipeline.InvalidatePendingStages();
+        reader.Continue.SetResult();
+        ImportPreview preview = await previewing;
+        Assert.NotNull(preview.Token);
+
+        var (result, failure) = await pipeline.CommitAsync(preview.Token);
+
+        Assert.Null(result);
+        Assert.Equal(ImportErrorCodes.StageExpired, failure?.Code);
+        Assert.Equal(0, committer.Calls);
+
+        var freshPreview = await pipeline.PreviewAsync(ImportKind.MassarStudents, _path, Context());
+        Assert.NotNull(freshPreview.Token);
+        var (freshResult, freshFailure) = await pipeline.CommitAsync(freshPreview.Token);
+        Assert.Null(freshFailure);
+        Assert.NotNull(freshResult);
+    }
+
+    [Fact]
+    public async Task PreviewForNonCurrentYearReturnsFailureWithoutToken()
+    {
+        var committer = new Committer();
+        ImportPipeline pipeline = Pipeline(new Validator(), committer);
+
+        ImportPreview preview = await pipeline.PreviewAsync(
+            ImportKind.MassarStudents, _path, new ImportContext("2024/2025", "INST1", "collegial", 1));
+
+        Assert.Null(preview.Token);
+        Assert.NotNull(preview.Failure);
+        Assert.Equal(AcademicWriteGuardErrorCodes.NonCurrentYear, preview.Failure.Code);
+        Assert.Equal(0, committer.Calls);
     }
 }

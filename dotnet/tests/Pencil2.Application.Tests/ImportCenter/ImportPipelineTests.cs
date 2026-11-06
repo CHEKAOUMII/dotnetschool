@@ -199,7 +199,8 @@ public sealed class ImportPipelineTests
             new StubActorProvider(actor ?? Writer),
             localize,
             auditSink,
-            auditSink is null ? null : new ImmediateUnitOfWork());
+            auditSink is null ? null : new ImmediateUnitOfWork(),
+            clock: new ImportTestClock());
 
     private static ImportReviewReport GoodReview() =>
         new(ImportKind.MassarStudents, "f.csv", 1, 1, Array.Empty<RowReject>(), Array.Empty<string>(), true);

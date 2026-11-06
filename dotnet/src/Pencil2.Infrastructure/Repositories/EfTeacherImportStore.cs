@@ -91,6 +91,57 @@ public sealed class EfTeacherImportStore : ITeacherImportStore
         return UpsertAliasAsync(request, ct);
     }
 
+    public async Task RetargetAliasAsync(
+        int oldTeacherId,
+        int newTeacherId,
+        string schoolYear,
+        string aliasName,
+        string source,
+        CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(newTeacherId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(schoolYear);
+        ArgumentException.ThrowIfNullOrWhiteSpace(aliasName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(source);
+
+        string alias = aliasName.Trim();
+        string normalized = TeacherNameKey.NormalizeIdentityKey(alias);
+        if (normalized.Length == 0)
+        {
+            throw new ArgumentException("Alias must contain a normalizable name.", nameof(aliasName));
+        }
+
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+
+        TeacherAlias? existing = await context.TeacherAliases.FirstOrDefaultAsync(
+            row => (oldTeacherId > 0 ? row.TeacherId == oldTeacherId : true)
+                && row.SchoolYear == schoolYear
+                && row.AliasNormalized == normalized,
+            ct).ConfigureAwait(false);
+
+        if (existing is not null)
+        {
+            existing.TeacherId = newTeacherId;
+            existing.AliasName = alias;
+            existing.Source = source;
+        }
+        else
+        {
+            context.TeacherAliases.Add(new TeacherAlias
+            {
+                TeacherId = newTeacherId,
+                SchoolYear = schoolYear.Trim(),
+                AliasName = alias,
+                AliasNormalized = normalized,
+                Source = source,
+                NormalizerVersion = 1,
+            });
+        }
+
+        await context.SaveChangesAsync(ct).ConfigureAwait(false);
+    }
+
     private async Task UpsertAliasAsync(AliasUpsertRequest request, CancellationToken ct)
     {
         await using DbContextLease lease = _db.Lease();

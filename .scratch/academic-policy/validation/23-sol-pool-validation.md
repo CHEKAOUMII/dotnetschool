@@ -1,0 +1,43 @@
+# Sol review of independent persisted package pools
+
+Date: 2026-11-05. Gemini delivery fully read and finished handle cancelled. Source reviewed against checkpoints/gemini-high-resume-20261105; the returned production change is confined to RulePackageCorrectionPlan.cs. The child did not run tests. This is not runtime acceptance.
+
+The four expected multiplicity dictionaries are derived from reviewed package inputs during construction and are never consumed. Separate pending counters authorize tracked rows. Each persisted verification copies a fresh expected multiset, rejects extra/altered rows and checks for missing reviewed rows. Source/clone/tombstone/policy/assignment/audit and exact-confirmation checks remain in place. This addresses the previously reproduced double-consumption defect by inspection.
+
+## Parent fixture repairs
+
+Six white-box plan tests created a confirmation but never entered ConfirmedCorrection.ExecuteAsync; CreateAsync therefore failed before the intended save/verification phase. Parent wrapped their existing transaction bodies in the real confirmation execution. This includes two retained hostile tests and four new verification tests. Existing hostileReached assertions remain.
+
+The new alteration test proposed coefficient99, which fails the schema range before persisted verification; parent uses valid but unreviewed19. The duplicate insert used an integer enum despite the stored source text CHECK; parent uses the actual official/custom text. To exercise independent duplicate detection despite the protective unique index, the isolated rollback-only test explicitly drops that index inside its transaction; the savepoint rollback restores it. No production schema was changed. Missing/altered SQL and the duplicate sample now target the exact live reviewed row in the selected cycle, with single-row affected counts.
+
+The child return is preserved before parent edits in checkpoints/23-gemini-return-20261105. Existing positive publication, empty-category, mixed-cycle and restore tests remain. The mixed-cycle addition asserts rule counts and two policy fields; it must not be described as a standalone byte-for-byte assertion for every field. Exact production verification is broader than that individual assertion.
+
+## Actual gate attempts
+
+Parent twice attempted the normal command:
+
+    dotnet build dotnet/Pencil2.sln -c Release --no-restore -m:1 -warnaserror -v:q
+
+First attempt failed2 CS0246 errors in the concurrently edited26 ProfileService.cs (IUnitOfWork import). After that import appeared, the second attempt failed3 errors: ProfileService.cs286 missing the pending shared AcademicWriteIntent.ProfileTabKey addition, and ProfileCorrection.cs153/160 missing StageRuleErrorCodes namespace. Parent sent the live26 owner precise compile coordination and retained parent-only shared-hook integration. No source substitution, analyzer suppression or stale no-build test run was used.
+
+**No new tests ran.** After26 delivers its stable source and parent merges reviewed hooks, run normal Release build, then the positive HistoricalPublishCreatesSuccessorAndPreservesHistory first, followed by Infrastructure HistoricalRulePackageTests/RulePackagePublicationTests/HistoricalRuleCorrectionTests and corresponding App package/historical-rule UI filters. Require the hostile markers and actual exception phases before acceptance. Re-run adjacent current-year/individual-rule behavior as scoped by the changed package gates.
+
+Unrelated one-off patch saving failed; independent inspection showed ample disk space. Parent corrected the mistaken disk-full diagnosis, deleted no files and successfully saved/reread the test repairs through the shell. This did not generate a passing build or test result.
+
+## Later integration attempts —2026-11-06
+
+Parent merged only structural26/27/29 plan lists/final checks/savepoint restoration (no exception authorization/DI), repaired encountered leaf/fixture imports/names/actual API wiring, then attempted the normal Infrastructure positive-package command with restore disabled and warnings as errors. It still did not reach test execution: new26/27 test compile issues were repaired, then active29 tests failed on nonexistent role/DI/current-user/repository APIs and raw SQL analyzers. Live29 coordination was sent. No new package pass or fresh positive TRX is claimed; the independent-pool source repair remains runtime-unverified. No stale binary/source override/suppression was used.
+
+## Executed package tests and follow-up — 2026-11-06
+
+**Latest successful gate:87passed0failed0skipped**, normal Release Infrastructure filter HistoricalRulePackage|RulePackagePublication|HistoricalRuleCorrection, --no-restore -m:1 -warnaserror, with fresh compilation and test-results/23-packages-final-reviewed.trx. This follows the real rollback-source fixture fix and normal compile repair of returned26/27/31 test APIs/names; no stale artifacts/source overrides/suppression were used. Package/backend rule regression gate is green for this filter; App UI and whole-feature gates remain open. Prior failed attempts below are historical evidence, not the latest result.
+
+Latest complete package/rule Infrastructure run: **86passed1failed0skipped out of87**, test-results/23-packages-review-repaired.trx. The remaining TamperedPersistedCoefficientRollsBackEveryEffect reached refusal/rollback but compared the retained source against proposed7, whereas its actual seeded source coefficient was4. Parent captures the trusted original coefficient before adding the attack trigger and asserts exact rollback to that value. The follow-up normal target23-packages-final-reviewed.trx did NOT execute: new31 source initially had nonexistent cycle/date/Section.Name APIs, then its async test-database/timestamp fixture errors, plus active26/27 new underscore analyzer errors. Parent repaired31 mechanical issues; active owner retains its26/27 fixes. Do not claim87 passing tests or a new final TRX until an actual rerun finishes.
+
+The subsequent normal Release Infrastructure test build succeeded with warnings as errors. The isolated HistoricalPublishCreatesSuccessorAndPreservesHistory passed **1/1, zero failed or skipped**, recorded in test-results/23-positive-reviewed.trx. The reproduced positive-publication double-consumption failure is therefore fixed on the real guarded route, not only by source inspection.
+
+The broader HistoricalRulePackage/RulePackagePublication/HistoricalRuleCorrection filter executed **87 tests:81 passed,6 failed, zero skipped**, recorded in test-results/23-packages-reviewed.trx. Actual failures: wrong year/cycle descriptor tests threw at Prepare before their intended service call; forged-content request had a blank reason and failed argument validation first; coefficient helper selected multiple levels/deleted rows; the current-year test retained its current-year session selection before a later historical preview; replay test expected only2 revisions despite two legitimate publications after the initial revision. These are not accepted negative-path evidence.
+
+After27's repair returned, parent tried the normal solution build again. Infrastructure compiled; App stopped on three returned27 public methods exposing private context records and active29 Dispose hiding PageViewModel.Dispose. Parent made those three methods private and sent29 lifetime coordination. Later package and contract test commands again stopped BEFORE tests in active29: missing structural DocumentKey/TargetDigest arguments (parent added these optional fields only), then StudentFileCorrectionPlan nullable audit-stamp access, and in-progress StudentFileCorrectionTests doubles missing actual IAcademicWriteGuard/IStudentRepository members. No further runtime result or repaired-suite TRX is claimed. Parent is not using stale no-build artifacts to avoid these failures.
+
+Parent repaired those small fixtures: valid frozen confirmation before mismatched request bodies, nonblank forged-content reason, exact live TC/TCS/MATH/official coefficient selection, explicit historical session selection before the historical preview, and3 revisions for two successful publications. No production package behavior or refusal assertions were weakened. The next normal rerun (target TRX23-packages-review-repaired.trx) **did not reach tests**: active27 source produced nullable audit-reason, audit Id type and nonexistent GradeRecords DbSet compilation errors. Parent sent precise live27 coordination, leaving that implementation owner in control. Do not infer87 passing tests or a successful full solution build from the earlier baseline. App package gates remain unexecuted in this wave; final acceptance stays open.

@@ -18,6 +18,13 @@ public sealed class SchoolHolidayValidationTests
     private const string Year = "2025/2026";
     private const string CycleCode = "qualifiant";
 
+    private sealed class TestClock : TimeProvider
+    {
+        public static readonly TestClock Instance = new();
+        public override DateTimeOffset GetUtcNow() => new(2025, 11, 20, 12, 0, 0, TimeSpan.Zero);
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
+
     private static async Task<(Pencil2DbContextFactory Factory, string DbPath)> CreateDatabaseAsync()
     {
         byte[] key = RandomNumberGenerator.GetBytes(32);
@@ -111,7 +118,7 @@ public sealed class SchoolHolidayValidationTests
                 studentResolver,
                 unit,
                 actor,
-                TimeProvider.System,
+                TestClock.Instance,
                 provider);
 
             var day = new AbsenceDay

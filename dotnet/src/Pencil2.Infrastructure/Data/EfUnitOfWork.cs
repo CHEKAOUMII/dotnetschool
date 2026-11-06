@@ -33,6 +33,7 @@ public sealed class EfUnitOfWork : IUnitOfWork
             await context.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
         await using AmbientDbScope.UnitScope ambient = _scope.Enter(context, transaction);
         await work(ct).ConfigureAwait(false);
+        context.RequireValidCorrections();
         await transaction.CommitAsync(ct).ConfigureAwait(false);
     }
 
@@ -50,6 +51,7 @@ public sealed class EfUnitOfWork : IUnitOfWork
             await context.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
         await using AmbientDbScope.UnitScope ambient = _scope.Enter(context, transaction);
         T result = await work(ct).ConfigureAwait(false);
+        context.RequireValidCorrections();
         await transaction.CommitAsync(ct).ConfigureAwait(false);
         return result;
     }

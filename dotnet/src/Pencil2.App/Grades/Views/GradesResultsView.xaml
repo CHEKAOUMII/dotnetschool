@@ -25,12 +25,14 @@
         <ui:FormField Label="السنة الدراسية" Width="160" Margin="0,0,12,12">
           <TextBox Text="{Binding SchoolYear, UpdateSourceTrigger=PropertyChanged}"
                    FlowDirection="LeftToRight"
+                   IsReadOnly="True"
                    AutomationProperties.Name="السنة الدراسية" />
         </ui:FormField>
 
         <ui:FormField Label="السلك" Width="140" Margin="0,0,12,12">
           <TextBox Text="{Binding CycleCode, UpdateSourceTrigger=PropertyChanged}"
                    FlowDirection="LeftToRight"
+                   IsReadOnly="True"
                    AutomationProperties.Name="السلك" />
         </ui:FormField>
 
@@ -38,6 +40,17 @@
           <TextBox Text="{Binding ClassName, UpdateSourceTrigger=PropertyChanged}"
                    AutomationProperties.Name="القسم" />
         </ui:FormField>
+
+        <ui:FormField Label="تاريخ الحساب المرجعي" Width="180" Margin="0,0,12,12">
+          <TextBox Text="{Binding ReferenceDateText, UpdateSourceTrigger=LostFocus}"
+                   FlowDirection="LeftToRight"
+                   AutomationProperties.Name="تاريخ الحساب المرجعي" />
+        </ui:FormField>
+
+        <TextBlock Text="{Binding ReferenceDateLabel}"
+                   Style="{StaticResource Ui.Text.Caption}"
+                   VerticalAlignment="Center"
+                   Margin="0,0,12,12" />
       </WrapPanel>
     </ui:PageScaffold.Filters>
 
@@ -73,6 +86,8 @@
                               ElementStyle="{StaticResource Ui.Cell.Number}" />
           <DataGridTextColumn Header="المعدل العام" Binding="{Binding GeneralText}"
                               ElementStyle="{StaticResource Ui.Cell.Number}" />
+          <DataGridTextColumn Header="النجاح" Binding="{Binding PassingText, TargetNullValue='—'}"
+                              ElementStyle="{StaticResource Ui.Text.Body}" />
           <DataGridTextColumn Header="الميزة" Binding="{Binding Mention, TargetNullValue='—'}"
                               ElementStyle="{StaticResource Ui.Text.Body}" />
           <DataGridTextColumn Header="الملاحظة" Binding="{Binding Comment, TargetNullValue='—'}"

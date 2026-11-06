@@ -162,6 +162,13 @@ public static class AppHostFactory
             new EfUnitOfWork(provider.GetRequiredService<AmbientDbScope>()),
             provider.GetRequiredService<DatabaseLifecycle>()));
         services.AddPencil2Application();
+        services.AddTeacherCorrections();
+        services.AddGradeCorrections();
+        services.AddGradeTeacherCorrections();
+        services.AddStudentFileCorrections();
+        services.AddProfileCorrections();
+        services.AddTeacherRelationshipCorrections();
+        services.AddStudentMovementCorrections();
     }
 
     /// <summary>

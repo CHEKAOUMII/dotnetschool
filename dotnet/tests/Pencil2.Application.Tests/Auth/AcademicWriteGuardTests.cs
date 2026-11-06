@@ -15,6 +15,12 @@ public sealed class AcademicWriteGuardTests
     private const string ClosedYear = "2025/2026";
     private const string SecondaryCycle = "cycle_secondary";
 
+    private sealed class FixedClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2026, 11, 4, 12, 0, 0, TimeSpan.Zero);
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
+
     private sealed class FakeCalendarSnapshot : ISchoolYearCalendarSnapshot
     {
         private readonly HashSet<string> _closedYears;
@@ -33,7 +39,7 @@ public sealed class AcademicWriteGuardTests
     private static AcademicWriteGuard CreateGuard(
         ActorContext actor,
         ISchoolYearCalendarSnapshot snapshot) =>
-        new(new StubActorProvider(actor), snapshot);
+        new(new StubActorProvider(actor), snapshot, new FixedClock());
 
     [Fact]
     public void RequireAllowsWriteWhenCapabilityGrantedAndYearIsOpen()
@@ -97,7 +103,7 @@ public sealed class AcademicWriteGuardTests
     public void RequireFailsClosedWhenCalendarSnapshotIsNull()
     {
         ActorContext actor = CreateActor("principal");
-        AcademicWriteGuard guard = new(new StubActorProvider(actor), () => null);
+        AcademicWriteGuard guard = new(new StubActorProvider(actor), () => null, new FixedClock());
 
         AcademicWriteIntent intent = AcademicWriteIntent.ForGrade(ActiveYear);
 
@@ -165,7 +171,7 @@ public sealed class AcademicWriteGuardTests
     {
         ActorContext actor = CreateActor("principal");
         bool isClosed = false;
-        AcademicWriteGuard guard = new(new StubActorProvider(actor), () => new FakeCalendarSnapshot(isClosed ? [ActiveYear] : []));
+        AcademicWriteGuard guard = new(new StubActorProvider(actor), () => new FakeCalendarSnapshot(isClosed ? [ActiveYear] : []), new FixedClock());
 
         AcademicWriteIntent intent = AcademicWriteIntent.ForGrade(ActiveYear);
 

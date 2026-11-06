@@ -24,6 +24,7 @@
         <Button Content="العودة" Command="{Binding BackCommand}" IsEnabled="{Binding BackCommand, Converter={StaticResource CommandAvailable}, FallbackValue=False}" Style="{StaticResource Ui.Button.Toolbar}" AutomationProperties.Name="العودة"/>
         <Button Content="بطاقة تتبع فارغة" Command="{Binding BlankTrackingCommand}" IsEnabled="{Binding BlankTrackingCommand, Converter={StaticResource CommandAvailable}, FallbackValue=False}" Style="{StaticResource Ui.Button.Toolbar}" AutomationProperties.Name="بطاقة تتبع فارغة"/>
         <Button Content="معاينة الطباعة" Command="{Binding PrintPreviewCommand}" IsEnabled="{Binding PrintPreviewCommand, Converter={StaticResource CommandAvailable}, FallbackValue=False}" Style="{StaticResource Ui.Button.Toolbar}" AutomationProperties.Name="معاينة الطباعة"/>
+        <Button Content="سجل الإصدارات" Command="{Binding IssuanceHistoryCommand}" IsEnabled="{Binding IssuanceHistoryCommand, Converter={StaticResource CommandAvailable}, FallbackValue=False}" Style="{StaticResource Ui.Button.Toolbar}" AutomationProperties.Name="سجل الإصدارات"/>
         <Button Content="حفظ الكل" Command="{Binding SaveAllTabsCommand}" Style="{StaticResource Ui.Button.Primary}" AutomationProperties.Name="حفظ الكل"/>
       </WrapPanel>
     </ui:PageScaffold.Actions>
@@ -47,7 +48,26 @@
               <Button Content="استبدال التغييرات" Command="{Binding OverwriteTabCommand}" CommandParameter="{Binding ConflictedTabKey}" Style="{StaticResource Ui.Button.Toolbar}"/>
             </WrapPanel>
           </ui:InfoBar>
-          <ui:InfoBar Severity="Warning" Title="وضع القراءة فقط" Message="{Binding ReadOnlyReason}" Visibility="{Binding ReadOnlyReason, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" IsClosable="False" Margin="0,0,0,12"/>
+          <ui:InfoBar Severity="Warning" Title="وضع القراءة فقط" Message="{Binding ReadOnlyReason}" Visibility="{Binding ReadOnlyReason, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" IsClosable="False" Margin="0,0,0,12">
+            <StackPanel Margin="0,8,0,0" Visibility="{Binding CanCorrectHistoricalTab, Converter={StaticResource Ui.BoolToVisibility}}">
+              <WrapPanel VerticalAlignment="Center">
+                <TextBlock Text="اختر التبويب المراد تصحيحه:" VerticalAlignment="Center" Margin="0,0,8,0" Style="{StaticResource Ui.Text.BodyStrong}" />
+                <ComboBox ItemsSource="{Binding AvailableCorrectionTabs}"
+                          SelectedValuePath="Key"
+                          DisplayMemberPath="Label"
+                          SelectedValue="{Binding SelectedCorrectionTabKey, Mode=TwoWay}"
+                          MinWidth="180"
+                          Margin="0,0,8,0"
+                          AutomationProperties.Name="اختيار تبويب للتصحيح" />
+                <Button Content="تصحيح التبويب المحدد"
+                        Command="{Binding BeginHistoricalCorrectionCommand}"
+                        CommandParameter="{Binding SelectedCorrectionTabKey}"
+                        Style="{StaticResource Ui.Button.Toolbar}"
+                        AutomationProperties.Name="تصحيح تبويب تاريخي" />
+              </WrapPanel>
+            </StackPanel>
+          </ui:InfoBar>
+          <local:ProfileTabCorrectionEditorView DataContext="{Binding CorrectionEditor}" Visibility="{Binding HasCorrectionEditor, Converter={StaticResource Ui.BoolToVisibility}}" Margin="0,0,0,12" />
           <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,12">
             <Grid>
               <Grid.ColumnDefinitions>
@@ -141,10 +161,14 @@
                 <StackPanel>
                   <TextBlock Text="إحصائيات سريعة" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,8"/>
                   <ui:InfoBar Severity="Warning" Message="المعدلات غير مكتملة بسبب قواعد غير متاحة." Visibility="{Binding Profile.Averages.Incomplete, Converter={StaticResource Ui.BoolToVisibility}}" Margin="0,0,0,8"/>
+                  <ui:InfoBar Severity="Warning" Message="القيم الافتراضية القديمة — غير مثبتة رسمياً." Visibility="{Binding Profile.Averages.Metadata.Policy.IsLegacy, Converter={StaticResource Ui.BoolToVisibility}}" Margin="0,0,0,8"/>
+                  <ui:InfoBar Severity="Info" Message="{Binding Profile.ReferenceDateLabel}" Visibility="{Binding Profile.ReferenceDateLabel, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" Margin="0,0,0,8"/>
                   <UniformGrid Columns="1">
                     <ui:StatCard Label="الدورة الأولى" Value="{Binding Profile.Averages.Term1, StringFormat={}{0:F2}, TargetNullValue='—'}"/>
                     <ui:StatCard Label="الدورة الثانية" Value="{Binding Profile.Averages.Term2, StringFormat={}{0:F2}, TargetNullValue='—'}"/>
                     <ui:StatCard Label="المعدل العام" Value="{Binding Profile.Averages.General, StringFormat={}{0:F2}, TargetNullValue='—'}"/>
+                    <ui:StatCard Label="النجاح" Value="{Binding Profile.PassingText, TargetNullValue='—'}"/>
+                    <ui:StatCard Label="الميزة" Value="{Binding Profile.Mention, TargetNullValue='—'}"/>
                     <ui:StatCard Label="المواد" Value="{Binding Profile.SubjectCount}"/>
                     <ui:StatCard Label="ساعات الغياب" Value="{Binding Profile.TotalAbsenceHours, StringFormat={}{0:F1}}" Severity="{Binding Profile.TotalAbsenceHours, Converter={StaticResource AbsenceSeverity}}"/>
                   </UniformGrid>

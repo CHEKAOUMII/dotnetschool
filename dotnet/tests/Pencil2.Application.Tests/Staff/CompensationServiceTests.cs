@@ -18,10 +18,10 @@ namespace Pencil2.Application.Tests.Staff;
 
 public sealed class CompensationServiceTests
 {
-    private static readonly DateOnly Monday = new(2026, 10, 5);
-    private static readonly DateOnly Wednesday = new(2026, 10, 7);
-    private static readonly DateOnly Thursday = new(2026, 10, 8);
-    private static readonly DateOnly Today = new(2026, 10, 14);
+    private static readonly DateOnly Monday = new(2025, 10, 6);
+    private static readonly DateOnly Wednesday = new(2025, 10, 8);
+    private static readonly DateOnly Thursday = new(2025, 10, 9);
+    private static readonly DateOnly Today = new(2025, 10, 14);
     private const string Year = "2025/2026";
 
     private static readonly ActorContext Writer =
@@ -32,7 +32,7 @@ public sealed class CompensationServiceTests
     private sealed class FixedClock : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => new(Today, TimeOnly.MinValue, TimeSpan.Zero);
-
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
     }
 
     private sealed class FixedSchoolYearProvider : ISchoolYearProvider
@@ -222,16 +222,20 @@ public sealed class CompensationServiceTests
         FakeTimetableReader? reader = null,
         FakeTeacherRepository? teachers = null,
         IActorProvider? actor = null,
-        CompensationOptions? options = null) =>
-        new(
+        CompensationOptions? options = null)
+    {
+        var actorProvider = actor ?? new StubActorProvider(Writer);
+        var clock = new FixedClock();
+        return new(
             compensation ?? new FakeCompensationRepository(),
             attendance ?? new FakeAttendanceRepository(),
             reader ?? new FakeTimetableReader(),
             teachers ?? new FakeTeacherRepository(),
-            actor ?? new StubActorProvider(Writer),
+            actorProvider,
             new FixedSchoolYearProvider(),
             options,
-            new FixedClock());
+            clock);
+    }
 
     private static void SeedAbsence(FakeAttendanceRepository attendance, DateOnly date,
         int? teacherId = 5, string teacherName = "الحسني", AbsencePeriod period = AbsencePeriod.Morning,

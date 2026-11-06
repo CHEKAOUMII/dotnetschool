@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pencil2.Application.Auth;
 using Pencil2.Application.StageRules;
+using Pencil2.Application.StageRules.Packages;
+using Pencil2.App.StageRules;
 using Pencil2.Domain.Common;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Infrastructure.Data.StageRules;
@@ -17,11 +19,35 @@ public static class ReferenceDataComposition
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddSingleton<IRuleEditAuthorizer, SessionRuleEditAuthorizer>();
-        services.AddSingleton<IReferenceDataService>(sp => new EfReferenceDataService(
+        services.AddSingleton<EfReferenceDataService>(sp => new EfReferenceDataService(
             sp.GetRequiredService<IDbContextFactory<Pencil2DbContext>>(),
             sp.GetRequiredService<IActorProvider>(),
             sp.GetRequiredService<ICurrentUser>(),
-            sp.GetRequiredService<AmbientDbScope>()));
+            sp.GetRequiredService<AmbientDbScope>(),
+            sp.GetRequiredService<IAcademicWriteGuard>()));
+        services.AddSingleton<IReferenceDataService>(sp => sp.GetRequiredService<EfReferenceDataService>());
+        services.AddSingleton<IRuleCorrectionService>(sp => sp.GetRequiredService<EfReferenceDataService>());
+        services.AddSingleton<IRulePackageService>(sp => new EfRulePackageService(
+            sp.GetRequiredService<IDbContextFactory<Pencil2DbContext>>(),
+            sp.GetRequiredService<ICorrectionSession>(),
+            sp.GetRequiredService<IAcademicWriteGuard>(),
+            sp.GetService<TimeProvider>() ?? TimeProvider.System));
+        services.AddTransient(sp => new HistoricalRuleEditor(
+            sp.GetRequiredService<CorrectionExecution>(),
+            sp.GetRequiredService<IStageRuleSetStore>(),
+            sp.GetRequiredService<IRuleCorrectionService>(),
+            sp.GetRequiredService<IMessageService>(),
+            sp.GetService<TimeProvider>() ?? TimeProvider.System));
+        services.AddSingleton<IRulePackageFiles, RulePackageFiles>();
+        services.AddTransient(sp => new RulePackagePanelViewModel(
+            sp.GetRequiredService<IRulePackageService>(),
+            sp.GetRequiredService<IRulePackageFiles>(),
+            sp.GetRequiredService<IMessageService>(),
+            sp.GetRequiredService<CorrectionExecution>(),
+            sp.GetRequiredService<AppSession>(),
+            sp.GetRequiredService<IRuleEditAuthorizer>(),
+            sp.GetRequiredService<Pencil2.App.Common.Mvvm.ICommandErrorSink>(),
+            sp.GetService<TimeProvider>() ?? TimeProvider.System));
         return services;
     }
 }

@@ -2,6 +2,7 @@ using System.IO;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Pencil2.Application.Auth;
+using Pencil2.Application.Calendar;
 using Pencil2.Application.Data;
 using Pencil2.Application.ImportCenter;
 using Pencil2.Application.ImportCenter.Fet;
@@ -31,7 +32,7 @@ public sealed class FetTeacherMappingServiceTests
         FakeUnitOfWork unit = new();
         FetTeacherMappingService service = CreateService(teachers, timetable, audit, unit);
 
-        await service.SaveAsync([("tafwij:FET-LAILA", 12)]);
+        await service.SaveAsync([("tafwij:FET-LAILA", 12)], Review(timetable));
 
         TeacherAlias alias = Assert.Single(teachers.Aliases);
         Assert.Equal(12, alias.TeacherId);
@@ -85,7 +86,7 @@ public sealed class FetTeacherMappingServiceTests
         FetTeacherMappingService service = CreateService(teachers, timetable, audit, unit);
 
         FetTeacherMappingConflictException error = await Assert.ThrowsAsync<FetTeacherMappingConflictException>(
-            () => service.SaveAsync([("tafwij:FET-LAILA", 12)]));
+            () => service.SaveAsync([("tafwij:FET-LAILA", 12)], Review(timetable)));
 
         Assert.Equal("FET-LAILA", error.SourceName);
         Assert.Equal("أستاذ آخر", error.ExistingTeacherName);
@@ -169,7 +170,7 @@ public sealed class FetTeacherMappingServiceTests
         FetTeacherMappingService service = CreateService(teachers, timetable, audit, unit);
 
         await Assert.ThrowsAsync<InvalidDataException>(
-            () => service.SaveAsync([("tafwij:FET-LAILA", 12)]));
+            () => service.SaveAsync([("tafwij:FET-LAILA", 12)], Review(timetable)));
 
         Assert.Empty(teachers.Aliases);
         Assert.Equal(0, audit.MappingEvents);
@@ -188,7 +189,7 @@ public sealed class FetTeacherMappingServiceTests
         FetTeacherMappingService service = CreateService(teachers, timetable, audit, new FakeUnitOfWork());
 
         await Assert.ThrowsAsync<InvalidDataException>(
-            () => service.SaveAsync([("tafwij:!!!", 12)]));
+            () => service.SaveAsync([("tafwij:!!!", 12)], Review(timetable)));
 
         Assert.Empty(teachers.Aliases);
         Assert.Equal(0, audit.MappingEvents);
@@ -391,7 +392,31 @@ public sealed class FetTeacherMappingServiceTests
             teachers, timetable, new FakeAuditSink(), new FakeUnitOfWork());
 
         await Assert.ThrowsAsync<ArgumentException>(
-            () => service.SaveAsync([("tafwij:FET-LAILA", 12), ("tafwij:FET-OTHER", 12)]));
+            () => service.SaveAsync([("tafwij:FET-LAILA", 12), ("tafwij:FET-OTHER", 12)], Review(timetable)));
+    }
+
+    private static FetTeacherReview Review(FakeTimetableStore timetable) =>
+        new("2025/2026", CycleCodes.Collegial, 4, timetable.Revision, timetable.GenerationId, null);
+
+    [Fact]
+    public async Task SaveAsyncRejectsTimetableChangedAfterTeacherReview()
+    {
+        FakeTeacherImportStore teachers = new()
+        {
+            Teachers = [new Teacher { Id = 12, SchoolYear = "2025/2026", FullName = "Teacher" }]
+        };
+        FakeTimetableStore timetable = new() { Json = UnresolvedTimetable("FET-LAILA") };
+        FakeAuditSink audit = new();
+        FetTeacherMappingService service = CreateService(teachers, timetable, audit, new FakeUnitOfWork());
+        FetTeacherReview review = Assert.IsType<FetTeacherReview>((await service.GetReviewAsync()).Review);
+        timetable.Revision++;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => service.SaveAsync([("tafwij:FET-LAILA", 12)], review));
+
+        Assert.Empty(teachers.Aliases);
+        Assert.Equal(0, audit.MappingEvents);
+        Assert.Equal("unmatched", ReadMatchStatus(timetable.Json));
     }
 
     private static FetTeacherMappingService CreateService(
@@ -399,14 +424,23 @@ public sealed class FetTeacherMappingServiceTests
         FakeTimetableStore timetable,
         FakeAuditSink audit,
         FakeUnitOfWork unit,
-        FakeActorProvider? actor = null) =>
-        new(
+        FakeActorProvider? actor = null)
+    {
+        actor ??= new FakeActorProvider();
+        return new FetTeacherMappingService(
             teachers,
             timetable,
             new FakeSchoolYearProvider(),
-            actor ?? new FakeActorProvider(),
+            actor,
             unit,
-            audit);
+            audit,
+            guard: new AcademicWriteGuard(actor, PermissiveSchoolYearCalendarSnapshot.Instance, new TestClock()));
+    }
+
+    private sealed class TestClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2025, 11, 5, 0, 0, 0, TimeSpan.Zero);
+    }
 
     private static string UnresolvedTimetable(
         string sourceName,
@@ -525,23 +559,52 @@ public sealed class FetTeacherMappingServiceTests
     {
         public string Json { get; set; } = string.Empty;
         public int GetCalls { get; private set; }
+        public int Revision { get; set; } = 1;
+        public string GenerationId { get; set; } = Guid.NewGuid().ToString();
 
         public Task<TimetableDataRow?> GetAsync(
             string schoolYear, string cycleCode, CancellationToken ct = default)
         {
             GetCalls++;
-            return Task.FromResult<TimetableDataRow?>(new TimetableDataRow { SchoolYear = schoolYear, DataJson = Json });
+            return Task.FromResult<TimetableDataRow?>(new TimetableDataRow
+            {
+                SchoolYear = schoolYear,
+                CycleCode = cycleCode,
+                DataJson = Json,
+                Revision = Revision,
+                GenerationId = GenerationId,
+            });
+        }
+
+        public Task<IReadOnlyList<TimetableDataRow>> ListByYearAsync(string schoolYear, CancellationToken ct = default)
+        {
+            IReadOnlyList<TimetableDataRow> list = [new TimetableDataRow { SchoolYear = schoolYear, CycleCode = CycleCodes.Collegial, DataJson = Json, Revision = Revision, GenerationId = GenerationId }];
+            return Task.FromResult(list);
         }
 
         public Task UpsertAsync(
-            string schoolYear, string cycleCode, string json, CancellationToken ct = default)
+            string schoolYear,
+            string cycleCode,
+            string json,
+            int? expectedRevision = null,
+            string? expectedGenerationId = null,
+            string? policyJson = null,
+            CancellationToken ct = default)
         {
+            Revision++;
             Json = json;
             return Task.CompletedTask;
         }
 
-        public Task DeleteAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
-            Task.CompletedTask;
+        public Task UpsertAsync(string schoolYear, string cycleCode, string json, CancellationToken ct = default) =>
+            UpsertAsync(schoolYear, cycleCode, json, null, null, null, ct);
+
+        public Task DeleteAsync(string schoolYear, string cycleCode, CancellationToken ct = default)
+        {
+            Json = string.Empty;
+            GenerationId = Guid.NewGuid().ToString();
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class FakeSchoolYearProvider : ISchoolYearProvider

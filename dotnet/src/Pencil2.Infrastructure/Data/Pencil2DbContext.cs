@@ -7,9 +7,11 @@
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Pencil2.Application.Auth;
 using Pencil2.Application.Calendar;
 using Pencil2.Domain.Common;
 using Pencil2.Infrastructure.Audit;
+using Pencil2.Infrastructure.Data.StageRules;
 
 namespace Pencil2.Infrastructure.Data;
 
@@ -17,6 +19,15 @@ public partial class Pencil2DbContext : DbContext
 {
     private readonly TimeProvider _clock;
     private readonly Func<ISchoolYearCalendarSnapshot?>? _snapshotAccessor;
+    internal HashSet<AuditableEntity> RuleCloneRows { get; } = new();
+    internal HashSet<ConfirmedCorrection> ConfirmedWrites { get; } = new();
+    internal List<FetMappingCorrectionPlan> FetMappingCorrectionPlans { get; } = new();
+    internal List<ProfileCorrectionPlan> ProfileCorrectionPlans { get; } = new();
+    internal List<AffiliationCorrectionPlan> AffiliationCorrectionPlans { get; } = new();
+    internal List<AssignmentCorrectionPlan> AssignmentCorrectionPlans { get; } = new();
+    internal List<StudentFileCorrectionPlan> StudentFileCorrectionPlans { get; } = new();
+    internal List<GradeTeacherCorrectionPlan> GradeTeacherCorrectionPlans { get; } = new();
+    internal List<StudentMovementCorrectionPlan> StudentMovementCorrectionPlans { get; } = new();
 
     public Pencil2DbContext(
         DbContextOptions<Pencil2DbContext> options,
@@ -47,6 +58,7 @@ public partial class Pencil2DbContext : DbContext
     {
         base.OnModelCreating(modelBuilder);
         modelBuilder.ApplyConfiguration(new AuditEntityConfiguration());
+        modelBuilder.ApplyConfiguration(new RuleCyclePolicyConfiguration());
         ConfigureModuleEntities(modelBuilder);
         modelBuilder.ApplySoftDeleteFilters();
         modelBuilder.ApplyRestrictDeleteBehavior();
@@ -55,18 +67,86 @@ public partial class Pencil2DbContext : DbContext
     /// <summary>Module packages implement this in their own partial to register entities.</summary>
     static partial void ConfigureModuleEntities(ModelBuilder modelBuilder);
 
-    public override int SaveChanges()
+    public override int SaveChanges() => SaveChanges(acceptAllChangesOnSuccess: true);
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
-        ClosedYearBackstop.ThrowIfBlocked(this, _snapshotAccessor);
+        ClosedYearBackstop.ThrowIfBlocked(this, _snapshotAccessor, _clock);
+        RulePolicyWriteGuard.ThrowIfBlocked(this, _snapshotAccessor, _clock);
+        PublishedRuleRowGuard.ThrowIfBlocked(this);
+        Issuance.CalculationIssuanceGuard.ThrowIfBlocked(this);
         StampTimestamps();
-        return base.SaveChanges();
+        int written = base.SaveChanges(acceptAllChangesOnSuccess);
+        CaptureConfirmedWrite();
+        return written;
     }
 
-    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) =>
+        SaveChangesAsync(acceptAllChangesOnSuccess: true, cancellationToken);
+
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
-        ClosedYearBackstop.ThrowIfBlocked(this, _snapshotAccessor);
+        ClosedYearBackstop.ThrowIfBlocked(this, _snapshotAccessor, _clock);
+        RulePolicyWriteGuard.ThrowIfBlocked(this, _snapshotAccessor, _clock);
+        PublishedRuleRowGuard.ThrowIfBlocked(this);
+        Issuance.CalculationIssuanceGuard.ThrowIfBlocked(this);
         StampTimestamps();
-        return base.SaveChangesAsync(cancellationToken);
+        int written = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken).ConfigureAwait(false);
+        CaptureConfirmedWrite();
+        return written;
+    }
+
+    private void CaptureConfirmedWrite()
+    {
+        if (ConfirmedCorrection.Current is { } confirmation)
+        {
+            ConfirmedWrites.Add(confirmation);
+        }
+    }
+
+    internal void RequireValidCorrections()
+    {
+        foreach (FetMappingCorrectionPlan plan in FetMappingCorrectionPlans)
+        {
+            plan.RequireFinalCommit();
+        }
+
+        foreach (ProfileCorrectionPlan plan in ProfileCorrectionPlans)
+        {
+            plan.RequireFinalCommit();
+        }
+
+        foreach (AffiliationCorrectionPlan plan in AffiliationCorrectionPlans)
+        {
+            plan.RequireFinalCommit();
+        }
+
+        foreach (AssignmentCorrectionPlan plan in AssignmentCorrectionPlans)
+        {
+            plan.RequireFinalCommit();
+        }
+
+        foreach (StudentFileCorrectionPlan plan in StudentFileCorrectionPlans)
+        {
+            plan.RequireFinalCommit();
+        }
+
+        foreach (GradeTeacherCorrectionPlan plan in GradeTeacherCorrectionPlans)
+        {
+            plan.RequireFinalCommit();
+        }
+
+        foreach (StudentMovementCorrectionPlan plan in StudentMovementCorrectionPlans)
+        {
+            plan.RequireFinalCommit();
+        }
+
+        foreach (ConfirmedCorrection confirmation in ConfirmedWrites)
+        {
+            confirmation.RequireValid();
+        }
+
+        ConfirmedCorrection.Current?.RequireValid();
     }
 
     /// <summary>
@@ -87,11 +167,19 @@ public partial class Pencil2DbContext : DbContext
         DateTime now = UtcNow;
         foreach (EntityEntry<AuditableEntity> entry in ChangeTracker.Entries<AuditableEntity>())
         {
+            if (StudentFileCorrectionPlan.Current?.SuppressContextTimestampStamp(this, entry) == true)
+            {
+                continue;
+            }
+
             switch (entry.State)
             {
                 case EntityState.Added:
-                    entry.Entity.CreatedAt = now;
-                    entry.Entity.UpdatedAt = now;
+                    if (!RuleCloneRows.Contains(entry.Entity))
+                    {
+                        entry.Entity.CreatedAt = now;
+                        entry.Entity.UpdatedAt = now;
+                    }
                     break;
                 case EntityState.Modified:
                     entry.Entity.UpdatedAt = now;

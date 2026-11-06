@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -6,6 +7,7 @@ using System.Text.Json;
 using Pencil2.Application.Data;
 using Pencil2.Application.ImportCenter;
 using Pencil2.Application.Teachers;
+using Pencil2.Application.Timetable;
 using Pencil2.Domain.Grading;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Teachers;
@@ -39,15 +41,21 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
     private readonly ITimetableDataStore _timetableStore;
     private readonly ITeacherImportStore _teacherStore;
     private readonly ISubjectAliasStore? _subjectAliasStore;
+    private readonly ITimetableWorkspaceSession? _workspaceSession;
     private readonly IUnitOfWork _unitOfWork;
     private readonly TimeProvider _clock;
+    private readonly ISectionStore? _sectionStore;
+    private readonly IFetSectionMappingStore? _sectionMappingStore;
 
     public FetTimetableCommitter(
         ITimetableDataStore timetableStore,
         ITeacherImportStore teacherStore,
         IUnitOfWork unitOfWork,
         ISubjectAliasStore? subjectAliasStore = null,
-        TimeProvider? clock = null)
+        ITimetableWorkspaceSession? workspaceSession = null,
+        TimeProvider? clock = null,
+        ISectionStore? sectionStore = null,
+        IFetSectionMappingStore? sectionMappingStore = null)
     {
         ArgumentNullException.ThrowIfNull(timetableStore);
         ArgumentNullException.ThrowIfNull(teacherStore);
@@ -56,7 +64,21 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
         _teacherStore = teacherStore;
         _unitOfWork = unitOfWork;
         _subjectAliasStore = subjectAliasStore;
+        _workspaceSession = workspaceSession;
         _clock = clock ?? TimeProvider.System;
+        _sectionStore = sectionStore;
+        _sectionMappingStore = sectionMappingStore;
+    }
+
+
+    public FetTimetableCommitter(
+        ITimetableDataStore timetableStore,
+        ITeacherImportStore teacherStore,
+        IUnitOfWork unitOfWork,
+        ISubjectAliasStore? subjectAliasStore,
+        TimeProvider? clock)
+        : this(timetableStore, teacherStore, unitOfWork, subjectAliasStore, workspaceSession: null, clock)
+    {
     }
 
     public FetTimetableCommitter(
@@ -64,7 +86,7 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
         ITeacherImportStore teacherStore,
         IUnitOfWork unitOfWork,
         TimeProvider? clock)
-        : this(timetableStore, teacherStore, unitOfWork, subjectAliasStore: null, clock)
+        : this(timetableStore, teacherStore, unitOfWork, subjectAliasStore: null, workspaceSession: null, clock: clock)
     {
     }
 
@@ -113,24 +135,38 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
         // Replacing an existing cycle document needs the explicit confirmation the
         // validator warns about. The pipeline enforces it too; keep the committer
         // safe when called directly.
-        if (!parameters.Context.ChangesConfirmed
-            && await _timetableStore
-                .GetAsync(parameters.Context.SchoolYear, parameters.Context.CycleCode, ct)
-                .ConfigureAwait(false) is not null)
+        TimetableDataRow? existing = await _timetableStore
+            .GetAsync(parameters.Context.SchoolYear, parameters.Context.CycleCode, ct)
+            .ConfigureAwait(false);
+
+        if (!parameters.Context.ChangesConfirmed && existing is not null)
         {
             throw new ImportCommitException(FetTimetableErrorCodes.ReplacesExisting);
         }
 
-        string json = await CreateDocumentJsonAsync(sessionRows, parameters, ct).ConfigureAwait(false);
+        string json = await CreateDocumentJsonAsync(sessionRows, parameters, existing, ct).ConfigureAwait(false);
         await _timetableStore
-            .UpsertAsync(parameters.Context.SchoolYear, parameters.Context.CycleCode, json, ct)
+            .UpsertAsync(
+                parameters.Context.SchoolYear,
+                parameters.Context.CycleCode,
+                json,
+                expectedRevision: existing?.Revision,
+                expectedGenerationId: existing?.GenerationId,
+                policyJson: existing?.PolicyJson,
+                ct: ct)
             .ConfigureAwait(false);
+
+        _workspaceSession?.NotifyExternalModification(
+            parameters.Context.SchoolYear,
+            parameters.Context.CycleCode);
+
         return CreateSavedResult(sessionRows.Count, validRows.Count, parameters);
     }
 
     private async Task<string> CreateDocumentJsonAsync(
         IReadOnlyList<ImportRow> rows,
         CommitParameters parameters,
+        TimetableDataRow? existing,
         CancellationToken ct)
     {
         (IReadOnlyList<Teacher> teachers, IReadOnlyList<TeacherAlias> aliases) =
@@ -138,9 +174,23 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
         IReadOnlyList<SubjectAlias> subjectAliases = _subjectAliasStore is not null
             ? await _subjectAliasStore.ListByCycleAsync(parameters.Context.CycleCode, ct).ConfigureAwait(false)
             : [];
+        IReadOnlyList<Section> sections = _sectionStore is not null
+            ? await _sectionStore.ListActiveByYearAndCycleAsync(parameters.Context.SchoolYear, parameters.Context.CycleCode, ct).ConfigureAwait(false)
+            : [];
+        IReadOnlyList<SectionAlias> sectionAliases = _sectionStore is not null
+            ? await _sectionStore.ListAliasesByCycleAsync(parameters.Context.CycleCode, ct).ConfigureAwait(false)
+            : [];
+        IReadOnlyList<FetSectionMapping> confirmedMappings = _sectionMappingStore is not null
+            ? await _sectionMappingStore.ListByYearAndCycleAsync(parameters.Context.SchoolYear, parameters.Context.CycleCode, ct).ConfigureAwait(false)
+            : [];
+
         Dictionary<string, FetTeacherMetadata> teacherMetadata = BuildTeacherMetadata(rows, teachers, aliases);
         Dictionary<string, FetSubjectMetadata> subjectMetadata = BuildSubjectMetadata(rows, subjectAliases);
-        return CreateDocumentJson(rows, teacherMetadata, subjectMetadata, parameters);
+        Dictionary<string, TimetableSectionMeta> sectionMetadata = BuildSectionMetadata(rows, sections, sectionAliases, confirmedMappings, existing);
+
+        string json = TimetableDocumentCodec.Encode(BuildDocument(rows, teacherMetadata, subjectMetadata, sectionMetadata, parameters, existing));
+        EnsureWithinSizeLimit(json);
+        return json;
     }
 
     private async Task<(IReadOnlyList<Teacher>, IReadOnlyList<TeacherAlias>)> LoadTeacherDirectoryAsync(
@@ -243,53 +293,262 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
             resolution.CandidateTeacherIds);
     }
 
-    private string CreateDocumentJson(
+    private TimetableDocument BuildDocument(
         IReadOnlyList<ImportRow> rows,
         IReadOnlyDictionary<string, FetTeacherMetadata> teacherMetadata,
         IReadOnlyDictionary<string, FetSubjectMetadata> subjectMetadata,
-        CommitParameters parameters)
-    {
-        FetTimetableDocument document = BuildDocument(rows, teacherMetadata, subjectMetadata, parameters);
-        string json = JsonSerializer.Serialize(document, JsonOptions);
-        EnsureWithinSizeLimit(json);
-        return json;
-    }
-
-    private FetTimetableDocument BuildDocument(
-        IReadOnlyList<ImportRow> rows,
-        IReadOnlyDictionary<string, FetTeacherMetadata> teacherMetadata,
-        IReadOnlyDictionary<string, FetSubjectMetadata> subjectMetadata,
-        CommitParameters parameters)
+        IReadOnlyDictionary<string, TimetableSectionMeta> sectionMetadata,
+        CommitParameters parameters,
+        TimetableDataRow? existing)
     {
         FetTeacherMetadata[] orderedTeacherMetadata = OrderTeacherMetadata(teacherMetadata.Values);
+        var teacherMetaList = orderedTeacherMetadata.Select(m => new TimetableTeacherMeta
+        {
+            Key = m.Key,
+            Name = m.Key,
+            DisplayName = m.DisplayName,
+            SourceName = m.SourceName,
+            SourceDisplayName = m.SourceDisplayName,
+            TeacherId = m.TeacherId,
+            TeacherName = m.TeacherName,
+            MatchStatus = m.MatchStatus,
+            CandidateTeacherIds = m.CandidateTeacherIds
+        }).ToList();
+
+        var teacherMetaByKey = teacherMetadata.ToDictionary(
+            pair => pair.Key,
+            pair => new TimetableTeacherMeta
+            {
+                Key = pair.Value.Key,
+                Name = pair.Value.Key,
+                DisplayName = pair.Value.DisplayName,
+                SourceName = pair.Value.SourceName,
+                SourceDisplayName = pair.Value.SourceDisplayName,
+                TeacherId = pair.Value.TeacherId,
+                TeacherName = pair.Value.TeacherName,
+                MatchStatus = pair.Value.MatchStatus,
+                CandidateTeacherIds = pair.Value.CandidateTeacherIds
+            },
+            StringComparer.Ordinal);
+
+        var subjectMetaBySource = subjectMetadata.ToDictionary(
+            pair => pair.Key,
+            pair => new TimetableSubjectMeta
+            {
+                SourceName = pair.Value.SourceName,
+                SubjectCode = pair.Value.SubjectCode,
+                MatchStatus = pair.Value.MatchStatus,
+                SuggestedCode = pair.Value.SuggestedCode,
+                LessonCount = pair.Value.LessonCount,
+                TeacherKeys = pair.Value.TeacherKeys
+            },
+            StringComparer.Ordinal);
+
         string[] unresolvedSubjectSources = subjectMetadata.Values
             .Where(s => s.SubjectCode is null)
             .Select(s => s.SourceName)
             .Order(StringComparer.Ordinal)
             .ToArray();
 
-        return new FetTimetableDocument(
-            3,
-            orderedTeacherMetadata,
-            new SortedDictionary<string, FetTeacherMetadata>(
-                teacherMetadata.ToDictionary(
-                    pair => pair.Key,
-                    pair => pair.Value,
-                    StringComparer.Ordinal),
-                StringComparer.Ordinal),
-            DistinctRowValues(rows, "subject"),
-            DistinctClasses(rows),
-            BuildTimetables(rows, teacherMetadata, subjectMetadata),
-            UnresolvedTeacherKeys(orderedTeacherMetadata),
-            CreateSource(parameters),
-            new SortedDictionary<string, FetSubjectMetadata>(
-                subjectMetadata.ToDictionary(
-                    pair => pair.Key,
-                    pair => pair.Value,
-                    StringComparer.Ordinal),
-                StringComparer.Ordinal),
-            unresolvedSubjectSources);
+        string[] unresolvedTeacherKeys = UnresolvedTeacherKeys(orderedTeacherMetadata);
+
+        var activities = BuildActivities(rows, teacherMetadata, subjectMetadata, sectionMetadata);
+
+        Dictionary<string, JsonElement>? extensionData = null;
+        if (existing is not null && !string.IsNullOrWhiteSpace(existing.DataJson))
+        {
+            if (TimetableDocumentCodec.TryDecode(existing.DataJson, out var existingDoc, out _)
+                && existingDoc?.ExtensionData is not null)
+            {
+                extensionData = new Dictionary<string, JsonElement>(existingDoc.ExtensionData, StringComparer.Ordinal);
+            }
+        }
+
+        string[] unresolvedSectionSources = sectionMetadata.Values
+            .Where(s => string.IsNullOrWhiteSpace(s.SectionCode))
+            .Select(s => s.SourceName)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        var document = new TimetableDocument
+        {
+            Version = TimetableDocument.CurrentVersion,
+            Teachers = teacherMetaList,
+            TeacherMetaByKey = teacherMetaByKey,
+            SubjectMetaBySource = subjectMetaBySource,
+            SectionMetaBySource = sectionMetadata,
+            UnresolvedTeacherKeys = unresolvedTeacherKeys,
+            UnresolvedSubjectSources = unresolvedSubjectSources,
+            UnresolvedSectionSources = unresolvedSectionSources,
+            Subjects = DistinctRowValues(rows, "subject"),
+            Classes = DistinctClasses(rows),
+            Source = CreateSourceMetadata(parameters),
+            Activities = activities,
+            ExtensionData = extensionData,
+        };
+
+        document.Timetables = TimetableDocumentCodec.BuildTimetablesProjection(document);
+        return document;
     }
+
+    private TimetableSourceMetadata CreateSourceMetadata(CommitParameters parameters)
+    {
+        FetTimetableSource source = CreateSource(parameters);
+        return new TimetableSourceMetadata
+        {
+            Format = source.Format, SourceKind = source.SourceKind, FetVersion = source.FetVersion,
+            FileName = source.FileName, Sha256 = source.Sha256, CompanionFileName = source.CompanionFileName,
+            CompanionSha256 = source.CompanionSha256, SchoolCode = source.SchoolCode,
+            CycleCode = source.CycleCode, ImportedAt = source.ImportedAt, ImportedBy = source.ImportedBy
+        };
+    }
+
+    private static Dictionary<string, TimetableSectionMeta> BuildSectionMetadata(
+        IReadOnlyList<ImportRow> rows,
+        IReadOnlyList<Section> sections,
+        IReadOnlyList<SectionAlias> aliases,
+        IReadOnlyList<FetSectionMapping> confirmedMappings,
+        TimetableDataRow? existing)
+    {
+        var result = new Dictionary<string, TimetableSectionMeta>(StringComparer.Ordinal);
+        var confirmedDict = confirmedMappings.ToDictionary(m => m.SourceName, m => m.SectionCode, StringComparer.Ordinal);
+        var activeCodes = new HashSet<string>(
+            sections.Where(s => s.IsActive && !string.IsNullOrWhiteSpace(s.SectionCode))
+                .Select(s => s.SectionCode),
+            StringComparer.OrdinalIgnoreCase);
+
+        Dictionary<string, TimetableSectionMeta>? existingSectionMeta = null;
+        if (existing is not null && !string.IsNullOrWhiteSpace(existing.DataJson)
+            && TimetableDocumentCodec.TryDecode(existing.DataJson, out var existingDoc, out _)
+            && existingDoc?.SectionMetaBySource is not null)
+        {
+            existingSectionMeta = new Dictionary<string, TimetableSectionMeta>(existingDoc.SectionMetaBySource, StringComparer.Ordinal);
+        }
+
+        var sourceClassNames = new HashSet<string>(StringComparer.Ordinal);
+        foreach (ImportRow row in rows)
+        {
+            string students = FetTimetableRowRules.ReadText(row, "students_all");
+            if (students.Length == 0)
+            {
+                students = FetTimetableRowRules.ReadText(row, "students");
+            }
+            foreach (var g in StudentGroupReference.ParseAll(students))
+            {
+                string baseName = ExtractBaseClassName(g);
+                if (baseName.Length > 0)
+                {
+                    sourceClassNames.Add(baseName);
+                }
+            }
+        }
+
+        foreach (string sourceName in sourceClassNames)
+        {
+            if (existingSectionMeta is not null && existingSectionMeta.TryGetValue(sourceName, out var prevMeta)
+                && prevMeta.MatchStatus == "manual" && !string.IsNullOrWhiteSpace(prevMeta.SectionCode)
+                && activeCodes.Contains(prevMeta.SectionCode))
+            {
+                result[sourceName] = prevMeta;
+                continue;
+            }
+
+            if (confirmedDict.TryGetValue(sourceName, out string? confirmedCode)
+                && activeCodes.Contains(confirmedCode))
+            {
+                result[sourceName] = new TimetableSectionMeta
+                {
+                    SourceName = sourceName,
+                    SectionCode = confirmedCode,
+                    MatchStatus = "confirmed",
+                    SuggestedCode = null,
+                    CandidateSectionCodes = [confirmedCode],
+                };
+                continue;
+            }
+
+            FetSectionResolution resolution = FetSectionResolver.Resolve(sourceName, sections, aliases, confirmedMappings);
+            result[sourceName] = new TimetableSectionMeta
+            {
+                SourceName = sourceName,
+                SectionCode = resolution.SectionCode,
+                MatchStatus = resolution.MatchStatus,
+                SuggestedCode = resolution.SuggestedCode,
+                CandidateSectionCodes = resolution.CandidateSectionCodes,
+            };
+        }
+
+        return result;
+    }
+
+    private static string ExtractBaseClassName(StudentGroupReference group) =>
+        FetSectionNames.ExtractBaseClassName(group.OriginalLabel ?? group.ClassName);
+
+    private static List<TimetableActivity> BuildActivities(
+        IReadOnlyList<ImportRow> rows,
+        IReadOnlyDictionary<string, FetTeacherMetadata> teachers,
+        IReadOnlyDictionary<string, FetSubjectMetadata> subjects,
+        IReadOnlyDictionary<string, TimetableSectionMeta> sectionMetadata)
+    {
+        var activities = new List<TimetableActivity>();
+        foreach (ImportRow row in rows.OrderBy(r => FetTimetableRowRules.ReadText(r, "slot_key"), StringComparer.Ordinal))
+        {
+            string teacherKey = $"tafwij:{FetTimetableRowRules.ReadText(row, "teacher_raw")}";
+            string subject = FetTimetableRowRules.ReadText(row, "subject");
+            if (subject.Length == 0) { subject = FetTimetableRowRules.ReadText(row, "subject_raw"); }
+            subjects.TryGetValue(subject, out FetSubjectMetadata? metadata);
+            string students = FetTimetableRowRules.ReadText(row, "students_all");
+            if (students.Length == 0) { students = FetTimetableRowRules.ReadText(row, "students"); }
+            string period = FetTimetableRowRules.ReadText(row, "period");
+            var span = new TimetableSpan(FetTimetableRowRules.ReadText(row, "day_ar"),
+                period.Equals("morning", StringComparison.OrdinalIgnoreCase) ? DayPeriod.Morning : DayPeriod.Afternoon,
+                FetTimetableRowRules.ReadText(row, "slot_key"), 1);
+            string sourceId = FetTimetableRowRules.ReadText(row, "activity_id");
+            string tag = FetTimetableRowRules.ReadText(row, "tag");
+            teachers.TryGetValue(teacherKey, out FetTeacherMetadata? teacherMetadata);
+            TeacherIdentity? teacher = teacherMetadata is null ? null : new TeacherIdentity(
+                teacherKey, teacherMetadata.TeacherId, teacherMetadata.DisplayName, teacherMetadata.TeacherName,
+                teacherMetadata.SourceName, teacherMetadata.SourceDisplayName, teacherMetadata.MatchStatus,
+                teacherMetadata.CandidateTeacherIds);
+            TimetableActivity? previous = activities.LastOrDefault(a =>
+                sourceId.Length > 0 && a.SourceMetadata.SourceActivityId == sourceId
+                && a.TeacherKey == teacherKey && a.Subject.SubjectName == subject
+                && a.StudentsLabel == students && a.Room == RoomIdentity.Create(FetTimetableRowRules.ReadText(row, "room"))
+                && a.SourceMetadata.SourceTag == (tag.Length == 0 ? null : tag)
+                && a.Span.Day == span.Day && a.Span.Period == span.Period
+                && SlotNumber(a.Span.StartSlot) + a.Span.Duration == SlotNumber(span.StartSlot));
+            if (previous is not null)
+            {
+                int index = activities.IndexOf(previous);
+                activities[index] = previous.WithSpan(new TimetableSpan(span.Day, span.Period, previous.Span.StartSlot, previous.Span.Duration + 1));
+                continue;
+            }
+            var parsedGroups = StudentGroupReference.ParseAll(students);
+            var resolvedGroups = new List<StudentGroupReference>(parsedGroups.Count);
+            foreach (var g in parsedGroups)
+            {
+                string baseName = ExtractBaseClassName(g);
+                if (sectionMetadata.TryGetValue(baseName, out var sMeta) && !string.IsNullOrWhiteSpace(sMeta.SectionCode))
+                {
+                    resolvedGroups.Add(new StudentGroupReference(sMeta.SectionCode, g.Subgroup, g.OriginalLabel));
+                }
+                else
+                {
+                    resolvedGroups.Add(g);
+                }
+            }
+
+            string identity = string.Join("\u001f", teacherKey, subject, students, span.Day, span.Period, span.StartSlot, sourceId, tag, FetTimetableRowRules.ReadText(row, "room"), activities.Count);
+            string id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity))).ToLowerInvariant();
+            activities.Add(new TimetableActivity(id, teacherKey,
+                new SubjectIdentity(metadata?.SubjectCode, subject, subject, metadata?.MatchStatus ?? "unmatched", metadata?.SuggestedCode),
+                students, RoomIdentity.Create(FetTimetableRowRules.ReadText(row, "room")), span,
+                teacher: teacher, studentGroups: resolvedGroups, sourceMetadata: ActivitySourceMetadata.FromFet(sourceId, tag)));
+        }
+        return activities;
+    }
+    private static int SlotNumber(string slot) =>
+        int.TryParse(slot.AsSpan(1), out int number) ? number : 0;
 
     private static FetTeacherMetadata[] OrderTeacherMetadata(IEnumerable<FetTeacherMetadata> teachers) =>
         teachers

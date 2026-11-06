@@ -137,13 +137,17 @@ public sealed class GradesCommitter : IKindImportCommitter
 
         if (records.Count == 0)
         {
+            bool isNoOp = review.Rejects.Count == 0 && (diff.Unchanged > 0 || diff.Kept > 0);
             return new ImportCommitResult(
                 Kind,
                 review.FileName,
                 CommittedRows: 0,
                 SkippedRows: review.Rejects.Count,
                 Rejects: review.Rejects,
-                SaveState: ImportSaveState.NoneSaved);
+                SaveState: ImportSaveState.NoneSaved)
+            {
+                IsNoOp = isNoOp,
+            };
         }
 
         List<string> subjectLabels = [.. records

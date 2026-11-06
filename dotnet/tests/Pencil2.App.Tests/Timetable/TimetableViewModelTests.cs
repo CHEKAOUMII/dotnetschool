@@ -36,7 +36,7 @@ public sealed class TimetableViewModelTests
             SelectedKey = "1AC-1",
         };
 
-        await ((IAsyncRelayCommand)vm.LoadCommand).ExecuteAsync(null);
+        await Assert.IsAssignableFrom<IAsyncRelayCommand>(vm.LoadCommand).ExecuteAsync(null);
 
         Assert.NotEmpty(vm.Blocks);
         Assert.Equal("Timetable_Loaded", vm.StatusKey);
@@ -49,7 +49,7 @@ public sealed class TimetableViewModelTests
     {
         TimetableViewModel vm = new(new FakeTimetableQuery(), new RecordingErrorSink());
 
-        await ((IAsyncRelayCommand)vm.LoadCommand).ExecuteAsync(null);
+        await Assert.IsAssignableFrom<IAsyncRelayCommand>(vm.LoadCommand).ExecuteAsync(null);
 
         Assert.Empty(vm.Blocks);
         Assert.Equal("Timetable_EmptyState", vm.StatusKey);
@@ -63,7 +63,7 @@ public sealed class TimetableViewModelTests
         RecordingErrorSink sink = new();
         TimetableViewModel vm = new(query, sink);
 
-        await ((IAsyncRelayCommand)vm.LoadCommand).ExecuteAsync(null);
+        await Assert.IsAssignableFrom<IAsyncRelayCommand>(vm.LoadCommand).ExecuteAsync(null);
 
         Assert.Single(sink.Reported);
         Assert.IsType<InvalidOperationException>(sink.Reported[0]);

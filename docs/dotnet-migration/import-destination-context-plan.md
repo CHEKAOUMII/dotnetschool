@@ -1,6 +1,9 @@
 # Import Center — Fix "Destination school year or cycle is not specified"
 
-Status: proposal.
+> [!WARNING]
+> **Superseded:** This document is superseded by the academic-context Single Source of Truth specification at [.scratch/ssot-academic-context/spec.md](../../.scratch/ssot-academic-context/spec.md). Manual inline switch-and-resume has been replaced by header top-bar destination selection, and date-derived local school year rules govern active session context.
+
+Status: superseded.
 Error shown in Import Center (`DESTINATION_CONTEXT_UNAVAILABLE`):
 
 > تعذر التحقق من وجهة الحفظ الحالية (السنة الدراسية أو السلك التعليمي).

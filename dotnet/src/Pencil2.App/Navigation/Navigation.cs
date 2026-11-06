@@ -2,6 +2,8 @@
 // top-bar stage switcher contract from js/sidebar.js (buildCycleSwitcherOptions).
 using System.Collections.Concurrent;
 using Pencil2.Application.Auth;
+using Pencil2.Application.Timetable;
+using Pencil2.App.Timetable;
 
 namespace Pencil2.App.Navigation;
 
@@ -215,15 +217,19 @@ public interface INavigationService
 
     event EventHandler<string>? Navigated;
     void RegisterFactory(string pageId, Func<object> viewModelFactory);
+    void RegisterAlias(string aliasPageId, string targetPageId, object? parameter = null) { }
 
     /// <summary>
     /// Asks the current page whether it can be left, running the unsaved-changes
     /// confirmation for <see cref="IDirtyAware"/> pages. Returns false on refusal.
     /// </summary>
     Task<bool> CanLeaveAsync(CancellationToken ct = default);
+    Task<bool> CanNavigateToAsync(string pageId, CancellationToken ct = default) => CanLeaveAsync(ct);
 
     Task<bool> NavigateAsync(string pageId, CancellationToken ct = default);
     Task<bool> NavigateAsync(string pageId, object? parameter, CancellationToken ct = default) => NavigateAsync(pageId, ct);
+    Task<bool> RefreshAsync(CancellationToken ct = default) =>
+        CurrentPageId is null ? Task.FromResult(false) : NavigateAsync(CurrentPageId, (CurrentViewModel as INavigationTarget)?.NavigationParameter, ct);
     Task<bool> GoBackAsync(CancellationToken ct = default) => Task.FromResult(false);
 }
 
@@ -247,13 +253,17 @@ public sealed class NavigationService : INavigationService
 {
     private readonly Services.IMessageService _messages;
     private readonly Services.ILocalizer _localizer;
+    private readonly ITimetableWorkspaceSession? _timetableSession;
     private readonly Dictionary<string, Func<object>> _factories = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (string TargetId, object? Parameter)> _aliases = new(StringComparer.OrdinalIgnoreCase);
     private (string PageId, object? Parameter)? _previous;
 
-    public NavigationService(Services.IMessageService messages, Services.ILocalizer localizer)
+    public NavigationService(Services.IMessageService messages, Services.ILocalizer localizer,
+        ITimetableWorkspaceSession? timetableSession = null)
     {
         _messages = messages;
         _localizer = localizer;
+        _timetableSession = timetableSession;
     }
 
     public string? CurrentPageId { get; private set; }
@@ -268,8 +278,16 @@ public sealed class NavigationService : INavigationService
     public void RegisterFactory(string pageId, Func<object> viewModelFactory) =>
         _factories[PageRegistry.NormalizePageId(pageId)] = viewModelFactory;
 
+    public void RegisterAlias(string aliasPageId, string targetPageId, object? parameter = null) =>
+        _aliases[PageRegistry.NormalizePageId(aliasPageId)] = (PageRegistry.NormalizePageId(targetPageId), parameter);
+
     public async Task<bool> CanLeaveAsync(CancellationToken ct = default)
     {
+        if (_timetableSession?.IsDirty == true
+            && !await TimetableExitDialogHelper.ConfirmExitWithDialogAsync(_timetableSession, _messages, _localizer, ct).ConfigureAwait(true))
+        {
+            return false;
+        }
         if (CurrentViewModel is IDirtyAware dirty && dirty.IsDirty)
         {
             var answer = await _messages.ConfirmAsync(new Services.ConfirmRequest(
@@ -282,11 +300,47 @@ public sealed class NavigationService : INavigationService
         return true;
     }
 
+    public Task<bool> CanNavigateToAsync(string pageId, CancellationToken ct = default)
+    {
+        return _timetableSession?.IsInternalDestination(CurrentPageId) == true
+            && _timetableSession.IsInternalDestination(pageId)
+            ? Task.FromResult(true)
+            : CanLeaveAsync(ct);
+    }
+
+    public Task<bool> RefreshAsync(CancellationToken ct = default)
+    {
+        if (CurrentPageId is null)
+        {
+            return Task.FromResult(false);
+        }
+
+        object? parameter = (CurrentViewModel as INavigationTarget)?.NavigationParameter;
+        return NavigateCoreAsync(CurrentPageId, parameter, forceRecreate: true, ct);
+    }
+
     public Task<bool> NavigateAsync(string pageId, CancellationToken ct = default) => NavigateAsync(pageId, null, ct);
 
-    public Task<bool> NavigateAsync(string pageId, object? parameter, CancellationToken ct = default)
+    public Task<bool> NavigateAsync(string pageId, object? parameter, CancellationToken ct = default) =>
+        NavigateCoreAsync(pageId, parameter, forceRecreate: false, ct);
+
+    private Task<bool> NavigateCoreAsync(string pageId, object? parameter, bool forceRecreate, CancellationToken ct)
     {
         string id = PageRegistry.NormalizePageId(pageId);
+        if (_aliases.TryGetValue(id, out var alias))
+        {
+            id = alias.TargetId;
+            parameter ??= alias.Parameter;
+        }
+
+        if (!forceRecreate
+            && CurrentPageId is not null
+            && string.Equals(CurrentPageId, id, StringComparison.OrdinalIgnoreCase)
+            && CurrentViewModel is INavigationTarget currentTarget)
+        {
+            currentTarget.SetNavigationParameter(parameter);
+            return Task.FromResult(true);
+        }
         if (!_factories.TryGetValue(id, out var factory))
         {
             return Task.FromResult(false);
@@ -298,7 +352,7 @@ public sealed class NavigationService : INavigationService
         {
             target.SetNavigationParameter(parameter);
         }
-        if (CurrentPageId is not null && !string.Equals(CurrentPageId, id, StringComparison.OrdinalIgnoreCase))
+        if (!forceRecreate && CurrentPageId is not null && !string.Equals(CurrentPageId, id, StringComparison.OrdinalIgnoreCase))
         {
             _previous = (CurrentPageId, (previous as INavigationTarget)?.NavigationParameter);
         }
@@ -318,7 +372,7 @@ public sealed class NavigationService : INavigationService
 
     public async Task<bool> GoBackAsync(CancellationToken ct = default)
     {
-        if (_previous is not { } previous || !await CanLeaveAsync(ct).ConfigureAwait(true))
+        if (_previous is not { } previous || !await CanNavigateToAsync(previous.PageId, ct).ConfigureAwait(true))
         {
             return false;
         }

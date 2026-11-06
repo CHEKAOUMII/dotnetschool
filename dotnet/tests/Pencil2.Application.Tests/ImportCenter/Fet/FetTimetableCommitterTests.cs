@@ -4,6 +4,7 @@ using Pencil2.Application.Data;
 using Pencil2.Application.ImportCenter;
 using Pencil2.Application.ImportCenter.Fet;
 using Pencil2.Application.Teachers;
+using Pencil2.Application.Timetable;
 using Pencil2.Domain.Grading;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Teachers;
@@ -58,23 +59,39 @@ public sealed class FetTimetableCommitterTests
             string schoolYear, string cycleCode, CancellationToken ct = default) =>
             Task.FromResult(Documents.GetValueOrDefault((schoolYear, cycleCode)));
 
+        public Task<IReadOnlyList<TimetableDataRow>> ListByYearAsync(
+            string schoolYear, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<TimetableDataRow>>(
+                Documents.Where(kvp => kvp.Key.SchoolYear == schoolYear).Select(kvp => kvp.Value).ToList());
+
         public Task UpsertAsync(
             string schoolYear,
             string cycleCode,
             string json,
+            int? expectedRevision = null,
+            string? expectedGenerationId = null,
+            string? policyJson = null,
             CancellationToken ct = default)
         {
             SavedSchoolYear = schoolYear;
             SavedCycleCode = cycleCode;
             SavedJson = json;
+            int nextRev = Documents.TryGetValue((schoolYear, cycleCode), out var existing) ? existing.Revision + 1 : 1;
+            string genId = existing is not null ? existing.GenerationId : Guid.NewGuid().ToString();
             Documents[(schoolYear, cycleCode)] = new TimetableDataRow
             {
                 SchoolYear = schoolYear,
                 CycleCode = cycleCode,
                 DataJson = json,
+                Revision = nextRev,
+                GenerationId = genId,
+                PolicyJson = policyJson ?? existing?.PolicyJson,
             };
             return Task.CompletedTask;
         }
+
+        public Task UpsertAsync(string schoolYear, string cycleCode, string json, CancellationToken ct = default) =>
+            UpsertAsync(schoolYear, cycleCode, json, null, null, null, ct);
 
         public Task DeleteAsync(
             string schoolYear, string cycleCode, CancellationToken ct = default)
@@ -123,6 +140,7 @@ public sealed class FetTimetableCommitterTests
         public string Students { get; init; } = "TC1";
         public string? StudentsAll { get; init; }
         public string Room { get; init; } = "";
+        public string? Tag { get; init; }
     }
 
     private static ImportRow Row(int number) => Row(new FetRowSpec(number));
@@ -142,7 +160,7 @@ public sealed class FetTimetableCommitterTests
             ["class"] = spec.Students,
             ["room"] = spec.Room,
             ["activity_id"] = spec.Number.ToString(CultureInfo.InvariantCulture),
-            ["tag"] = null,
+            ["tag"] = spec.Tag,
         };
         if (spec.StudentsAll is not null)
         {
@@ -169,7 +187,7 @@ public sealed class FetTimetableCommitterTests
         new(timetableStore, teacherStore, new ImmediateUnitOfWork(), new FixedTimeProvider(ImportedAt));
 
     [Fact]
-    public async Task WritesLegacyV2JsonWithCycleScopedMorningAndAfternoonSlots()
+    public async Task WritesV4JsonWithCycleScopedMorningAndAfternoonSlots()
     {
         var timetableStore = new MemoryTimetableDataStore();
         timetableStore.Documents[(Year, CycleCodes.Collegial)] = new TimetableDataRow
@@ -218,7 +236,7 @@ public sealed class FetTimetableCommitterTests
             timetableStore.Documents[(Year, CycleCodes.Qualifiant)].CycleCode);
         using JsonDocument document = JsonDocument.Parse(timetableStore.SavedJson!);
         JsonElement root = document.RootElement;
-        Assert.Equal(3, root.GetProperty("version").GetInt32());
+        Assert.Equal(4, root.GetProperty("version").GetInt32());
         Assert.Equal(1, root.GetProperty("teachers").GetArrayLength());
 
         JsonElement teacher = root.GetProperty("teachers")[0];
@@ -307,10 +325,31 @@ public sealed class FetTimetableCommitterTests
         using JsonDocument document = JsonDocument.Parse(first);
         JsonElement teacher = document.RootElement.GetProperty("teachers")[0];
         Assert.Equal("placeholder", teacher.GetProperty("matchStatus").GetString());
-        Assert.Equal(JsonValueKind.Null, teacher.GetProperty("teacherId").ValueKind);
+        Assert.False(teacher.TryGetProperty("teacherId", out _));
         Assert.Equal(
             "tafwij:MATH01",
             Assert.Single(document.RootElement.GetProperty("unresolvedTeacherKeys").EnumerateArray()).GetString());
+    }
+
+    [Fact]
+    public async Task ConsecutiveRowsWithSameSourcePreserveSpanAndProvenance()
+    {
+        var store = new MemoryTimetableDataStore();
+        var teachers = new MemoryTeacherImportStore
+        {
+            Teachers = [new Teacher { Id = 12, SchoolYear = Year, FullName = "Canonical Teacher", Cin = "Z12345" }]
+        };
+        ImportRow[] rows = [Row(new FetRowSpec(42) { Tag = "lab" }),
+            Row(new FetRowSpec(42) { Slot = "H2", Tag = "lab" })];
+        await CreateCommitter(store, teachers).CommitAsync(rows, Review(rows.Length), Context());
+
+        TimetableDocument document = TimetableDocumentCodec.Decode(store.SavedJson!);
+        TimetableActivity activity = Assert.Single(document.Activities);
+        Assert.NotEqual("42", activity.Id);
+        Assert.Equal("42", activity.SourceMetadata.SourceActivityId);
+        Assert.Equal("lab", activity.SourceMetadata.SourceTag);
+        Assert.Equal(2, activity.Span.Duration);
+        Assert.Equal(12, activity.Teacher!.TeacherId);
     }
 
     [Fact]

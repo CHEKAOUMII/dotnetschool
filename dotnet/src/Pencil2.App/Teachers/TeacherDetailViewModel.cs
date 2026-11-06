@@ -10,6 +10,7 @@ using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Services;
+using Pencil2.Application.Auth;
 using Pencil2.Application.Teachers;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Teachers;
@@ -46,7 +47,7 @@ public sealed record TeacherAssignmentRow(
 /// <summary>One label/value row of a drawer info section.</summary>
 public sealed record TeacherInfoRow(string Label, string Value);
 
-public sealed class TeacherDetailViewModel : PageViewModel
+public sealed partial class TeacherDetailViewModel : PageViewModel
 {
     private readonly TeacherService _teachers;
     private readonly ITeacherRepository _repository;
@@ -89,7 +90,11 @@ public sealed class TeacherDetailViewModel : PageViewModel
         AffiliationService affiliationService,
         ICommandErrorSink errors,
         IMessageService? messages = null,
-        AssignmentReviewService? assignmentReview = null)
+        AssignmentReviewService? assignmentReview = null,
+        IActorProvider? actorProvider = null,
+        ISchoolYearProvider? schoolYears = null,
+        CorrectionExecution? corrections = null,
+        TimeProvider? timeProvider = null)
         : base(errors)
     {
         _teachers = teachers;
@@ -98,6 +103,7 @@ public sealed class TeacherDetailViewModel : PageViewModel
         _affiliationService = affiliationService;
         _messages = messages;
         _assignmentReview = assignmentReview;
+        InitializeCorrection(actorProvider, schoolYears, corrections, timeProvider);
         CloseCommand = GuardedSyncCommand(Close);
         EditCommand = GuardedSyncCommand(RequestEdit);
         _deleteCommand = GuardedCommand(ct => DeleteTeacherAsync(ct), () => !IsBusy && HasTeacher);
@@ -607,4 +613,10 @@ public sealed class TeacherDetailViewModel : PageViewModel
             first.Length > 0 ? first[..1] : string.Empty,
             last.Length > 0 ? last[..1] : string.Empty);
     }
+
+    partial void InitializeCorrection(
+        IActorProvider? actorProvider,
+        ISchoolYearProvider? schoolYears,
+        CorrectionExecution? corrections,
+        TimeProvider? timeProvider);
 }

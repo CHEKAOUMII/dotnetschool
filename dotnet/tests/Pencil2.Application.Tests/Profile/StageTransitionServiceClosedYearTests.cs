@@ -16,6 +16,12 @@ public sealed class StageTransitionServiceClosedYearTests
     private const string ClosedYear = "2025/2026";
     private const string PrimaryCycle = CycleCodes.Primary;
 
+    private sealed class FixedClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2026, 11, 4, 12, 0, 0, TimeSpan.Zero);
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
+
     private sealed class FakeCalendarSnapshot(params string[] closedYears) : ISchoolYearCalendarSnapshot
     {
         private readonly HashSet<string> _closedYears = new(closedYears, StringComparer.Ordinal);
@@ -43,7 +49,7 @@ public sealed class StageTransitionServiceClosedYearTests
     {
         var repo = new FakeStageTransitionRepository();
         var actorProvider = new StubActorProvider(actor);
-        var guard = new AcademicWriteGuard(actorProvider, snapshot);
+        var guard = new AcademicWriteGuard(actorProvider, snapshot, new FixedClock());
         var service = new StageTransitionService(repo, actorProvider, guard);
         return (service, repo);
     }
@@ -95,7 +101,7 @@ public sealed class StageTransitionServiceClosedYearTests
     }
 
     [Fact]
-    public void ApplyAllowsWriteWhenBothYearsAreOpen()
+    public void ApplyRefusesFutureYearEvenWhenBothYearsAreOpen()
     {
         ActorContext actor = CreateActor();
         FakeCalendarSnapshot snapshot = new(ClosedYear);
@@ -112,9 +118,9 @@ public sealed class StageTransitionServiceClosedYearTests
             null,
             null);
 
-        StageTransitionResult result = service.Apply(request);
-        Assert.True(result.Ok);
-        Assert.Equal(1, repo.ApplyCalls);
+        BusinessRuleException exception = Assert.Throws<BusinessRuleException>(() => service.Apply(request));
+        Assert.Equal(AcademicWriteGuardErrorCodes.NonCurrentYear, exception.Code);
+        Assert.Equal(0, repo.ApplyCalls);
     }
 
     [Fact]

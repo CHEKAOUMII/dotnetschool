@@ -15,7 +15,7 @@ public enum SchoolYearState
 
 /// <summary>
 /// Domain record representing calendar boundaries and closing/reopen state for a school year.
-/// Default dates: 1 September of the first calendar year to 31 July of the second.
+/// Default dates: 1 August of the first calendar year to 31 July of the second.
 /// </summary>
 public sealed partial record SchoolYearCalendar(
     string SchoolYear,
@@ -95,13 +95,38 @@ public sealed partial record SchoolYearCalendar(
     }
 
     /// <summary>
+    /// Computes the academic school year for a given calendar date.
+    /// School year runs from 1 August through 31 July inclusive (e.g. 01/08/2026 -> 2026/2027, 31/07/2027 -> 2026/2027).
+    /// </summary>
+    public static string FromDate(DateOnly date)
+    {
+        int startYear = date.Month >= 8 ? date.Year : date.Year - 1;
+        return $"{startYear}/{startYear + 1}";
+    }
+
+    /// <summary>
+    /// Uses the date at the supplied offset without converting it to the machine's zone.
+    /// </summary>
+    public static string FromDateTime(DateTimeOffset localInstant) =>
+        FromDate(DateOnly.FromDateTime(localInstant.DateTime));
+
+    /// <summary>
+    /// Uses the clock's local time zone, including custom zones supplied by callers.
+    /// </summary>
+    public static string FromTimeProvider(TimeProvider clock)
+    {
+        ArgumentNullException.ThrowIfNull(clock);
+        return FromDateTime(clock.GetLocalNow());
+    }
+
+    /// <summary>
     /// Creates default calendar dates derived from the school year name:
-    /// 1 September of start year through 31 July of end year.
+    /// 1 August of start year through 31 July of end year.
     /// </summary>
     public static SchoolYearCalendar CreateDefault(string schoolYear)
     {
         var (startYear, endYear) = ParseYears(schoolYear);
-        var startDate = new DateOnly(startYear, 9, 1);
+        var startDate = new DateOnly(startYear, 8, 1);
         var endDate = new DateOnly(endYear, 7, 31);
         return new SchoolYearCalendar(
             SchoolYear: schoolYear.Trim(),

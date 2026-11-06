@@ -110,7 +110,7 @@ public sealed class ProfileSnapshotPolicyTests
     private static StudentProfileViewModel Create(ProfileRepository repo, bool closed = false)
     {
         var actor = TestActorProvider.Admin();
-        var guard = new AcademicWriteGuard(actor, new CalendarSnapshot(closed));
+        var guard = new AcademicWriteGuard(actor, new CalendarSnapshot(closed), new AcademicYear2025Clock());
         return new StudentProfileViewModel(new ProfileTabService(repo, actor, guard), actor, new RecordingErrorSink(), writeGuard: guard)
         {
             StudentCode = "S1", SchoolYear = "2025/2026",

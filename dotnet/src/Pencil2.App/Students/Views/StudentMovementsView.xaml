@@ -2,11 +2,24 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="urn:pencil2-ui"
+             xmlns:views="clr-namespace:Pencil2.App.Students.Views"
              FlowDirection="RightToLeft"
              FontFamily="{DynamicResource Pencil.FontMain}">
   <ui:PageScaffold Title="حركات التلاميذ"
                    Subtitle="تسجيل حركات الوافدين والمغادرين والداخليين">
     <ui:PageScaffold.Actions>
+      <StackPanel Orientation="Horizontal">
+      <Button Style="{StaticResource Ui.Button.Toolbar}"
+              Command="{Binding BeginHistoricalCorrectionCommand}"
+              Visibility="{Binding CanCorrectHistoricalMovement, Converter={StaticResource Ui.BoolToVisibility}}"
+              AutomationProperties.Name="تصحيح أحدث حركة للتلميذ المحدد">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Text="{x:Static ui:Icons.Edit}" Style="{StaticResource Ui.Icon}"
+                     Margin="0,0,8,0" />
+          <TextBlock Text="تصحيح أحدث حركة" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+
       <Button Style="{StaticResource Ui.Button.Toolbar}"
               Command="{Binding LoadCommand}"
               AutomationProperties.Name="تحميل حركات التلاميذ">
@@ -16,14 +29,24 @@
           <TextBlock Text="تحميل" VerticalAlignment="Center" />
         </StackPanel>
       </Button>
+      </StackPanel>
     </ui:PageScaffold.Actions>
 
     <ui:PageScaffold.Filters>
-      <ui:FormField Label="السنة الدراسية" Width="160">
-        <TextBox Text="{Binding SchoolYear, UpdateSourceTrigger=PropertyChanged}"
-                 FlowDirection="LeftToRight"
-                 AutomationProperties.Name="السنة الدراسية" />
-      </ui:FormField>
+      <StackPanel Orientation="Horizontal">
+        <ui:FormField Label="السنة الدراسية" Width="160">
+          <TextBox Text="{Binding SchoolYear, UpdateSourceTrigger=PropertyChanged}"
+                   FlowDirection="LeftToRight"
+                   IsReadOnly="True"
+                   AutomationProperties.Name="السنة الدراسية" />
+        </ui:FormField>
+
+        <TextBlock Text="سنة تاريخية (للقراءة فقط - إضافة الحركات معطلة)"
+                   Foreground="{DynamicResource Pencil.Primary}"
+                   VerticalAlignment="Center"
+                   Margin="12,16,0,0"
+                   Visibility="{Binding IsHistoricalYear, Converter={StaticResource Ui.BoolToVisibility}}" />
+      </StackPanel>
     </ui:PageScaffold.Filters>
 
     <Grid>
@@ -33,6 +56,23 @@
       </Grid.RowDefinitions>
 
       <StackPanel Grid.Row="0">
+        <!-- Status Toast / Message -->
+        <Border Background="{DynamicResource Pencil.Surface}"
+                BorderBrush="{DynamicResource Pencil.Border}"
+                BorderThickness="1"
+                Padding="8,8"
+                CornerRadius="6"
+                Margin="0,0,0,8"
+                Visibility="{Binding StatusMessage, Converter={StaticResource Ui.NullOrEmptyToVisibility}, FallbackValue=Collapsed}">
+          <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource Ui.Text.BodyStrong}" />
+        </Border>
+
+        <!-- Correction Editor Embedded Panel -->
+        <views:StudentMovementCorrectionEditorView
+            Visibility="{Binding IsCorrecting, Converter={StaticResource Ui.BoolToVisibility}}"
+            DataContext="{Binding Editor}"
+            Margin="0,0,0,12" />
+
         <WrapPanel Margin="0,0,0,12">
           <Border Style="{StaticResource Ui.Card.Tile}" MinWidth="160">
             <StackPanel>
@@ -68,10 +108,17 @@
           </Border>
         </WrapPanel>
 
-        <Border Style="{StaticResource Ui.Card}">
+        <Border Style="{StaticResource Ui.Card}" IsEnabled="{Binding CanAddMovement}">
           <StackPanel>
             <TextBlock Text="تسجيل حركة جديدة" Style="{StaticResource Ui.Text.Subtitle}"
                        Margin="0,0,0,12" />
+
+            <ui:InfoBar Severity="Info"
+                        Title="سنة دراسية سابقة"
+                        Message="تسجيل حركات جديدة معطل في السنوات السابقة. لتصحيح خطأ في أحدث حركة لتلميذ، حدد حركته من الجدول أدناه واضغط زر 'تصحيح أحدث حركة'."
+                        IsClosable="False"
+                        Visibility="{Binding IsHistoricalYear, Converter={StaticResource Ui.BoolToVisibility}}"
+                        Margin="0,0,0,12" />
 
             <UniformGrid Columns="3">
               <ui:FormField Label="رمز التلميذ" IsRequired="True" Margin="0,0,12,12">
@@ -137,6 +184,8 @@
                         EmptyText="لم تُسجَّل أي حركة لهذه السنة الدراسية بعد. استخدم النموذج أعلاه لتسجيل حركة جديدة."
                         RetryCommand="{Binding LoadCommand}">
             <DataGrid ItemsSource="{Binding Rows}"
+                      SelectedItem="{Binding SelectedRow, Mode=TwoWay}"
+                      SelectionMode="Single"
                       AutoGenerateColumns="False"
                       CanUserAddRows="False"
                       IsReadOnly="True"

@@ -6,6 +6,9 @@
 using System.Text.Json;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Calendar;
+using Pencil2.Application.Data;
+using Pencil2.Domain.Calendar;
+using Pencil2.Domain.Common;
 using Pencil2.Domain.Profile;
 
 namespace Pencil2.Application.Profile;
@@ -164,17 +167,26 @@ public sealed class ProfileTabService
     private readonly IProfileRepository _repo;
     private readonly IActorProvider _actor;
     private readonly IAcademicWriteGuard _guard;
+    private readonly IProfileCorrectionStore? _correctionStore;
+    private readonly IUnitOfWork? _unitOfWork;
+    private readonly TimeProvider _clock;
 
     public ProfileTabService(
         IProfileRepository repo,
         IActorProvider actor,
-        IAcademicWriteGuard? guard = null)
+        IAcademicWriteGuard? guard = null,
+        IProfileCorrectionStore? correctionStore = null,
+        IUnitOfWork? unitOfWork = null,
+        TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(repo);
         ArgumentNullException.ThrowIfNull(actor);
         _repo = repo;
         _actor = actor;
-        _guard = guard ?? new AcademicWriteGuard(actor, () => PermissiveSchoolYearCalendarSnapshot.Instance);
+        _correctionStore = correctionStore;
+        _unitOfWork = unitOfWork;
+        _clock = clock ?? TimeProvider.System;
+        _guard = guard ?? new AcademicWriteGuard(actor, () => PermissiveSchoolYearCalendarSnapshot.Instance, _clock);
     }
 
     public Task<IReadOnlyList<ProfileTabRow>> GetAllTabsAsync(string studentCode, string schoolYear, string cycleCode,
@@ -237,5 +249,72 @@ public sealed class ProfileTabService
             : request.RiskLevel;
         return _repo.SaveRiskSnapshotAsync(request.StudentCode, request.SchoolYear, cycleCode, score, level,
             request.UpdatedBy, ct);
+    }
+
+    public Task<ProfileCorrectionSnapshot?> GetTabCorrectionSnapshotAsync(
+        string studentCode, string schoolYear, string cycleCode, string tabKey, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(studentCode);
+        ArgumentException.ThrowIfNullOrWhiteSpace(schoolYear);
+        ArgumentException.ThrowIfNullOrWhiteSpace(cycleCode);
+        ArgumentException.ThrowIfNullOrWhiteSpace(tabKey);
+
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Capability.PageView("student-profile-prototype"));
+        string actorCycle = AccessPolicy.RequireCycle(actor);
+        if (!string.Equals(actorCycle, cycleCode.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new AuthorizationException(AuthorizationErrorCodes.Forbidden, string.Empty);
+        }
+
+        SchoolYearCalendar.ValidateSchoolYear(schoolYear);
+        string currentYear = SchoolYearCalendar.FromTimeProvider(_clock);
+        if (string.CompareOrdinal(schoolYear, currentYear) >= 0)
+        {
+            throw new BusinessRuleException(
+                "التصحيح مخصص للسنوات السابقة فقط.", AcademicWriteGuardErrorCodes.NonCurrentYear);
+        }
+
+        if (_correctionStore is null)
+        {
+            throw new InvalidOperationException("Profile correction store is not configured.");
+        }
+
+        return _correctionStore.ReadSnapshotAsync(studentCode, schoolYear, actorCycle, tabKey, ct);
+    }
+
+    public async Task CorrectHistoricalTabAsync(ProfileCorrectionRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ProfileCorrection.Validate(request);
+
+        SchoolYearCalendar.ValidateSchoolYear(request.SchoolYear);
+        string currentYear = SchoolYearCalendar.FromTimeProvider(_clock);
+        if (string.CompareOrdinal(request.SchoolYear, currentYear) >= 0)
+        {
+            throw new BusinessRuleException(
+                "التصحيح مخصص للسنوات السابقة فقط.", AcademicWriteGuardErrorCodes.NonCurrentYear);
+        }
+
+        string cycleCode = _guard.Require(new AcademicWriteIntent(
+            Capability.ProfileWrite,
+            request.SchoolYear,
+            StudentId: request.StudentId,
+            Operation: ProfileCorrection.Operation,
+            ProfileTabKey: request.TabKey,
+            CycleCode: request.CycleCode,
+            TargetDigest: ProfileCorrection.For(request, request.CycleCode).Target.InputDigest));
+
+        if (!string.Equals(cycleCode, request.CycleCode.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new AuthorizationException(AuthorizationErrorCodes.Forbidden, "Cycle mismatch.");
+        }
+
+        if (_correctionStore is null)
+        {
+            throw new InvalidOperationException("Profile correction store is not configured.");
+        }
+
+        await _correctionStore.CorrectAsync(request, ct).ConfigureAwait(false);
     }
 }

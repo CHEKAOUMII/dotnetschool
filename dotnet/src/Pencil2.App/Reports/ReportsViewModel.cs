@@ -6,24 +6,50 @@ using System.ComponentModel;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Navigation;
+using Pencil2.App.Services;
 using Pencil2.Infrastructure.Reporting;
 
 namespace Pencil2.App.Reports;
 
-public sealed class ReportsViewModel : PageViewModel
+public sealed class ReportsViewModel : PageViewModel, IPageActivation
 {
     private readonly IReportRenderer _renderer;
+    private readonly ISchoolYearProvider? _schoolYears;
+    private readonly ICycleProvider? _cycles;
     private readonly IAsyncRelayCommand _renderCommand;
     private ReportDefinition? _selected;
     private string _statusKey = "Reports_SelectDocument";
 
-    public ReportsViewModel(IReportRenderer renderer, ICommandErrorSink errors)
+    public ReportsViewModel(
+        IReportRenderer renderer,
+        ICommandErrorSink errors,
+        ISchoolYearProvider? schoolYears = null,
+        ICycleProvider? cycles = null)
         : base(errors)
     {
         _renderer = renderer;
+        _schoolYears = schoolYears;
+        _cycles = cycles;
         Definitions = new ObservableCollection<ReportDefinition>(ReportCatalog.All);
         _renderCommand = GuardedCommand(ct => RenderAsync(ct), () => !IsBusy && Selected is not null);
         RenderCommand = _renderCommand;
+    }
+
+    public async Task ActivateAsync(CancellationToken ct = default)
+    {
+        if (_schoolYears != null)
+        {
+            SchoolYear = await _schoolYears.GetActiveAsync(ct).ConfigureAwait(true) ?? string.Empty;
+        }
+
+        if (_cycles != null)
+        {
+            CycleCode = await _cycles.GetActiveAsync(ct).ConfigureAwait(true);
+        }
+
+        OnPropertyChanged(nameof(SchoolYear));
+        OnPropertyChanged(nameof(CycleCode));
     }
 
     public ObservableCollection<ReportDefinition> Definitions { get; }

@@ -1,5 +1,8 @@
 # Discovery decisions log (Phase 0)
 
+> [!WARNING]
+> **Superseded (Academic Context):** Historical decisions concerning academic context defaults (e.g. September start date or settings/identity default year selection) are superseded by the academic-context Single Source of Truth specification at [.scratch/ssot-academic-context/spec.md](../../.scratch/ssot-academic-context/spec.md).
+
 Dated entries; G0 approval pending. Numbers D-001… are discovery-local.
 
 | ID | Date | Decision | Basis |

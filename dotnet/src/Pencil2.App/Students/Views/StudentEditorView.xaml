@@ -18,6 +18,12 @@
             <TextBlock Text="إضافة" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
+        <Button Style="{StaticResource Ui.Button.Toolbar}"
+                Command="{Binding CorrectCommand}"
+                Visibility="{Binding CanCorrect, Converter={StaticResource Ui.BoolToVisibility}}"
+                Content="تصحيح تاريخي"
+                AutomationProperties.Name="تصحيح سجل تلميذ تاريخي"
+                Margin="0,0,8,0" />
         <Button Style="{StaticResource Ui.Button.Primary}"
                 Command="{Binding SaveCommand}"
                 IsDefault="True"
@@ -147,6 +153,7 @@
                               Margin="0,0,12,12">
                   <TextBox Text="{Binding SchoolYear, UpdateSourceTrigger=PropertyChanged}"
                            FlowDirection="LeftToRight"
+                           IsReadOnly="True"
                            AutomationProperties.Name="السنة الدراسية" />
                 </ui:FormField>
 

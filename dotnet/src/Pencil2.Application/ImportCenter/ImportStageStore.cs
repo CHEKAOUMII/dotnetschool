@@ -28,7 +28,8 @@ public sealed record ImportStage(
     ImportContext Context,
     DateTimeOffset ExpiresAtUtc,
     ImportStageStatus Status,
-    IReadOnlyDictionary<string, string?>? Metadata = null);
+    IReadOnlyDictionary<string, string?>? Metadata = null,
+    long ContextRevision = 0);
 
 /// <summary>
 /// Singleton stage registry. All operations are atomic; a token can be claimed by
@@ -42,11 +43,23 @@ public sealed class ImportStageStore
     private readonly TimeProvider _clock;
     private readonly TimeSpan _lifetime;
     private readonly Lock _gate = new();
+    private long _contextRevision;
 
     public ImportStageStore(TimeProvider? clock = null, TimeSpan? lifetime = null)
     {
         _clock = clock ?? TimeProvider.System;
         _lifetime = lifetime ?? DefaultLifetime;
+    }
+
+    public long ContextRevision
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _contextRevision;
+            }
+        }
     }
 
     public ImportStageToken Register(
@@ -57,7 +70,8 @@ public sealed class ImportStageStore
         IReadOnlyList<ImportRow> rows,
         ImportReviewReport review,
         ImportContext context,
-        IReadOnlyDictionary<string, string?>? metadata = null)
+        IReadOnlyDictionary<string, string?>? metadata = null,
+        long? contextRevision = null)
     {
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(review);
@@ -66,12 +80,22 @@ public sealed class ImportStageStore
         DateTimeOffset now = _clock.GetUtcNow();
         PurgeExpired(now);
         var token = new ImportStageToken(Guid.NewGuid().ToString("N"));
-        var stage = new ImportStage(
-            token, kind, fileName, sourcePath, sourceSha256, rows, review, context,
-            now.Add(_lifetime), ImportStageStatus.Pending, metadata);
-        if (!_stages.TryAdd(token.Id, stage))
+        lock (_gate)
         {
-            throw new InvalidOperationException("Could not register the import stage.");
+            long revision = contextRevision ?? _contextRevision;
+            // A preview that outlives its destination returns an expired handle.
+            if (revision != _contextRevision)
+            {
+                return token;
+            }
+
+            var stage = new ImportStage(
+                token, kind, fileName, sourcePath, sourceSha256, rows, review, context,
+                now.Add(_lifetime), ImportStageStatus.Pending, metadata, revision);
+            if (!_stages.TryAdd(token.Id, stage))
+            {
+                throw new InvalidOperationException("Could not register the import stage.");
+            }
         }
 
         return token;
@@ -105,7 +129,7 @@ public sealed class ImportStageStore
                 return null;
             }
 
-            if (stage.ExpiresAtUtc <= _clock.GetUtcNow())
+            if (stage.ContextRevision != _contextRevision || stage.ExpiresAtUtc <= _clock.GetUtcNow())
             {
                 _stages.TryRemove(token.Id, out _);
                 errorCode = ImportErrorCodes.StageExpired;
@@ -136,6 +160,31 @@ public sealed class ImportStageStore
         }
     }
 
+    /// <summary>
+    /// Invalidates pending stages and previews still reading the old destination.
+    /// Claimed commits may finish, but a failed old-context claim cannot become retryable.
+    /// </summary>
+    public int InvalidatePending()
+    {
+        int count = 0;
+        lock (_gate)
+        {
+            _contextRevision++;
+            foreach (var (id, stage) in _stages)
+            {
+                if (stage.Status == ImportStageStatus.Pending)
+                {
+                    if (_stages.TryRemove(id, out _))
+                    {
+                        count++;
+                    }
+                }
+            }
+        }
+
+        return count;
+    }
+
     /// <summary>Marks a claimed stage as used; later commits return ALREADY_COMMITTED.</summary>
     public void Complete(ImportStageToken token)
     {
@@ -158,7 +207,14 @@ public sealed class ImportStageStore
             if (_stages.TryGetValue(token.Id, out ImportStage? stage)
                 && stage.Status == ImportStageStatus.Committing)
             {
-                _stages[token.Id] = stage with { Status = ImportStageStatus.Pending };
+                if (stage.ContextRevision != _contextRevision)
+                {
+                    _stages.TryRemove(token.Id, out _);
+                }
+                else
+                {
+                    _stages[token.Id] = stage with { Status = ImportStageStatus.Pending };
+                }
             }
         }
     }

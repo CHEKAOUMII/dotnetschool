@@ -60,6 +60,13 @@ public abstract class PageViewModel : ObservableObject, IDirtyAware, IDisposable
 
     protected void ReportError(Exception exception) => _errorSink.Report(exception);
 
+    /// <summary>
+    /// The page-owned error sink, so page view-models can hand it to the
+    /// dialog editor view-models they create (they inherit the guarded
+    /// command factory from <see cref="PageViewModel"/> themselves, D-EH6).
+    /// </summary>
+    protected ICommandErrorSink ErrorSink => _errorSink;
+
     protected UserError DescribeError(Exception exception) => _errorSink.Describe(exception);
 
     /// <summary>Marks the page busy until the returned scope is disposed.</summary>

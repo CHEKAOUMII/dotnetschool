@@ -58,7 +58,7 @@ public sealed class CompensationService : ICompensationService
         _schoolYears = schoolYears;
         _options = options ?? new CompensationOptions();
         _clock = clock ?? TimeProvider.System;
-        _guard = guard ?? new AcademicWriteGuard(actor, () => PermissiveSchoolYearCalendarSnapshot.Instance);
+        _guard = guard ?? new AcademicWriteGuard(actor, () => PermissiveSchoolYearCalendarSnapshot.Instance, _clock);
     }
 
     /// <summary>

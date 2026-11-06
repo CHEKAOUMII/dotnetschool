@@ -102,6 +102,7 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
     private string _editingName = string.Empty;
 
     private IReadOnlyList<string> _subjectOptions = [];
+    private IReadOnlyList<AttendanceTypeOption> _subjectFilterOptions = [];
     private IReadOnlyList<StaffTeacherOption> _teacherOptions = [];
 
     private string _filterTypeCode = string.Empty;
@@ -182,6 +183,10 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
             .. StaffAttendanceService.ReasonOptions.Select(reason => new ReasonOption(reason, reason)),
             new(StaffAttendanceService.MedicalReasonValue,
                 localizer.GetString("StaffAttendance.MedicalReason")),
+        ];
+        _subjectFilterOptions =
+        [
+            new(string.Empty, localizer.GetString("StaffAttendance.AllSubjects")),
         ];
 
         _fromDate = TodayText();
@@ -441,7 +446,23 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
     public IReadOnlyList<string> SubjectOptions
     {
         get => _subjectOptions;
-        private set => SetProperty(ref _subjectOptions, value);
+        private set
+        {
+            if (SetProperty(ref _subjectOptions, value))
+            {
+                SubjectFilterOptions =
+                [
+                    new(string.Empty, _localizer.GetString("StaffAttendance.AllSubjects")),
+                    .. value.Select(subject => new AttendanceTypeOption(subject, subject)),
+                ];
+            }
+        }
+    }
+
+    public IReadOnlyList<AttendanceTypeOption> SubjectFilterOptions
+    {
+        get => _subjectFilterOptions;
+        private set => SetProperty(ref _subjectFilterOptions, value);
     }
 
     public IReadOnlyList<StaffTeacherOption> TeacherOptions

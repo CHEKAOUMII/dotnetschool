@@ -10,8 +10,18 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\tools\ImportBatchCrashProbe\ImportBatchCrashProbe.csproj"
+                      ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
     <None Update="ImportCenter\Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <Target Name="CopyImportBatchCrashProbe" AfterTargets="Build">
+    <ItemGroup>
+      <ImportBatchCrashProbeFiles Include="$(MSBuildThisFileDirectory)..\..\tools\ImportBatchCrashProbe\bin\$(Configuration)\$(TargetFramework)\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ImportBatchCrashProbeFiles)"
+          DestinationFiles="@(ImportBatchCrashProbeFiles->'$(OutDir)ImportBatchCrashProbe\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+  </Target>
 </Project>

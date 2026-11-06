@@ -19,8 +19,15 @@ namespace Pencil2.Infrastructure.Tests.Data;
 
 public sealed class AbsencePersistenceTests
 {
-    private const string Year = "2025-2026";
+    private const string Year = "2025/2026";
     private const string CycleCode = "C";
+
+    private sealed class TestClock : TimeProvider
+    {
+        public static readonly TestClock Instance = new();
+        public override DateTimeOffset GetUtcNow() => new(2025, 12, 1, 12, 0, 0, TimeSpan.Zero);
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
 
     [Fact]
     public async Task ApplyMonthlyBatchUpsertsClearsAndSkipsWithoutThrowingOnUnknownStudent()
@@ -541,7 +548,7 @@ public sealed class AbsencePersistenceTests
         var students = new EfAbsenceStudentResolver(db.Factory, db.Scope);
         var actor = new StubActorProvider(new ActorContext(
             1, CycleCode, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin }));
-        return new AbsenceService(repo, students, db.Unit, actor);
+        return new AbsenceService(repo, students, db.Unit, actor, TestClock.Instance);
     }
 
     private static Student NewStudent(string code, string cycleCode, string section = "S1") =>

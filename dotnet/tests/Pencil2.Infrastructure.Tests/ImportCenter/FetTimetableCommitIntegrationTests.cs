@@ -22,6 +22,13 @@ public sealed class FetTimetableCommitIntegrationTests
     private const long ActorId = 51;
     private const string Institution = "10401E";
 
+    private sealed class TestClock : TimeProvider
+    {
+        public static readonly TestClock Instance = new();
+        public override DateTimeOffset GetUtcNow() => new(2025, 10, 15, 12, 0, 0, TimeSpan.Zero);
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
+
     [Fact]
     public async Task CommittedDocumentIsReadBackAsStaffLessons()
     {
@@ -36,7 +43,7 @@ public sealed class FetTimetableCommitIntegrationTests
             Source = "agent_xml",
         });
         var committer = new FetTimetableCommitter(
-            timetableStore, teacherStore, db.Unit, TimeProvider.System);
+            timetableStore, teacherStore, db.Unit, TestClock.Instance);
         ImportRow[] rows = [Row()];
         ImportContext context = Context();
 
@@ -62,14 +69,15 @@ public sealed class FetTimetableCommitIntegrationTests
         var teacherStore = new EfTeacherImportStore(db.Factory, db.Scope);
         var timetableStore = new EfTimetableDataStore(db.Factory, db.Scope);
         var committer = new FetTimetableCommitter(
-            timetableStore, teacherStore, db.Unit, TimeProvider.System);
+            timetableStore, teacherStore, db.Unit, TestClock.Instance);
         var pipeline = new ImportPipeline(
             Array.Empty<IImportReader>(),
             [new PassingFetValidator()],
             [committer],
             new StubActorProvider(Writer()),
             auditSink: new ThrowingAuditSink(),
-            unitOfWork: db.Unit);
+            unitOfWork: db.Unit,
+            clock: TestClock.Instance);
         ImportRow[] rows = [Row()];
         ImportReviewReport review = Review(rows);
         ImportContext context = Context();

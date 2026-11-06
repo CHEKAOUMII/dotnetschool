@@ -23,6 +23,11 @@ public sealed class DailyAbsencesViewModelTests
     private const string Year = "2025/2026";
     private const string Cycle = "C";
 
+    private sealed class FixtureClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2025, 12, 1, 12, 0, 0, TimeSpan.Zero);
+    }
+
     private sealed class FakeYearProvider : ISchoolYearProvider
     {
         public string? ActiveYear { get; set; } = Year;
@@ -177,7 +182,8 @@ public sealed class DailyAbsencesViewModelTests
     {
         ActorContext actor = new(1, Cycle, new HashSet<string> { Roles.Admin });
         return new AbsenceService(
-            repo, new FakeStudentResolver(), new StubUnitOfWork(), new StubActorProvider(actor), timeProvider, holidays);
+            repo, new FakeStudentResolver(), new StubUnitOfWork(), new StubActorProvider(actor),
+            timeProvider ?? new FixtureClock(), holidays);
     }
 
     private static Student MakeStudent(string code, string name, string level, string section) => new()

@@ -11,6 +11,7 @@ public sealed class RuleSetPayload
     public IReadOnlyList<CoefficientRuleRow> Coefficients { get; set; } = Array.Empty<CoefficientRuleRow>();
     public IReadOnlyList<ExamCountRuleRow> ExamCounts { get; set; } = Array.Empty<ExamCountRuleRow>();
     public IReadOnlyList<SubjectWeightRuleRow> Weights { get; set; } = Array.Empty<SubjectWeightRuleRow>();
+    public CalculationPolicy? CalculationPolicy { get; set; }
 
     public bool HasActiveSet => RuleSet is not null;
 }
@@ -19,4 +20,7 @@ public sealed class RuleSetPayload
 public interface IStageRuleSetStore
 {
     Task<RuleSetPayload?> GetActiveAsync(string schoolYear, string cycleCode, CancellationToken ct = default);
+
+    Task<RuleSetPayload?> GetForCalculationAsync(
+        string schoolYear, string cycleCode, DateOnly referenceDate, CancellationToken ct = default);
 }

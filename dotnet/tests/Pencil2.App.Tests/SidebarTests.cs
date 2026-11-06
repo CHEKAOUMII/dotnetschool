@@ -76,12 +76,13 @@ public sealed class SidebarTests
         string[] hidden = [.. registry.GetAllowedPages("admin")
             .Where(id => !reachable.Contains(id, StringComparer.OrdinalIgnoreCase))];
 
-        Assert.Equal(23, hidden.Length);
+        Assert.Equal(21, hidden.Length);
         Assert.Contains("students-orientation", hidden);
         Assert.Contains("app-admin", hidden);
         Assert.Contains("settings-sync", hidden);
         Assert.DoesNotContain("student-profile-prototype", hidden);
-        Assert.Contains("timetable", hidden);
+        Assert.DoesNotContain("timetable", hidden);
+        Assert.DoesNotContain("timetable-redistribution", hidden);
     }
 
     [Theory]
@@ -95,7 +96,8 @@ public sealed class SidebarTests
         Assert.Contains("student-profile-prototype", pages);
         Assert.DoesNotContain("exams-schedule", pages);
         Assert.DoesNotContain("exams-rooms", pages);
-        Assert.DoesNotContain("timetable", pages);
+        Assert.Contains("timetable", pages);
+        Assert.Contains("timetable-redistribution", pages);
         Assert.DoesNotContain("reports-forms", pages);
         Assert.Contains("absence-daily", pages);
 

@@ -10,12 +10,6 @@
                    Badge="{Binding SchoolYear}">
     <ui:PageScaffold.Actions>
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-        <Button Style="{StaticResource Ui.Button.Ghost}"
-                Command="{Binding ClearFiltersCommand}"
-                Content="مسح التصفية"
-                Margin="0,0,8,0"
-                AutomationProperties.Name="مسح كل فلاتر السجل"
-                ToolTip="مسح نوع السجل والتاريخ المحدد" />
         <Button Style="{StaticResource Ui.Button.Toolbar}"
                 Command="{Binding RefreshCommand}"
                 AutomationProperties.Name="تحديث سجل الحضور والغياب"
@@ -83,38 +77,16 @@
       <Border Grid.Row="2" Style="{StaticResource Ui.Card}" Margin="0,0,0,12"
               IsEnabled="{Binding CanWrite}">
         <StackPanel>
-          <DockPanel LastChildFill="False" Margin="0,0,0,12">
-            <TextBlock Text="{Binding FormTitle}"
-                       Style="{StaticResource Ui.Text.Subtitle}"
-                       VerticalAlignment="Center"
-                       AutomationProperties.HeadingLevel="Level2" />
-            <Button DockPanel.Dock="Right"
-                    Style="{StaticResource Ui.Button.Ghost}"
-                    Content="إلغاء التعديل"
-                    Command="{Binding CancelEditCommand}"
-                    Visibility="{Binding IsEditing, Converter={StaticResource Ui.BoolToVisibility}}"
-                    AutomationProperties.Name="إلغاء التعديل" />
-          </DockPanel>
+          <TextBlock Text="{Binding FormTitle}"
+                     Style="{StaticResource Ui.Text.Subtitle}"
+                     Margin="0,0,0,12"
+                     AutomationProperties.HeadingLevel="Level2" />
 
-          <Border Background="{DynamicResource Pencil.DangerSoft}"
-                  BorderBrush="{DynamicResource Pencil.Danger}"
-                  BorderThickness="1"
-                  CornerRadius="{DynamicResource Pencil.RadiusSm}"
-                  Padding="12,8"
-                  Margin="0,0,0,12"
-                  Visibility="{Binding HasFormError, Converter={StaticResource Ui.BoolToVisibility}}">
-            <StackPanel Orientation="Horizontal">
-              <TextBlock Text="{x:Static ui:Icons.Error}"
-                         Style="{StaticResource Ui.Icon}"
-                         Foreground="{DynamicResource Pencil.Danger}"
-                         Margin="0,0,8,0" />
-              <TextBlock Text="{Binding FormError}"
-                         Style="{StaticResource Ui.Text.Body}"
-                         Foreground="{DynamicResource Pencil.Danger}"
-                         VerticalAlignment="Center"
-                         AutomationProperties.LiveSetting="Assertive" />
-            </StackPanel>
-          </Border>
+          <ui:InfoBar Severity="Danger"
+                      Message="{Binding FormError}"
+                      Margin="0,0,0,12"
+                      Visibility="{Binding HasFormError, Converter={StaticResource Ui.BoolToVisibility}}"
+                      AutomationProperties.LiveSetting="Assertive" />
 
           <Grid>
             <Grid.ColumnDefinitions>
@@ -138,8 +110,11 @@
             </ui:FormField>
 
             <ui:FormField Grid.Row="0" Grid.Column="1" Label="المادة" Margin="0,0,8,8">
-              <ComboBox ItemsSource="{Binding SubjectOptions}"
+              <ComboBox ItemsSource="{Binding SubjectFilterOptions}"
+                        DisplayMemberPath="Label"
+                        SelectedValuePath="Code"
                         SelectedValue="{Binding SubjectFilter}"
+                        ui:Placeholder.Text="كل المواد"
                         AutomationProperties.Name="تصفية الأساتذة حسب المادة" />
             </ui:FormField>
 
@@ -147,6 +122,7 @@
               <ComboBox ItemsSource="{Binding TeacherOptions}"
                         DisplayMemberPath="Name"
                         SelectedItem="{Binding SelectedTeacher}"
+                        ui:Placeholder.Text="اختر الأستاذ(ة)"
                         AutomationProperties.Name="اختيار الأستاذ(ة)" />
             </ui:FormField>
 
@@ -159,29 +135,13 @@
                         AutomationProperties.Name="فترة الغياب: يوم كامل أو نصف يوم" />
             </ui:FormField>
 
-            <ui:FormField Grid.Row="1" Grid.Column="0" Label="من تاريخ" IsRequired="True" Margin="0,0,8,8">
-              <TextBox Text="{Binding FromDate, UpdateSourceTrigger=PropertyChanged}"
-                       FlowDirection="LeftToRight"
-                       ToolTip="YYYY-MM-DD"
-                       AutomationProperties.Name="تاريخ البداية" />
-            </ui:FormField>
-
-            <ui:FormField Grid.Row="1" Grid.Column="1" Label="إلى تاريخ" Margin="0,0,8,8">
-              <StackPanel Orientation="Horizontal">
-                <TextBox Text="{Binding ToDate, UpdateSourceTrigger=PropertyChanged}"
-                         FlowDirection="LeftToRight"
-                         ToolTip="YYYY-MM-DD"
-                         IsEnabled="{Binding CanEditRange}"
-                         Width="120"
-                         AutomationProperties.Name="تاريخ النهاية" />
-                <Border Style="{StaticResource Ui.Chip.Neutral}" Margin="8,0,0,0"
-                        VerticalAlignment="Center"
-                        Visibility="{Binding DaysCountText, Converter={StaticResource Ui.NullOrEmptyToVisibility}}">
-                  <TextBlock Style="{StaticResource Ui.Chip.Text}"
-                             Text="{Binding DaysCountText}"
-                             AutomationProperties.LiveSetting="Polite" />
-                </Border>
-              </StackPanel>
+            <ui:FormField Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
+                          Label="من تاريخ إلى تاريخ" IsRequired="True" Margin="0,0,8,8">
+              <ui:DateRangePicker FromDate="{Binding FromDate}"
+                                  ToDate="{Binding ToDate}"
+                                  IsRangeEnabled="{Binding CanEditRange}"
+                                  BadgeText="{Binding DaysCountText}"
+                                  AutomationProperties.Name="نطاق التاريخ من إلى" />
             </ui:FormField>
 
             <ui:FormField Grid.Row="1" Grid.Column="2" Label="السبب" Margin="0,0,8,8">
@@ -189,6 +149,7 @@
                         DisplayMemberPath="Label"
                         SelectedValuePath="Value"
                         SelectedValue="{Binding SelectedReason}"
+                        ui:Placeholder.Text="اختر السبب"
                         AutomationProperties.Name="سبب الغياب أو التأخر" />
             </ui:FormField>
 
@@ -196,11 +157,13 @@
               <StackPanel Orientation="Horizontal" IsEnabled="{Binding IsLate}">
                 <TextBox Text="{Binding ArrivalTime, UpdateSourceTrigger=PropertyChanged}"
                          FlowDirection="LeftToRight"
+                         ui:Placeholder.Text="08:30"
                          ToolTip="HH:MM"
                          Width="80"
                          AutomationProperties.Name="وقت الوصول" />
                 <TextBox Text="{Binding LateMinutesText, UpdateSourceTrigger=PropertyChanged}"
                          FlowDirection="LeftToRight"
+                         ui:Placeholder.Text="1-480"
                          ToolTip="1-480"
                          Width="70"
                          Margin="8,0,0,0"
@@ -212,6 +175,7 @@
 
             <ui:FormField Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="4" Label="ملاحظات" Margin="0,0,0,8">
               <TextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}"
+                       ui:Placeholder.Text="أضف ملاحظات إضافية (اختياري)..."
                        TextWrapping="Wrap"
                        AcceptsReturn="True"
                        Height="48"
@@ -258,6 +222,7 @@
             <ui:FormField Label="التاريخ" Width="160" Margin="0,0,12,0">
               <TextBox Text="{Binding FilterDate, UpdateSourceTrigger=PropertyChanged}"
                        FlowDirection="LeftToRight"
+                       ui:Placeholder.Text="YYYY-MM-DD"
                        ToolTip="YYYY-MM-DD"
                        AutomationProperties.Name="تصفية السجل حسب تاريخ محدد" />
             </ui:FormField>
@@ -277,7 +242,8 @@
                          AutomationProperties.LiveSetting="Polite"
                          AutomationProperties.Name="عدد السجلات" />
             </Border>
-            <Border Style="{StaticResource Ui.Chip.Neutral}">
+            <Border Style="{StaticResource Ui.Chip.Neutral}"
+                    Visibility="{Binding RangeText, Converter={StaticResource Ui.NullOrEmptyToVisibility}}">
               <TextBlock Text="{Binding RangeText}"
                          Style="{StaticResource Ui.Chip.Text}"
                          AutomationProperties.LiveSetting="Polite"

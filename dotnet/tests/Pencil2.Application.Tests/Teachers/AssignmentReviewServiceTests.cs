@@ -1,4 +1,5 @@
 using Pencil2.Application.Auth;
+using Pencil2.Application.Calendar;
 using Pencil2.Application.Grades;
 using Pencil2.Application.Staff;
 using Pencil2.Application.Teachers;
@@ -14,6 +15,15 @@ namespace Pencil2.Application.Tests.Teachers;
 public sealed class AssignmentReviewServiceTests
 {
     private const string Year = "2025/2026";
+
+    private sealed class FixedClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2025, 11, 4, 12, 0, 0, TimeSpan.Zero);
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
+
+    private static AcademicWriteGuard Guard(IActorProvider actor) =>
+        new(actor, PermissiveSchoolYearCalendarSnapshot.Instance, new FixedClock());
 
     private sealed class FakeAssignmentRepository : IAssignmentReviewRepository
     {
@@ -160,9 +170,11 @@ public sealed class AssignmentReviewServiceTests
             IsActive = active,
         }, "أحمد العلمي");
 
-    private static AssignmentReviewService CreateService(
-        FakeAssignmentRepository repo, IActorProvider? actor = null) =>
-        new(repo, actor ?? Actor(Roles.Admin), new FakeSchoolYear());
+    private static AssignmentReviewService CreateService(FakeAssignmentRepository repo, IActorProvider? actor = null)
+    {
+        actor ??= Actor(Roles.Admin);
+        return new(repo, actor, new FakeSchoolYear(), clock: new FixedClock(), guard: Guard(actor));
+    }
 
     [Fact]
     public async Task AdminConfirmMarksConfirmedAndActive()
@@ -280,9 +292,12 @@ public sealed class AssignmentReviewServiceTests
         FakeAssignmentRepository repo,
         FakeGradeStore grades,
         Teacher? teacher = null,
-        IActorProvider? actor = null) =>
-        new(repo, actor ?? Actor(Roles.Admin), new FakeSchoolYear(),
-            grades, new FakeTeacherRepository(teacher));
+        IActorProvider? actor = null)
+    {
+        actor ??= Actor(Roles.Admin);
+        return new(repo, actor, new FakeSchoolYear(), grades, new FakeTeacherRepository(teacher),
+            new FixedClock(), Guard(actor));
+    }
 
     private static Teacher TeacherRow(int id = 7) => new()
     {

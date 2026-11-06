@@ -12,6 +12,7 @@ using System.Globalization;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Grades;
 using Pencil2.Application.Staff;
+using Pencil2.Domain.Calendar;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
 using Pencil2.Domain.Lookups;
@@ -78,6 +79,8 @@ public sealed class AssignmentReviewService
     private readonly IGradeStore? _grades;
     private readonly ITeacherRepository? _teachers;
     private readonly TimeProvider _clock;
+    private readonly IAcademicWriteGuard _guard;
+    private readonly IAssignmentCorrectionStore? _correctionStore;
 
     public AssignmentReviewService(
         IAssignmentReviewRepository repo,
@@ -85,7 +88,9 @@ public sealed class AssignmentReviewService
         ISchoolYearProvider schoolYears,
         IGradeStore? grades = null,
         ITeacherRepository? teachers = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        IAcademicWriteGuard? guard = null,
+        IAssignmentCorrectionStore? correctionStore = null)
     {
         ArgumentNullException.ThrowIfNull(repo);
         ArgumentNullException.ThrowIfNull(actor);
@@ -96,6 +101,8 @@ public sealed class AssignmentReviewService
         _grades = grades;
         _teachers = teachers;
         _clock = clock ?? TimeProvider.System;
+        _guard = guard ?? new AcademicWriteGuard(actor, () => null, _clock);
+        _correctionStore = correctionStore;
     }
 
     public static bool IsManager(ActorContext actor) =>
@@ -105,6 +112,93 @@ public sealed class AssignmentReviewService
 
     /// <summary>True when the signed-in actor may see/act on the review queue.</summary>
     public bool CanReview => IsManager(_actor.Current);
+
+    public bool SupportsHistoricalCorrection => _correctionStore is not null;
+
+    public async Task<AssignmentCorrectionSnapshot?> CaptureCorrectionAsync(
+        int assignmentId, CancellationToken ct = default)
+    {
+        if (_correctionStore is null)
+        {
+            throw new InvalidOperationException("Assignment correction persistence is not registered.");
+        }
+
+        ActorContext actor = _actor.Current;
+        if (!IsManager(actor))
+        {
+            throw new AuthorizationException(
+                AuthorizationErrorCodes.Forbidden,
+                "لا تملك صلاحية مراجعة تعيينات الأساتذة");
+        }
+
+        AssignmentCorrectionSnapshot? snapshot = await _correctionStore.ReadSnapshotAsync(assignmentId, ct).ConfigureAwait(false);
+        if (snapshot is null)
+        {
+            return null;
+        }
+
+        RequireCorrectionActor(snapshot.Assignment.SchoolYear);
+        CycleAccess.RequireActorCycle(actor, snapshot.Assignment.CycleCode);
+
+        return snapshot;
+    }
+
+    public async Task<AssignmentReviewResult> CorrectHistoricalAssignmentAsync(
+        AssignmentCorrectionRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ConfirmedCorrection correction = ConfirmedCorrection.Current
+            ?? throw new InvalidOperationException("The assignment correction must run inside a confirmed operation.");
+
+        if (!correction.Matches(AssignmentCorrection.For(request, correction.Operation.CycleCode))
+            || request.Reason.Trim() != correction.Reason)
+        {
+            throw new InvalidOperationException("The assignment correction does not match the confirmed operation.");
+        }
+
+        AssignmentCorrection.Validate(request);
+        ActorContext actor = RequireCorrectionActor(request.SchoolYear);
+        if (!IsManager(actor))
+        {
+            throw new AuthorizationException(
+                AuthorizationErrorCodes.Forbidden,
+                "لا تملك صلاحية مراجعة تعيينات الأساتذة");
+        }
+
+        CycleAccess.RequireActorCycle(actor, request.SourceCycleCode);
+        CycleAccess.RequireActorCycle(actor, request.TargetCycleCode);
+
+        if (_correctionStore is null)
+        {
+            throw new InvalidOperationException("Assignment correction persistence is not registered.");
+        }
+
+        _guard.Require(new AcademicWriteIntent(Capability.TeachersWrite, request.SchoolYear,
+            Operation: AssignmentCorrection.Operation, AssignmentId: request.AssignmentId,
+            CycleCode: request.SourceCycleCode,
+            TargetDigest: AssignmentCorrection.For(request, correction.Operation.CycleCode).Target.InputDigest));
+
+        await _correctionStore.CorrectAsync(request, ct).ConfigureAwait(false);
+        AssignmentReviewRow? updated = await _repo.FindAsync(request.AssignmentId, ct).ConfigureAwait(false);
+        return new AssignmentReviewResult(updated, null);
+    }
+
+    private ActorContext RequireCorrectionActor(string year)
+    {
+        string validatedYear = SchoolYearCalendar.ValidateSchoolYear(year);
+        if (string.CompareOrdinal(validatedYear, SchoolYearCalendar.FromTimeProvider(_clock)) >= 0)
+        {
+            throw new BusinessRuleException(
+                "التصحيح مخصص للسنوات السابقة فقط.",
+                AcademicWriteGuardErrorCodes.NonCurrentYear);
+        }
+
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Capability.YearReopen);
+        AccessPolicy.Require(actor, Capability.TeachersWrite);
+        AccessPolicy.RequireCycle(actor);
+        return actor;
+    }
 
     /// <summary>Drawer list: managers see all rows, other roles confirmed + active only.</summary>
     public async Task<IReadOnlyList<AssignmentReviewRow>> GetForTeacherAsync(
@@ -165,12 +259,15 @@ public sealed class AssignmentReviewService
         {
             return new AssignmentReviewResult(null, "التعيين غير موجود");
         }
+        _guard.Require(AcademicWriteIntent.ForYear(Capability.TeachersWrite, current.Assignment.SchoolYear));
 
         string targetCycle = (request.TargetCycleCode ?? current.Assignment.CycleCode ?? string.Empty).Trim();
         if (targetCycle.Length == 0)
         {
             return new AssignmentReviewResult(null, "السلك المستهدف مطلوب");
         }
+        CycleAccess.RequireActorCycle(_actor.Current, current.Assignment.CycleCode ?? string.Empty);
+        CycleAccess.RequireActorCycle(_actor.Current, targetCycle);
 
         string actor = _actor.Current.Roles.Contains(Roles.Admin)
             ? AssignmentDecisionSource.AdminDecision
@@ -264,6 +361,8 @@ public sealed class AssignmentReviewService
         }
 
         string year = await RequireSchoolYearAsync(ct).ConfigureAwait(false);
+        _guard.Require(AcademicWriteIntent.ForYear(Capability.GradesWrite, year));
+        _guard.Require(AcademicWriteIntent.ForYear(Capability.TeachersWrite, year));
         string cycle = AccessPolicy.RequireCycle(_actor.Current);
         Teacher? teacher = _teachers.Find(request.TeacherId, ct);
         if (teacher is null

@@ -302,7 +302,10 @@ public sealed class FetSubjectMappingService
             destination.SchoolYear,
             destination.CycleCode,
             root.ToJsonString(JsonOptions),
-            ct).ConfigureAwait(false);
+            expectedRevision: timetable.Revision,
+            expectedGenerationId: timetable.GenerationId,
+            policyJson: timetable.PolicyJson,
+            ct: ct).ConfigureAwait(false);
 
         // 8. Audit event
         await _auditSink.RecordFetSubjectMappingsSavedAsync(

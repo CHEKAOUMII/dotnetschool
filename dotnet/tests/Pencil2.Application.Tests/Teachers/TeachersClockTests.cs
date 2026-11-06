@@ -1,6 +1,7 @@
 using Pencil2.Application.Auth;
 using Pencil2.Application.Teachers;
 using Pencil2.Application.Tests.Auth;
+using Pencil2.Domain.Common;
 using Pencil2.Domain.Teachers;
 using Xunit;
 
@@ -13,10 +14,7 @@ public sealed class TeachersClockTests
     private static readonly ActorContext Writer =
         new(1, "collegial", new HashSet<string> { "principal" });
 
-    private sealed class FixedClock : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => FixedNow;
-    }
+    private static FixedTestClock FixedClock() => new(FixedNow);
 
     private sealed class CapturingTeacherRepository : ITeacherRepository
     {
@@ -57,8 +55,11 @@ public sealed class TeachersClockTests
         public void MarkRead(int id, CancellationToken ct = default) { }
     }
 
+    // FixedNow is in January 2030, whose current school year is 2029/2030.
+    // The fixture year must match the injected clock's year or the
+    // current-year guard refuses the write before the timestamp is set.
     private static TeacherUpsert Upsert() =>
-        new("Teacher", "2025/2026", null, null, null, null, null);
+        new("Teacher", "2029/2030", null, null, null, null, null);
 
     [Theory]
     [InlineData("1", true, false)]
@@ -77,7 +78,7 @@ public sealed class TeachersClockTests
     public void AddingATeacherUsesTheInjectedClock()
     {
         var repo = new CapturingTeacherRepository();
-        var service = new TeacherService(repo, new StubActorProvider(Writer), new FixedClock());
+        var service = new TeacherService(repo, new StubActorProvider(Writer), FixedClock());
 
         TeacherFailure? failure = service.Add(Upsert());
 
@@ -94,12 +95,12 @@ public sealed class TeachersClockTests
         {
             Id = 1,
             FullName = "Old",
-            SchoolYear = "2025/2026",
+            SchoolYear = "2029/2030",
             CreatedAt = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc),
         };
         var repo = new CapturingTeacherRepository();
         repo.Update(existing);
-        var service = new TeacherService(repo, new StubActorProvider(Writer), new FixedClock());
+        var service = new TeacherService(repo, new StubActorProvider(Writer), FixedClock());
 
         TeacherFailure? failure = service.Update(1, Upsert());
 
@@ -108,10 +109,23 @@ public sealed class TeachersClockTests
     }
 
     [Fact]
+    public void AddingATeacherForNonCurrentYearIsRefused()
+    {
+        var repo = new CapturingTeacherRepository();
+        var service = new TeacherService(repo, new StubActorProvider(Writer), FixedClock());
+
+        BusinessRuleException error = Assert.Throws<BusinessRuleException>(
+            () => service.Add(new TeacherUpsert("Teacher", "2025/2026", null, null, null, null, null)));
+
+        Assert.Equal(AcademicWriteGuardErrorCodes.NonCurrentYear, error.Code);
+        Assert.Null(repo.Added);
+    }
+
+    [Fact]
     public void NotificationsUseTheInjectedClock()
     {
         var repo = new CapturingDomainRepository();
-        var service = new SmallDomainService(repo, new StubActorProvider(Writer), new FixedClock());
+        var service = new SmallDomainService(repo, new StubActorProvider(Writer), FixedClock());
 
         service.Notify("title", null, null, null);
 

@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Pencil2.Domain.Absences;
 using Pencil2.Domain.Calendar;
 using Pencil2.Domain.Identity;
+using Pencil2.Domain.Importing;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Profile;
 using Pencil2.Domain.Students;
@@ -73,6 +74,18 @@ public sealed partial class Pencil2DbContext
     public DbSet<SystemTag> SystemTags => Set<SystemTag>();
     public DbSet<TimetableDataRow> TimetableData => Set<TimetableDataRow>();
     public DbSet<SupportSession> SupportSessions => Set<SupportSession>();
+    #endregion
+
+    #region FET-MAPPINGS (ticket 02: confirmed annual FET section mappings)
+    public DbSet<FetSectionMapping> FetSectionMappings => Set<FetSectionMapping>();
+    #endregion
+
+    #region IMPORT-BOUNDARY (general import-attempt metadata)
+    public DbSet<ImportBatch> ImportBatches => Set<ImportBatch>();
+    #endregion
+
+    #region CALCULATION-ISSUANCE (ticket 17: durable immutable calculation evidence)
+    public DbSet<Pencil2.Domain.Issuance.CalculationIssuanceRecord> CalculationIssuances => Set<Pencil2.Domain.Issuance.CalculationIssuanceRecord>();
     #endregion
 
     static partial void ConfigureModuleEntities(ModelBuilder modelBuilder)
@@ -145,6 +158,15 @@ public sealed partial class Pencil2DbContext
         modelBuilder.ApplyConfiguration(new TimetableDataRowEntityConfiguration());
         modelBuilder.ApplyConfiguration(new SupportSessionEntityConfiguration());
         modelBuilder.ApplyConfiguration(new GradeTeacherIdentityConfiguration());
+        #endregion
+        #region FET-MAPPINGS (ticket 02: confirmed annual FET section mappings)
+        modelBuilder.ApplyConfiguration(new Lookups.FetSectionMappingEntityConfiguration());
+        #endregion
+        #region IMPORT-BOUNDARY (general import-attempt metadata)
+        modelBuilder.ApplyConfiguration(new ImportBatchEntityConfiguration());
+        #endregion
+        #region CALCULATION-ISSUANCE (ticket 17: durable immutable calculation evidence)
+        modelBuilder.ApplyConfiguration(new Issuance.CalculationIssuanceConfiguration());
         #endregion
         modelBuilder.ApplyUtcTextConventions();
     }
