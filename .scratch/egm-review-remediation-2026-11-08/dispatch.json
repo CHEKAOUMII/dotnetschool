@@ -1,0 +1,147 @@
+{
+  "createdAt": "2026-11-08",
+  "plan": "D:/Projects/dotnetschool/.scratch/egm-review-remediation-2026-11-08/plan.md",
+  "model": "gemini-3.8-flash",
+  "options": {
+    "thinking_level": "high"
+  },
+  "baseline": "D:/Projects/dotnetschool/.scratch/egm-review-remediation-2026-11-08/baseline/manifest.json",
+  "workers": [
+    {
+      "id": "W1",
+      "provider": "antigravity_antiedar5",
+      "issue": "01-grade-backfill-and-fixtures.md",
+      "title": "Implement W1 guarded grade backfill and fixture LF",
+      "result": {
+        "taskId": "node:delegated-task:command%3Amcp%3Aedde4a70-7f4e-411d-adfa-cf862ee61142%3Adelegate-task%3A25a06b53-5f16-42d0-9355-ec201793ddcc",
+        "childThreadId": "thread:delegated-task:command%3Amcp%3Aedde4a70-7f4e-411d-adfa-cf862ee61142%3Adelegate-task%3A25a06b53-5f16-42d0-9355-ec201793ddcc",
+        "link": "<t3-thread://v2/a7f0d9de-d269-4786-8d43-dc5d033c6c5f/thread:delegated-task:command%3Amcp%3Aedde4a70-7f4e-411d-adfa-cf862ee61142%3Adelegate-task%3A25a06b53-5f16-42d0-9355-ec201793ddcc>",
+        "childRunId": "run:thread:thread%3Adelegated-task%3Acommand%253Amcp%253Aedde4a70-7f4e-411d-adfa-cf862ee61142%253Adelegate-task%253A25a06b53-5f16-42d0-9355-ec201793ddcc:ordinal:1",
+        "childNodeId": "node:delegated-task:command%3Amcp%3Aedde4a70-7f4e-411d-adfa-cf862ee61142%3Adelegate-task%3A25a06b53-5f16-42d0-9355-ec201793ddcc",
+        "status": "running",
+        "workState": "working",
+        "hasPendingChildRuns": false,
+        "latestTerminalRunId": null,
+        "latestTerminalStatus": null,
+        "latestTerminalSummary": null,
+        "latestTerminalResultContextTransferId": null,
+        "providerInstanceId": "antigravity_antiedar5",
+        "model": "gemini-3.8-flash",
+        "options": [
+          {
+            "id": "thinking_level",
+            "value": "high"
+          }
+        ],
+        "summary": null,
+        "resultContextTransferId": null,
+        "hasPendingQuestion": false,
+        "pendingApproval": null,
+        "waitTimedOut": false,
+        "next": "Completion wakes this thread, so end your turn. Do not wait on it or poll it."
+      }
+    },
+    {
+      "id": "W2",
+      "provider": "antigravity_antiedar5",
+      "issue": "02-batch-cancellation-and-restore-contract.md",
+      "title": "Implement W2 batch cancellation and restore contract",
+      "result": {
+        "taskId": "node:delegated-task:command%3Amcp%3Aedde4a70-7f4e-411d-adfa-cf862ee61142%3Adelegate-task%3Af697de0d-4552-485c-a19c-51b599dd43df",
+        "childThreadId": "thread:delegated-task:command%3Amcp%3Aedde4a70-7f4e-411d-adfa-cf862ee61142%3Adelegate-task%3Af697de0d-4552-485c-a19c-51b599dd43df",
+        "link": "<t3-thread://v2/a7f0d9de-d269-4786-8d43-dc5d033c6c5f/thread:delegated-task:command%3Amcp%3Aedde4a70-7f4e-411d-adfa-cf862ee61142%3Adelegate-task%3Af697de0d-4552-485c-a19c-51b599dd43df>",
+        "childRunId": "run:thread:thread%3Adelegated-task%3Acommand%253Amcp%253Aedde4a70-7f4e-411d-adfa-cf862ee61142%253Adelegate-task%253Af697de0d-4552-485c-a19c-51b599dd43df:ordinal:1",
+        "childNodeId": "node:delegated-task:command%3Amcp%3Aedde4a70-7f4e-411d-adfa-cf862ee61142%3Adelegate-task%3Af697de0d-4552-485c-a19c-51b599dd43df",
+        "status": "running",
+        "workState": "working",
+        "hasPendingChildRuns": false,
+        "latestTerminalRunId": null,
+        "latestTerminalStatus": null,
+        "latestTerminalSummary": null,
+        "latestTerminalResultContextTransferId": null,
+        "providerInstanceId": "antigravity_antiedar5",
+        "model": "gemini-3.8-flash",
+        "options": [
+          {
+            "id": "thinking_level",
+            "value": "high"
+          }
+        ],
+        "summary": null,
+        "resultContextTransferId": null,
+        "hasPendingQuestion": false,
+        "pendingApproval": null,
+        "waitTimedOut": false,
+        "next": "Completion wakes this thread, so end your turn. Do not wait on it or poll it."
+      }
+    },
+    {
+      "id": "W3",
+      "provider": "antigravity_chakaoumi",
+      "issue": "03-daily-report-and-audit-cycle.md",
+      "title": "Implement W3 ID-only daily reports and audit cycle",
+      "result": {
+        "taskId": "node:delegated-task:command%3Amcp%3Aedde4a70-7f4e-411d-adfa-cf862ee61142%3Adelegate-task%3A8435b411-0f2a-4b14-9f54-6619af3142b0",
+        "childThreadId": "thread:delegated-task:command%3Amcp%3Aedde4a70-7f4e-411d-adfa-cf862ee61142%3Adelegate-task%3A8435b411-0f2a-4b14-9f54-6619af3142b0",
+        "link": "<t3-thread://v2/a7f0d9de-d269-4786-8d43-dc5d033c6c5f/thread:delegated-task:command%3Amcp%3Aedde4a70-7f4e-411d-adfa-cf862ee61142%3Adelegate-task%3A8435b411-0f2a-4b14-9f54-6619af3142b0>",
+        "childRunId": "run:thread:thread%3Adelegated-task%3Acommand%253Amcp%253Aedde4a70-7f4e-411d-adfa-cf862ee61142%253Adelegate-task%253A8435b411-0f2a-4b14-9f54-6619af3142b0:ordinal:1",
+        "childNodeId": "node:delegated-task:command%3Amcp%3Aedde4a70-7f4e-411d-adfa-cf862ee61142%3Adelegate-task%3A8435b411-0f2a-4b14-9f54-6619af3142b0",
+        "status": "running",
+        "workState": "working",
+        "hasPendingChildRuns": false,
+        "latestTerminalRunId": null,
+        "latestTerminalStatus": null,
+        "latestTerminalSummary": null,
+        "latestTerminalResultContextTransferId": null,
+        "providerInstanceId": "antigravity_chakaoumi",
+        "model": "gemini-3.8-flash",
+        "options": [
+          {
+            "id": "thinking_level",
+            "value": "high"
+          }
+        ],
+        "summary": null,
+        "resultContextTransferId": null,
+        "hasPendingQuestion": false,
+        "pendingApproval": null,
+        "waitTimedOut": false,
+        "next": "Completion wakes this thread, so end your turn. Do not wait on it or poll it."
+      }
+    },
+    {
+      "id": "W4",
+      "provider": "antigravity_chakaoumi",
+      "issue": "04-timetable-moves-and-xaml.md",
+      "title": "Implement W4 timetable moves RTL and XAML",
+      "result": {
+        "taskId": "node:delegated-task:command%3Amcp%3Aedde4a70-7f4e-411d-adfa-cf862ee61142%3Adelegate-task%3A10502372-34bf-41bf-aee4-07c687de844e",
+        "childThreadId": "thread:delegated-task:command%3Amcp%3Aedde4a70-7f4e-411d-adfa-cf862ee61142%3Adelegate-task%3A10502372-34bf-41bf-aee4-07c687de844e",
+        "link": "<t3-thread://v2/a7f0d9de-d269-4786-8d43-dc5d033c6c5f/thread:delegated-task:command%3Amcp%3Aedde4a70-7f4e-411d-adfa-cf862ee61142%3Adelegate-task%3A10502372-34bf-41bf-aee4-07c687de844e>",
+        "childRunId": "run:thread:thread%3Adelegated-task%3Acommand%253Amcp%253Aedde4a70-7f4e-411d-adfa-cf862ee61142%253Adelegate-task%253A10502372-34bf-41bf-aee4-07c687de844e:ordinal:1",
+        "childNodeId": "node:delegated-task:command%3Amcp%3Aedde4a70-7f4e-411d-adfa-cf862ee61142%3Adelegate-task%3A10502372-34bf-41bf-aee4-07c687de844e",
+        "status": "running",
+        "workState": "working",
+        "hasPendingChildRuns": false,
+        "latestTerminalRunId": null,
+        "latestTerminalStatus": null,
+        "latestTerminalSummary": null,
+        "latestTerminalResultContextTransferId": null,
+        "providerInstanceId": "antigravity_chakaoumi",
+        "model": "gemini-3.8-flash",
+        "options": [
+          {
+            "id": "thinking_level",
+            "value": "high"
+          }
+        ],
+        "summary": null,
+        "resultContextTransferId": null,
+        "hasPendingQuestion": false,
+        "pendingApproval": null,
+        "waitTimedOut": false,
+        "next": "Completion wakes this thread, so end your turn. Do not wait on it or poll it."
+      }
+    }
+  ]
+}

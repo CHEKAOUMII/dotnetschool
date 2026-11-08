@@ -17,6 +17,7 @@ using Pencil2.Application.Auth;
 using Pencil2.Application.Staff;
 using Pencil2.Domain.Staff;
 using Pencil2.Domain.Teachers;
+using Pencil2.Domain.Calendar;
 using ISchoolYearProvider = Pencil2.App.Common.Session.ISchoolYearProvider;
 
 namespace Pencil2.App.Staff;
@@ -54,12 +55,21 @@ public sealed record StaffAttendanceGridRow(
     public string NotesText => Record.Notes ?? string.Empty;
 }
 
+/// <summary>One lost session in the form's absence-impact panel (date, slot, section, subject).</summary>
+public sealed record AbsenceImpactRow(
+    string DateText,
+    string DayName,
+    string Time,
+    string Section,
+    string Subject);
+
 public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, IDisposable
 {
     public const int DefaultPageSize = 20;
     public const int DebounceMs = 150;
 
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
+    private static readonly CultureInfo ArabicCulture = CultureInfo.GetCultureInfo("ar");
 
     private readonly IStaffAttendanceService _service;
     private readonly ILocalizer _localizer;
@@ -69,6 +79,8 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
     private readonly TimeProvider _clock;
     private readonly Debouncer _subjectDebouncer;
     private readonly Debouncer _filterDebouncer;
+    private readonly Debouncer _impactDebouncer;
+    private readonly ICompensationService? _compensation;
 
     private readonly IAsyncRelayCommand _refreshCommand;
     private readonly IAsyncRelayCommand _clearFiltersCommand;
@@ -86,6 +98,11 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
     private string? _errorMessage;
     private StaffAttendanceMonthStats? _stats;
     private bool _hasTimetableData = true;
+    private int _impactRequestId;
+    private int _queryRequestId;
+    private int? _impactSchedulableDaysCount;
+    private bool _acknowledgeNoTimetable;
+    private string? _filterDateError;
 
     private string _typeCode = AttendanceTypeCodes.Absence;
     private string _subjectFilter = string.Empty;
@@ -109,6 +126,11 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
     private string _filterDate = string.Empty;
 
     private IReadOnlyList<StaffAttendanceGridRow> _rows = [];
+    private IReadOnlyList<AbsenceImpactRow> _impactRows = [];
+    private string _impactSummary = string.Empty;
+    private string _impactSections = string.Empty;
+    private string _impactNotice = string.Empty;
+    private bool _isImpactLoading;
     private StaffAttendanceGridRow? _selectedRow;
     private int _page = 1;
     private int _total;
@@ -121,7 +143,8 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
         IUserPrompts prompts,
         IActorProvider actor,
         ISchoolYearProvider? schoolYears = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        ICompensationService? compensation = null)
         : base(errors)
     {
         ArgumentNullException.ThrowIfNull(service);
@@ -137,6 +160,8 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
         _clock = timeProvider ?? TimeProvider.System;
         _subjectDebouncer = new Debouncer(TimeSpan.FromMilliseconds(DebounceMs), errors.Report, timeProvider);
         _filterDebouncer = new Debouncer(TimeSpan.FromMilliseconds(DebounceMs), errors.Report, timeProvider);
+        _impactDebouncer = new Debouncer(TimeSpan.FromMilliseconds(DebounceMs), errors.Report, timeProvider);
+        _compensation = compensation;
 
         _refreshCommand = GuardedCommand(ct => RefreshAsync(ct), () => !IsBusy);
         RefreshCommand = _refreshCommand;
@@ -197,6 +222,8 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
 
     internal Task FilterDebouncePending => _filterDebouncer.Pending;
 
+    internal Task ImpactDebouncePending => _impactDebouncer.Pending;
+
     public static IReadOnlyList<string> TypeCodes { get; } =
         [AttendanceTypeCodes.Absence, AttendanceTypeCodes.Late];
 
@@ -208,10 +235,20 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
         set
         {
             string normalized = value ?? string.Empty;
-            if (SetProperty(ref _schoolYear, normalized) && _isActivated && normalized.Length > 0)
+            if (SetProperty(ref _schoolYear, normalized))
             {
-                ResetForm();
-                Page = 1;
+                OnPropertyChanged(nameof(IsCurrentYearSelected));
+                OnPropertyChanged(nameof(AbsencesStatLabel));
+                OnPropertyChanged(nameof(AbsencesStatHint));
+                OnPropertyChanged(nameof(LatesStatLabel));
+                OnPropertyChanged(nameof(LatesStatHint));
+                OnPropertyChanged(nameof(YearTotalStatLabel));
+                OnPropertyChanged(nameof(YearTotalStatHint));
+                if (_isActivated && normalized.Length > 0)
+                {
+                    ResetForm();
+                    Page = 1;
+                }
             }
         }
     }
@@ -247,6 +284,12 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
                 OnPropertyChanged(nameof(AbsencesThisMonth));
                 OnPropertyChanged(nameof(LatesThisMonth));
                 OnPropertyChanged(nameof(YearTotal));
+                OnPropertyChanged(nameof(AbsencesStatLabel));
+                OnPropertyChanged(nameof(AbsencesStatHint));
+                OnPropertyChanged(nameof(LatesStatLabel));
+                OnPropertyChanged(nameof(LatesStatHint));
+                OnPropertyChanged(nameof(YearTotalStatLabel));
+                OnPropertyChanged(nameof(YearTotalStatHint));
             }
         }
     }
@@ -257,6 +300,36 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
 
     public int YearTotal => Stats?.YearTotal ?? 0;
 
+    public string CurrentMonthName => DateOnly.FromDateTime(_clock.GetLocalNow().DateTime).ToString("MMMM", ArabicCulture);
+
+    public bool IsCurrentYearSelected
+    {
+        get
+        {
+            DateOnly today = DateOnly.FromDateTime(_clock.GetLocalNow().DateTime);
+            string currentYear = SchoolYearCalendar.FromDate(today);
+            return string.Equals(SchoolYear, currentYear, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    public string AbsencesStatLabel => _localizer.GetString("StaffAttendance.StatAbsencesLabel", CurrentMonthName);
+
+    public string AbsencesStatHint => !IsCurrentYearSelected && !string.IsNullOrWhiteSpace(SchoolYear)
+        ? _localizer.GetString("StaffAttendance.HistoricalMonthNotice", CurrentMonthName, SchoolYear)
+        : _localizer.GetString("StaffAttendance.CurrentMonthRecords");
+
+    public string LatesStatLabel => _localizer.GetString("StaffAttendance.StatLatesLabel", CurrentMonthName);
+
+    public string LatesStatHint => !IsCurrentYearSelected && !string.IsNullOrWhiteSpace(SchoolYear)
+        ? _localizer.GetString("StaffAttendance.HistoricalMonthNotice", CurrentMonthName, SchoolYear)
+        : _localizer.GetString("StaffAttendance.CurrentMonthRecords");
+
+    public string YearTotalStatLabel => _localizer.GetString("StaffAttendance.StatYearTotalLabel");
+
+    public string YearTotalStatHint => string.IsNullOrWhiteSpace(SchoolYear)
+        ? string.Empty
+        : _localizer.GetString("StaffAttendance.StatYearHint", SchoolYear);
+
     public bool HasTimetableData
     {
         get => _hasTimetableData;
@@ -264,7 +337,9 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
         {
             if (SetProperty(ref _hasTimetableData, value))
             {
+                AcknowledgeNoTimetable = false;
                 OnPropertyChanged(nameof(ShowNoTimetable));
+                OnPropertyChanged(nameof(ShowNoTimetableAck));
             }
         }
     }
@@ -273,6 +348,18 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
     public bool ShowNoTimetable => !HasTimetableData && !IsBusy && _isActivated;
 
     public string NoTimetableText => _localizer.GetString("Staff.NoTimetable");
+
+    public bool AcknowledgeNoTimetable
+    {
+        get => _acknowledgeNoTimetable;
+        set => SetFormField(ref _acknowledgeNoTimetable, value);
+    }
+
+    public bool ShowNoTimetableAck => !HasTimetableData;
+
+    public string NoTimetableAckText => _localizer.GetString("StaffAttendance.AcknowledgeNoTimetable");
+
+    public string ImpactCalendarNotice => _localizer.GetString("StaffAttendance.ImpactCalendarNotice");
 
     // ── Form ──
 
@@ -293,7 +380,11 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
                 OnPropertyChanged(nameof(CanEditRange));
                 OnPropertyChanged(nameof(DaysCountText));
                 OnPropertyChanged(nameof(FormTitle));
+                OnPropertyChanged(nameof(ShowNoTimetableAck));
+                OnPropertyChanged(nameof(ShowImpactPanel));
+                AcknowledgeNoTimetable = false;
                 MarkDirty();
+                TriggerImpactReload();
             }
         }
     }
@@ -319,13 +410,29 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
     public StaffTeacherOption? SelectedTeacher
     {
         get => _selectedTeacher;
-        set => SetFormField(ref _selectedTeacher, value);
+        set
+        {
+            if (SetFormField(ref _selectedTeacher, value))
+            {
+                OnPropertyChanged(nameof(TeacherName));
+                OnPropertyChanged(nameof(ShowImpactPanel));
+                AcknowledgeNoTimetable = false;
+                TriggerImpactReload();
+            }
+        }
     }
 
     public AbsencePeriod SelectedPeriod
     {
         get => _selectedPeriod;
-        set => SetFormField(ref _selectedPeriod, value);
+        set
+        {
+            if (SetFormField(ref _selectedPeriod, value))
+            {
+                AcknowledgeNoTimetable = false;
+                TriggerImpactReload();
+            }
+        }
     }
 
     public string FromDate
@@ -336,6 +443,8 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
             if (SetFormField(ref _fromDate, value ?? string.Empty))
             {
                 OnPropertyChanged(nameof(DaysCountText));
+                AcknowledgeNoTimetable = false;
+                TriggerImpactReload();
             }
         }
     }
@@ -348,6 +457,8 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
             if (SetFormField(ref _toDate, value ?? string.Empty))
             {
                 OnPropertyChanged(nameof(DaysCountText));
+                AcknowledgeNoTimetable = false;
+                TriggerImpactReload();
             }
         }
     }
@@ -435,7 +546,13 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
                 return string.Empty;
             }
 
-            return _localizer.GetString("StaffAttendance.DaysPill", to.DayNumber - from.DayNumber + 1);
+            int calendarDays = to.DayNumber - from.DayNumber + 1;
+            if (_impactSchedulableDaysCount.HasValue && HasTimetableData && SelectedTeacher is not null)
+            {
+                return _localizer.GetString("StaffAttendance.DaysPillDetailed", calendarDays, _impactSchedulableDaysCount.Value);
+            }
+
+            return _localizer.GetString("StaffAttendance.DaysPill", calendarDays);
         }
     }
 
@@ -473,6 +590,61 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
 
     public string TeacherName => SelectedTeacher?.Name ?? string.Empty;
 
+    // ── Absence impact (affected sections / lost sessions to compensate) ──
+
+    /// <summary>Lost sessions of the selected teacher over the form's range/period.</summary>
+    public IReadOnlyList<AbsenceImpactRow> ImpactRows
+    {
+        get => _impactRows;
+        private set
+        {
+            if (SetProperty(ref _impactRows, value))
+            {
+                OnPropertyChanged(nameof(HasImpactRows));
+            }
+        }
+    }
+
+    public bool HasImpactRows => ImpactRows.Count > 0;
+
+    /// <summary>«N حصة ضائعة في M قسم خلال D يوم — يجب تعويضها».</summary>
+    public string ImpactSummary
+    {
+        get => _impactSummary;
+        private set => SetProperty(ref _impactSummary, value);
+    }
+
+    /// <summary>Affected (assigned) sections, comma-joined.</summary>
+    public string ImpactSections
+    {
+        get => _impactSections;
+        private set => SetProperty(ref _impactSections, value);
+    }
+
+    /// <summary>Why no impact can be shown (no timetable, teacher not scheduled, no lessons in range).</summary>
+    public string ImpactNotice
+    {
+        get => _impactNotice;
+        private set
+        {
+            if (SetProperty(ref _impactNotice, value))
+            {
+                OnPropertyChanged(nameof(HasImpactNotice));
+            }
+        }
+    }
+
+    public bool HasImpactNotice => !string.IsNullOrEmpty(ImpactNotice);
+
+    public bool IsImpactLoading
+    {
+        get => _isImpactLoading;
+        private set => SetProperty(ref _isImpactLoading, value);
+    }
+
+    /// <summary>The panel shows for absences once a teacher is selected.</summary>
+    public bool ShowImpactPanel => IsAbsence && SelectedTeacher is not null;
+
     // ── List filters ──
 
     public IReadOnlyList<AttendanceTypeOption> FilterTypeOptions { get; }
@@ -504,6 +676,20 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
             }
         }
     }
+
+    public string? FilterDateError
+    {
+        get => _filterDateError;
+        private set
+        {
+            if (SetProperty(ref _filterDateError, value))
+            {
+                OnPropertyChanged(nameof(HasFilterDateError));
+            }
+        }
+    }
+
+    public bool HasFilterDateError => !string.IsNullOrEmpty(FilterDateError);
 
     // ── Grid & pager ──
 
@@ -598,6 +784,11 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
         _isActivated = true;
         _subjectDebouncer.Cancel();
         _filterDebouncer.Cancel();
+        _impactDebouncer.Cancel();
+        _impactRequestId++;
+        ClearImpactData();
+        AcknowledgeNoTimetable = false;
+        FilterDateError = null;
         ErrorMessage = null;
         Page = 1;
 
@@ -605,6 +796,7 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
         {
             await LoadOptionsAsync(ct).ConfigureAwait(true);
             await LoadAsync(ct).ConfigureAwait(true);
+            TriggerImpactReload();
         }
         catch (OperationCanceledException)
         {
@@ -629,12 +821,17 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
 
         _isActivated = true;
         _filterDebouncer.Cancel();
+        _impactDebouncer.Cancel();
+        _impactRequestId++;
+        ClearImpactData();
+        AcknowledgeNoTimetable = false;
         ErrorMessage = null;
 
         try
         {
             await LoadOptionsAsync(ct).ConfigureAwait(true);
             await LoadAsync(ct).ConfigureAwait(true);
+            TriggerImpactReload();
         }
         catch (OperationCanceledException)
         {
@@ -663,6 +860,7 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
             _arrivalTime = string.Empty;
             _lateMinutesText = string.Empty;
             _notes = string.Empty;
+            _acknowledgeNoTimetable = false;
             FormError = null;
         }
         finally
@@ -670,6 +868,10 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
             _isUpdatingForm = false;
             MarkClean();
         }
+
+        _impactDebouncer.Cancel();
+        _impactRequestId++;
+        ClearImpactData();
 
         OnPropertyChanged(nameof(TypeCode));
         OnPropertyChanged(nameof(IsLate));
@@ -687,12 +889,19 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
         OnPropertyChanged(nameof(DaysCountText));
         OnPropertyChanged(nameof(IsEditing));
         OnPropertyChanged(nameof(FormTitle));
+        OnPropertyChanged(nameof(AcknowledgeNoTimetable));
+        OnPropertyChanged(nameof(ShowNoTimetableAck));
+        OnPropertyChanged(nameof(ShowImpactPanel));
     }
 
     public override void Dispose()
     {
+        _impactRequestId++;
+        _queryRequestId++;
+        ClearImpactData();
         _subjectDebouncer.Dispose();
         _filterDebouncer.Dispose();
+        _impactDebouncer.Dispose();
         base.Dispose();
     }
 
@@ -799,10 +1008,27 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
 
     private void TriggerFilterQuery()
     {
+        _queryRequestId++;
         if (!_isActivated || string.IsNullOrWhiteSpace(SchoolYear))
         {
             return;
         }
+
+        string rawDate = FilterDate?.Trim() ?? string.Empty;
+        if (!string.IsNullOrEmpty(rawDate) && !TryParseDate(rawDate, out _))
+        {
+            _filterDebouncer.Cancel();
+            FilterDateError = _localizer.GetString("StaffAttendance.InvalidFilterDate");
+            ErrorMessage = FilterDateError;
+            Rows = [];
+            Total = 0;
+            TotalPages = 1;
+            UpdateRangeAndCounter();
+            return;
+        }
+
+        FilterDateError = null;
+        ErrorMessage = null;
 
         _filterDebouncer.Debounce(async ct =>
         {
@@ -820,6 +1046,141 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
                 ReportError(ex);
             }
         });
+    }
+
+    private void TriggerImpactReload()
+    {
+        if (!_isActivated || string.IsNullOrWhiteSpace(SchoolYear))
+        {
+            return;
+        }
+
+        if (IsLate || SelectedTeacher is null)
+        {
+            _impactDebouncer.Cancel();
+            _impactRequestId++;
+            ClearImpactData();
+            return;
+        }
+
+        if (!TryParseDate(FromDate, out DateOnly from))
+        {
+            _impactDebouncer.Cancel();
+            _impactRequestId++;
+            ClearImpactData();
+            return;
+        }
+
+        DateOnly to = from;
+        if (!string.IsNullOrWhiteSpace(ToDate) && (!TryParseDate(ToDate, out to) || to < from))
+        {
+            _impactDebouncer.Cancel();
+            _impactRequestId++;
+            ClearImpactData();
+            return;
+        }
+
+        int requestId = ++_impactRequestId;
+        int? teacherId = SelectedTeacher.Id;
+        string teacherName = SelectedTeacher.Name;
+        AbsencePeriod period = SelectedPeriod;
+
+        ClearImpactData();
+        IsImpactLoading = true;
+
+        _impactDebouncer.Debounce(async ct =>
+        {
+            try
+            {
+                StaffAbsenceImpact impact = await _service.PreviewAbsenceImpactAsync(
+                    teacherId, teacherName, from, to, period, ct).ConfigureAwait(true);
+
+                if (requestId != _impactRequestId || ct.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                ApplyImpact(impact, from, to);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception ex)
+            {
+                if (requestId == _impactRequestId)
+                {
+                    ClearImpactData();
+                    ImpactNotice = _localizer.GetString("StaffAttendance.ImpactError");
+                    ReportError(ex);
+                }
+            }
+            finally
+            {
+                if (requestId == _impactRequestId)
+                {
+                    IsImpactLoading = false;
+                }
+            }
+        });
+    }
+
+    private void ApplyImpact(StaffAbsenceImpact impact, DateOnly from, DateOnly to)
+    {
+        if (!impact.HasTimetableData)
+        {
+            _impactSchedulableDaysCount = null;
+            ImpactRows = [];
+            ImpactSections = string.Empty;
+            ImpactSummary = string.Empty;
+            ImpactNotice = _localizer.GetString("StaffAttendance.ImpactNoTimetable");
+        }
+        else if (!impact.TeacherInTimetable)
+        {
+            _impactSchedulableDaysCount = null;
+            ImpactRows = [];
+            ImpactSections = string.Empty;
+            ImpactSummary = string.Empty;
+            ImpactNotice = _localizer.GetString("StaffAttendance.ImpactTeacherMismatch");
+        }
+        else if (impact.Sessions.Count == 0)
+        {
+            _impactSchedulableDaysCount = 0;
+            ImpactRows = [];
+            ImpactSections = string.Empty;
+            ImpactSummary = string.Empty;
+            bool isSunday = from == to && from.DayOfWeek == DayOfWeek.Sunday;
+            ImpactNotice = _localizer.GetString(
+                isSunday
+                    ? "StaffAttendance.ImpactNoLessonsSunday"
+                    : "StaffAttendance.ImpactNoLessons");
+        }
+        else
+        {
+            _impactSchedulableDaysCount = impact.AffectedDates.Count;
+            ImpactNotice = string.Empty;
+            ImpactSections = string.Join("، ", impact.Sections);
+            ImpactSummary = _localizer.GetString(
+                "StaffAttendance.ImpactSummary", impact.Sessions.Count, impact.Sections.Count, impact.AffectedDates.Count);
+            ImpactRows = [.. impact.Sessions.Select(s => new AbsenceImpactRow(
+                s.Date.ToString("yyyy-MM-dd", Invariant),
+                s.DayName,
+                s.Time,
+                s.Section,
+                s.Subject))];
+        }
+
+        OnPropertyChanged(nameof(DaysCountText));
+    }
+
+    private void ClearImpactData()
+    {
+        _impactSchedulableDaysCount = null;
+        ImpactRows = [];
+        ImpactSummary = string.Empty;
+        ImpactSections = string.Empty;
+        ImpactNotice = string.Empty;
+        IsImpactLoading = false;
+        OnPropertyChanged(nameof(DaysCountText));
     }
 
     private async Task SaveAsync(CancellationToken ct)
@@ -859,6 +1220,12 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
             lateMinutes = minutes;
         }
 
+        if (!HasTimetableData && !AcknowledgeNoTimetable)
+        {
+            FormError = _localizer.GetString("StaffAttendance.AcknowledgeRequired");
+            return;
+        }
+
         FormError = null;
 
         try
@@ -875,7 +1242,8 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
                 Reason: NullIfBlank(SelectedReason),
                 ArrivalTime: IsLate ? NullIfBlank(ArrivalTime) : null,
                 LateDurationMinutes: IsLate ? lateMinutes : null,
-                Notes: NullIfBlank(Notes));
+                Notes: NullIfBlank(Notes),
+                AcknowledgeNoTimetable: AcknowledgeNoTimetable);
 
             bool wasEditing = IsEditing;
             if (wasEditing)
@@ -912,9 +1280,9 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
         }
         catch (Exception ex)
         {
-            UserError userError = DescribeError(ex);
-            FormError = userError.Message;
-            ReportError(ex);
+            // Describe logs once and yields the inline message; Report would log a second
+            // time under another reference id and toast the same failure again.
+            FormError = DescribeError(ex).Message;
         }
     }
 
@@ -952,6 +1320,7 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
             _arrivalTime = record.ArrivalTime ?? string.Empty;
             _lateMinutesText = record.LateDuration?.ToString(Invariant) ?? string.Empty;
             _notes = record.Notes ?? string.Empty;
+            _acknowledgeNoTimetable = false;
             FormError = null;
         }
         finally
@@ -976,6 +1345,11 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
         OnPropertyChanged(nameof(DaysCountText));
         OnPropertyChanged(nameof(IsEditing));
         OnPropertyChanged(nameof(FormTitle));
+        OnPropertyChanged(nameof(AcknowledgeNoTimetable));
+        OnPropertyChanged(nameof(ShowNoTimetableAck));
+        OnPropertyChanged(nameof(ShowImpactPanel));
+
+        TriggerImpactReload();
     }
 
     private StaffTeacherOption ResolveTeacherOption(StaffAttendanceRecord record)
@@ -1025,8 +1399,7 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
         }
         catch (Exception ex)
         {
-            UserError userError = DescribeError(ex);
-            _prompts.Toast(userError.Message, isError: true);
+            // Report logs once and toasts; describing first would log and toast twice.
             ReportError(ex);
         }
     }
@@ -1036,9 +1409,12 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
         _filterDebouncer.Cancel();
         _filterTypeCode = string.Empty;
         _filterDate = string.Empty;
+        FilterDateError = null;
+        ErrorMessage = null;
         Page = 1;
         OnPropertyChanged(nameof(FilterTypeCode));
         OnPropertyChanged(nameof(FilterDate));
+        OnPropertyChanged(nameof(FilterDateError));
 
         if (_isActivated && !string.IsNullOrWhiteSpace(SchoolYear))
         {
@@ -1101,13 +1477,34 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
 
     private async Task QueryPageAsync(CancellationToken ct)
     {
+        int queryRequestId = ++_queryRequestId;
         AttendanceType? typeFilter = FilterTypeCode switch
         {
             AttendanceTypeCodes.Absence => AttendanceType.Absence,
             AttendanceTypeCodes.Late => AttendanceType.Late,
             _ => null,
         };
-        DateOnly? dateFilter = TryParseDate(FilterDate, out DateOnly filterDate) ? filterDate : null;
+
+        DateOnly? dateFilter = null;
+        string rawFilterDate = FilterDate?.Trim() ?? string.Empty;
+        if (!string.IsNullOrEmpty(rawFilterDate))
+        {
+            if (!TryParseDate(rawFilterDate, out DateOnly parsedFilterDate))
+            {
+                FilterDateError = _localizer.GetString("StaffAttendance.InvalidFilterDate");
+                ErrorMessage = FilterDateError;
+                Rows = [];
+                Total = 0;
+                TotalPages = 1;
+                UpdateRangeAndCounter();
+                return;
+            }
+
+            dateFilter = parsedFilterDate;
+        }
+
+        FilterDateError = null;
+        ErrorMessage = null;
 
         var filter = new StaffAttendanceEntryFilter(
             SchoolYear: SchoolYear,
@@ -1118,6 +1515,10 @@ public sealed class StaffAttendanceViewModel : PageViewModel, IPageActivation, I
             PageSize: PageSize);
 
         StaffAttendancePage result = await _service.QueryAsync(filter, ct).ConfigureAwait(true);
+        if (queryRequestId != _queryRequestId || ct.IsCancellationRequested)
+        {
+            return;
+        }
         int offset = (Math.Max(1, Page) - 1) * PageSize;
         List<StaffAttendanceGridRow> rows = new(result.Rows.Count);
         for (int i = 0; i < result.Rows.Count; i++)

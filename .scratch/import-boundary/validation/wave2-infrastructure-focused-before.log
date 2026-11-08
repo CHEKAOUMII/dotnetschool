@@ -1,0 +1,468 @@
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:07.24]     Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchCrashTests.ChildTerminationBeforeOuterCommitRollsBackDataAndAudit [FAIL]
+  Failed Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchCrashTests.ChildTerminationBeforeOuterCommitRollsBackDataAndAudit [5 s]
+  Error Message:
+   The hidden crash probe was not copied to 'D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\ImportBatchCrashProbe\ImportBatchCrashProbe.exe'. Build the test project first.
+  Stack Trace:
+     at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchCrashTests.StartProbe(ImportBatchTestDatabase database, String scenario, String markerPath) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchCrashTests.cs:line 139
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchCrashTests.RunProbeAsync(ImportBatchTestDatabase database, String scenario) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchCrashTests.cs:line 120
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchCrashTests.ChildTerminationBeforeOuterCommitRollsBackDataAndAudit() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchCrashTests.cs:line 54
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchCrashTests.ChildTerminationBeforeOuterCommitRollsBackDataAndAudit() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchCrashTests.cs:line 70
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:09.69]     Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchCrashTests.ChildTerminationAfterStartedCommitLeavesOnlyTheStartedAttempt [FAIL]
+  Failed Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchCrashTests.ChildTerminationAfterStartedCommitLeavesOnlyTheStartedAttempt [2 s]
+  Error Message:
+   The hidden crash probe was not copied to 'D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\ImportBatchCrashProbe\ImportBatchCrashProbe.exe'. Build the test project first.
+  Stack Trace:
+     at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchCrashTests.StartProbe(ImportBatchTestDatabase database, String scenario, String markerPath) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchCrashTests.cs:line 139
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchCrashTests.RunProbeAsync(ImportBatchTestDatabase database, String scenario) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchCrashTests.cs:line 120
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchCrashTests.ChildTerminationAfterStartedCommitLeavesOnlyTheStartedAttempt() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchCrashTests.cs:line 30
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchCrashTests.ChildTerminationAfterStartedCommitLeavesOnlyTheStartedAttempt() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchCrashTests.cs:line 46
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:11.84]     Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchCrashTests.ChildTerminationAfterOuterCommitLeavesTheCompleteSuccessState [FAIL]
+[xUnit.net 00:00:12.72]     Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.CommitterFailureAfterWriteRejectsAndRetrySucceeds [FAIL]
+  Failed Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchCrashTests.ChildTerminationAfterOuterCommitLeavesTheCompleteSuccessState [2 s]
+  Error Message:
+   The hidden crash probe was not copied to 'D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\ImportBatchCrashProbe\ImportBatchCrashProbe.exe'. Build the test project first.
+  Stack Trace:
+     at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchCrashTests.StartProbe(ImportBatchTestDatabase database, String scenario, String markerPath) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchCrashTests.cs:line 139
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchCrashTests.RunProbeAsync(ImportBatchTestDatabase database, String scenario) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchCrashTests.cs:line 120
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchCrashTests.ChildTerminationAfterOuterCommitLeavesTheCompleteSuccessState() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchCrashTests.cs:line 78
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchCrashTests.ChildTerminationAfterOuterCommitLeavesTheCompleteSuccessState() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchCrashTests.cs:line 112
+--- End of stack trace from previous location ---
+  Failed Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.CommitterFailureAfterWriteRejectsAndRetrySucceeds [3 s]
+  Error Message:
+   Microsoft.EntityFrameworkCore.DbUpdateException : An error occurred while saving the entity changes. See the inner exception for details.
+---- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'FOREIGN KEY constraint failed'.
+  Stack Trace:
+     at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 127
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 140
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 146
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SavingChangesAsync(DbContextEventData eventData, InterceptionResult`1 result, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 77
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.StudentCommitter.CommitAsync(IReadOnlyList`1 validRows, ImportReviewReport review, ImportContext context, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 104
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.StudentCommitter.CommitAsync(IReadOnlyList`1 validRows, ImportReviewReport review, ImportContext context, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 114
+   at Pencil2.Application.ImportCenter.ImportPipeline.CommitValidatedAsync(IImportCommitter committer, ImportStage stage, ImportContext context, Nullable`1 batchId, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 1067
+   at Pencil2.Application.ImportCenter.ImportPipeline.<>c__DisplayClass34_1.<<CommitAsync>b__1>d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 868
+--- End of stack trace from previous location ---
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 35
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36
+   at Pencil2.Application.ImportCenter.ImportPipeline.CommitAsync(ImportStageToken token, Boolean changesConfirmed, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 866
+   at Pencil2.Application.ImportCenter.ImportPipeline.CommitAsync(ImportStageToken token, Boolean changesConfirmed, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 968
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.CommitterFailureAfterWriteRejectsAndRetrySucceeds() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 528
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.CommitterFailureAfterWriteRejectsAndRetrySucceeds() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 545
+--- End of stack trace from previous location ---
+----- Inner Stack Trace -----
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+[xUnit.net 00:00:15.94]     Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.CompletionRefusalInsideTheUnitFinalizesFailedOutsideIt [FAIL]
+  Failed Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.CompletionRefusalInsideTheUnitFinalizesFailedOutsideIt [3 s]
+  Error Message:
+   Assert.Throws() Failure: Exception type was not an exact match
+Expected: typeof(System.InvalidOperationException)
+Actual:   typeof(Microsoft.EntityFrameworkCore.DbUpdateException)
+---- Microsoft.EntityFrameworkCore.DbUpdateException : An error occurred while saving the entity changes. See the inner exception for details.
+-------- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'FOREIGN KEY constraint failed'.
+  Stack Trace:
+     at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.CompletionRefusalInsideTheUnitFinalizesFailedOutsideIt() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 394
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.CompletionRefusalInsideTheUnitFinalizesFailedOutsideIt() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 404
+--- End of stack trace from previous location ---
+----- Inner Stack Trace -----
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 127
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 140
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 146
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SavingChangesAsync(DbContextEventData eventData, InterceptionResult`1 result, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 77
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.StudentCommitter.CommitAsync(IReadOnlyList`1 validRows, ImportReviewReport review, ImportContext context, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 104
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.StudentCommitter.CommitAsync(IReadOnlyList`1 validRows, ImportReviewReport review, ImportContext context, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 114
+   at Pencil2.Application.ImportCenter.ImportPipeline.CommitValidatedAsync(IImportCommitter committer, ImportStage stage, ImportContext context, Nullable`1 batchId, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 1067
+   at Pencil2.Application.ImportCenter.ImportPipeline.<>c__DisplayClass34_1.<<CommitAsync>b__1>d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 868
+--- End of stack trace from previous location ---
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 35
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36
+   at Pencil2.Application.ImportCenter.ImportPipeline.CommitAsync(ImportStageToken token, Boolean changesConfirmed, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 866
+   at Pencil2.Application.ImportCenter.ImportPipeline.CommitAsync(ImportStageToken token, Boolean changesConfirmed, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 968
+----- Inner Stack Trace -----
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+[xUnit.net 00:00:19.15]     Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.CancellationAfterDataWriteRollsBackAndFinalizesCancelled [FAIL]
+  Failed Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.CancellationAfterDataWriteRollsBackAndFinalizesCancelled [3 s]
+  Error Message:
+   Assert.ThrowsAny() Failure: Exception type was not compatible
+Expected: typeof(System.OperationCanceledException)
+Actual:   typeof(Microsoft.EntityFrameworkCore.DbUpdateException)
+---- Microsoft.EntityFrameworkCore.DbUpdateException : An error occurred while saving the entity changes. See the inner exception for details.
+-------- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'FOREIGN KEY constraint failed'.
+  Stack Trace:
+     at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.CancellationAfterDataWriteRollsBackAndFinalizesCancelled() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 446
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.CancellationAfterDataWriteRollsBackAndFinalizesCancelled() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 457
+--- End of stack trace from previous location ---
+----- Inner Stack Trace -----
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 127
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 140
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 146
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SavingChangesAsync(DbContextEventData eventData, InterceptionResult`1 result, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 77
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.StudentCommitter.CommitAsync(IReadOnlyList`1 validRows, ImportReviewReport review, ImportContext context, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 104
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.StudentCommitter.CommitAsync(IReadOnlyList`1 validRows, ImportReviewReport review, ImportContext context, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 114
+   at Pencil2.Application.ImportCenter.ImportPipeline.CommitValidatedAsync(IImportCommitter committer, ImportStage stage, ImportContext context, Nullable`1 batchId, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 1067
+   at Pencil2.Application.ImportCenter.ImportPipeline.<>c__DisplayClass34_1.<<CommitAsync>b__1>d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 868
+--- End of stack trace from previous location ---
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 35
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36
+   at Pencil2.Application.ImportCenter.ImportPipeline.CommitAsync(ImportStageToken token, Boolean changesConfirmed, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 866
+   at Pencil2.Application.ImportCenter.ImportPipeline.CommitAsync(ImportStageToken token, Boolean changesConfirmed, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 968
+----- Inner Stack Trace -----
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+[xUnit.net 00:00:22.30]     Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.AuditFailureAfterRealInsertRollsBackStudentAndAuditAndFinalizesFailed [FAIL]
+  Failed Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.AuditFailureAfterRealInsertRollsBackStudentAndAuditAndFinalizesFailed [3 s]
+  Error Message:
+   Assert.Throws() Failure: Exception type was not an exact match
+Expected: typeof(System.InvalidOperationException)
+Actual:   typeof(Microsoft.EntityFrameworkCore.DbUpdateException)
+---- Microsoft.EntityFrameworkCore.DbUpdateException : An error occurred while saving the entity changes. See the inner exception for details.
+-------- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'FOREIGN KEY constraint failed'.
+  Stack Trace:
+     at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.AuditFailureAfterRealInsertRollsBackStudentAndAuditAndFinalizesFailed() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 346
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.AuditFailureAfterRealInsertRollsBackStudentAndAuditAndFinalizesFailed() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 358
+--- End of stack trace from previous location ---
+----- Inner Stack Trace -----
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 127
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 140
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 146
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SavingChangesAsync(DbContextEventData eventData, InterceptionResult`1 result, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 77
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.StudentCommitter.CommitAsync(IReadOnlyList`1 validRows, ImportReviewReport review, ImportContext context, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 104
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.StudentCommitter.CommitAsync(IReadOnlyList`1 validRows, ImportReviewReport review, ImportContext context, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 114
+   at Pencil2.Application.ImportCenter.ImportPipeline.CommitValidatedAsync(IImportCommitter committer, ImportStage stage, ImportContext context, Nullable`1 batchId, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 1067
+   at Pencil2.Application.ImportCenter.ImportPipeline.<>c__DisplayClass34_1.<<CommitAsync>b__1>d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 868
+--- End of stack trace from previous location ---
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 35
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36
+   at Pencil2.Application.ImportCenter.ImportPipeline.CommitAsync(ImportStageToken token, Boolean changesConfirmed, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 866
+   at Pencil2.Application.ImportCenter.ImportPipeline.CommitAsync(ImportStageToken token, Boolean changesConfirmed, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 968
+----- Inner Stack Trace -----
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+[xUnit.net 00:00:24.81]     Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.CompletionRefusalLeavesTheStartedBatchInPlaceAfterRollback [FAIL]
+  Failed Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.CompletionRefusalLeavesTheStartedBatchInPlaceAfterRollback [2 s]
+  Error Message:
+   Assert.Throws() Failure: Exception type was not an exact match
+Expected: typeof(System.InvalidOperationException)
+Actual:   typeof(Microsoft.EntityFrameworkCore.DbUpdateException)
+---- Microsoft.EntityFrameworkCore.DbUpdateException : An error occurred while saving the entity changes. See the inner exception for details.
+-------- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'FOREIGN KEY constraint failed'.
+  Stack Trace:
+     at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.CompletionRefusalLeavesTheStartedBatchInPlaceAfterRollback() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 371
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.CompletionRefusalLeavesTheStartedBatchInPlaceAfterRollback() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 381
+--- End of stack trace from previous location ---
+----- Inner Stack Trace -----
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 127
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 140
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 146
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SavingChangesAsync(DbContextEventData eventData, InterceptionResult`1 result, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 77
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.StudentCommitter.CommitAsync(IReadOnlyList`1 validRows, ImportReviewReport review, ImportContext context, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 104
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.StudentCommitter.CommitAsync(IReadOnlyList`1 validRows, ImportReviewReport review, ImportContext context, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 114
+   at Pencil2.Application.ImportCenter.ImportPipeline.CommitValidatedAsync(IImportCommitter committer, ImportStage stage, ImportContext context, Nullable`1 batchId, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 1067
+   at Pencil2.Application.ImportCenter.ImportPipeline.<>c__DisplayClass34_1.<<CommitAsync>b__1>d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 868
+--- End of stack trace from previous location ---
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 35
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36
+   at Pencil2.Application.ImportCenter.ImportPipeline.CommitAsync(ImportStageToken token, Boolean changesConfirmed, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 866
+   at Pencil2.Application.ImportCenter.ImportPipeline.CommitAsync(ImportStageToken token, Boolean changesConfirmed, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 968
+----- Inner Stack Trace -----
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+[xUnit.net 00:00:27.90]     Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.AbsenceCommitWritesOneTypedSummaryAuditEvent [FAIL]
+  Failed Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.AbsenceCommitWritesOneTypedSummaryAuditEvent [3 s]
+  Error Message:
+   Microsoft.EntityFrameworkCore.DbUpdateException : An error occurred while saving the entity changes. See the inner exception for details.
+---- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'FOREIGN KEY constraint failed'.
+  Stack Trace:
+     at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 127
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 140
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 146
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SavingChangesAsync(DbContextEventData eventData, InterceptionResult`1 result, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 77
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.StudentCommitter.CommitAsync(IReadOnlyList`1 validRows, ImportReviewReport review, ImportContext context, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 104
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.StudentCommitter.CommitAsync(IReadOnlyList`1 validRows, ImportReviewReport review, ImportContext context, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 114
+   at Pencil2.Application.ImportCenter.ImportPipeline.CommitValidatedAsync(IImportCommitter committer, ImportStage stage, ImportContext context, Nullable`1 batchId, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 1067
+   at Pencil2.Application.ImportCenter.ImportPipeline.<>c__DisplayClass34_1.<<CommitAsync>b__1>d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 868
+--- End of stack trace from previous location ---
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 35
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36
+   at Pencil2.Application.ImportCenter.ImportPipeline.CommitAsync(ImportStageToken token, Boolean changesConfirmed, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 866
+   at Pencil2.Application.ImportCenter.ImportPipeline.CommitAsync(ImportStageToken token, Boolean changesConfirmed, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 968
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.AbsenceCommitWritesOneTypedSummaryAuditEvent() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 605
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.AbsenceCommitWritesOneTypedSummaryAuditEvent() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 635
+--- End of stack trace from previous location ---
+----- Inner Stack Trace -----
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+[xUnit.net 00:00:32.09]     Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.GuardRefusalRejectsAndRetrySucceedsWithFreshBatch [FAIL]
+  Failed Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.GuardRefusalRejectsAndRetrySucceedsWithFreshBatch [4 s]
+  Error Message:
+   Microsoft.EntityFrameworkCore.DbUpdateException : An error occurred while saving the entity changes. See the inner exception for details.
+---- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'FOREIGN KEY constraint failed'.
+  Stack Trace:
+     at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 127
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 140
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 146
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SavingChangesAsync(DbContextEventData eventData, InterceptionResult`1 result, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 77
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.StudentCommitter.CommitAsync(IReadOnlyList`1 validRows, ImportReviewReport review, ImportContext context, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 104
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.StudentCommitter.CommitAsync(IReadOnlyList`1 validRows, ImportReviewReport review, ImportContext context, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 114
+   at Pencil2.Application.ImportCenter.ImportPipeline.CommitValidatedAsync(IImportCommitter committer, ImportStage stage, ImportContext context, Nullable`1 batchId, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 1067
+   at Pencil2.Application.ImportCenter.ImportPipeline.<>c__DisplayClass34_1.<<CommitAsync>b__1>d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 868
+--- End of stack trace from previous location ---
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 35
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36
+   at Pencil2.Application.ImportCenter.ImportPipeline.CommitAsync(ImportStageToken token, Boolean changesConfirmed, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 866
+   at Pencil2.Application.ImportCenter.ImportPipeline.CommitAsync(ImportStageToken token, Boolean changesConfirmed, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 968
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.GuardRefusalRejectsAndRetrySucceedsWithFreshBatch() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 505
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.GuardRefusalRejectsAndRetrySucceedsWithFreshBatch() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 512
+--- End of stack trace from previous location ---
+----- Inner Stack Trace -----
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+[xUnit.net 00:00:34.93]     Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.ThrowAfterRealCompletionRollsBackDataAndFinalizesFailed [FAIL]
+  Failed Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.ThrowAfterRealCompletionRollsBackDataAndFinalizesFailed [2 s]
+  Error Message:
+   Assert.Throws() Failure: Exception type was not an exact match
+Expected: typeof(System.InvalidOperationException)
+Actual:   typeof(Microsoft.EntityFrameworkCore.DbUpdateException)
+---- Microsoft.EntityFrameworkCore.DbUpdateException : An error occurred while saving the entity changes. See the inner exception for details.
+-------- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'FOREIGN KEY constraint failed'.
+  Stack Trace:
+     at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.ThrowAfterRealCompletionRollsBackDataAndFinalizesFailed() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 417
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.ThrowAfterRealCompletionRollsBackDataAndFinalizesFailed() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 429
+--- End of stack trace from previous location ---
+----- Inner Stack Trace -----
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 127
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 140
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 146
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SavingChangesAsync(DbContextEventData eventData, InterceptionResult`1 result, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 77
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.StudentCommitter.CommitAsync(IReadOnlyList`1 validRows, ImportReviewReport review, ImportContext context, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 104
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.StudentCommitter.CommitAsync(IReadOnlyList`1 validRows, ImportReviewReport review, ImportContext context, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 114
+   at Pencil2.Application.ImportCenter.ImportPipeline.CommitValidatedAsync(IImportCommitter committer, ImportStage stage, ImportContext context, Nullable`1 batchId, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 1067
+   at Pencil2.Application.ImportCenter.ImportPipeline.<>c__DisplayClass34_1.<<CommitAsync>b__1>d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 868
+--- End of stack trace from previous location ---
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 35
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36
+   at Pencil2.Application.ImportCenter.ImportPipeline.CommitAsync(ImportStageToken token, Boolean changesConfirmed, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 866
+   at Pencil2.Application.ImportCenter.ImportPipeline.CommitAsync(ImportStageToken token, Boolean changesConfirmed, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 968
+----- Inner Stack Trace -----
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+[xUnit.net 00:00:37.71]     Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.GradeAndGeneralIdsStaySeparateInAuditAndBatch [FAIL]
+  Failed Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.GradeAndGeneralIdsStaySeparateInAuditAndBatch [2 s]
+  Error Message:
+   Microsoft.EntityFrameworkCore.DbUpdateException : An error occurred while saving the entity changes. See the inner exception for details.
+---- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'FOREIGN KEY constraint failed'.
+  Stack Trace:
+     at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 127
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 140
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 146
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SavingChangesAsync(DbContextEventData eventData, InterceptionResult`1 result, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 77
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.StudentCommitter.CommitAsync(IReadOnlyList`1 validRows, ImportReviewReport review, ImportContext context, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 104
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.StudentCommitter.CommitAsync(IReadOnlyList`1 validRows, ImportReviewReport review, ImportContext context, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 114
+   at Pencil2.Application.ImportCenter.ImportPipeline.CommitValidatedAsync(IImportCommitter committer, ImportStage stage, ImportContext context, Nullable`1 batchId, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 1067
+   at Pencil2.Application.ImportCenter.ImportPipeline.<>c__DisplayClass34_1.<<CommitAsync>b__1>d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 868
+--- End of stack trace from previous location ---
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 35
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36
+   at Pencil2.Application.ImportCenter.ImportPipeline.CommitAsync(ImportStageToken token, Boolean changesConfirmed, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 866
+   at Pencil2.Application.ImportCenter.ImportPipeline.CommitAsync(ImportStageToken token, Boolean changesConfirmed, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 968
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.GradeAndGeneralIdsStaySeparateInAuditAndBatch() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 562
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.GradeAndGeneralIdsStaySeparateInAuditAndBatch() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 588
+--- End of stack trace from previous location ---
+----- Inner Stack Trace -----
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+[xUnit.net 00:00:40.53]     Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.SuccessfulCommitPersistsStudentAuditAndSucceededBatchTogether [FAIL]
+  Failed Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.SuccessfulCommitPersistsStudentAuditAndSucceededBatchTogether [2 s]
+  Error Message:
+   Microsoft.EntityFrameworkCore.DbUpdateException : An error occurred while saving the entity changes. See the inner exception for details.
+---- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'FOREIGN KEY constraint failed'.
+  Stack Trace:
+     at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 127
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 140
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 146
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SavingChangesAsync(DbContextEventData eventData, InterceptionResult`1 result, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 77
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.StudentCommitter.CommitAsync(IReadOnlyList`1 validRows, ImportReviewReport review, ImportContext context, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 104
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.StudentCommitter.CommitAsync(IReadOnlyList`1 validRows, ImportReviewReport review, ImportContext context, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 114
+   at Pencil2.Application.ImportCenter.ImportPipeline.CommitValidatedAsync(IImportCommitter committer, ImportStage stage, ImportContext context, Nullable`1 batchId, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 1067
+   at Pencil2.Application.ImportCenter.ImportPipeline.<>c__DisplayClass34_1.<<CommitAsync>b__1>d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 868
+--- End of stack trace from previous location ---
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 35
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36
+   at Pencil2.Application.ImportCenter.ImportPipeline.CommitAsync(ImportStageToken token, Boolean changesConfirmed, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 866
+   at Pencil2.Application.ImportCenter.ImportPipeline.CommitAsync(ImportStageToken token, Boolean changesConfirmed, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 968
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.SuccessfulCommitPersistsStudentAuditAndSucceededBatchTogether() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 286
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchPipelineIntegrationTests.SuccessfulCommitPersistsStudentAuditAndSucceededBatchTogether() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchPipelineIntegrationTests.cs:line 330
+--- End of stack trace from previous location ---
+----- Inner Stack Trace -----
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+
+Failed!  - Failed:    13, Passed:    12, Skipped:     0, Total:    25, Duration: 39 s - Pencil2.Infrastructure.Tests.dll (net10.0)

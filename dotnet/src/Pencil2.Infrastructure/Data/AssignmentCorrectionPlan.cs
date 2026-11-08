@@ -12,7 +12,7 @@ using Pencil2.Infrastructure.Audit;
 
 namespace Pencil2.Infrastructure.Data;
 
-internal sealed class AssignmentCorrectionPlan : IDisposable
+internal sealed class AssignmentCorrectionPlan : IDisposable, ICorrectionPlan
 {
     private static readonly AsyncLocal<AssignmentCorrectionPlan?> Ambient = new();
     private readonly Pencil2DbContext context;
@@ -182,7 +182,7 @@ internal sealed class AssignmentCorrectionPlan : IDisposable
         var plan = new AssignmentCorrectionPlan(
             context, assignment, persisted, request, confirmation, decisionSource, decidedByUserId, decidedAt,
             teacherAssignments.Count, otherAssignments, priorAuditIds, priorAuditsBaseline, teacherBaseline, initialGradesBaseline);
-        context.AssignmentCorrectionPlans.Add(plan);
+        context.CorrectionPlans.Add(plan);
         return plan;
     }
 
@@ -496,7 +496,7 @@ internal sealed class AssignmentCorrectionPlan : IDisposable
         }
     }
 
-    internal void RequireFinalCommit()
+    public void RequireFinalCommit()
     {
         confirmation.RequireValid();
         if (!completed || savedRow is null || savedAudit is null)
@@ -764,7 +764,7 @@ internal sealed class AssignmentCorrectionPlan : IDisposable
 
         if (!completed)
         {
-            context.AssignmentCorrectionPlans.Remove(this);
+            context.CorrectionPlans.Remove(this);
         }
     }
 

@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Pencil2.Application.Timetable;
 
 namespace Pencil2.App.Timetable.Views;
@@ -95,13 +96,24 @@ public partial class WeeklyTimetableGrid : UserControl
 
     private Point _dragOrigin;
     private FrameworkElement? _dragSource;
+    private int _grabSlotOffset;
+    private int _dragOverVersion;
     private TimetableTeacherTabViewModel? _subscribedTab;
 
     public WeeklyTimetableGrid()
     {
         InitializeComponent();
+        BuildEmptySlots();
         GotKeyboardFocus += (_, _) => RefreshEmptySlotStates();
         LostKeyboardFocus += (_, _) => RefreshEmptySlotStates();
+        RequestBringIntoView += (_, e) =>
+        {
+            // Mouse focus must not scroll the lesson away from the drag origin.
+            if (Mouse.LeftButton == MouseButtonState.Pressed)
+            {
+                e.Handled = true;
+            }
+        };
         Loaded += (_, _) => OnTeacherTabChanged(null, TeacherTab);
         Unloaded += (_, _) => OnTeacherTabChanged(TeacherTab, null);
     }
@@ -124,10 +136,95 @@ public partial class WeeklyTimetableGrid : UserControl
         set => SetValue(IsInteractiveProperty, value);
     }
 
+    private static readonly DayPeriod[] SlotPeriods = [DayPeriod.Morning, DayPeriod.Afternoon];
+    private const int SlotsPerPeriod = 4;
+
+    private static string FormatSlotTag(string day, DayPeriod period, string slotKey) => $"{day}|{period}|{slotKey}";
+
+    private static bool TryParseSlotTag(object? tag, out string day, out DayPeriod period, out string slotKey)
+    {
+        day = slotKey = string.Empty;
+        period = default;
+        string[]? parts = (tag as string)?.Split('|');
+        if (parts is not { Length: 3 } || !Enum.TryParse(parts[1], out period))
+        {
+            return false;
+        }
+        day = parts[0];
+        slotKey = parts[2];
+        return true;
+    }
+
+    /// <summary>Creates the quiet background slot for every day/period/hour, matching the MasterGrid layout.</summary>
+    private void BuildEmptySlots()
+    {
+        // Row 0 is the header; column 0 holds day labels and column 5 the midday break.
+        for (int dayIndex = 0; dayIndex < TimetableDays.StandardDays.Count; dayIndex++)
+        {
+            for (int periodIndex = 0; periodIndex < SlotPeriods.Length; periodIndex++)
+            {
+                for (int hour = 1; hour <= SlotsPerPeriod; hour++)
+                {
+                    var slot = new Border
+                    {
+                        Tag = FormatSlotTag(TimetableDays.StandardDays[dayIndex], SlotPeriods[periodIndex], $"H{hour}"),
+                        Focusable = true,
+                        AllowDrop = true,
+                    };
+                    slot.SetResourceReference(StyleProperty, "Ui.Timetable.EmptyCell");
+                    slot.GotKeyboardFocus += OnSlotKeyboardFocus;
+                    slot.DragOver += OnCellDragOver;
+                    slot.Drop += OnCellDrop;
+                    slot.PreviewMouseDown += OnEmptySlotMouseDown;
+                    slot.KeyDown += OnGridKeyDown;
+                    Grid.SetRow(slot, dayIndex + 1);
+                    Grid.SetColumn(slot, periodIndex == 0 ? hour : SlotsPerPeriod + 1 + hour);
+                    MasterGrid.Children.Add(slot);
+                }
+            }
+        }
+    }
+
     private void OnGridModelChanged()
     {
+        RebuildLessonCards();
         TeacherTab?.SyncGridModelStates(GridModel);
         RefreshEmptySlotStates();
+    }
+
+    private void RebuildLessonCards()
+    {
+        foreach (ContentPresenter card in MasterGrid.Children.OfType<ContentPresenter>().ToArray())
+        {
+            MasterGrid.Children.Remove(card);
+        }
+        if (GridModel is not { } model)
+        {
+            return;
+        }
+        foreach (TimetableGridCell cell in model.Cells)
+        {
+            MasterGrid.Children.Add(CreateLessonCard(cell));
+        }
+    }
+
+    private ContentPresenter CreateLessonCard(TimetableGridCell cell)
+    {
+        // Headers, empty slots and lesson spans must use the same measured grid coordinates.
+        var card = new ContentPresenter
+        {
+            Content = cell,
+            ContentTemplate = (DataTemplate)Resources["LessonCardTemplate"],
+            VerticalAlignment = cell.CellVerticalAlignment,
+            Height = cell.CellHeight ?? double.NaN,
+            Margin = cell.CellMargin,
+            ClipToBounds = true,
+        };
+        Grid.SetRow(card, cell.GridRow);
+        Grid.SetColumn(card, cell.GridColumn);
+        Grid.SetColumnSpan(card, cell.ColumnSpan);
+        Panel.SetZIndex(card, 2);
+        return card;
     }
 
     private void OnTeacherTabChanged(TimetableTeacherTabViewModel? oldTab, TimetableTeacherTabViewModel? newTab)
@@ -161,6 +258,15 @@ public partial class WeeklyTimetableGrid : UserControl
 
     private void OnTeacherTabPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        // Status/banner text never changes how slots look; skipping it avoids a full grid pass per DragOver.
+        if (e.PropertyName is nameof(TimetableTeacherTabViewModel.MoveStatusMessage)
+            or nameof(TimetableTeacherTabViewModel.DragRejectionMessage)
+            or nameof(TimetableTeacherTabViewModel.HasDragRejection)
+            or nameof(TimetableTeacherTabViewModel.ShowMoveBanner)
+            or nameof(TimetableTeacherTabViewModel.CanConfirmMove))
+        {
+            return;
+        }
         RefreshGridState();
     }
 
@@ -192,28 +298,25 @@ public partial class WeeklyTimetableGrid : UserControl
             slot.Focusable = TeacherTab is not null && cell?.IsOccupied != true;
             slot.AllowDrop = TeacherTab?.CanEdit == true;
             AutomationProperties.SetName(slot, cell?.AccessibleName ?? (string)slot.Tag);
-            bool isTarget = cell is not null && TeacherTab?.MovePreview?.TargetSpan is { } target
+            bool isTarget = cell is { IsOccupied: false } && TeacherTab?.MovePreview?.TargetSpan is { } target
                 && target.Day == cell.Day && target.ContainsSlot(cell.Period, cell.SlotKey);
-            bool isBlocked = isTarget && TeacherTab?.MovePreview?.IsAllowed == false;
-            string background = isBlocked ? "Pencil.DangerSoft"
+            bool? available = TeacherTab?.IsMoving == true ? cell?.CanAcceptMove : null;
+            string background = available is not null ? available.Value ? "Pencil.SuccessSoft" : "Pencil.DangerSoft"
                 : isTarget || cell?.IsSelected == true ? "Pencil.PrimaryMist" : "Pencil.Background";
             bool highlighted = isTarget || cell?.IsSelected == true || slot.IsKeyboardFocused;
             slot.SetResourceReference(BackgroundProperty, background);
-            slot.SetResourceReference(Border.BorderBrushProperty, highlighted ? "Pencil.Primary" : "Pencil.Border");
+            string border = available is not null ? available.Value ? "Pencil.Success" : "Pencil.Danger"
+                : highlighted ? "Pencil.Primary" : "Pencil.Border";
+            slot.SetResourceReference(Border.BorderBrushProperty, border);
             slot.BorderThickness = new Thickness(highlighted ? 2 : 0.5);
-            slot.Opacity = highlighted ? 1 : 0.35;
+            slot.Opacity = available is not null || highlighted ? 1 : 0.35;
         }
     }
 
     private TimetableGridCellViewModel? ResolveEmptySlot(FrameworkElement slot)
     {
-        if (slot.Tag is not string coordinates)
-        {
-            return null;
-        }
-        string[] parts = coordinates.Split('|');
-        return parts.Length == 3 && Enum.TryParse(parts[1], out DayPeriod period)
-            ? TeacherTab?.GetCell(parts[0], period, parts[2]) : null;
+        return TryParseSlotTag(slot.Tag, out string day, out DayPeriod period, out string slotKey)
+            ? TeacherTab?.GetCell(day, period, slotKey) : null;
     }
 
     private void OnSlotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
@@ -228,8 +331,11 @@ public partial class WeeklyTimetableGrid : UserControl
         }
         else if (element.DataContext is TimetableGridCell lesson)
         {
-            var activity = tab.Workspace.DraftDocument.Activities.First(a => a.Id == lesson.PrimaryLesson.ActivityId);
-            tab.SelectActivity(activity);
+            var activity = tab.Workspace.DraftDocument.Activities.FirstOrDefault(a => a.Id == lesson.PrimaryLesson.ActivityId);
+            if (activity is not null)
+            {
+                tab.SelectActivity(activity);
+            }
         }
         else if (ResolveEmptySlot(element) is { } slot)
         {
@@ -252,21 +358,13 @@ public partial class WeeklyTimetableGrid : UserControl
 
     private void OnEmptySlotMouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (TeacherTab is not { } tab || sender is not FrameworkElement { Tag: string tag })
+        if (TeacherTab is not { } tab || sender is not FrameworkElement element
+            || !TryParseSlotTag(element.Tag, out string day, out DayPeriod period, out string slotKey))
         {
             return;
         }
 
-        string[] parts = tag.Split('|');
-        if (parts.Length < 3)
-        {
-            return;
-        }
-
-        string day = parts[0];
-        DayPeriod period = Enum.TryParse<DayPeriod>(parts[1], out var p) ? p : DayPeriod.Morning;
-        string slotKey = parts[2];
-        ((FrameworkElement)sender).Focus();
+        element.Focus();
 
         if (tab.IsMoving)
         {
@@ -309,8 +407,13 @@ public partial class WeeklyTimetableGrid : UserControl
         {
             elem.Focus();
         }
+        if (tab.CanEdit)
+        {
+            elem.CaptureMouse();
+        }
 
         string clickedSlot = cell.StartSlot;
+        _grabSlotOffset = 0;
         if (cell.ColumnSpan > 1 && elem.ActualWidth > 0)
         {
             Point pos = e.GetPosition(elem);
@@ -320,6 +423,7 @@ public partial class WeeklyTimetableGrid : UserControl
             if (int.TryParse(cell.StartSlot.AsSpan(1), out int startIdx))
             {
                 clickedSlot = $"H{startIdx + slotOffset}";
+                _grabSlotOffset = slotOffset;
             }
         }
 
@@ -338,6 +442,9 @@ public partial class WeeklyTimetableGrid : UserControl
         {
             if (e.ClickCount == 2 && tab.CanEdit)
             {
+                // The modal dialog swallows the mouse-up, so drop the capture and drag state first.
+                _dragSource = null;
+                elem.ReleaseMouseCapture();
                 if (activity is not null)
                 {
                     tab.OpenEditLessonDialog(activity);
@@ -366,6 +473,15 @@ public partial class WeeklyTimetableGrid : UserControl
         }
     }
 
+    private void OnCellMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        _dragSource = null;
+        if (sender is FrameworkElement { IsMouseCaptured: true } element)
+        {
+            element.ReleaseMouseCapture();
+        }
+    }
+
     private void OnCellMouseMove(object sender, MouseEventArgs e)
     {
         if (e.LeftButton != MouseButtonState.Pressed || !ReferenceEquals(sender, _dragSource)
@@ -383,6 +499,7 @@ public partial class WeeklyTimetableGrid : UserControl
         }
 
         _dragSource = null;
+        element.ReleaseMouseCapture();
 
         var activity = tab.Workspace.DraftDocument.Activities.FirstOrDefault(a => a.Id == cell.PrimaryLesson.ActivityId);
         if (activity is null)
@@ -396,70 +513,119 @@ public partial class WeeklyTimetableGrid : UserControl
             return;
         }
 
-        tab.StartMove(activity);
+        tab.StartDrag(activity);
         tab.SyncGridModelStates(GridModel);
 
-        DragDrop.DoDragDrop(element, new DataObject(typeof(TimetableActivity), activity), DragDropEffects.Move);
+        try
+        {
+            DragDrop.DoDragDrop(element, new DataObject(typeof(TimetableActivity), activity), DragDropEffects.Move);
+        }
+        finally
+        {
+            tab.FinishDrag();
+        }
+    }
+
+    private void OnQueryContinueDrag(object sender, QueryContinueDragEventArgs e)
+    {
+        if (TeacherTab is not { IsDragging: true } tab)
+        {
+            return;
+        }
+        if (e.EscapePressed)
+        {
+            tab.CancelMove();
+        }
+        else if ((e.KeyStates & DragDropKeyStates.LeftMouseButton) == 0)
+        {
+            tab.RecordDragRelease();
+        }
+    }
+
+    private void OnCellDragLeave(object sender, DragEventArgs e)
+    {
+        // Moving between slots raises DragLeave then DragOver back to back. Clear only if no
+        // DragOver follows, otherwise the preview and banner flicker on every slot crossing.
+        int version = _dragOverVersion;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        {
+            if (version == _dragOverVersion)
+            {
+                TeacherTab?.LeaveDragTarget();
+            }
+        });
     }
 
     private void OnCellDragOver(object sender, DragEventArgs e)
     {
         e.Effects = DragDropEffects.None;
-        if (TeacherTab is not { IsMoving: true } tab)
+        e.Handled = true;
+        _dragOverVersion++;
+        if (TeacherTab is not { IsDragging: true } tab
+            || e.Data.GetData(typeof(TimetableActivity)) is not TimetableActivity dragged
+            || dragged.Id != tab.MovingActivity?.Id
+            || sender is not FrameworkElement element || ResolveEmptySlot(element) is not { IsOccupied: false } cell)
         {
             return;
         }
 
-        string day = string.Empty;
-        DayPeriod period = DayPeriod.Morning;
-        string slotKey = "H1";
-
-        if (sender is FrameworkElement { DataContext: TimetableGridCell cell } elem)
+        // Keep the lesson's start aligned with the slot the user grabbed, not the one under the pointer.
+        string targetSlot = cell.SlotKey;
+        if (_grabSlotOffset > 0 && int.TryParse(targetSlot.AsSpan(1), out int hoveredIndex))
         {
-            day = cell.DayName;
-            period = cell.Period;
-            slotKey = cell.StartSlot;
-
-            if (cell.ColumnSpan > 1 && elem.ActualWidth > 0)
-            {
-                Point pos = e.GetPosition(elem);
-                double width = elem.ActualWidth;
-                double fromStart = elem.FlowDirection == FlowDirection.RightToLeft ? (width - pos.X) : pos.X;
-                int slotOffset = (int)Math.Clamp(fromStart / (width / cell.ColumnSpan), 0, cell.ColumnSpan - 1);
-                if (int.TryParse(cell.StartSlot.AsSpan(1), out int startIdx))
-                {
-                    slotKey = $"H{startIdx + slotOffset}";
-                }
-            }
-        }
-        else if (sender is FrameworkElement { Tag: string tag })
-        {
-            string[] parts = tag.Split('|');
-            if (parts.Length >= 3)
-            {
-                day = parts[0];
-                period = Enum.TryParse<DayPeriod>(parts[1], out var p) ? p : DayPeriod.Morning;
-                slotKey = parts[2];
-            }
+            targetSlot = $"H{Math.Max(1, hoveredIndex - _grabSlotOffset)}";
         }
 
-        if (!string.IsNullOrWhiteSpace(day))
+        var previous = tab.MovePreview;
+        var preview = tab.HoverMoveTarget(cell.Day, cell.Period, targetSlot);
+        if (!ReferenceEquals(previous, preview))
         {
-            var preview = tab.HoverMoveTarget(day, period, slotKey);
             tab.SyncGridModelStates(GridModel);
-            if (preview?.IsAllowed == true)
-            {
-                e.Effects = DragDropEffects.Move;
-            }
         }
+        if (preview?.IsAllowed == true && e.AllowedEffects.HasFlag(DragDropEffects.Move))
+        {
+            e.Effects = DragDropEffects.Move;
+        }
+    }
+
+    /// <summary>
+    /// Empty slots handle their own DragOver. Anything that bubbles up to the grid (lesson cards, headers)
+    /// never accepts a drop, but hovering a lesson reports why instead of failing silently.
+    /// </summary>
+    private void OnOccupiedCellDragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = DragDropEffects.None;
         e.Handled = true;
+        _dragOverVersion++;
+        if (TeacherTab is not { IsDragging: true } tab
+            || e.OriginalSource is not FrameworkElement { DataContext: TimetableGridCell cell })
+        {
+            return;
+        }
+
+        if (cell.Lessons.Any(lesson => lesson.ActivityId == tab.MovingActivity?.Id))
+        {
+            // Hovering the lesson being dragged is neither a target nor an error.
+            tab.LeaveDragTarget();
+            return;
+        }
+
+        var previous = tab.MovePreview;
+        var preview = tab.HoverMoveTarget(cell.DayName, cell.Period, cell.StartSlot);
+        if (!ReferenceEquals(previous, preview))
+        {
+            tab.SyncGridModelStates(GridModel);
+        }
     }
 
     private void OnCellDrop(object sender, DragEventArgs e)
     {
         OnCellDragOver(sender, e);
-        // Explicit confirmation required: Drop sets/keeps the target hovered/previewed
-        // without auto-committing the move.
+        if (e.Effects == DragDropEffects.Move && TeacherTab is { } tab && tab.MovePreview?.TargetSpan is { } target)
+        {
+            e.Effects = tab.ConfirmMove(target.Day, target.Period, target.StartSlot)?.Success == true
+                ? DragDropEffects.Move : DragDropEffects.None;
+        }
     }
 
     private void OnGridKeyDown(object sender, KeyEventArgs e)
@@ -534,22 +700,13 @@ public partial class WeeklyTimetableGrid : UserControl
                         return;
                     }
                 }
-                else if (sender is FrameworkElement { Tag: string tag })
+                else if (sender is FrameworkElement slotElement
+                    && TryParseSlotTag(slotElement.Tag, out string day, out DayPeriod period, out string slotKey)
+                    && tab.GetCell(day, period, slotKey) is { } vmCell)
                 {
-                    string[] parts = tag.Split('|');
-                    if (parts.Length >= 3)
-                    {
-                        string day = parts[0];
-                        DayPeriod period = Enum.TryParse<DayPeriod>(parts[1], out var p) ? p : DayPeriod.Morning;
-                        string slotKey = parts[2];
-                        var vmCell = tab.GetCell(day, period, slotKey);
-                        if (vmCell is not null)
-                        {
-                            tab.OpenAddLessonDialog(vmCell);
-                            e.Handled = true;
-                            return;
-                        }
-                    }
+                    tab.OpenAddLessonDialog(vmCell);
+                    e.Handled = true;
+                    return;
                 }
             }
         }

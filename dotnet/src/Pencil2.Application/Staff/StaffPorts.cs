@@ -76,6 +76,10 @@ public sealed record StaffAttendanceMonthStats(
 
 public interface IStaffAttendanceRepository
 {
+    /// <summary>Returns a detached snapshot of a live record, or null if missing/deleted.
+    /// Mutations must not alter this snapshot, which identifies the original compensation scope.</summary>
+    Task<StaffAttendanceRecord?> FindByIdAsync(int id, CancellationToken ct = default);
+
     /// <summary>
     /// Saves one record per date inside one transaction, applying the legacy
     /// conflict check; duplicates are skipped (not written) and reported.
@@ -163,6 +167,18 @@ public interface ICompensationRepository
     /// <summary>Distinct non-empty values of one column for filter dropdowns.</summary>
     Task<IReadOnlyList<string>> GetDistinctValuesAsync(
         string schoolYear, CompensationDistinctField field, CancellationToken ct = default);
+
+    /// <summary>
+    /// Gets all live compensation sessions for a specific teacher, date, and school year.
+    /// </summary>
+    Task<IReadOnlyList<CompensationSession>> GetSessionsForTeacherAndDateAsync(
+        string schoolYear, int? teacherId, string teacherName, DateOnly targetDate, CancellationToken ct = default);
+
+    /// <summary>
+    /// Atomically soft-deletes obsolete pending compensation sessions and inserts missing ones.
+    /// </summary>
+    Task ReconcileSessionsAsync(
+        IReadOnlyList<int> toDeleteIds, IReadOnlyList<CompensationSession> toAdd, CancellationToken ct = default);
 }
 
 /// <summary>Column choices for filter dropdowns (sections, subjects, teacher names).</summary>

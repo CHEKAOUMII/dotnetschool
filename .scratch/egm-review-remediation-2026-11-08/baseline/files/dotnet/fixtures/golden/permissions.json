@@ -1,0 +1,5126 @@
+{
+  "engine": "permissions",
+  "baselineTag": "unpinned",
+  "cases": [
+    {
+      "input": {
+        "role": "admin",
+        "page": "index"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "students-list"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "students-files"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "students-register"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "students-movement"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "students-status"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "students-orientation"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "student-profile-prototype"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "student-support"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "absence-students"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "absence-weekly"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "absence-analytics"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "absence-correspondence"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "grades-sheets"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "exam-papers"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "grades-results"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "results-hub"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "exams-schedule"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "exams-rooms"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "exams-proctors"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "exams-tests"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "teachers-list"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "inspectors"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "teachers-schedule"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "teachers-performance"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "teachers-absence"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "staff-attendance"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "staff-daily-report"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "timetable"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "timetable-teachers"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "timetable-students"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "timetable-rooms"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "timetable-redistribution"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "compensation-tracking"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "tracking-teachers-performance"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "analytics"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "reports-forms"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "reports-certificates"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "reports-semester"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "settings-school"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "settings-imports"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "settings-users"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "settings-defaults"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "app-admin"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "settings-license"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "settings-logs"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin",
+        "page": "settings-sync"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "fn": "getAllowedPages",
+        "role": "admin"
+      },
+      "output": [
+        "index",
+        "students-list",
+        "students-files",
+        "students-register",
+        "students-movement",
+        "students-status",
+        "students-orientation",
+        "student-profile-prototype",
+        "student-support",
+        "absence-students",
+        "absence-weekly",
+        "absence-analytics",
+        "absence-correspondence",
+        "grades-sheets",
+        "exam-papers",
+        "grades-results",
+        "results-hub",
+        "exams-schedule",
+        "exams-rooms",
+        "exams-proctors",
+        "exams-tests",
+        "teachers-list",
+        "inspectors",
+        "teachers-schedule",
+        "teachers-performance",
+        "teachers-absence",
+        "staff-attendance",
+        "staff-daily-report",
+        "timetable",
+        "timetable-teachers",
+        "timetable-students",
+        "timetable-rooms",
+        "timetable-redistribution",
+        "compensation-tracking",
+        "tracking-teachers-performance",
+        "analytics",
+        "reports-forms",
+        "reports-certificates",
+        "reports-semester",
+        "settings-school",
+        "settings-imports",
+        "settings-users",
+        "settings-defaults",
+        "app-admin",
+        "settings-license",
+        "settings-logs",
+        "settings-sync"
+      ]
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "index"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "students-list"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "students-files"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "students-register"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "students-movement"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "students-status"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "students-orientation"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "student-profile-prototype"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "student-support"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "absence-students"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "absence-weekly"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "absence-analytics"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "absence-correspondence"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "grades-sheets"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "exam-papers"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "grades-results"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "results-hub"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "exams-schedule"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "exams-rooms"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "exams-proctors"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "exams-tests"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "teachers-list"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "inspectors"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "teachers-schedule"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "teachers-performance"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "teachers-absence"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "staff-attendance"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "staff-daily-report"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "timetable"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "timetable-teachers"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "timetable-students"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "timetable-rooms"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "timetable-redistribution"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "compensation-tracking"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "tracking-teachers-performance"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "analytics"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "reports-forms"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "reports-certificates"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "reports-semester"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "settings-school"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "settings-imports"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "settings-users"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "settings-defaults"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "app-admin"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "settings-license"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "settings-logs"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "principal",
+        "page": "settings-sync"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "fn": "getAllowedPages",
+        "role": "principal"
+      },
+      "output": [
+        "index",
+        "students-list",
+        "students-files",
+        "students-register",
+        "students-movement",
+        "students-status",
+        "students-orientation",
+        "student-profile-prototype",
+        "student-support",
+        "absence-students",
+        "absence-weekly",
+        "absence-analytics",
+        "absence-correspondence",
+        "grades-sheets",
+        "grades-results",
+        "results-hub",
+        "teachers-list",
+        "inspectors",
+        "teachers-schedule",
+        "teachers-performance",
+        "teachers-absence",
+        "staff-attendance",
+        "staff-daily-report",
+        "timetable",
+        "timetable-teachers",
+        "timetable-students",
+        "timetable-rooms",
+        "timetable-redistribution",
+        "compensation-tracking",
+        "tracking-teachers-performance",
+        "analytics",
+        "reports-forms",
+        "reports-certificates",
+        "reports-semester",
+        "settings-school",
+        "settings-imports",
+        "settings-users",
+        "settings-sync"
+      ]
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "index"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "students-list"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "students-files"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "students-register"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "students-movement"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "students-status"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "students-orientation"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "student-profile-prototype"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "student-support"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "absence-students"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "absence-weekly"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "absence-analytics"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "absence-correspondence"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "grades-sheets"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "exam-papers"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "grades-results"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "results-hub"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "exams-schedule"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "exams-rooms"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "exams-proctors"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "exams-tests"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "teachers-list"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "inspectors"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "teachers-schedule"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "teachers-performance"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "teachers-absence"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "staff-attendance"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "staff-daily-report"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "timetable"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "timetable-teachers"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "timetable-students"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "timetable-rooms"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "timetable-redistribution"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "compensation-tracking"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "tracking-teachers-performance"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "analytics"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "reports-forms"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "reports-certificates"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "reports-semester"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "settings-school"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "settings-imports"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "settings-users"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "settings-defaults"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "app-admin"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "settings-license"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "settings-logs"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "supervisor",
+        "page": "settings-sync"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "fn": "getAllowedPages",
+        "role": "supervisor"
+      },
+      "output": [
+        "index",
+        "students-list",
+        "students-files",
+        "students-register",
+        "students-movement",
+        "students-status",
+        "students-orientation",
+        "student-profile-prototype",
+        "student-support",
+        "absence-students",
+        "absence-weekly",
+        "absence-analytics",
+        "absence-correspondence",
+        "grades-sheets",
+        "grades-results",
+        "results-hub",
+        "teachers-list",
+        "inspectors",
+        "teachers-schedule",
+        "teachers-performance",
+        "teachers-absence",
+        "staff-attendance",
+        "staff-daily-report",
+        "timetable",
+        "timetable-teachers",
+        "timetable-students",
+        "timetable-rooms",
+        "timetable-redistribution",
+        "compensation-tracking",
+        "tracking-teachers-performance",
+        "analytics",
+        "reports-forms",
+        "reports-certificates",
+        "reports-semester",
+        "settings-imports",
+        "settings-sync"
+      ]
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "index"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "students-list"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "students-files"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "students-register"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "students-movement"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "students-status"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "students-orientation"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "student-profile-prototype"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "student-support"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "absence-students"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "absence-weekly"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "absence-analytics"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "absence-correspondence"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "grades-sheets"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "exam-papers"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "grades-results"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "results-hub"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "exams-schedule"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "exams-rooms"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "exams-proctors"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "exams-tests"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "teachers-list"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "inspectors"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "teachers-schedule"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "teachers-performance"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "teachers-absence"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "staff-attendance"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "staff-daily-report"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "timetable"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "timetable-teachers"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "timetable-students"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "timetable-rooms"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "timetable-redistribution"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "compensation-tracking"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "tracking-teachers-performance"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "analytics"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "reports-forms"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "reports-certificates"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "reports-semester"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "settings-school"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "settings-imports"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "settings-users"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "settings-defaults"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "app-admin"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "settings-license"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "settings-logs"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "external-guardian",
+        "page": "settings-sync"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "fn": "getAllowedPages",
+        "role": "external-guardian"
+      },
+      "output": [
+        "index",
+        "students-list",
+        "students-files",
+        "students-register",
+        "students-movement",
+        "students-status",
+        "students-orientation",
+        "student-profile-prototype",
+        "student-support",
+        "absence-students",
+        "absence-weekly",
+        "absence-analytics",
+        "absence-correspondence",
+        "grades-sheets",
+        "grades-results",
+        "results-hub",
+        "teachers-list",
+        "inspectors",
+        "teachers-schedule",
+        "teachers-performance",
+        "teachers-absence",
+        "staff-attendance",
+        "staff-daily-report",
+        "timetable",
+        "timetable-teachers",
+        "timetable-students",
+        "timetable-rooms",
+        "compensation-tracking",
+        "tracking-teachers-performance",
+        "analytics",
+        "reports-forms",
+        "reports-certificates",
+        "reports-semester",
+        "settings-school",
+        "settings-imports",
+        "settings-sync"
+      ]
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "index"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "students-list"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "students-files"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "students-register"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "students-movement"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "students-status"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "students-orientation"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "student-profile-prototype"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "student-support"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "absence-students"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "absence-weekly"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "absence-analytics"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "absence-correspondence"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "grades-sheets"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "exam-papers"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "grades-results"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "results-hub"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "exams-schedule"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "exams-rooms"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "exams-proctors"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "exams-tests"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "teachers-list"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "inspectors"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "teachers-schedule"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "teachers-performance"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "teachers-absence"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "staff-attendance"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "staff-daily-report"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "timetable"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "timetable-teachers"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "timetable-students"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "timetable-rooms"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "timetable-redistribution"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "compensation-tracking"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "tracking-teachers-performance"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "analytics"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "reports-forms"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "reports-certificates"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "reports-semester"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "settings-school"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "settings-imports"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "settings-users"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "settings-defaults"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "app-admin"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "settings-license"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "settings-logs"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "internal-guardian",
+        "page": "settings-sync"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "fn": "getAllowedPages",
+        "role": "internal-guardian"
+      },
+      "output": [
+        "index",
+        "students-list",
+        "students-files",
+        "student-profile-prototype",
+        "student-support",
+        "absence-students",
+        "absence-weekly",
+        "absence-analytics",
+        "absence-correspondence",
+        "teachers-list",
+        "teachers-schedule",
+        "teachers-absence",
+        "staff-attendance",
+        "staff-daily-report",
+        "timetable",
+        "timetable-teachers",
+        "timetable-students",
+        "timetable-rooms",
+        "analytics",
+        "reports-forms"
+      ]
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "index"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "students-list"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "students-files"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "students-register"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "students-movement"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "students-status"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "students-orientation"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "student-profile-prototype"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "student-support"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "absence-students"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "absence-weekly"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "absence-analytics"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "absence-correspondence"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "grades-sheets"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "exam-papers"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "grades-results"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "results-hub"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "exams-schedule"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "exams-rooms"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "exams-proctors"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "exams-tests"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "teachers-list"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "inspectors"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "teachers-schedule"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "teachers-performance"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "teachers-absence"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "staff-attendance"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "staff-daily-report"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "timetable"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "timetable-teachers"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "timetable-students"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "timetable-rooms"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "timetable-redistribution"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "compensation-tracking"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "tracking-teachers-performance"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "analytics"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "reports-forms"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "reports-certificates"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "reports-semester"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "settings-school"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "settings-imports"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "settings-users"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "settings-defaults"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "app-admin"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "settings-license"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "settings-logs"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "admin-assistant",
+        "page": "settings-sync"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "fn": "getAllowedPages",
+        "role": "admin-assistant"
+      },
+      "output": [
+        "index",
+        "students-list",
+        "students-files",
+        "students-register",
+        "students-movement",
+        "students-status",
+        "students-orientation",
+        "student-profile-prototype",
+        "student-support",
+        "absence-students",
+        "absence-weekly",
+        "absence-analytics",
+        "absence-correspondence",
+        "teachers-list",
+        "teachers-schedule",
+        "teachers-performance",
+        "teachers-absence",
+        "staff-attendance",
+        "staff-daily-report",
+        "timetable",
+        "timetable-teachers",
+        "timetable-students",
+        "timetable-rooms",
+        "timetable-redistribution",
+        "compensation-tracking",
+        "tracking-teachers-performance",
+        "analytics",
+        "reports-forms",
+        "reports-certificates",
+        "reports-semester"
+      ]
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "index"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "students-list"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "students-files"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "students-register"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "students-movement"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "students-status"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "students-orientation"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "student-profile-prototype"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "student-support"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "absence-students"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "absence-weekly"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "absence-analytics"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "absence-correspondence"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "grades-sheets"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "exam-papers"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "grades-results"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "results-hub"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "exams-schedule"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "exams-rooms"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "exams-proctors"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "exams-tests"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "teachers-list"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "inspectors"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "teachers-schedule"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "teachers-performance"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "teachers-absence"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "staff-attendance"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "staff-daily-report"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "timetable"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "timetable-teachers"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "timetable-students"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "timetable-rooms"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "timetable-redistribution"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "compensation-tracking"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "tracking-teachers-performance"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "analytics"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "reports-forms"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "reports-certificates"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "reports-semester"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "settings-school"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "settings-imports"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "settings-users"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "settings-defaults"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "app-admin"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "settings-license"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "settings-logs"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "educational-specialist",
+        "page": "settings-sync"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "fn": "getAllowedPages",
+        "role": "educational-specialist"
+      },
+      "output": [
+        "index",
+        "students-list",
+        "students-files",
+        "students-orientation",
+        "student-profile-prototype",
+        "student-support",
+        "absence-students",
+        "absence-weekly",
+        "absence-analytics",
+        "grades-sheets",
+        "grades-results",
+        "results-hub",
+        "teachers-schedule",
+        "teachers-absence",
+        "timetable",
+        "timetable-teachers",
+        "timetable-students",
+        "timetable-rooms",
+        "analytics",
+        "reports-forms",
+        "reports-semester"
+      ]
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "index"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "students-list"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "students-files"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "students-register"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "students-movement"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "students-status"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "students-orientation"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "student-profile-prototype"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "student-support"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "absence-students"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "absence-weekly"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "absence-analytics"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "absence-correspondence"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "grades-sheets"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "exam-papers"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "grades-results"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "results-hub"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "exams-schedule"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "exams-rooms"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "exams-proctors"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "exams-tests"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "teachers-list"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "inspectors"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "teachers-schedule"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "teachers-performance"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "teachers-absence"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "staff-attendance"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "staff-daily-report"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "timetable"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "timetable-teachers"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "timetable-students"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "timetable-rooms"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "timetable-redistribution"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "compensation-tracking"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "tracking-teachers-performance"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "analytics"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "reports-forms"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "reports-certificates"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "reports-semester"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "settings-school"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "settings-imports"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "settings-users"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "settings-defaults"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "app-admin"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "settings-license"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "settings-logs"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "social-specialist",
+        "page": "settings-sync"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "fn": "getAllowedPages",
+        "role": "social-specialist"
+      },
+      "output": [
+        "index",
+        "students-list",
+        "students-files",
+        "student-profile-prototype",
+        "student-support",
+        "absence-students",
+        "absence-weekly",
+        "absence-analytics",
+        "teachers-schedule",
+        "timetable",
+        "timetable-teachers",
+        "timetable-students",
+        "timetable-rooms",
+        "analytics",
+        "reports-forms"
+      ]
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "index"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "students-list"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "students-files"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "students-register"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "students-movement"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "students-status"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "students-orientation"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "student-profile-prototype"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "student-support"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "absence-students"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "absence-weekly"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "absence-analytics"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "absence-correspondence"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "grades-sheets"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "exam-papers"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "grades-results"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "results-hub"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "exams-schedule"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "exams-rooms"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "exams-proctors"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "exams-tests"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "teachers-list"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "inspectors"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "teachers-schedule"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "teachers-performance"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "teachers-absence"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "staff-attendance"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "staff-daily-report"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "timetable"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "timetable-teachers"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "timetable-students"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "timetable-rooms"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "timetable-redistribution"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "compensation-tracking"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "tracking-teachers-performance"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "analytics"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "reports-forms"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "reports-certificates"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "reports-semester"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "settings-school"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "settings-imports"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "settings-users"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "settings-defaults"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "app-admin"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "settings-license"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "settings-logs"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "teacher",
+        "page": "settings-sync"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "fn": "getAllowedPages",
+        "role": "teacher"
+      },
+      "output": [
+        "index",
+        "students-list",
+        "students-files",
+        "student-profile-prototype",
+        "absence-students",
+        "absence-weekly",
+        "absence-analytics",
+        "grades-sheets",
+        "grades-results",
+        "results-hub",
+        "timetable",
+        "timetable-students"
+      ]
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "index"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "students-list"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "students-files"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "students-register"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "students-movement"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "students-status"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "students-orientation"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "student-profile-prototype"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "student-support"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "absence-students"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "absence-weekly"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "absence-analytics"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "absence-correspondence"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "grades-sheets"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "exam-papers"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "grades-results"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "results-hub"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "exams-schedule"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "exams-rooms"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "exams-proctors"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "exams-tests"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "teachers-list"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "inspectors"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "teachers-schedule"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "teachers-performance"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "teachers-absence"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "staff-attendance"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "staff-daily-report"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "timetable"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "timetable-teachers"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "timetable-students"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "timetable-rooms"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "timetable-redistribution"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "compensation-tracking"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "tracking-teachers-performance"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "analytics"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "reports-forms"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "reports-certificates"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "reports-semester"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "settings-school"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "settings-imports"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "settings-users"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "settings-defaults"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "app-admin"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "settings-license"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "settings-logs"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "viewer",
+        "page": "settings-sync"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "fn": "getAllowedPages",
+        "role": "viewer"
+      },
+      "output": [
+        "index",
+        "students-list",
+        "students-files",
+        "students-orientation",
+        "student-profile-prototype",
+        "student-support",
+        "absence-students",
+        "absence-weekly",
+        "absence-analytics",
+        "grades-sheets",
+        "grades-results",
+        "results-hub",
+        "teachers-list",
+        "teachers-schedule",
+        "teachers-performance",
+        "teachers-absence",
+        "staff-attendance",
+        "staff-daily-report",
+        "timetable",
+        "timetable-teachers",
+        "timetable-students",
+        "timetable-rooms",
+        "compensation-tracking",
+        "tracking-teachers-performance",
+        "analytics"
+      ]
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "index"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "students-list"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "students-files"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "students-register"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "students-movement"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "students-status"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "students-orientation"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "student-profile-prototype"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "student-support"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "absence-students"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "absence-weekly"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "absence-analytics"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "absence-correspondence"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "grades-sheets"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "exam-papers"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "grades-results"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "results-hub"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "exams-schedule"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "exams-rooms"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "exams-proctors"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "exams-tests"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "teachers-list"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "inspectors"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "teachers-schedule"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "teachers-performance"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "teachers-absence"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "staff-attendance"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "staff-daily-report"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "timetable"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "timetable-teachers"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "timetable-students"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "timetable-rooms"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "timetable-redistribution"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "compensation-tracking"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "tracking-teachers-performance"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "analytics"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "reports-forms"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "reports-certificates"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "reports-semester"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "settings-school"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "settings-imports"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "settings-users"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "settings-defaults"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "app-admin"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "settings-license"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "settings-logs"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "developer",
+        "page": "settings-sync"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "fn": "getAllowedPages",
+        "role": "developer"
+      },
+      "output": [
+        "index",
+        "students-list",
+        "students-files",
+        "students-register",
+        "students-movement",
+        "students-status",
+        "students-orientation",
+        "student-profile-prototype",
+        "student-support",
+        "absence-students",
+        "absence-weekly",
+        "absence-analytics",
+        "absence-correspondence",
+        "grades-sheets",
+        "exam-papers",
+        "grades-results",
+        "results-hub",
+        "exams-schedule",
+        "exams-rooms",
+        "exams-proctors",
+        "exams-tests",
+        "teachers-list",
+        "inspectors",
+        "teachers-schedule",
+        "teachers-performance",
+        "teachers-absence",
+        "staff-attendance",
+        "staff-daily-report",
+        "timetable",
+        "timetable-teachers",
+        "timetable-students",
+        "timetable-rooms",
+        "timetable-redistribution",
+        "compensation-tracking",
+        "tracking-teachers-performance",
+        "analytics",
+        "reports-forms",
+        "reports-certificates",
+        "reports-semester",
+        "settings-school",
+        "settings-imports",
+        "settings-users",
+        "settings-defaults",
+        "app-admin",
+        "settings-license",
+        "settings-logs",
+        "settings-sync"
+      ]
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "index"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "students-list"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "students-files"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "students-register"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "students-movement"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "students-status"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "students-orientation"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "student-profile-prototype"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "student-support"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "absence-students"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "absence-weekly"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "absence-analytics"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "absence-correspondence"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "grades-sheets"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "exam-papers"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "grades-results"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "results-hub"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "exams-schedule"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "exams-rooms"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "exams-proctors"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "exams-tests"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "teachers-list"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "inspectors"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "teachers-schedule"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "teachers-performance"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "teachers-absence"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "staff-attendance"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "staff-daily-report"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "timetable"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "timetable-teachers"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "timetable-students"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "timetable-rooms"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "timetable-redistribution"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "compensation-tracking"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "tracking-teachers-performance"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "analytics"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "reports-forms"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "reports-certificates"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "reports-semester"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "settings-school"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "settings-imports"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "settings-users"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "settings-defaults"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "app-admin"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "settings-license"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "settings-logs"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "director",
+        "page": "settings-sync"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "fn": "getAllowedPages",
+        "role": "director"
+      },
+      "output": [
+        "index",
+        "students-list",
+        "students-files",
+        "students-register",
+        "students-movement",
+        "students-status",
+        "students-orientation",
+        "student-profile-prototype",
+        "student-support",
+        "absence-students",
+        "absence-weekly",
+        "absence-analytics",
+        "absence-correspondence",
+        "grades-sheets",
+        "grades-results",
+        "results-hub",
+        "teachers-list",
+        "inspectors",
+        "teachers-schedule",
+        "teachers-performance",
+        "teachers-absence",
+        "staff-attendance",
+        "staff-daily-report",
+        "timetable",
+        "timetable-teachers",
+        "timetable-students",
+        "timetable-rooms",
+        "timetable-redistribution",
+        "compensation-tracking",
+        "tracking-teachers-performance",
+        "analytics",
+        "reports-forms",
+        "reports-certificates",
+        "reports-semester",
+        "settings-school",
+        "settings-imports",
+        "settings-users",
+        "settings-sync"
+      ]
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "index"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "students-list"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "students-files"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "students-register"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "students-movement"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "students-status"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "students-orientation"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "student-profile-prototype"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "student-support"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "absence-students"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "absence-weekly"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "absence-analytics"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "absence-correspondence"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "grades-sheets"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "exam-papers"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "grades-results"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "results-hub"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "exams-schedule"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "exams-rooms"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "exams-proctors"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "exams-tests"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "teachers-list"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "inspectors"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "teachers-schedule"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "teachers-performance"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "teachers-absence"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "staff-attendance"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "staff-daily-report"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "timetable"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "timetable-teachers"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "timetable-students"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "timetable-rooms"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "timetable-redistribution"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "compensation-tracking"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "tracking-teachers-performance"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "analytics"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "reports-forms"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "reports-certificates"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "reports-semester"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "settings-school"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "settings-imports"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "settings-users"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "settings-defaults"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "app-admin"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "settings-license"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "settings-logs"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "staff",
+        "page": "settings-sync"
+      },
+      "output": true
+    },
+    {
+      "input": {
+        "fn": "getAllowedPages",
+        "role": "staff"
+      },
+      "output": [
+        "index",
+        "students-list",
+        "students-files",
+        "students-register",
+        "students-movement",
+        "students-status",
+        "students-orientation",
+        "student-profile-prototype",
+        "student-support",
+        "absence-students",
+        "absence-weekly",
+        "absence-analytics",
+        "absence-correspondence",
+        "grades-sheets",
+        "grades-results",
+        "results-hub",
+        "teachers-list",
+        "inspectors",
+        "teachers-schedule",
+        "teachers-performance",
+        "teachers-absence",
+        "staff-attendance",
+        "staff-daily-report",
+        "timetable",
+        "timetable-teachers",
+        "timetable-students",
+        "timetable-rooms",
+        "timetable-redistribution",
+        "compensation-tracking",
+        "tracking-teachers-performance",
+        "analytics",
+        "reports-forms",
+        "reports-certificates",
+        "reports-semester",
+        "settings-school",
+        "settings-imports",
+        "settings-users",
+        "settings-sync"
+      ]
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "index"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "students-list"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "students-files"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "students-register"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "students-movement"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "students-status"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "students-orientation"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "student-profile-prototype"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "student-support"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "absence-students"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "absence-weekly"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "absence-analytics"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "absence-correspondence"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "grades-sheets"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "exam-papers"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "grades-results"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "results-hub"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "exams-schedule"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "exams-rooms"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "exams-proctors"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "exams-tests"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "teachers-list"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "inspectors"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "teachers-schedule"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "teachers-performance"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "teachers-absence"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "staff-attendance"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "staff-daily-report"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "timetable"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "timetable-teachers"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "timetable-students"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "timetable-rooms"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "timetable-redistribution"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "compensation-tracking"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "tracking-teachers-performance"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "analytics"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "reports-forms"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "reports-certificates"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "reports-semester"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "settings-school"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "settings-imports"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "settings-users"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "settings-defaults"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "app-admin"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "settings-license"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "settings-logs"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "role": "unknown",
+        "page": "settings-sync"
+      },
+      "output": false
+    },
+    {
+      "input": {
+        "fn": "getAllowedPages",
+        "role": "unknown"
+      },
+      "output": []
+    }
+  ]
+}

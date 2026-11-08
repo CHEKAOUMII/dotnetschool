@@ -14,6 +14,31 @@ namespace Pencil2.App.Tests.Timetable;
 public sealed class TimetableRedistributionInteractionTests
 {
     [Fact]
+    public async Task TeacherEditToolbarNotificationsExposeTheNewModeImmediately()
+    {
+        using var fixture = new Fixture();
+        var context = new ContextProvider();
+        using var page = new TimetableViewModel(new WorkspaceSession(fixture.Workspace), context, context,
+            fixture.Errors, actorProvider: new ActorProvider());
+        await page.ActivateAsync();
+        List<bool> notifiedModes = [];
+        page.PropertyChanged += (_, change) =>
+        {
+            if (change.PropertyName == nameof(page.IsEditMode))
+            {
+                notifiedModes.Add(page.IsEditMode);
+            }
+        };
+
+        page.ToggleEditModeCommand.Execute(null);
+        Assert.True(page.TeacherTab!.CanEdit);
+        page.ToggleEditModeCommand.Execute(null);
+
+        Assert.Equal([true, false], notifiedModes);
+        Assert.False(page.TeacherTab.CanEdit);
+    }
+
+    [Fact]
     public async Task DefaultOffAppliesTimetableOnlyThroughTheCommand()
     {
         using var fixture = new Fixture();

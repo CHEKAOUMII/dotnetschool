@@ -1,0 +1,102 @@
+[
+  {
+    "file": "cheka_LEGION052025_2026-11-08_16_19_33_net10.0.trx",
+    "counters": {
+      "total": "239",
+      "executed": "239",
+      "passed": "239",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "failures": []
+  },
+  {
+    "file": "cheka_LEGION052025_2026-11-08_16_19_51_net10.0.trx",
+    "counters": {
+      "total": "2050",
+      "executed": "2050",
+      "passed": "2049",
+      "failed": "1",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "failures": [
+      {
+        "name": "Pencil2.Application.Tests.Golden.GoldenManifestTests.ManifestPinsEveryFixtureBySha256",
+        "outcome": "Failed",
+        "message": "student-averages.json hash 0eeee3be48d59304f5a2322d34f883dfc12679987d310e64a5b00dbcf80c6245 does not match the manifest; regenerate the fixtures."
+      }
+    ]
+  },
+  {
+    "file": "cheka_LEGION052025_2026-11-08_16_20_11_net10.0.trx",
+    "counters": {
+      "total": "1133",
+      "executed": "1133",
+      "passed": "1133",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "failures": []
+  },
+  {
+    "file": "cheka_LEGION052025_2026-11-08_16_30_40_net10.0.trx",
+    "counters": {
+      "total": "1213",
+      "executed": "1213",
+      "passed": "1212",
+      "failed": "1",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "failures": [
+      {
+        "name": "Pencil2.App.Tests.Architecture.XamlDesignRulesTests.AppXamlStaysWithinTheDesignRuleAllowlist",
+        "outcome": "Failed",
+        "message": "\r\nR6 src/Pencil2.App/Staff/Views/DailyReportView.xaml: 19 unapproved Margin/Padding off the spacing scale(s) (use tokens/styles from Pencil2.UI)\r\nR6 src/Pencil2.App/Timetable/Views/TimetableView.xaml: 4 unapproved Margin/Padding off the spacing scale(s) (use tokens/styles from Pencil2.UI)\r\nR7 src/Pencil2.App/Timetable/Views/TimetableView.xaml: 1 unapproved keyed style inside a view(s) (use tokens/styles from Pencil2.UI)"
+      }
+    ]
+  }
+]

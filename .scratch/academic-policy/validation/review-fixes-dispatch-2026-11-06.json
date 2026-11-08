@@ -1,0 +1,59 @@
+{
+  "checkpoint": ".scratch/academic-policy/checkpoints/review-fixes-start-20261106-154800",
+  "persistence": {
+    "taskId": "node:delegated-task:command%3Amcp%3A9f88114f-815c-4643-9c12-f24f800b3273%3Adelegate-task%3A7bd98f3c-15ff-48d9-a61d-9ee1e9dea886",
+    "childThreadId": "thread:delegated-task:command%3Amcp%3A9f88114f-815c-4643-9c12-f24f800b3273%3Adelegate-task%3A7bd98f3c-15ff-48d9-a61d-9ee1e9dea886",
+    "link": "<t3-thread://v2/a7f0d9de-d269-4786-8d43-dc5d033c6c5f/thread:delegated-task:command%3Amcp%3A9f88114f-815c-4643-9c12-f24f800b3273%3Adelegate-task%3A7bd98f3c-15ff-48d9-a61d-9ee1e9dea886>",
+    "childRunId": "run:thread:thread%3Adelegated-task%3Acommand%253Amcp%253A9f88114f-815c-4643-9c12-f24f800b3273%253Adelegate-task%253A7bd98f3c-15ff-48d9-a61d-9ee1e9dea886:ordinal:1",
+    "childNodeId": "node:delegated-task:command%3Amcp%3A9f88114f-815c-4643-9c12-f24f800b3273%3Adelegate-task%3A7bd98f3c-15ff-48d9-a61d-9ee1e9dea886",
+    "status": "running",
+    "workState": "working",
+    "hasPendingChildRuns": false,
+    "latestTerminalRunId": null,
+    "latestTerminalStatus": null,
+    "latestTerminalSummary": null,
+    "latestTerminalResultContextTransferId": null,
+    "providerInstanceId": "opencode",
+    "model": "opencode/crouton-alpha-free",
+    "options": [
+      {
+        "id": "variant",
+        "value": "max"
+      }
+    ],
+    "summary": null,
+    "resultContextTransferId": null,
+    "hasPendingQuestion": false,
+    "pendingApproval": null,
+    "waitTimedOut": false,
+    "next": "Completion wakes this thread, so end your turn. Do not wait on it or poll it."
+  },
+  "ui": {
+    "taskId": "node:delegated-task:command%3Amcp%3A9f88114f-815c-4643-9c12-f24f800b3273%3Adelegate-task%3A2eeb6100-105f-4e0d-875f-5cac0d4b23f2",
+    "childThreadId": "thread:delegated-task:command%3Amcp%3A9f88114f-815c-4643-9c12-f24f800b3273%3Adelegate-task%3A2eeb6100-105f-4e0d-875f-5cac0d4b23f2",
+    "link": "<t3-thread://v2/a7f0d9de-d269-4786-8d43-dc5d033c6c5f/thread:delegated-task:command%3Amcp%3A9f88114f-815c-4643-9c12-f24f800b3273%3Adelegate-task%3A2eeb6100-105f-4e0d-875f-5cac0d4b23f2>",
+    "childRunId": "run:thread:thread%3Adelegated-task%3Acommand%253Amcp%253A9f88114f-815c-4643-9c12-f24f800b3273%253Adelegate-task%253A2eeb6100-105f-4e0d-875f-5cac0d4b23f2:ordinal:1",
+    "childNodeId": "node:delegated-task:command%3Amcp%3A9f88114f-815c-4643-9c12-f24f800b3273%3Adelegate-task%3A2eeb6100-105f-4e0d-875f-5cac0d4b23f2",
+    "status": "running",
+    "workState": "working",
+    "hasPendingChildRuns": false,
+    "latestTerminalRunId": null,
+    "latestTerminalStatus": null,
+    "latestTerminalSummary": null,
+    "latestTerminalResultContextTransferId": null,
+    "providerInstanceId": "antigravity_agy_chekaoumi_pro",
+    "model": "gemini-3.8-flash",
+    "options": [
+      {
+        "id": "thinking_level",
+        "value": "high"
+      }
+    ],
+    "summary": null,
+    "resultContextTransferId": null,
+    "hasPendingQuestion": false,
+    "pendingApproval": null,
+    "waitTimedOut": false,
+    "next": "Completion wakes this thread, so end your turn. Do not wait on it or poll it."
+  }
+}

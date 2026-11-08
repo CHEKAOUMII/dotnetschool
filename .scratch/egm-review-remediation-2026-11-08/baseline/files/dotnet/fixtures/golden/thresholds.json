@@ -1,0 +1,1158 @@
+{
+  "engine": "thresholds",
+  "baselineTag": "unpinned",
+  "cases": [
+    {
+      "input": 0,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 0
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 0
+      },
+      "output": false
+    },
+    {
+      "input": 0.5,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 0.5
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 0.5
+      },
+      "output": false
+    },
+    {
+      "input": 1,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 1
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 1
+      },
+      "output": false
+    },
+    {
+      "input": 1.5,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 1.5
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 1.5
+      },
+      "output": false
+    },
+    {
+      "input": 2,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 2
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 2
+      },
+      "output": false
+    },
+    {
+      "input": 2.5,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 2.5
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 2.5
+      },
+      "output": false
+    },
+    {
+      "input": 3,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 3
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 3
+      },
+      "output": false
+    },
+    {
+      "input": 3.5,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 3.5
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 3.5
+      },
+      "output": false
+    },
+    {
+      "input": 4,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 4
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 4
+      },
+      "output": false
+    },
+    {
+      "input": 4.5,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 4.5
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 4.5
+      },
+      "output": false
+    },
+    {
+      "input": 5,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 5
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 5
+      },
+      "output": false
+    },
+    {
+      "input": 5.5,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 5.5
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 5.5
+      },
+      "output": false
+    },
+    {
+      "input": 6,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 6
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 6
+      },
+      "output": false
+    },
+    {
+      "input": 6.5,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 6.5
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 6.5
+      },
+      "output": false
+    },
+    {
+      "input": 7,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 7
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 7
+      },
+      "output": false
+    },
+    {
+      "input": 7.5,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 7.5
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 7.5
+      },
+      "output": false
+    },
+    {
+      "input": 8,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 8
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 8
+      },
+      "output": false
+    },
+    {
+      "input": 8.5,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 8.5
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 8.5
+      },
+      "output": false
+    },
+    {
+      "input": 9,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 9
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 9
+      },
+      "output": false
+    },
+    {
+      "input": 9.5,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 9.5
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 9.5
+      },
+      "output": false
+    },
+    {
+      "input": 10,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 10
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 10
+      },
+      "output": true
+    },
+    {
+      "input": 10.5,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 10.5
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 10.5
+      },
+      "output": true
+    },
+    {
+      "input": 11,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 11
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 11
+      },
+      "output": true
+    },
+    {
+      "input": 11.5,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 11.5
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 11.5
+      },
+      "output": true
+    },
+    {
+      "input": 12,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 12
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 12
+      },
+      "output": true
+    },
+    {
+      "input": 12.5,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 12.5
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 12.5
+      },
+      "output": true
+    },
+    {
+      "input": 13,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 13
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 13
+      },
+      "output": true
+    },
+    {
+      "input": 13.5,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 13.5
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 13.5
+      },
+      "output": true
+    },
+    {
+      "input": 14,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 14
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 14
+      },
+      "output": true
+    },
+    {
+      "input": 14.5,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 14.5
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 14.5
+      },
+      "output": true
+    },
+    {
+      "input": 15,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 15
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 15
+      },
+      "output": true
+    },
+    {
+      "input": 15.5,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 15.5
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 15.5
+      },
+      "output": true
+    },
+    {
+      "input": 16,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 16
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 16
+      },
+      "output": true
+    },
+    {
+      "input": 16.5,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 16.5
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 16.5
+      },
+      "output": true
+    },
+    {
+      "input": 17,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 17
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 17
+      },
+      "output": true
+    },
+    {
+      "input": 17.5,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 17.5
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 17.5
+      },
+      "output": true
+    },
+    {
+      "input": 18,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 18
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 18
+      },
+      "output": true
+    },
+    {
+      "input": 18.5,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 18.5
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 18.5
+      },
+      "output": true
+    },
+    {
+      "input": 19,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 19
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 19
+      },
+      "output": true
+    },
+    {
+      "input": 19.5,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 19.5
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 19.5
+      },
+      "output": true
+    },
+    {
+      "input": 20,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 20
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 20
+      },
+      "output": true
+    },
+    {
+      "input": 9.99,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 9.99
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 9.99
+      },
+      "output": false
+    },
+    {
+      "input": 10,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 10
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 10
+      },
+      "output": true
+    },
+    {
+      "input": 10.01,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 10.01
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 10.01
+      },
+      "output": true
+    },
+    {
+      "input": 19.99,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 19.99
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 19.99
+      },
+      "output": true
+    },
+    {
+      "input": 20.01,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": 20.01
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": 20.01
+      },
+      "output": true
+    },
+    {
+      "input": -1,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": -1
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": -1
+      },
+      "output": false
+    },
+    {
+      "input": null,
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "resolveGradeComment",
+        "mark": null
+      },
+      "output": {
+        "ok": false,
+        "code": "RULES_UNAVAILABLE"
+      }
+    },
+    {
+      "input": {
+        "fn": "isPassingAverage",
+        "mark": null
+      },
+      "output": false
+    }
+  ]
+}

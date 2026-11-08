@@ -74,9 +74,7 @@ public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActi
     public ICommand LoadCommand { get; }
     public ICommand AddCommand { get; }
 
-    public bool IsHistoricalYear =>
-        !string.IsNullOrWhiteSpace(SchoolYear)
-        && string.CompareOrdinal(SchoolYear, SchoolYearCalendar.FromTimeProvider(_clock)) < 0;
+    public bool IsHistoricalYear => CorrectionEligibility.IsHistoricalSchoolYear(SchoolYear, _clock);
 
     public bool CanAddMovement => !IsHistoricalYear && !IsBusy;
 

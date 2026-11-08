@@ -73,6 +73,9 @@ public sealed class CompensationServiceTests
 
         public void Seed(StaffAttendanceRecord record) => Rows.Add(record);
 
+        public Task<StaffAttendanceRecord?> FindByIdAsync(int id, CancellationToken ct = default) =>
+            Task.FromResult(Rows.FirstOrDefault(r => r.Id == id && !r.DeletedAt.HasValue));
+
         public Task<StaffAttendanceBatchOutcome> SaveBatchAsync(
             IReadOnlyList<StaffAttendanceRecord> records, CancellationToken ct = default) =>
             Task.FromResult(new StaffAttendanceBatchOutcome(0, [], []));
@@ -198,6 +201,45 @@ public sealed class CompensationServiceTests
         public Task<IReadOnlyList<string>> GetDistinctValuesAsync(
             string schoolYear, CompensationDistinctField field, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<string>>([field.ToString()]);
+
+        public Task<IReadOnlyList<CompensationSession>> GetSessionsForTeacherAndDateAsync(
+            string schoolYear, int? teacherId, string teacherName, DateOnly targetDate, CancellationToken ct = default)
+        {
+            IEnumerable<CompensationSession> query = Rows.Where(r =>
+                r.SchoolYear == schoolYear
+                && r.AbsenceDate == targetDate
+                && !r.DeletedAt.HasValue);
+
+            if (teacherId is > 0)
+            {
+                query = query.Where(r => r.TeacherId == teacherId);
+            }
+            else
+            {
+                query = query.Where(r => string.Equals(r.TeacherName, teacherName, StringComparison.Ordinal));
+            }
+
+            return Task.FromResult<IReadOnlyList<CompensationSession>>(query.ToList());
+        }
+
+        public Task ReconcileSessionsAsync(
+            IReadOnlyList<int> toDeleteIds, IReadOnlyList<CompensationSession> toAdd, CancellationToken ct = default)
+        {
+            HashSet<int> deleteSet = [.. toDeleteIds];
+            foreach (CompensationSession row in Rows)
+            {
+                if (deleteSet.Contains(row.Id))
+                {
+                    row.DeletedAt = DateTime.UtcNow;
+                }
+            }
+            foreach (CompensationSession row in toAdd)
+            {
+                row.Id = _nextId++;
+                Rows.Add(row);
+            }
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class FakeTeacherRepository : ITeacherRepository
@@ -270,7 +312,7 @@ public sealed class CompensationServiceTests
         AddWednesdayLessons(reader);
         var repo = new FakeCompensationRepository();
 
-        CompensationSeedOutcome outcome = await Service(repo, attendance, reader)
+        CompensationSeedOutcome outcome = await Service(repo, attendance, reader, options: new CompensationOptions(HonorAbsencePeriod: false))
             .SeedFromAttendanceAsync(Monday, Thursday);
 
         // Legacy seeds one row per timetable lesson of the day (both half-days);
@@ -280,8 +322,8 @@ public sealed class CompensationServiceTests
         Assert.All(repo.Rows, r => Assert.Equal(Wednesday, r.AbsenceDate));
         Assert.Equal(["TC-1", "TC-1", "TC-2"], repo.Rows.Select(r => r.Section));
         // period_time comes from the slot maps (morning vs afternoon H1 differ).
-        Assert.Contains(repo.Rows, r => r.PeriodSlot == "H1" && r.PeriodTime == "08:30-09:30");
-        Assert.Contains(repo.Rows, r => r.PeriodSlot == "H1" && r.PeriodTime == "14:30-15:30");
+        Assert.Contains(repo.Rows, r => r.PeriodSlot == "h1" && r.PeriodTime == "08:30-09:30");
+        Assert.Contains(repo.Rows, r => r.PeriodSlot == "h5" && r.PeriodTime == "14:30-15:30");
         Assert.Equal("رخصة", repo.Rows[0].Reason);
         Assert.Equal(Year, repo.Rows[0].SchoolYear);
         Assert.Equal("collegial", repo.Rows[0].CycleCode);
@@ -302,7 +344,7 @@ public sealed class CompensationServiceTests
 
         // Fix mode: only the morning lessons (H1 + H2) of the absent day.
         Assert.Equal(2, outcome.Inserted);
-        Assert.Equal(["H1", "H2"], repo.Rows.Select(r => r.PeriodSlot));
+        Assert.Equal(["h1", "h2"], repo.Rows.Select(r => r.PeriodSlot));
         Assert.Equal(["TC-1", "TC-1"], repo.Rows.Select(r => r.Section));
     }
 
@@ -348,7 +390,7 @@ public sealed class CompensationServiceTests
         var reader = new FakeTimetableReader();
         AddWednesdayLessons(reader);
         var repo = new FakeCompensationRepository();
-        CompensationService service = Service(repo, attendance, reader);
+        CompensationService service = Service(repo, attendance, reader, options: new CompensationOptions(HonorAbsencePeriod: false));
 
         CompensationSeedOutcome first = await service.SeedFromAttendanceAsync(Monday, Thursday);
         CompensationSeedOutcome second = await service.SeedFromAttendanceAsync(Monday, Thursday);

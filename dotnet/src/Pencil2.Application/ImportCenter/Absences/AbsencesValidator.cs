@@ -48,29 +48,71 @@ public sealed class AbsencesValidator : IKindImportValidator
         ArgumentNullException.ThrowIfNull(context);
         metadata ??= EmptyMetadata;
 
-        // Query active students in the current cycle and year
+        ValidationLookupState lookup = await LoadLookupStateAsync(context, metadata, ct).ConfigureAwait(false);
+        ValidationAccumulator acc = new();
+
+        foreach (ImportRow row in rows)
+        {
+            EvaluateRow(row, context, lookup, acc);
+        }
+
+        EvaluateRosterGaps(lookup, acc);
+        return BuildSummary(fileName, rows.Count, acc);
+    }
+
+    private sealed record ValidationLookupState(
+        IReadOnlyList<Student> ActiveStudents,
+        Dictionary<string, Student> StudentByCode,
+        IReadOnlyDictionary<string, string> CodeCycles,
+        Dictionary<string, AbsenceDto> StoredByKey,
+        HashSet<string> StoredDatedByStudentMonth,
+        Dictionary<string, (double Days, double Hours)> DayTotalsByKey,
+        string FileSection,
+        string NormalizedFileSection,
+        string DefaultMonth);
+
+    private sealed class ValidationAccumulator
+    {
+        public List<RowReject> Rejects { get; } = [];
+        public List<RowReject> Warnings { get; } = [];
+        public List<string> Unmappable { get; } = [];
+        public List<AbsenceChange> Changes { get; } = [];
+        public HashSet<string> SeenKeys { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public HashSet<string> SeenStudentCodes { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public HashSet<string> SeenUnknownStudentCodes { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public int NewCount { get; set; }
+        public int ChangedCount { get; set; }
+        public int UnchangedCount { get; set; }
+        public int ClearedCount { get; set; }
+        public int SkippedBlankCount { get; set; }
+        public int ValidRowCount { get; set; }
+    }
+
+    private async Task<ValidationLookupState> LoadLookupStateAsync(
+        ImportContext context,
+        IReadOnlyDictionary<string, string?> metadata,
+        CancellationToken ct)
+    {
         IReadOnlyList<Student> activeStudents = await _students
             .ListByYearAsync(context.SchoolYear, context.CycleCode, ct)
             .ConfigureAwait(false);
 
-        var studentByCode = new Dictionary<string, Student>(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, Student> studentByCode = new(StringComparer.OrdinalIgnoreCase);
         foreach (Student student in activeStudents)
         {
             studentByCode.TryAdd(ImportNormalizer.NormalizeStudentCode(student.Code), student);
         }
 
-        // Query all code->cycle entries for the year to distinguish foreign cycle from unknown student
         IReadOnlyDictionary<string, string> codeCycles = await _students
             .ListCodeCyclesAsync(context.SchoolYear, ct)
             .ConfigureAwait(false);
 
-        // Query existing absences for the year and cycle to compute diffs and check manual overwrite
         IReadOnlyList<AbsenceDto> storedAbsences = await _absences
             .ListByYearAsync(context.SchoolYear, context.CycleCode, ct)
             .ConfigureAwait(false);
 
-        var storedByKey = new Dictionary<string, AbsenceDto>(StringComparer.OrdinalIgnoreCase);
-        var storedDatedByStudentMonth = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, AbsenceDto> storedByKey = new(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> storedDatedByStudentMonth = new(StringComparer.OrdinalIgnoreCase);
         foreach (AbsenceDto stored in storedAbsences)
         {
             string canonicalMonth = AbsenceMonth.Canonicalize(stored.Month);
@@ -84,12 +126,11 @@ public sealed class AbsencesValidator : IKindImportValidator
             }
         }
 
-        // Query day rows if available to check DAY_DETAIL_DIFFERS warning
         IReadOnlyList<AbsenceDay> storedDays = await _absences
             .ListDaysAsync(context.SchoolYear, context.CycleCode, null, null, ct)
             .ConfigureAwait(false);
 
-        var dayTotalsByKey = new Dictionary<string, (double Days, double Hours)>(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, (double Days, double Hours)> dayTotalsByKey = new(StringComparer.OrdinalIgnoreCase);
         foreach (AbsenceDay day in storedDays)
         {
             string m = AbsenceMonth.Canonicalize(day.AbsenceDate.Month.ToString(CultureInfo.InvariantCulture));
@@ -107,7 +148,6 @@ public sealed class AbsencesValidator : IKindImportValidator
             }
         }
 
-        // Also incorporate any dated AbsenceDto rows into dayTotalsByKey if dayRows were not present in absence_days table
         if (storedDays.Count == 0)
         {
             foreach (AbsenceDto stored in storedAbsences)
@@ -138,299 +178,302 @@ public sealed class AbsencesValidator : IKindImportValidator
             ?? Value(metadata, "month")
             ?? string.Empty;
 
-        var rejects = new List<RowReject>();
-        var warnings = new List<RowReject>();
-        var unmappable = new List<string>();
-        var changes = new List<AbsenceChange>();
+        return new ValidationLookupState(
+            activeStudents,
+            studentByCode,
+            codeCycles,
+            storedByKey,
+            storedDatedByStudentMonth,
+            dayTotalsByKey,
+            fileSection,
+            normalizedFileSection,
+            defaultMonth);
+    }
 
-        var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var seenStudentCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var seenUnknownStudentCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    private void EvaluateRow(
+        ImportRow row,
+        ImportContext context,
+        ValidationLookupState lookup,
+        ValidationAccumulator acc)
+    {
+        int rowNum = row.RowNumber;
+        string code = ImportNormalizer.NormalizeStudentCode(Value(row.Values, "code"));
 
-        int newCount = 0;
-        int changedCount = 0;
-        int unchangedCount = 0;
-        int clearedCount = 0;
-        int skippedBlankCount = 0;
-        int validRowCount = 0;
-
-        foreach (ImportRow row in rows)
+        if (string.IsNullOrWhiteSpace(code))
         {
-            int rowNum = row.RowNumber;
-            string code = ImportNormalizer.NormalizeStudentCode(Value(row.Values, "code"));
+            acc.Rejects.Add(new RowReject(rowNum, ImportErrorCodes.UnknownStudent, "رمز التلميذ غير محدد في هذا الصف."));
+            return;
+        }
 
-            if (string.IsNullOrWhiteSpace(code))
+        if (_guard is not null)
+        {
+            string rowMonth = Value(row.Values, "month") ?? lookup.DefaultMonth;
+            DateOnly? rowDate = null;
+            string? rawDate = Value(row.Values, "absence_date") ?? Value(row.Values, "date");
+            if (!string.IsNullOrWhiteSpace(rawDate) && DateOnly.TryParse(rawDate, out DateOnly parsedDate))
             {
-                rejects.Add(new RowReject(rowNum, ImportErrorCodes.UnknownStudent, "رمز التلميذ غير محدد في هذا الصف."));
-                continue;
+                rowDate = parsedDate;
             }
 
-            if (_guard is not null)
+            AcademicWriteIntent intent = rowDate.HasValue
+                ? AcademicWriteIntent.ForAbsenceDate(context.SchoolYear, rowDate.Value, lookup.StudentByCode.TryGetValue(code, out Student? st) ? st.Section : null)
+                : !string.IsNullOrWhiteSpace(rowMonth)
+                    ? AcademicWriteIntent.ForAbsenceMonth(context.SchoolYear, rowMonth, lookup.StudentByCode.TryGetValue(code, out Student? st2) ? st2.Section : null)
+                    : AcademicWriteIntent.ForYear(Capability.AbsencesWrite, context.SchoolYear);
+
+            AcademicWriteDecision decision = _guard.Evaluate(intent);
+            if (decision.IsRefused)
             {
-                string rowMonth = Value(row.Values, "month") ?? defaultMonth;
-                DateOnly? rowDate = null;
-                string? rawDate = Value(row.Values, "absence_date") ?? Value(row.Values, "date");
-                if (!string.IsNullOrWhiteSpace(rawDate) && DateOnly.TryParse(rawDate, out DateOnly parsedDate))
-                {
-                    rowDate = parsedDate;
-                }
-
-                AcademicWriteIntent intent = rowDate.HasValue
-                    ? AcademicWriteIntent.ForAbsenceDate(context.SchoolYear, rowDate.Value, studentByCode.TryGetValue(code, out Student? st) ? st.Section : null)
-                    : !string.IsNullOrWhiteSpace(rowMonth)
-                        ? AcademicWriteIntent.ForAbsenceMonth(context.SchoolYear, rowMonth, studentByCode.TryGetValue(code, out Student? st2) ? st2.Section : null)
-                        : AcademicWriteIntent.ForYear(Capability.AbsencesWrite, context.SchoolYear);
-
-                AcademicWriteDecision decision = _guard.Evaluate(intent);
-                if (decision.IsRefused)
-                {
-                    rejects.Add(new RowReject(
-                        rowNum,
-                        decision.Code ?? AcademicWriteGuardErrorCodes.YearClosed,
-                        decision.Reason ?? AcademicWriteGuard.DefaultYearClosedReason));
-                    continue;
-                }
-            }
-
-            if (!studentByCode.TryGetValue(code, out Student? student))
-            {
-                if (codeCycles.TryGetValue(code, out string? owningCycle)
-                    && !string.Equals(owningCycle, context.CycleCode, StringComparison.OrdinalIgnoreCase))
-                {
-                    if (seenUnknownStudentCodes.Add(code))
-                    {
-                        rejects.Add(new RowReject(
-                            rowNum,
-                            ImportErrorCodes.ForeignCycle,
-                            $"التلميذ «{code}» مسجل في سلك تعليمي آخر ({owningCycle}) لهذا الموسم."));
-                    }
-                }
-                else
-                {
-                    if (seenUnknownStudentCodes.Add(code))
-                    {
-                        rejects.Add(new RowReject(
-                            rowNum,
-                            ImportErrorCodes.UnknownStudent,
-                            $"التلميذ «{code}» غير موجود في السنة والسلك النشطين."));
-                        unmappable.Add(code);
-                    }
-                }
-
-                continue;
-            }
-
-            seenStudentCodes.Add(code);
-
-            // Month validation
-            string rawMonth = Value(row.Values, "month") ?? defaultMonth;
-            if (string.IsNullOrWhiteSpace(rawMonth) || !AbsenceMonth.IsValid(rawMonth))
-            {
-                rejects.Add(new RowReject(
+                acc.Rejects.Add(new RowReject(
                     rowNum,
-                    ImportErrorCodes.InvalidMonth,
-                    $"صيغة الشهر غير صحيحة: «{rawMonth}».")
-                {
-                    Field = rawMonth,
-                });
-                continue;
-            }
-
-            string month = AbsenceMonth.Canonicalize(rawMonth);
-
-            // Section mismatch warning
-            string rowSection = Value(row.Values, "section") ?? fileSection;
-            string normalizedRowSection = ImportNormalizer.NormalizeKey(rowSection);
-            string normalizedStudentSection = ImportNormalizer.NormalizeKey(student.Section);
-            if (!string.IsNullOrEmpty(normalizedRowSection)
-                && !string.IsNullOrEmpty(normalizedStudentSection)
-                && !string.Equals(normalizedRowSection, normalizedStudentSection, StringComparison.Ordinal))
-            {
-                warnings.Add(new RowReject(
-                    rowNum,
-                    ImportErrorCodes.SectionMismatch,
-                    $"قسم التلميذ في الملف «{rowSection}» يختلف عن قسمه المحفوظ «{student.Section}»."));
-            }
-
-            // Extract entries for this row
-            var entries = ExtractEntries(row.Values, month);
-            bool rowHasError = false;
-
-            // Pre-validate entries for duplicate within file, format, bounds
-            foreach (var entry in entries)
-            {
-                if (entry.IsBlank)
-                {
-                    continue;
-                }
-
-                string key = StoredKey(code, month, entry.Type);
-                if (!seenKeys.Add(key))
-                {
-                    rejects.Add(new RowReject(
-                        rowNum,
-                        ImportErrorCodes.DuplicateStudentMonth,
-                        $"تكرر تسجيل غياب التلميذ «{code}» للشهر {month} ونوع الغياب ({entry.Type}) في هذا الملف.")
-                    {
-                        Field = month,
-                    });
-                    rowHasError = true;
-                    break;
-                }
-
-                if (!entry.IsValidNumber)
-                {
-                    rejects.Add(new RowReject(
-                        rowNum,
-                        ImportErrorCodes.InvalidAbsenceNumber,
-                        $"قيمة الغياب غير صالحة في الصف {rowNum} (يجب أن تكون أرقاماً غير سالبة ومضاعفاً لـ 0.5 للأيام).")
-                    {
-                        Field = month,
-                    });
-                    rowHasError = true;
-                    break;
-                }
-
-                if (entry.IsOutOfRange)
-                {
-                    rejects.Add(new RowReject(
-                        rowNum,
-                        ImportErrorCodes.AbsenceOutOfRange,
-                        $"قيمة الغياب خارج النطاق المسموح (الأيام 0..31 والساعات 0..300).")
-                    {
-                        Field = month,
-                    });
-                    rowHasError = true;
-                    break;
-                }
-            }
-
-            if (rowHasError)
-            {
-                continue;
-            }
-
-            validRowCount++;
-
-            // Check manual rows overwritten warning
-            if (storedDatedByStudentMonth.Contains(StudentMonthKey(code, month)))
-            {
-                warnings.Add(new RowReject(
-                    rowNum,
-                    ImportErrorCodes.ManualRowsOverwritten,
-                    $"الملف يحتوي على غياب للتلميذ «{code}» للشهر {month}؛ سيتم استبدال السجلات اليدوية المحفوظة لذلك الشهر."));
-            }
-
-            // Process diffs and day-detail checks for each valid entry
-            foreach (var entry in entries)
-            {
-                string key = StoredKey(code, month, entry.Type);
-                storedByKey.TryGetValue(key, out AbsenceDto? stored);
-
-                if (entry.IsBlank)
-                {
-                    skippedBlankCount++;
-                    changes.Add(new AbsenceChange(
-                        rowNum, code, student.FullName, month, entry.Type,
-                        stored?.Days, stored?.Hours, null, null,
-                        AbsenceChangeKind.SkippedBlank));
-                    continue;
-                }
-
-                // D3: One counter of a pair is blank and the other is filled: the blank counter keeps its stored value (or 0)
-                double newDays = entry.DaysBlank ? (stored?.Days ?? 0) : entry.Days;
-                double newHours = entry.HoursBlank ? (stored?.Hours ?? 0) : entry.Hours;
-
-                // Day detail differs check
-                if (dayTotalsByKey.TryGetValue(key, out (double Days, double Hours) dayTotal))
-                {
-                    if (Math.Abs(dayTotal.Days - newDays) > 1e-6 || Math.Abs(dayTotal.Hours - newHours) > 1e-6)
-                    {
-                        warnings.Add(new RowReject(
-                            rowNum,
-                            ImportErrorCodes.DayDetailDiffers,
-                            $"تفاصيل الغياب اليومي المسجلة للتلميذ «{code}» ({dayTotal.Days} يوم، {dayTotal.Hours} ساعة) تختلف عن مجموع الملف ({newDays} يوم، {newHours} ساعة)."));
-                    }
-                }
-
-                if (newDays == 0 && newHours == 0)
-                {
-                    if (stored != null)
-                    {
-                        clearedCount++;
-                        changes.Add(new AbsenceChange(
-                            rowNum, code, student.FullName, month, entry.Type,
-                            stored.Days, stored.Hours, 0, 0,
-                            AbsenceChangeKind.Cleared));
-                    }
-                    else
-                    {
-                        unchangedCount++;
-                        changes.Add(new AbsenceChange(
-                            rowNum, code, student.FullName, month, entry.Type,
-                            null, null, 0, 0,
-                            AbsenceChangeKind.Unchanged));
-                    }
-                }
-                else if (stored != null)
-                {
-                    if (Math.Abs(stored.Days - newDays) < 1e-6 && Math.Abs(stored.Hours - newHours) < 1e-6)
-                    {
-                        unchangedCount++;
-                        changes.Add(new AbsenceChange(
-                            rowNum, code, student.FullName, month, entry.Type,
-                            stored.Days, stored.Hours, newDays, newHours,
-                            AbsenceChangeKind.Unchanged));
-                    }
-                    else
-                    {
-                        changedCount++;
-                        changes.Add(new AbsenceChange(
-                            rowNum, code, student.FullName, month, entry.Type,
-                            stored.Days, stored.Hours, newDays, newHours,
-                            AbsenceChangeKind.Changed));
-                    }
-                }
-                else
-                {
-                    newCount++;
-                    changes.Add(new AbsenceChange(
-                        rowNum, code, student.FullName, month, entry.Type,
-                        null, null, newDays, newHours,
-                        AbsenceChangeKind.New));
-                }
+                    decision.Code ?? AcademicWriteGuardErrorCodes.YearClosed,
+                    decision.Reason ?? AcademicWriteGuard.DefaultYearClosedReason));
+                return;
             }
         }
 
-        // Roster gap check: students belonging to the target section not present in the file
-        if (!string.IsNullOrEmpty(normalizedFileSection))
+        if (!lookup.StudentByCode.TryGetValue(code, out Student? student))
         {
-            foreach (Student student in activeStudents)
+            if (lookup.CodeCycles.TryGetValue(code, out string? owningCycle)
+                && !string.Equals(owningCycle, context.CycleCode, StringComparison.OrdinalIgnoreCase))
             {
-                if (string.Equals(ImportNormalizer.NormalizeKey(student.Section), normalizedFileSection, StringComparison.Ordinal)
-                    && !seenStudentCodes.Contains(student.Code))
+                if (acc.SeenUnknownStudentCodes.Add(code))
                 {
-                    warnings.Add(new RowReject(
+                    acc.Rejects.Add(new RowReject(
+                        rowNum,
+                        ImportErrorCodes.ForeignCycle,
+                        $"التلميذ «{code}» مسجل في سلك تعليمي آخر ({owningCycle}) لهذا الموسم."));
+                }
+            }
+            else
+            {
+                if (acc.SeenUnknownStudentCodes.Add(code))
+                {
+                    acc.Rejects.Add(new RowReject(
+                        rowNum,
+                        ImportErrorCodes.UnknownStudent,
+                        $"التلميذ «{code}» غير موجود في السنة والسلك النشطين."));
+                    acc.Unmappable.Add(code);
+                }
+            }
+
+            return;
+        }
+
+        acc.SeenStudentCodes.Add(code);
+
+        string rawMonth = Value(row.Values, "month") ?? lookup.DefaultMonth;
+        if (string.IsNullOrWhiteSpace(rawMonth) || !AbsenceMonth.IsValid(rawMonth))
+        {
+            acc.Rejects.Add(new RowReject(
+                rowNum,
+                ImportErrorCodes.InvalidMonth,
+                $"صيغة الشهر غير صحيحة: «{rawMonth}».")
+            {
+                Field = rawMonth,
+            });
+            return;
+        }
+
+        string month = AbsenceMonth.Canonicalize(rawMonth);
+
+        string rowSection = Value(row.Values, "section") ?? lookup.FileSection;
+        string normalizedRowSection = ImportNormalizer.NormalizeKey(rowSection);
+        string normalizedStudentSection = ImportNormalizer.NormalizeKey(student.Section);
+        if (!string.IsNullOrEmpty(normalizedRowSection)
+            && !string.IsNullOrEmpty(normalizedStudentSection)
+            && !string.Equals(normalizedRowSection, normalizedStudentSection, StringComparison.Ordinal))
+        {
+            acc.Warnings.Add(new RowReject(
+                rowNum,
+                ImportErrorCodes.SectionMismatch,
+                $"قسم التلميذ في الملف «{rowSection}» يختلف عن قسمه المحفوظ «{student.Section}»."));
+        }
+
+        IReadOnlyList<AbsenceEntryParsed> entries = ExtractEntries(row.Values, month);
+        bool rowHasError = false;
+
+        foreach (AbsenceEntryParsed entry in entries)
+        {
+            if (entry.IsBlank)
+            {
+                continue;
+            }
+
+            string key = StoredKey(code, month, entry.Type);
+            if (!acc.SeenKeys.Add(key))
+            {
+                acc.Rejects.Add(new RowReject(
+                    rowNum,
+                    ImportErrorCodes.DuplicateStudentMonth,
+                    $"تكرر تسجيل غياب التلميذ «{code}» للشهر {month} ونوع الغياب ({entry.Type}) في هذا الملف.")
+                {
+                    Field = month,
+                });
+                rowHasError = true;
+                break;
+            }
+
+            if (!entry.IsValidNumber)
+            {
+                acc.Rejects.Add(new RowReject(
+                    rowNum,
+                    ImportErrorCodes.InvalidAbsenceNumber,
+                    $"قيمة الغياب غير صالحة في الصف {rowNum} (يجب أن تكون أرقاماً غير سالبة ومضاعفاً لـ 0.5 للأيام).")
+                {
+                    Field = month,
+                });
+                rowHasError = true;
+                break;
+            }
+
+            if (entry.IsOutOfRange)
+            {
+                acc.Rejects.Add(new RowReject(
+                    rowNum,
+                    ImportErrorCodes.AbsenceOutOfRange,
+                    $"قيمة الغياب خارج النطاق المسموح (الأيام 0..31 والساعات 0..300).")
+                {
+                    Field = month,
+                });
+                rowHasError = true;
+                break;
+            }
+        }
+
+        if (rowHasError)
+        {
+            return;
+        }
+
+        acc.ValidRowCount++;
+
+        if (lookup.StoredDatedByStudentMonth.Contains(StudentMonthKey(code, month)))
+        {
+            acc.Warnings.Add(new RowReject(
+                rowNum,
+                ImportErrorCodes.ManualRowsOverwritten,
+                $"الملف يحتوي على غياب للتلميذ «{code}» للشهر {month}؛ سيتم استبدال السجلات اليدوية المحفوظة لذلك الشهر."));
+        }
+
+        foreach (AbsenceEntryParsed entry in entries)
+        {
+            string key = StoredKey(code, month, entry.Type);
+            lookup.StoredByKey.TryGetValue(key, out AbsenceDto? stored);
+
+            if (entry.IsBlank)
+            {
+                acc.SkippedBlankCount++;
+                acc.Changes.Add(new AbsenceChange(
+                    rowNum, code, student.FullName, month, entry.Type,
+                    stored?.Days, stored?.Hours, null, null,
+                    AbsenceChangeKind.SkippedBlank));
+                continue;
+            }
+
+            double newDays = entry.DaysBlank ? (stored?.Days ?? 0) : entry.Days;
+            double newHours = entry.HoursBlank ? (stored?.Hours ?? 0) : entry.Hours;
+
+            if (lookup.DayTotalsByKey.TryGetValue(key, out (double Days, double Hours) dayTotal))
+            {
+                if (Math.Abs(dayTotal.Days - newDays) > 1e-6 || Math.Abs(dayTotal.Hours - newHours) > 1e-6)
+                {
+                    acc.Warnings.Add(new RowReject(
+                        rowNum,
+                        ImportErrorCodes.DayDetailDiffers,
+                        $"تفاصيل الغياب اليومي المسجلة للتلميذ «{code}» ({dayTotal.Days} يوم، {dayTotal.Hours} ساعة) تختلف عن مجموع الملف ({newDays} يوم، {newHours} ساعة)."));
+                }
+            }
+
+            if (newDays == 0 && newHours == 0)
+            {
+                if (stored != null)
+                {
+                    acc.ClearedCount++;
+                    acc.Changes.Add(new AbsenceChange(
+                        rowNum, code, student.FullName, month, entry.Type,
+                        stored.Days, stored.Hours, 0, 0,
+                        AbsenceChangeKind.Cleared));
+                }
+                else
+                {
+                    acc.UnchangedCount++;
+                    acc.Changes.Add(new AbsenceChange(
+                        rowNum, code, student.FullName, month, entry.Type,
+                        null, null, 0, 0,
+                        AbsenceChangeKind.Unchanged));
+                }
+            }
+            else if (stored != null)
+            {
+                if (Math.Abs(stored.Days - newDays) < 1e-6 && Math.Abs(stored.Hours - newHours) < 1e-6)
+                {
+                    acc.UnchangedCount++;
+                    acc.Changes.Add(new AbsenceChange(
+                        rowNum, code, student.FullName, month, entry.Type,
+                        stored.Days, stored.Hours, newDays, newHours,
+                        AbsenceChangeKind.Unchanged));
+                }
+                else
+                {
+                    acc.ChangedCount++;
+                    acc.Changes.Add(new AbsenceChange(
+                        rowNum, code, student.FullName, month, entry.Type,
+                        stored.Days, stored.Hours, newDays, newHours,
+                        AbsenceChangeKind.Changed));
+                }
+            }
+            else
+            {
+                acc.NewCount++;
+                acc.Changes.Add(new AbsenceChange(
+                    rowNum, code, student.FullName, month, entry.Type,
+                    null, null, newDays, newHours,
+                    AbsenceChangeKind.New));
+            }
+        }
+    }
+
+    private static void EvaluateRosterGaps(ValidationLookupState lookup, ValidationAccumulator acc)
+    {
+        if (!string.IsNullOrEmpty(lookup.NormalizedFileSection))
+        {
+            foreach (Student student in lookup.ActiveStudents)
+            {
+                if (string.Equals(ImportNormalizer.NormalizeKey(student.Section), lookup.NormalizedFileSection, StringComparison.Ordinal)
+                    && !acc.SeenStudentCodes.Contains(student.Code))
+                {
+                    acc.Warnings.Add(new RowReject(
                         0,
                         ImportErrorCodes.RosterGap,
                         $"التلميذ «{student.FullName}» ({student.Code}) مسجل في القسم «{student.Section}» لكنه غير وارد في الملف."));
                 }
             }
         }
+    }
 
-        var diff = new AbsenceDiff(newCount, changedCount, unchangedCount, clearedCount, skippedBlankCount, changes);
-        bool canCommit = diff.TotalChanges > 0 && validRowCount > 0;
+    private ImportReviewReport BuildSummary(string fileName, int totalRowCount, ValidationAccumulator acc)
+    {
+        AbsenceDiff diff = new(
+            acc.NewCount,
+            acc.ChangedCount,
+            acc.UnchangedCount,
+            acc.ClearedCount,
+            acc.SkippedBlankCount,
+            acc.Changes);
+
+        bool canCommit = diff.TotalChanges > 0 && acc.ValidRowCount > 0;
 
         return new ImportReviewReport(
             Kind,
             fileName,
-            rows.Count,
-            validRowCount,
-            rejects,
-            unmappable,
+            totalRowCount,
+            acc.ValidRowCount,
+            acc.Rejects,
+            acc.Unmappable,
             canCommit)
         {
-            Warnings = warnings,
+            Warnings = acc.Warnings,
             AbsenceDiff = diff,
         };
     }
@@ -448,7 +491,6 @@ public sealed class AbsencesValidator : IKindImportValidator
         IReadOnlyDictionary<string, string?> values,
         string month)
     {
-        // Case 1: single absence type specified directly in row
         if (values.TryGetValue("absence_type", out string? rawType) || values.TryGetValue("type", out rawType))
         {
             AbsenceType type = ParseAbsenceType(rawType);
@@ -457,7 +499,6 @@ public sealed class AbsencesValidator : IKindImportValidator
             return [ParseEntry(type, rawDays, rawHours)];
         }
 
-        // Case 2: standard Massar format with both justified and unjustified columns
         string? jDays = Value(values, "justified_days");
         string? jHours = Value(values, "justified_hours");
         string? uDays = Value(values, "unjustified_days");

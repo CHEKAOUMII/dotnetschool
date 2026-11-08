@@ -1,0 +1,55 @@
+diff --git a/dotnet/src/Pencil2.App/StudentProfile/StudentProfilePrintService.cs b/dotnet/src/Pencil2.App/StudentProfile/StudentProfilePrintService.cs
+--- a/dotnet/src/Pencil2.App/StudentProfile/StudentProfilePrintService.cs
++++ b/dotnet/src/Pencil2.App/StudentProfile/StudentProfilePrintService.cs
+@@
+ using System.Globalization;
+ using System.Text.Json;
+ using System.Windows;
+ using System.Windows.Documents;
+ using System.Windows.Media;
++using Pencil2.App.Common.Mvvm;
++using Pencil2.App.Services;
+ using Pencil2.App.StudentProfile.Tabs;
+ using Pencil2.App.StudentProfile.Views;
+ using Pencil2.Application.Auth;
+@@
+ /// <summary>Builds an A4 FlowDocument and opens a preview before the print dialog.</summary>
+ public sealed class StudentProfilePrintService(
+     ISchoolIdentityStore identity,
+     IStudentProfilePrintCoordinator? coordinator = null,
+     IActorProvider? actor = null,
+     ISchoolYearProvider? schoolYears = null,
+-    ICalculationIssuanceStore? issuanceStore = null) : IStudentProfilePrintService
++    ICalculationIssuanceStore? issuanceStore = null,
++    Pencil2.App.Common.Mvvm.ICommandErrorSink? errorSink = null) : IStudentProfilePrintService
+ {
+     private sealed record Field(string Key, string Label);
+@@
+         using ProfilePrintPreviewController preview = new(
+             document,
+             request,
+             previewFrame,
+             coordinator,
+             issuanceStore,
+             actor,
++            errorSink ?? new Pencil2.App.Common.Mvvm.CommandErrorSink(
++                new Pencil2.App.Services.WpfMessageService(new Pencil2.App.Services.ResxLocalizer()),
++                new Pencil2.App.Services.ResxLocalizer()),
+             callerCt: ct);
+         preview.ShowPreviewDialog();
+         return Task.CompletedTask;
+*** End of patch ***
+Notes for parent:
+- StudentProfilePrintCoordinator gains a required ICommandErrorSink parameter.
+  No composition change is needed: AppHostFactory already registers
+  ICommandErrorSink as a singleton, so the existing
+  AddTransient<IStudentProfilePrintCoordinator, StudentProfilePrintCoordinator>()
+  registration resolves it.
+- ProfilePrintPreviewController gains a required ICommandErrorSink parameter
+  (after actor, before the optional feedback/callerCt). Its only production
+  construction site is StudentProfilePrintService.ShowPreviewAsync above.
+  The optional service parameter keeps existing test constructions compiling;
+  DI injects the registered sink in production, and the fallback is a real
+  CommandErrorSink for unwired callers (never a no-op).
+- Do not apply this patch while the sibling command-lane task may be editing
+  StudentProfilePrintService.cs; re-check the two hunks for drift first.

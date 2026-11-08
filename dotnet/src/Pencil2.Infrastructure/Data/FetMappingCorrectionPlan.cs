@@ -10,7 +10,7 @@ using Pencil2.Infrastructure.Audit;
 
 namespace Pencil2.Infrastructure.Data;
 
-internal sealed class FetMappingCorrectionPlan : IDisposable
+internal sealed class FetMappingCorrectionPlan : IDisposable, ICorrectionPlan
 {
     private static readonly AsyncLocal<FetMappingCorrectionPlan?> Ambient = new();
     private readonly Pencil2DbContext _context;
@@ -240,7 +240,7 @@ internal sealed class FetMappingCorrectionPlan : IDisposable
             timetableId, revision, nextRevision, generationId, policyJson, beforeDataJson,
             afterDataJson, timetableUpdatedAt, entityType, beforeJson, afterJson, confirmation);
         Ambient.Value = plan;
-        context.FetMappingCorrectionPlans.Add(plan);
+        context.CorrectionPlans.Add(plan);
         return plan;
     }
 
@@ -840,7 +840,7 @@ internal sealed class FetMappingCorrectionPlan : IDisposable
         }
     }
 
-    internal void RequireFinalCommit()
+    public void RequireFinalCommit()
     {
         // _saved* were fixed at completion from the frozen plan plus learned
         // identities/timestamps. Re-reading the database here therefore
@@ -895,7 +895,7 @@ internal sealed class FetMappingCorrectionPlan : IDisposable
         }
         if (!_completed)
         {
-            _context.FetMappingCorrectionPlans.Remove(this);
+            _context.CorrectionPlans.Remove(this);
         }
     }
 }

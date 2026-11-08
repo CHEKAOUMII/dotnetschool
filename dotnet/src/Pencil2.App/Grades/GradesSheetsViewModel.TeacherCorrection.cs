@@ -37,13 +37,13 @@ public sealed partial class GradesSheetsViewModel
                 {
                     return false;
                 }
-                string year = SchoolYearCalendar.ValidateSchoolYear(Filter.SchoolYear);
-                return string.CompareOrdinal(year, SchoolYearCalendar.FromTimeProvider(clock)) < 0
+                return CorrectionEligibility.CanCorrectHistoricalYear(
+                        actor,
+                        AcademicWriteIntent.ForYear(Capability.GradesWrite, Filter.SchoolYear),
+                        clock)
+                    && AccessPolicy.IsAllowed(actor, Capability.TeachersWrite)
                     && actor.CycleCode == Filter.CycleCode
-                    && correctionSession.CorrectionStamp.SelectedYear == year
-                    && AccessPolicy.IsAllowed(actor, Capability.YearReopen)
-                    && AccessPolicy.IsAllowed(actor, Capability.GradesWrite)
-                    && AccessPolicy.IsAllowed(actor, Capability.TeachersWrite);
+                    && correctionSession.CorrectionStamp.SelectedYear == Filter.SchoolYear?.Trim();
             }
             catch (Exception ex) when (ex is AuthorizationException or ArgumentException)
             {

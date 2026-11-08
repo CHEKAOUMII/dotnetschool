@@ -1,0 +1,607 @@
+using System.Collections.ObjectModel;
+using System.Windows;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Timetable.Views;
+using Pencil2.Application.Timetable;
+
+namespace Pencil2.App.Timetable;
+
+/// <summary>
+/// ViewModel managing the Teacher Tab timetable grid, safe moves, multi-cell selection,
+/// working Clear, stable teacher binding, and edit mode lifecycle.
+/// </summary>
+public sealed partial class TimetableTeacherTabViewModel : ObservableObject, IDisposable
+{
+    private static readonly IReadOnlyList<DayPeriod> HalfDays = [DayPeriod.Morning, DayPeriod.Afternoon];
+    private static readonly IReadOnlyList<string> HalfDaySlots = ["H1", "H2", "H3", "H4"];
+
+    private readonly TimetableUiDispatcher _uiDispatcher = new();
+    private readonly ITimetableWorkspace _workspace;
+    private bool _isEditMode;
+
+    private string? _selectedSubjectFilter;
+    private TeacherIdentity? _selectedTeacher;
+
+    private bool _isMoving;
+    private TimetableActivity? _movingActivity;
+    private TimetableMovePreviewResult? _movePreview;
+    private string? _moveStatusMessage;
+
+    public ITimetableWorkspace Workspace => _workspace;
+    public bool CanWrite { get; }
+
+    public ObservableCollection<string> AvailableSubjectsFilter { get; } = new();
+    public ObservableCollection<TeacherIdentity> AvailableTeachers { get; } = new();
+    public ObservableCollection<TimetableGridCellViewModel> GridCells { get; } = new();
+    public ObservableCollection<TimetableGridCellViewModel> SelectedCells { get; } = new();
+
+    public Func<TimetableTeacherEditViewModel, bool>? DialogOpener { get; set; }
+
+    public bool IsEditMode
+    {
+        get => _isEditMode;
+        set
+        {
+            if (value && !CanWrite)
+            {
+                return;
+            }
+            if (SetProperty(ref _isEditMode, value))
+            {
+                if (!value && _isMoving)
+                {
+                    CancelMove();
+                }
+                NotifyEditingCommandsCanExecute();
+            }
+        }
+    }
+
+    public string? SelectedSubjectFilter
+    {
+        get => _selectedSubjectFilter;
+        set
+        {
+            if (SetProperty(ref _selectedSubjectFilter, value))
+            {
+                FilterTeachers();
+            }
+        }
+    }
+
+    public TeacherIdentity? SelectedTeacher
+    {
+        get => _selectedTeacher;
+        set
+        {
+            if (SetProperty(ref _selectedTeacher, value))
+            {
+                if (_isMoving)
+                {
+                    CancelMove();
+                }
+                ClearSelection();
+                RefreshGrid();
+                OnPropertyChanged(nameof(SelectedTeacherDisplayName));
+                OnPropertyChanged(nameof(SelectedTeacherKey));
+                NotifyEditingCommandsCanExecute();
+            }
+        }
+    }
+
+    public string SelectedTeacherKey => _selectedTeacher?.TeacherKey ?? string.Empty;
+    public string SelectedTeacherDisplayName => _selectedTeacher?.GetSafeDisplayName() ?? "لم يتم اختيار أستاذ";
+
+    public bool IsMoving
+    {
+        get => _isMoving;
+        private set
+        {
+            if (SetProperty(ref _isMoving, value))
+            {
+                OnPropertyChanged(nameof(CanConfirmMove));
+                NotifyEditingCommandsCanExecute();
+            }
+        }
+    }
+
+    public TimetableActivity? MovingActivity
+    {
+        get => _movingActivity;
+        private set => SetProperty(ref _movingActivity, value);
+    }
+
+    public TimetableMovePreviewResult? MovePreview
+    {
+        get => _movePreview;
+        private set
+        {
+            if (SetProperty(ref _movePreview, value))
+            {
+                OnPropertyChanged(nameof(CanConfirmMove));
+                NotifyEditingCommandsCanExecute();
+            }
+        }
+    }
+
+    public string? MoveStatusMessage
+    {
+        get => _moveStatusMessage;
+        private set => SetProperty(ref _moveStatusMessage, value);
+    }
+
+    public bool CanEdit => CanWrite && IsEditMode && !_workspace.IsSaving;
+    public bool CanConfirmMove => CanEdit && IsMoving && _movePreview?.IsAllowed == true;
+    public bool HasSelectedCells => SelectedCells.Count > 0;
+    public bool CanClearSelectedLessons => CanEdit && SelectedCells.Any(c => c.Lesson is not null);
+    public bool CanStartMove => CanEdit && !IsMoving && SelectedCells.Count == 1 && SelectedCells[0].Lesson is not null;
+
+    public int TotalLessonsCount => _selectedTeacher is null ? 0 : _workspace.GetTeacherLessons(SelectedTeacherKey).Count;
+    public int TotalHoursCount => _selectedTeacher is null ? 0 : _workspace.GetTeacherLessons(SelectedTeacherKey).Sum(a => a.Span.Duration);
+
+    private bool CanToggleEditMode => CanWrite && !_workspace.IsSaving;
+    private bool CanAddLesson => CanEdit && _selectedTeacher is not null;
+
+    [RelayCommand(CanExecute = nameof(CanToggleEditMode))]
+    private void ToggleEditMode() => IsEditMode = !IsEditMode;
+
+    [RelayCommand(CanExecute = nameof(CanStartMove))]
+    private void StartMove() => StartMove(SelectedCells[0]);
+
+    [RelayCommand(CanExecute = nameof(CanConfirmMove))]
+    private void ConfirmMove()
+    {
+        if (MovePreview?.TargetSpan is { } target)
+        {
+            ConfirmMove(target.Day, target.Period, target.StartSlot);
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanAddLesson))]
+    private void OpenAddLesson() => OpenAddLessonDialog(null);
+
+    public TimetableTeacherTabViewModel(ITimetableWorkspace workspace, bool canWrite)
+    {
+        _workspace = workspace ?? throw new ArgumentNullException(nameof(workspace));
+        CanWrite = canWrite;
+
+        // Build 48 weekly grid cells
+        BuildGridCells();
+
+        // Commands
+
+        PopulateTeachersAndSubjects();
+
+        // Listen for workspace draft changes to keep grid live
+        _workspace.DraftChanged += OnWorkspaceDraftChanged;
+    }
+
+    private void BuildGridCells()
+    {
+        GridCells.Clear();
+        foreach (string day in TimetableDays.StandardDays)
+        {
+            foreach (DayPeriod period in HalfDays)
+            {
+                foreach (string slot in HalfDaySlots)
+                {
+                    GridCells.Add(new TimetableGridCellViewModel(day, period, slot));
+                }
+            }
+        }
+    }
+
+    public TimetableGridCellViewModel? GetCell(string day, DayPeriod period, string slotKey)
+    {
+        string normDay = TimetableDays.TryNormalizeDay(day, out string d, out _) ? d : (day ?? string.Empty);
+        return GridCells.FirstOrDefault(c =>
+            string.Equals(c.Day, normDay, StringComparison.Ordinal)
+            && c.Period == period
+            && string.Equals(c.SlotKey, slotKey, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public void PopulateTeachersAndSubjects()
+    {
+        // Collect distinct subjects
+        var subjects = _workspace.DraftDocument.Activities
+            .Select(a => a.Subject?.SubjectName)
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(s => s, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        AvailableSubjectsFilter.Clear();
+        AvailableSubjectsFilter.Add("جميع المواد");
+        foreach (string? s in subjects)
+        {
+            if (s is not null)
+            {
+                AvailableSubjectsFilter.Add(s);
+            }
+        }
+        _selectedSubjectFilter = AvailableSubjectsFilter[0];
+
+        // Collect distinct teachers
+        FilterTeachers();
+    }
+
+    private void FilterTeachers()
+    {
+        var activities = _workspace.DraftDocument.Activities;
+        var distinctTeachers = new Dictionary<string, TeacherIdentity>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (TimetableActivity a in activities)
+        {
+            if (string.IsNullOrWhiteSpace(a.TeacherKey))
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(_selectedSubjectFilter)
+                && _selectedSubjectFilter != "جميع المواد"
+                && !string.Equals(a.Subject?.SubjectName, _selectedSubjectFilter, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (!distinctTeachers.ContainsKey(a.TeacherKey))
+            {
+                TeacherIdentity teacher = a.Teacher ?? _workspace.DraftDocument.ResolveTeacher(a.TeacherKey);
+                distinctTeachers[a.TeacherKey] = teacher;
+            }
+        }
+
+        // Also check metadata teachers if draft has none
+        if (distinctTeachers.Count == 0 && _workspace.DraftDocument.TeacherMetaByKey.Count > 0)
+        {
+            foreach (string key in _workspace.DraftDocument.TeacherMetaByKey.Keys)
+            {
+                distinctTeachers[key] = _workspace.DraftDocument.ResolveTeacher(key);
+            }
+        }
+
+        AvailableTeachers.Clear();
+        foreach (TeacherIdentity t in distinctTeachers.Values.OrderBy(t => t.GetSafeDisplayName(), StringComparer.OrdinalIgnoreCase))
+        {
+            AvailableTeachers.Add(t);
+        }
+
+        if (_selectedTeacher is not null && distinctTeachers.TryGetValue(_selectedTeacher.TeacherKey, out TeacherIdentity? current))
+        {
+            SelectedTeacher = current;
+        }
+        else if (AvailableTeachers.Count > 0)
+        {
+            SelectedTeacher = AvailableTeachers[0];
+        }
+        else
+        {
+            SelectedTeacher = null;
+        }
+    }
+
+    public void RefreshGrid()
+    {
+        if (_selectedTeacher is null)
+        {
+            foreach (TimetableGridCellViewModel cell in GridCells)
+            {
+                cell.SetLesson(null);
+                cell.ConflictWarningText = null;
+            }
+            OnPropertyChanged(nameof(TotalLessonsCount));
+            OnPropertyChanged(nameof(TotalHoursCount));
+            return;
+        }
+
+        var teacherLessons = _workspace.GetTeacherLessons(SelectedTeacherKey);
+
+        // Map lessons to cells
+        foreach (TimetableGridCellViewModel cell in GridCells)
+        {
+            TimetableActivity[] lessons = teacherLessons.Where(a =>
+                string.Equals(a.Span.Day, cell.Day, StringComparison.Ordinal)
+                && a.Span.ContainsSlot(cell.Period, cell.SlotKey)).ToArray();
+
+            cell.SetLessons(lessons);
+
+            // Check if there are conflict warnings
+            if (lessons.Length > 0)
+            {
+                var violations = _workspace.ValidationResult.Violations
+                    .Where(v => lessons.Any(a => a.Id == v.ActivityId))
+                    .Select(v => v.Message)
+                    .ToList();
+
+                cell.ConflictWarningText = violations.Count > 0 ? string.Join("; ", violations) : null;
+            }
+            else
+            {
+                cell.ConflictWarningText = null;
+            }
+        }
+
+        OnPropertyChanged(nameof(TotalLessonsCount));
+        OnPropertyChanged(nameof(TotalHoursCount));
+    }
+
+    private void OnWorkspaceDraftChanged(object? sender, TimetableDraftChangedEventArgs e)
+    {
+        _uiDispatcher.Refresh(() =>
+        {
+            RefreshGrid();
+            NotifyEditingCommandsCanExecute();
+        });
+    }
+
+    public void SelectCell(TimetableGridCellViewModel cell, bool addToSelection = false)
+    {
+        ArgumentNullException.ThrowIfNull(cell);
+
+        if (!addToSelection)
+        {
+            ClearSelection();
+        }
+
+        cell.IsSelected = true;
+        if (!SelectedCells.Contains(cell))
+        {
+            SelectedCells.Add(cell);
+        }
+
+        OnPropertyChanged(nameof(HasSelectedCells));
+        NotifyEditingCommandsCanExecute();
+    }
+
+    public void ToggleCellSelection(TimetableGridCellViewModel cell)
+    {
+        ArgumentNullException.ThrowIfNull(cell);
+
+        if (cell.IsSelected)
+        {
+            cell.IsSelected = false;
+            SelectedCells.Remove(cell);
+        }
+        else
+        {
+            cell.IsSelected = true;
+            if (!SelectedCells.Contains(cell))
+            {
+                SelectedCells.Add(cell);
+            }
+        }
+
+        OnPropertyChanged(nameof(HasSelectedCells));
+        NotifyEditingCommandsCanExecute();
+    }
+
+    public void ClearSelection()
+    {
+        foreach (TimetableGridCellViewModel cell in SelectedCells)
+        {
+            cell.IsSelected = false;
+        }
+        SelectedCells.Clear();
+
+        OnPropertyChanged(nameof(HasSelectedCells));
+        NotifyEditingCommandsCanExecute();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanClearSelectedLessons))]
+    public void ClearSelectedLessons()
+    {
+        if (!CanEdit || SelectedCells.Count == 0 || _selectedTeacher is null)
+        {
+            return;
+        }
+
+        // Find all distinct activities covered by the selected cells
+        var activitiesToRemove = SelectedCells
+            .SelectMany(c => c.Lessons)
+            .DistinctBy(a => a.Id)
+            .ToList();
+
+        if (activitiesToRemove.Count > 0)
+        {
+            _workspace.ClearLessons(activitiesToRemove);
+        }
+
+        ClearSelection();
+    }
+
+    public void StartMove(TimetableGridCellViewModel cell)
+    {
+        ArgumentNullException.ThrowIfNull(cell);
+        if (!CanEdit || cell.Lesson is null)
+        {
+            return;
+        }
+
+        MovingActivity = cell.Lesson;
+        IsMoving = true;
+        MoveStatusMessage = $"اختر خانة الوجهة لنقل حصة {cell.Lesson.Subject.SubjectName} ({cell.Lesson.Span.Duration} س)...";
+
+        // Mark source cells in grid
+        foreach (TimetableGridCellViewModel c in GridCells)
+        {
+            c.ResetMoveState();
+            if (c.Lesson?.Id == cell.Lesson.Id)
+            {
+                c.IsMoveSource = true;
+            }
+        }
+    }
+
+    public TimetableMovePreviewResult? HoverMoveTarget(string targetDay, DayPeriod targetPeriod, string targetStartSlot)
+    {
+        if (!CanEdit || !IsMoving || MovingActivity is null)
+        {
+            return null;
+        }
+
+        var preview = _workspace.PreviewMove(MovingActivity, targetDay, targetPeriod, targetStartSlot);
+        MovePreview = preview;
+
+        // Reset target/blocked indicators
+        foreach (TimetableGridCellViewModel c in GridCells)
+        {
+            c.IsMoveTarget = false;
+            c.IsMoveBlocked = false;
+        }
+
+        if (preview.TargetSpan is not null)
+        {
+            foreach (TimetableGridCellViewModel c in GridCells)
+            {
+                if (string.Equals(c.Day, preview.TargetSpan.Day, StringComparison.Ordinal)
+                    && preview.TargetSpan.ContainsSlot(c.Period, c.SlotKey))
+                {
+                    c.IsMoveTarget = true;
+                    c.IsMoveBlocked = !preview.IsAllowed;
+                }
+            }
+        }
+
+        if (!preview.IsAllowed)
+        {
+            MoveStatusMessage = $"لا يمكن النقل: {preview.ErrorMessage}";
+        }
+        else
+        {
+            MoveStatusMessage = "نقل صالح. اضغط تأكيد النقل لتطبيقه. " + string.Join("؛ ", preview.WarningReasons);
+        }
+
+        return preview;
+    }
+
+    public TimetableApplyResult? ConfirmMove(string targetDay, DayPeriod targetPeriod, string targetStartSlot)
+    {
+        if (!CanEdit || !IsMoving || MovingActivity is null)
+        {
+            return null;
+        }
+
+        var result = _workspace.MoveActivity(MovingActivity, targetDay, targetPeriod, targetStartSlot);
+        if (result.Success)
+        {
+            CancelMove();
+        }
+        else
+        {
+            MoveStatusMessage = $"فشل النقل: {result.ErrorMessage}";
+        }
+
+        return result;
+    }
+
+    [RelayCommand(CanExecute = nameof(IsMoving))]
+    public void CancelMove()
+    {
+        MovingActivity = null;
+        IsMoving = false;
+        MovePreview = null;
+        MoveStatusMessage = null;
+
+        foreach (TimetableGridCellViewModel cell in GridCells)
+        {
+            cell.ResetMoveState();
+        }
+    }
+
+    public bool OpenAddLessonDialog(TimetableGridCellViewModel? initialCell)
+    {
+        if (!CanEdit || _selectedTeacher is null)
+        {
+            return false;
+        }
+
+        var vm = new TimetableTeacherEditViewModel(
+            workspace: _workspace,
+            teacherKey: SelectedTeacherKey,
+            teacher: _selectedTeacher,
+            existingActivity: null,
+            initialDay: initialCell?.Day,
+            initialPeriod: initialCell?.Period,
+            initialSlot: initialCell?.SlotKey);
+
+        bool confirmed = ShowDialog(vm);
+        if (confirmed)
+        {
+            RefreshGrid();
+        }
+        return confirmed;
+    }
+
+    public bool OpenEditLessonDialog(TimetableActivity activity)
+    {
+        ArgumentNullException.ThrowIfNull(activity);
+        if (!CanEdit)
+        {
+            return false;
+        }
+
+        TeacherIdentity teacher = activity.Teacher ?? _workspace.DraftDocument.ResolveTeacher(activity.TeacherKey);
+
+        var vm = new TimetableTeacherEditViewModel(
+            workspace: _workspace,
+            teacherKey: activity.TeacherKey,
+            teacher: teacher,
+            existingActivity: activity);
+
+        bool confirmed = ShowDialog(vm);
+        if (confirmed)
+        {
+            RefreshGrid();
+        }
+        return confirmed;
+    }
+
+    public bool DeleteLesson(TimetableActivity activity)
+    {
+        ArgumentNullException.ThrowIfNull(activity);
+        if (!CanEdit)
+        {
+            return false;
+        }
+
+        var result = _workspace.DeleteLesson(activity);
+        if (result.Success)
+        {
+            RefreshGrid();
+            return true;
+        }
+        return false;
+    }
+
+    private bool ShowDialog(TimetableTeacherEditViewModel vm)
+    {
+        if (DialogOpener is not null)
+        {
+            return DialogOpener(vm);
+        }
+
+        var dialog = new TimetableTeacherEditDialog
+        {
+            DataContext = vm,
+            Owner = System.Windows.Application.Current?.MainWindow
+        };
+
+        return dialog.ShowDialog() == true;
+    }
+
+    private void NotifyEditingCommandsCanExecute()
+    {
+        OnPropertyChanged(nameof(CanClearSelectedLessons));
+        OnPropertyChanged(nameof(CanEdit));
+        OnPropertyChanged(nameof(CanStartMove));
+        ClearSelectedLessonsCommand.NotifyCanExecuteChanged();
+        OpenAddLessonCommand.NotifyCanExecuteChanged();
+        CancelMoveCommand.NotifyCanExecuteChanged();
+        ToggleEditModeCommand.NotifyCanExecuteChanged();
+        StartMoveCommand.NotifyCanExecuteChanged();
+        ConfirmMoveCommand.NotifyCanExecuteChanged();
+    }
+
+    public void Dispose() => _workspace.DraftChanged -= OnWorkspaceDraftChanged;
+}

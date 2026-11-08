@@ -1,0 +1,11 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Default (implicit) control styles, split by family. -->
+  <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="Focus.xaml" />
+    <ResourceDictionary Source="Controls.Buttons.xaml" />
+    <ResourceDictionary Source="Controls.Inputs.xaml" />
+    <ResourceDictionary Source="Controls.Data.xaml" />
+    <ResourceDictionary Source="Controls.Containers.xaml" />
+  </ResourceDictionary.MergedDictionaries>
+</ResourceDictionary>

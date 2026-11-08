@@ -98,18 +98,10 @@ public sealed class StudentEditorViewModel : PageViewModel, IPageActivation
                 return false;
             }
 
-            try
-            {
-                string year = SchoolYearCalendar.ValidateSchoolYear(SchoolYear);
-                ActorContext actor = _actors.Current;
-                return string.CompareOrdinal(year, SchoolYearCalendar.FromTimeProvider(_clock)) < 0
-                    && AccessPolicy.IsAllowed(actor, Capability.YearReopen)
-                    && AccessPolicy.IsAllowed(actor, Capability.StudentsWrite);
-            }
-            catch (Exception ex) when (ex is AuthorizationException or ArgumentException)
-            {
-                return false;
-            }
+            return CorrectionEligibility.CanCorrectHistoricalYear(
+                _actors.Current,
+                AcademicWriteIntent.ForYear(Capability.StudentsWrite, SchoolYear),
+                _clock);
         }
     }
 

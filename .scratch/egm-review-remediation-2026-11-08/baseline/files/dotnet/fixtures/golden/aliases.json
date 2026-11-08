@@ -1,0 +1,69 @@
+{
+  "engine": "aliases",
+  "baselineTag": "unpinned",
+  "cases": [
+    {
+      "input": "أستاذ",
+      "output": {
+        "candidateId": null,
+        "confidence": 0,
+        "matchType": "unmatched",
+        "needsReview": true
+      }
+    },
+    {
+      "input": "الاستاذ",
+      "output": {
+        "candidateId": null,
+        "confidence": 0,
+        "matchType": "unmatched",
+        "needsReview": true
+      }
+    },
+    {
+      "input": "الأستاذ",
+      "output": {
+        "candidateId": null,
+        "confidence": 0,
+        "matchType": "unmatched",
+        "needsReview": true
+      }
+    },
+    {
+      "input": "أحمد",
+      "output": {
+        "candidateId": null,
+        "confidence": 0,
+        "matchType": "unmatched",
+        "needsReview": true
+      }
+    },
+    {
+      "input": "احمد",
+      "output": {
+        "candidateId": null,
+        "confidence": 0,
+        "matchType": "unmatched",
+        "needsReview": true
+      }
+    },
+    {
+      "input": "Mr. Smith",
+      "output": {
+        "candidateId": null,
+        "confidence": 0,
+        "matchType": "unmatched",
+        "needsReview": true
+      }
+    },
+    {
+      "input": "mme Dupont",
+      "output": {
+        "candidateId": null,
+        "confidence": 0,
+        "matchType": "unmatched",
+        "needsReview": true
+      }
+    }
+  ]
+}

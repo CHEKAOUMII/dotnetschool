@@ -1,3 +1,4 @@
+﻿using System.Linq;
 using Pencil2.Domain.Absences;
 
 namespace Pencil2.Application.Absences;
@@ -86,6 +87,17 @@ public interface IAbsenceRepository
     Task<IReadOnlyList<AbsenceDay>> ListDaysAsync(
         string schoolYear, string cycleCode, string? section, DateOnly? targetDate, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<AbsenceDay>>(Array.Empty<AbsenceDay>());
+    async Task<IReadOnlyList<AbsenceDay>> ListDaysInRangeAsync(
+        string schoolYear,
+        string cycleCode,
+        string? sectionCode,
+        DateOnly startDate,
+        DateOnly endDate,
+        CancellationToken ct = default)
+    {
+        IReadOnlyList<AbsenceDay> all = await ListDaysAsync(schoolYear, cycleCode, sectionCode, null, ct).ConfigureAwait(false);
+        return all.Where(d => d.AbsenceDate >= startDate && d.AbsenceDate <= endDate).ToList();
+    }
 
     Task<IReadOnlyList<AbsenceDay>> GetDaysByStudentCodeAsync(
         string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) =>

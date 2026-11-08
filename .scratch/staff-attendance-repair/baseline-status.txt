@@ -1,0 +1,289 @@
+ M dotnet/src/Pencil2.App/Absences/AbsenceWeeklyViewModel.cs
+ M dotnet/src/Pencil2.App/Absences/DailyAbsencesViewModel.Correction.cs
+ M dotnet/src/Pencil2.App/Absences/DailyAbsencesViewModel.cs
+ M dotnet/src/Pencil2.App/Common/Session/SessionContracts.cs
+ M dotnet/src/Pencil2.App/Grades/GradesSheetsViewModel.Correction.cs
+ M dotnet/src/Pencil2.App/Grades/GradesSheetsViewModel.TeacherCorrection.cs
+ M dotnet/src/Pencil2.App/ImportCenter/ImportCenterViewModel.Fet.cs
+ M dotnet/src/Pencil2.App/Services/AppComposition.cs
+ M dotnet/src/Pencil2.App/Services/AppHostFactory.cs
+ M dotnet/src/Pencil2.App/Services/AppServices.cs
+ D dotnet/src/Pencil2.App/Services/GradeCorrectionComposition.cs
+ D dotnet/src/Pencil2.App/Services/GradeTeacherCorrectionComposition.cs
+ D dotnet/src/Pencil2.App/Services/ProfileCorrectionComposition.cs
+ M dotnet/src/Pencil2.App/Services/Session.cs
+ D dotnet/src/Pencil2.App/Services/StudentFileCorrectionComposition.cs
+ D dotnet/src/Pencil2.App/Services/StudentMovementCorrectionComposition.cs
+ D dotnet/src/Pencil2.App/Services/TeacherCorrectionComposition.cs
+ D dotnet/src/Pencil2.App/Services/TeacherRelationshipCorrectionComposition.cs
+ M dotnet/src/Pencil2.App/Staff/PerformanceViewModel.cs
+ M dotnet/src/Pencil2.App/Staff/StaffAttendanceViewModel.cs
+ M dotnet/src/Pencil2.App/Staff/Views/StaffAttendanceView.xaml
+ M dotnet/src/Pencil2.App/StageRules/HistoricalRuleEditor.cs
+ M dotnet/src/Pencil2.App/StudentProfile/StudentProfileViewModel.Correction.cs
+ M dotnet/src/Pencil2.App/Students/StudentEditorViewModel.cs
+ M dotnet/src/Pencil2.App/Students/StudentMovementsViewModel.Correction.cs
+ M dotnet/src/Pencil2.App/Students/StudentMovementsViewModel.cs
+ M dotnet/src/Pencil2.App/Teachers/TeacherDetailViewModel.Correction.cs
+ M dotnet/src/Pencil2.App/Teachers/TeachersViewModel.Correction.cs
+ M dotnet/src/Pencil2.App/Timetable/Output/TimetablePrintDocumentBuilder.cs
+ M dotnet/src/Pencil2.App/Timetable/TimetableGridCellViewModel.cs
+ M dotnet/src/Pencil2.App/Timetable/TimetableIssuePresentation.cs
+ M dotnet/src/Pencil2.App/Timetable/TimetableTeacherTabViewModel.cs
+ M dotnet/src/Pencil2.App/Timetable/TimetableViewModel.cs
+ M dotnet/src/Pencil2.App/Timetable/Views/TimetableView.xaml
+ M dotnet/src/Pencil2.App/Timetable/Views/WeeklyTimetableGrid.xaml
+ M dotnet/src/Pencil2.App/Timetable/Views/WeeklyTimetableGrid.xaml.cs
+ M dotnet/src/Pencil2.Application/Absences/IAbsenceRepository.cs
+ M dotnet/src/Pencil2.Application/Auth/CorrectionExecution.cs
+ M dotnet/src/Pencil2.Application/ImportCenter/Absences/AbsencesValidator.cs
+ M dotnet/src/Pencil2.Application/ImportCenter/Fet/FetTeacherMappingService.cs
+ M dotnet/src/Pencil2.Application/ImportCenter/GradesValidator.cs
+ M dotnet/src/Pencil2.Application/Staff/CompensationService.cs
+ M dotnet/src/Pencil2.Application/Staff/DailyReportService.cs
+ M dotnet/src/Pencil2.Application/Staff/StaffAttendanceService.cs
+ M dotnet/src/Pencil2.Application/Staff/StaffServiceContracts.cs
+ M dotnet/src/Pencil2.Application/Staff/TagNoteService.cs
+ M dotnet/src/Pencil2.Application/Staff/TeacherPerformanceService.cs
+ M dotnet/src/Pencil2.Application/Teachers/AssignmentReview.cs
+ D dotnet/src/Pencil2.Application/Teachers/StaffService.cs
+ M dotnet/src/Pencil2.Application/Timetable/OtherCycleOccupancy.cs
+ M dotnet/src/Pencil2.Application/Timetable/TimetableValidator.cs
+ M dotnet/src/Pencil2.Application/Timetable/TimetableWorkspace.cs
+ M dotnet/src/Pencil2.Domain/Absences/ClassSessionStatus.cs
+ M dotnet/src/Pencil2.Infrastructure/Data/AffiliationCorrectionPlan.cs
+ M dotnet/src/Pencil2.Infrastructure/Data/AssignmentCorrectionPlan.cs
+ M dotnet/src/Pencil2.Infrastructure/Data/FetMappingCorrectionPlan.cs
+ M dotnet/src/Pencil2.Infrastructure/Data/GradeTeacherCorrectionPlan.cs
+ M dotnet/src/Pencil2.Infrastructure/Data/Pencil2DbContext.cs
+ M dotnet/src/Pencil2.Infrastructure/Data/ProfileCorrectionPlan.cs
+ M dotnet/src/Pencil2.Infrastructure/Data/StudentFileCorrectionPlan.cs
+ M dotnet/src/Pencil2.Infrastructure/Data/StudentMovementCorrectionPlan.cs
+ D dotnet/src/Pencil2.Infrastructure/FetParser/FetXmlParser.cs
+ M dotnet/src/Pencil2.Infrastructure/Migrations/README.md
+ M dotnet/src/Pencil2.Infrastructure/Repositories/EfAbsenceRepository.cs
+ M dotnet/src/Pencil2.Infrastructure/Repositories/EfStudentRepository.cs
+ M dotnet/src/Pencil2.Infrastructure/Repositories/JsonStaffTimetableReader.cs
+ M dotnet/tests/Pencil2.App.Tests/Absences/AbsenceViewModelTests.cs
+ M dotnet/tests/Pencil2.App.Tests/AppSessionTests.cs
+ M dotnet/tests/Pencil2.App.Tests/CompositionTests.cs
+ M dotnet/tests/Pencil2.App.Tests/ImportCenter/ImportCenterViewModelTests.cs
+ M dotnet/tests/Pencil2.App.Tests/ShellViewModelTests.cs
+ M dotnet/tests/Pencil2.App.Tests/Staff/StaffAttendanceViewModelTests.cs
+ M dotnet/tests/Pencil2.App.Tests/Timetable/TimetableParentReviewTests.cs
+ M dotnet/tests/Pencil2.App.Tests/Timetable/TimetablePrintDocumentBuilderTests.cs
+ M dotnet/tests/Pencil2.App.Tests/Timetable/TimetableRedistributionInteractionTests.cs
+ M dotnet/tests/Pencil2.App.Tests/Timetable/TimetableTeacherInteractionTests.cs
+ M dotnet/tests/Pencil2.Application.Tests/Authorization/WriteServiceAuthorizationTests.cs
+ M dotnet/tests/Pencil2.Application.Tests/Staff/TeacherPerformanceServiceTests.cs
+ D dotnet/tests/Pencil2.Application.Tests/Teachers/StaffRecordsServiceClosedYearTests.cs
+ M dotnet/tests/Pencil2.Application.Tests/Teachers/TeachersClockTests.cs
+ M dotnet/tests/Pencil2.Application.Tests/Timetable/TimetableWorkspaceTests.cs
+ M dotnet/tools/GoldenGen/README.md
+ M dotnet/tools/SyntheticDb/README.md
+?? .perch/
+?? .scratch/academic-policy/baseline/
+?? .scratch/academic-policy/checkpoints/
+?? .scratch/academic-policy/validation/23-guard-hooks.patch
+?? .scratch/academic-policy/validation/26-29-31-infrastructure-output.log
+?? .scratch/academic-policy/validation/26-29-positive-output.log
+?? .scratch/academic-policy/validation/26-30-infrastructure-output.log
+?? .scratch/academic-policy/validation/26-31-contracts-activated-output.log
+?? .scratch/academic-policy/validation/26-31-contracts-final-output.log
+?? .scratch/academic-policy/validation/26-31-current-solution-build.log
+?? .scratch/academic-policy/validation/26-31-solution-build.log
+?? .scratch/academic-policy/validation/26-guard-hooks.patch
+?? .scratch/academic-policy/validation/27-guard-hooks.patch
+?? .scratch/academic-policy/validation/27-infrastructure-final-output.log
+?? .scratch/academic-policy/validation/27-infrastructure-output.log
+?? .scratch/academic-policy/validation/29-guard-hooks.patch
+?? .scratch/academic-policy/validation/30-guard-hooks.patch
+?? .scratch/academic-policy/validation/30-infrastructure-build-output.log
+?? .scratch/academic-policy/validation/30-infrastructure-reviewed-output.log
+?? .scratch/academic-policy/validation/30-positive-output.log
+?? .scratch/academic-policy/validation/31-guard-hooks.patch
+?? .scratch/academic-policy/validation/31-infrastructure-final-output.log
+?? .scratch/academic-policy/validation/31-infrastructure-output.log
+?? .scratch/academic-policy/validation/agy-stopped-source.diff
+?? .scratch/academic-policy/validation/claims-verification-solution-build.log
+?? .scratch/academic-policy/validation/claims-verification-tests.log
+?? .scratch/academic-policy/validation/claims-verification-tests/
+?? .scratch/academic-policy/validation/failed-infra-details.txt
+?? .scratch/academic-policy/validation/review-fixes-app-command-hooks.patch
+?? .scratch/academic-policy/validation/review-fixes-app-partial-fixtures.log
+?? .scratch/academic-policy/validation/review-fixes-app-print-error-hooks.patch
+?? .scratch/academic-policy/validation/review-fixes-app-recovery-dispatch-2026-11-06.json
+?? .scratch/academic-policy/validation/review-fixes-app-regressions-dispatch-2026-11-06.json
+?? .scratch/academic-policy/validation/review-fixes-app-return-build.log
+?? .scratch/academic-policy/validation/review-fixes-app.log
+?? .scratch/academic-policy/validation/review-fixes-application-before-regression-repair.log
+?? .scratch/academic-policy/validation/review-fixes-application-dispatch-2026-11-06.json
+?? .scratch/academic-policy/validation/review-fixes-correction-ui.log
+?? .scratch/academic-policy/validation/review-fixes-crouton-takeover-dispatch-2026-11-06.json
+?? .scratch/academic-policy/validation/review-fixes-dispatch-2026-11-06.json
+?? .scratch/academic-policy/validation/review-fixes-final-infrastructure-run.json
+?? .scratch/academic-policy/validation/review-fixes-final-solution-build-attempt1.log
+?? .scratch/academic-policy/validation/review-fixes-final-solution-build-attempt2.log
+?? .scratch/academic-policy/validation/review-fixes-infrastructure-dispatch-2026-11-06.json
+?? .scratch/academic-policy/validation/review-fixes-infrastructure-final.log
+?? .scratch/academic-policy/validation/review-fixes-infrastructure.log
+?? .scratch/academic-policy/validation/review-fixes-migration-recheck.log
+?? .scratch/academic-policy/validation/review-fixes-persistence.log
+?? .scratch/academic-policy/validation/review-fixes-pool-isolation.log
+?? .scratch/academic-policy/validation/review-fixes-quota-return-build.log
+?? .scratch/academic-policy/validation/review-fixes-scoped-pools-run.json
+?? .scratch/academic-policy/validation/review-fixes-solution-build.log
+?? .scratch/academic-policy/validation/review-fixes-tests/review-fixes-app-partial-fixtures.trx
+?? .scratch/academic-policy/validation/review-fixes-tests/review-fixes-app.trx
+?? .scratch/academic-policy/validation/review-fixes-tests/review-fixes-application-before-regression-repair.trx
+?? .scratch/academic-policy/validation/review-fixes-tests/review-fixes-correction-ui.trx
+?? .scratch/academic-policy/validation/review-fixes-tests/review-fixes-infrastructure-final.trx
+?? .scratch/academic-policy/validation/review-fixes-tests/review-fixes-infrastructure.trx
+?? .scratch/academic-policy/validation/review-fixes-tests/review-fixes-migration-recheck.trx
+?? .scratch/academic-policy/validation/review-fixes-tests/review-fixes-persistence.trx
+?? .scratch/academic-policy/validation/review-fixes-tests/review-fixes-pool-isolation.trx
+?? .scratch/academic-policy/validation/review-fixes-ui-final-dispatch-2026-11-06.json
+?? .scratch/academic-policy/validation/review-fixes-ui-reviewed-build.log
+?? .scratch/academic-policy/validation/review-fixes-ui-takeover-build.log
+?? .scratch/academic-policy/validation/review-tests/
+?? .scratch/academic-policy/validation/test-results/
+?? .scratch/fet-mapping-resume/
+?? .scratch/import-boundary/
+?? .scratch/review-scan.ps1
+?? .scratch/ssot-academic-context/
+?? .scratch/staff-attendance-repair/
+?? .scratch/timetable-drag-fix/
+?? .scratch/timetable-drag-review/
+?? .scratch/timetable-footer/
+?? .scratch/timetable-rebuild/
+?? .scratch/timetable-reference-alignment/
+?? 2026-11-08_DRIFT_REPORT.md
+?? README.md
+?? codebase-review-2026-11-07.md
+?? dotnet/README.md
+?? dotnet/src/Pencil2.App/Absences/README.md
+?? dotnet/src/Pencil2.App/Absences/Views/README.md
+?? dotnet/src/Pencil2.App/Common/Errors/README.md
+?? dotnet/src/Pencil2.App/Common/Mvvm/README.md
+?? dotnet/src/Pencil2.App/Common/README.md
+?? dotnet/src/Pencil2.App/Common/Session/README.md
+?? dotnet/src/Pencil2.App/Correspondence/README.md
+?? dotnet/src/Pencil2.App/Correspondence/Views/README.md
+?? dotnet/src/Pencil2.App/Dashboard/README.md
+?? dotnet/src/Pencil2.App/Dashboard/Views/README.md
+?? dotnet/src/Pencil2.App/Exams/README.md
+?? dotnet/src/Pencil2.App/Exams/Views/README.md
+?? dotnet/src/Pencil2.App/Grades/README.md
+?? dotnet/src/Pencil2.App/Grades/Views/README.md
+?? dotnet/src/Pencil2.App/ImportCenter/README.md
+?? dotnet/src/Pencil2.App/ImportCenter/Views/README.md
+?? dotnet/src/Pencil2.App/Navigation/README.md
+?? dotnet/src/Pencil2.App/Properties/PublishProfiles/README.md
+?? dotnet/src/Pencil2.App/Properties/README.md
+?? dotnet/src/Pencil2.App/README.md
+?? dotnet/src/Pencil2.App/Reports/README.md
+?? dotnet/src/Pencil2.App/Reports/Views/README.md
+?? dotnet/src/Pencil2.App/Resources/README.md
+?? dotnet/src/Pencil2.App/Services/CorrectionStoreComposition.cs
+?? dotnet/src/Pencil2.App/Services/README.md
+?? dotnet/src/Pencil2.App/Settings/README.md
+?? dotnet/src/Pencil2.App/Settings/Views/README.md
+?? dotnet/src/Pencil2.App/Shell/README.md
+?? dotnet/src/Pencil2.App/Staff/README.md
+?? dotnet/src/Pencil2.App/Staff/Views/README.md
+?? dotnet/src/Pencil2.App/StageRules/README.md
+?? dotnet/src/Pencil2.App/StageRules/Views/README.md
+?? dotnet/src/Pencil2.App/Startup/README.md
+?? dotnet/src/Pencil2.App/StudentProfile/README.md
+?? dotnet/src/Pencil2.App/StudentProfile/Tabs/README.md
+?? dotnet/src/Pencil2.App/StudentProfile/Views/README.md
+?? dotnet/src/Pencil2.App/Students/README.md
+?? dotnet/src/Pencil2.App/Students/Views/README.md
+?? dotnet/src/Pencil2.App/Teachers/README.md
+?? dotnet/src/Pencil2.App/Teachers/Views/README.md
+?? dotnet/src/Pencil2.App/Timetable/Output/README.md
+?? dotnet/src/Pencil2.App/Timetable/README.md
+?? dotnet/src/Pencil2.App/Timetable/TimetableAssignmentRoster.cs
+?? dotnet/src/Pencil2.App/Timetable/Views/README.md
+?? dotnet/src/Pencil2.App/UnresolvedWorklist/README.md
+?? dotnet/src/Pencil2.Application/Absences/README.md
+?? dotnet/src/Pencil2.Application/Aliases/README.md
+?? dotnet/src/Pencil2.Application/Auth/CorrectionEligibility.cs
+?? dotnet/src/Pencil2.Application/Auth/README.md
+?? dotnet/src/Pencil2.Application/Calendar/README.md
+?? dotnet/src/Pencil2.Application/Common/README.md
+?? dotnet/src/Pencil2.Application/Data/README.md
+?? dotnet/src/Pencil2.Application/Exams/README.md
+?? dotnet/src/Pencil2.Application/Grades/README.md
+?? dotnet/src/Pencil2.Application/Grading/README.md
+?? dotnet/src/Pencil2.Application/ImportCenter/Absences/README.md
+?? dotnet/src/Pencil2.Application/ImportCenter/Fet/README.md
+?? dotnet/src/Pencil2.Application/ImportCenter/Ministry/README.md
+?? dotnet/src/Pencil2.Application/ImportCenter/NotesCc/README.md
+?? dotnet/src/Pencil2.Application/ImportCenter/Ppr/README.md
+?? dotnet/src/Pencil2.Application/ImportCenter/README.md
+?? dotnet/src/Pencil2.Application/Issuance/README.md
+?? dotnet/src/Pencil2.Application/Levels/README.md
+?? dotnet/src/Pencil2.Application/Profile/README.md
+?? dotnet/src/Pencil2.Application/README.md
+?? dotnet/src/Pencil2.Application/SettingsMin/README.md
+?? dotnet/src/Pencil2.Application/Staff/README.md
+?? dotnet/src/Pencil2.Application/Staff/SchoolYearRequirement.cs
+?? dotnet/src/Pencil2.Application/StageRules/Packages/README.md
+?? dotnet/src/Pencil2.Application/StageRules/README.md
+?? dotnet/src/Pencil2.Application/Students/README.md
+?? dotnet/src/Pencil2.Application/Teachers/README.md
+?? dotnet/src/Pencil2.Application/Timetable/README.md
+?? dotnet/src/Pencil2.Domain/Absences/README.md
+?? dotnet/src/Pencil2.Domain/Calendar/README.md
+?? dotnet/src/Pencil2.Domain/Common/README.md
+?? dotnet/src/Pencil2.Domain/Grading/README.md
+?? dotnet/src/Pencil2.Domain/Identity/README.md
+?? dotnet/src/Pencil2.Domain/Importing/README.md
+?? dotnet/src/Pencil2.Domain/Issuance/README.md
+?? dotnet/src/Pencil2.Domain/Lookups/README.md
+?? dotnet/src/Pencil2.Domain/Profile/README.md
+?? dotnet/src/Pencil2.Domain/README.md
+?? dotnet/src/Pencil2.Domain/Staff/README.md
+?? dotnet/src/Pencil2.Domain/Students/README.md
+?? dotnet/src/Pencil2.Domain/Teachers/README.md
+?? dotnet/src/Pencil2.Infrastructure/AttadbirImport/README.md
+?? dotnet/src/Pencil2.Infrastructure/Audit/README.md
+?? dotnet/src/Pencil2.Infrastructure/Auth/README.md
+?? dotnet/src/Pencil2.Infrastructure/Backup/README.md
+?? dotnet/src/Pencil2.Infrastructure/Data/Absences/README.md
+?? dotnet/src/Pencil2.Infrastructure/Data/Grades/README.md
+?? dotnet/src/Pencil2.Infrastructure/Data/ICorrectionPlan.cs
+?? dotnet/src/Pencil2.Infrastructure/Data/Issuance/README.md
+?? dotnet/src/Pencil2.Infrastructure/Data/Lookups/README.md
+?? dotnet/src/Pencil2.Infrastructure/Data/README.md
+?? dotnet/src/Pencil2.Infrastructure/Data/StageRules/README.md
+?? dotnet/src/Pencil2.Infrastructure/Encryption/README.md
+?? dotnet/src/Pencil2.Infrastructure/ImportCenter/README.md
+?? dotnet/src/Pencil2.Infrastructure/ImportCenter/Readers/Fet/README.md
+?? dotnet/src/Pencil2.Infrastructure/ImportCenter/Readers/README.md
+?? dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/README.md
+?? dotnet/src/Pencil2.Infrastructure/Importer/README.md
+?? dotnet/src/Pencil2.Infrastructure/README.md
+?? dotnet/src/Pencil2.Infrastructure/Reporting/README.md
+?? dotnet/src/Pencil2.Infrastructure/Repositories/README.md
+?? dotnet/src/Pencil2.Infrastructure/reference-data/README.md
+?? dotnet/src/Pencil2.UI/Controls/README.md
+?? dotnet/src/Pencil2.UI/Converters/README.md
+?? dotnet/src/Pencil2.UI/Gallery/README.md
+?? dotnet/src/Pencil2.UI/README.md
+?? dotnet/src/Pencil2.UI/Theming/README.md
+?? dotnet/src/README.md
+?? dotnet/tests/Pencil2.App.Tests/Common/PagerMathParityTests.cs
+?? dotnet/tests/Pencil2.Application.Tests/Auth/CorrectionEligibilityTests.cs
+?? dotnet/tests/Pencil2.Application.Tests/Timetable/TimetableValidatorPerformanceParityTests.cs
+?? dotnet/tests/Pencil2.Domain.Tests/Absences/
+?? dotnet/tests/Pencil2.Domain.Tests/Calendar/SchoolYearCalendarTests.cs
+?? dotnet/tests/Pencil2.Domain.Tests/Lookups/
+?? dotnet/tests/Pencil2.Domain.Tests/Teachers/
+?? dotnet/tools/ImportBatchCrashProbe/README.md
+?? dotnet/tools/NavPerf/README.md
+?? dotnet/tools/PdfSpike/README.md
+?? dotnet/tools/README.md
+?? legacy/README.md
+?? school-year-pivot-review-2026-11-07.md

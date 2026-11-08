@@ -1,0 +1,34 @@
+  Pencil2.Domain -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Domain\bin\Debug\net10.0\Pencil2.Domain.dll
+  Pencil2.Domain.Tests -> D:\Projects\dotnetschool\dotnet\tests\Pencil2.Domain.Tests\bin\Debug\net10.0-windows\Pencil2.Domain.Tests.dll
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Domain.Tests\bin\Debug\net10.0-windows\Pencil2.Domain.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+No test matches the given testcase filter `FullyQualifiedName~GradeAssessmentBackfillTests|FullyQualifiedName~BulkWriteAllowlistTests|FullyQualifiedName~DailyReportServiceTests|FullyQualifiedName~CompensationSessionAuditRetainsKnownCycleAndNullForUnknownCycle|FullyQualifiedName~GoldenManifestTests|...` in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Domain.Tests\bin\Debug\net10.0-windows\Pencil2.Domain.Tests.dll
+Results File: D:\Projects\dotnetschool\.scratch\egm-review-remediation-2026-11-08\validation\targeted-results\cheka_LEGION052025_2026-11-08_17_40_20_net10.0.trx
+
+  Pencil2.Application -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\bin\Debug\net10.0\Pencil2.Application.dll
+  Pencil2.Application.Tests -> D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Debug\net10.0-windows\Pencil2.Application.Tests.dll
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Debug\net10.0-windows\Pencil2.Application.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+Results File: D:\Projects\dotnetschool\.scratch\egm-review-remediation-2026-11-08\validation\targeted-results\cheka_LEGION052025_2026-11-08_17_40_31_net10.0.trx
+
+Passed!  - Failed:     0, Passed:    30, Skipped:     0, Total:    30, Duration: 282 ms - Pencil2.Application.Tests.dll (net10.0)
+  Pencil2.Infrastructure -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\bin\Debug\net10.0-windows\Pencil2.Infrastructure.dll
+  ImportBatchCrashProbe -> D:\Projects\dotnetschool\dotnet\tools\ImportBatchCrashProbe\bin\Debug\net10.0-windows\ImportBatchCrashProbe.dll
+D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Repositories\StaffAttendanceAndCompensationIntegrationTests.cs(675,33): error CS0103: The name 'CycleCodes' does not exist in the current context [D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Pencil2.Infrastructure.Tests.csproj]
+D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Repositories\StaffAttendanceAndCompensationIntegrationTests.cs(698,34): error CS0103: The name 'CycleCodes' does not exist in the current context [D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Pencil2.Infrastructure.Tests.csproj]
+D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Repositories\StaffAttendanceAndCompensationIntegrationTests.cs(716,34): error CS0103: The name 'CycleCodes' does not exist in the current context [D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Pencil2.Infrastructure.Tests.csproj]
+  Pencil2.UI -> D:\Projects\dotnetschool\dotnet\src\Pencil2.UI\bin\Debug\net10.0-windows\Pencil2.UI.dll
+  Pencil2.App -> D:\Projects\dotnetschool\dotnet\src\Pencil2.App\bin\Debug\net10.0-windows\Pencil2.App.dll
+  Pencil2.App.Tests -> D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Debug\net10.0-windows\Pencil2.App.Tests.dll
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Debug\net10.0-windows\Pencil2.App.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:40.02]     Pencil2.App.Tests.ImportCenter.ImportCenterBatchTests.CancellingActiveCommitRollsBackActiveFileAndStopsLaterFilesWhilePreservingCommitted [FAIL]
+  Failed Pencil2.App.Tests.ImportCenter.ImportCenterBatchTests.CancellingActiveCommitRollsBackActiveFileAndStopsLaterFilesWhilePreservingCommitted [24 s]
+  Error Message:
+   System.TimeoutException : The operation has timed out.
+  Stack Trace:
+     at Pencil2.App.Tests.ImportCenter.ImportCenterBatchTests.CancellingActiveCommitRollsBackActiveFileAndStopsLaterFilesWhilePreservingCommitted() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\ImportCenter\ImportCenterBatchTests.cs:line 343
+--- End of stack trace from previous location ---
+Results File: D:\Projects\dotnetschool\.scratch\egm-review-remediation-2026-11-08\validation\targeted-results\cheka_LEGION052025_2026-11-08_17_40_53_net10.0.trx
+
+Failed!  - Failed:     1, Passed:   106, Skipped:     0, Total:   107, Duration: 1 m 15 s - Pencil2.App.Tests.dll (net10.0)

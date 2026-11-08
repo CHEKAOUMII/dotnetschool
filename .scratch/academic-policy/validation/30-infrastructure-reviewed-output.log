@@ -1,0 +1,13 @@
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:19.53]     Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: "UPDATE grades SET deleted_at = '2026-11-06 01:00:0"···) [FAIL]
+[xUnit.net 00:00:24.24]     Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: "UPDATE grades SET created_at = '2024-01-01 00:00:0"···) [FAIL]
+[xUnit.net 00:00:53.44]     Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: "UPDATE grades SET subject = 'Other' WHERE id = {GR"···) [FAIL]
+[xUnit.net 00:01:08.29]     Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: "UPDATE grades SET updated_at = '2026-11-06 05:00:0"···) [FAIL]
+[xUnit.net 00:01:12.55]     Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: "UPDATE grades SET import_batch_id = 99 WHERE id = "···) [FAIL]
+[xUnit.net 00:02:25.73]     Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionAuditTimeMutationFailsAtFinalCommit [FAIL]
+[xUnit.net 00:02:40.16]     Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionExtraAuditFailsAtFinalCommit [FAIL]
+[xUnit.net 00:03:13.02]     Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionAffiliationIdentityRetargetFailsAtFinalCommit [FAIL]
+Results File: D:\Projects\dotnetschool\.scratch\academic-policy\validation\test-results\30-infrastructure-reviewed.trx
+
+Failed!  - Failed:     8, Passed:    32, Skipped:     0, Total:    40, Duration: 3 m 12 s - Pencil2.Infrastructure.Tests.dll (net10.0)

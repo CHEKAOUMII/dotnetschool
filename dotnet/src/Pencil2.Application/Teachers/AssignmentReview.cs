@@ -227,7 +227,7 @@ public sealed class AssignmentReviewService
             return [];
         }
 
-        string year = await RequireSchoolYearAsync(ct).ConfigureAwait(false);
+        string year = await _schoolYears.RequireActiveAsync(ct).ConfigureAwait(false);
         string cycle = AccessPolicy.RequireCycle(_actor.Current);
         return await _repo.ListReviewQueueAsync(year, cycle, ct).ConfigureAwait(false);
     }
@@ -293,17 +293,6 @@ public sealed class AssignmentReviewService
         return new AssignmentReviewResult(updated, null);
     }
 
-    private async Task<string> RequireSchoolYearAsync(CancellationToken ct)
-    {
-        string? year = await _schoolYears.GetActiveAsync(ct).ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(year))
-        {
-            throw new BusinessRuleException("الموسم الدراسي مطلوب");
-        }
-
-        return year.Trim();
-    }
-
     /// <summary>Manager queue of unresolved grade-teacher identities (raw import names).</summary>
     public async Task<IReadOnlyList<UnresolvedGradeGroup>> GetUnresolvedGradesAsync(
         CancellationToken ct = default)
@@ -313,7 +302,7 @@ public sealed class AssignmentReviewService
             return [];
         }
 
-        string year = await RequireSchoolYearAsync(ct).ConfigureAwait(false);
+        string year = await _schoolYears.RequireActiveAsync(ct).ConfigureAwait(false);
         string cycle = AccessPolicy.RequireCycle(_actor.Current);
         IReadOnlyList<GradeRecord> rows =
             await _grades.ListUnresolvedTeacherAsync(year, cycle, ct).ConfigureAwait(false);
@@ -360,7 +349,7 @@ public sealed class AssignmentReviewService
             return new ResolveGradeResult(0, 0, "بيانات المطابقة غير مكتملة");
         }
 
-        string year = await RequireSchoolYearAsync(ct).ConfigureAwait(false);
+        string year = await _schoolYears.RequireActiveAsync(ct).ConfigureAwait(false);
         _guard.Require(AcademicWriteIntent.ForYear(Capability.GradesWrite, year));
         _guard.Require(AcademicWriteIntent.ForYear(Capability.TeachersWrite, year));
         string cycle = AccessPolicy.RequireCycle(_actor.Current);

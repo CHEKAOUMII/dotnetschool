@@ -1,0 +1,23 @@
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:01.27]     Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.ContextChangeDuringCancelledCommitPreventsRetryOfOldToken [FAIL]
+[xUnit.net 00:00:01.29]     Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.ContextChangeDuringPreviewPreventsLateTokenFromBeingCommitted [FAIL]
+  Failed Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.ContextChangeDuringCancelledCommitPreventsRetryOfOldToken [244 ms]
+  Error Message:
+   Assert.Null() Failure: Value is not null
+Expected: null
+Actual:   ImportCommitResult { Kind = MassarStudents, FileName = students.csv, CommittedRows = 2, SkippedRows = 0, Rejects = Pencil2.Application.ImportCenter.RowReject[], SaveState = FullySaved, BatchId =  }
+  Stack Trace:
+     at Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.ContextChangeDuringCancelledCommitPreventsRetryOfOldToken() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\ImportCenter\ImportStageTokenTests.cs:line 485
+--- End of stack trace from previous location ---
+  Failed Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.ContextChangeDuringPreviewPreventsLateTokenFromBeingCommitted [10 ms]
+  Error Message:
+   Assert.Null() Failure: Value is not null
+Expected: null
+Actual:   ImportCommitResult { Kind = MassarStudents, FileName = students.csv, CommittedRows = 2, SkippedRows = 0, Rejects = Pencil2.Application.ImportCenter.RowReject[], SaveState = FullySaved, BatchId =  }
+  Stack Trace:
+     at Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.ContextChangeDuringPreviewPreventsLateTokenFromBeingCommitted() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\ImportCenter\ImportStageTokenTests.cs:line 506
+--- End of stack trace from previous location ---
+Results File: D:\Projects\dotnetschool\.scratch\ssot-academic-context\validation\parent\regression-import.trx
+
+Failed!  - Failed:     2, Passed:     0, Skipped:     0, Total:     2, Duration: 291 ms - Pencil2.Application.Tests.dll (net10.0)

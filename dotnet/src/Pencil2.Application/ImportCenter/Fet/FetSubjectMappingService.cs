@@ -241,7 +241,8 @@ public sealed class FetSubjectMappingService
         }
 
         // 3. Upgrade version to 3
-        root["version"] = 3;
+        int existingVersion = root["version"]?.GetValue<int?>() ?? 3;
+        root["version"] = Math.Max(existingVersion, 3);
 
         // 4. Update or construct subjectMetaBySource
         EnsureSubjectMetaBySource(root);
@@ -275,6 +276,7 @@ public sealed class FetSubjectMappingService
 
         // 5. Update lessons subjectCode across timetables
         UpdateLessonSubjectCodes(root, mappingDict);
+        UpdateActivitySubjectCodes(root, mappingDict);
 
         // 6. Update unresolvedSubjectSources
         var unresolvedSources = new List<string>();
@@ -583,6 +585,37 @@ public sealed class FetSubjectMappingService
 
                 UpdatePeriodLessons(periods["morning"], mappingDict);
                 UpdatePeriodLessons(periods["afternoon"], mappingDict);
+            }
+        }
+    }
+
+    private static void UpdateActivitySubjectCodes(
+        JsonObject root,
+        Dictionary<string, string> mappingDict)
+    {
+        if (!root.TryGetPropertyValue("activities", out JsonNode? aNode) || aNode is not JsonArray activitiesArray)
+        {
+            return;
+        }
+
+        foreach (JsonNode? item in activitiesArray)
+        {
+            if (item is not JsonObject activityObj)
+            {
+                continue;
+            }
+
+            string? subject = activityObj["subject"]?.GetValue<string?>();
+            string? sourceSubject = activityObj["sourceSubject"]?.GetValue<string?>()
+                ?? activityObj["subjectSourceName"]?.GetValue<string?>();
+
+            if (subject is not null && mappingDict.TryGetValue(subject.Trim(), out string? code))
+            {
+                activityObj["subjectCode"] = code;
+            }
+            else if (sourceSubject is not null && mappingDict.TryGetValue(sourceSubject.Trim(), out string? sourceCode))
+            {
+                activityObj["subjectCode"] = sourceCode;
             }
         }
     }

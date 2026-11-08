@@ -1,0 +1,7 @@
+# C4 handoff — print document builder
+
+Implemented `TimetablePrintDocumentBuilder.BuildDocument` in `dotnet/src/Pencil2.App/Timetable/Output/TimetablePrintDocumentBuilder.cs`. It builds A4 landscape RTL FlowDocuments using the bundled Arabic font, one daily grid per page, dynamic context and unsaved label, and redistribution tables in chunks of ten with repeated context. Activities are filtered by canonical teacher key, class/group overlap or normalized room key; parallel activities remain separate. Tests exercise selection, Arabic labels, dynamic context and 25 redistribution rows on STA threads.
+
+Integration: `ResourceLabel` must carry the canonical teacher key for teacher output; the builder resolves its display name. For other kinds it carries the class/group, room or redistribution filter heading. Populate target teachers in the supplied redistribution rows. Parent owns snapshot creation, dialog/preview, wiring and commands. Long content may cause WPF to paginate beyond the explicit chunk boundaries; repeated context on those automatic overflow pages and visual layout have not been verified. Native preview and print acceptance remain outstanding.
+
+Checks: `dotnet test dotnet/tests/Pencil2.App.Tests/Pencil2.App.Tests.csproj -c Release --no-restore --filter FullyQualifiedName~Timetable` passed 20 tests. Full App suite was started and reported failures unrelated to these files: timetable view-model constructor ambiguity during DI validation and timetable XAML design-rule violations. It had not completed when this handoff was written.

@@ -1,0 +1,14 @@
+[2026-11-06 22:09:02.287] [00007300] === Logging started ===
+[2026-11-06 22:09:02.305] [00007300] Executing: "C:\Program Files\dotnet\dotnet.exe" run --project .scratch/timetable-footer/verify.csproj --no-restore, PID: 29440, PPID: 29364
+[2026-11-06 22:09:02.307] [00007300] IsElevated: False
+[2026-11-06 22:09:02.307] [00007300] Is64BitProcess: True
+[2026-11-06 22:09:02.307] [00007300] RebootPending: False
+[2026-11-06 22:09:02.307] [00007300] ProcessorArchitecture: amd64
+[2026-11-06 22:09:02.307] [00007300] HostArchitecture: x64
+[2026-11-06 22:09:02.307] [00007300] SdkDirectory: 10.0.403
+[2026-11-06 22:09:02.307] [00007300] VerifySignatures: False
+[2026-11-06 22:09:02.307] [00007300] SDK feature band: 10.0.400
+[2026-11-06 22:09:25.263] [00007300] Shutting down
+[2026-11-06 22:09:25.263] [00007300] Shutdown completed.
+[2026-11-06 22:09:25.263] [00007300] Restart required: False
+[2026-11-06 22:09:25.264] [00007300] === Logging ended ===

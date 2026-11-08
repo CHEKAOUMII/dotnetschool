@@ -1,0 +1,20 @@
+  Pencil2.Domain -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Domain\bin\Release\net10.0\Pencil2.Domain.dll
+  Pencil2.UI -> D:\Projects\dotnetschool\dotnet\src\Pencil2.UI\bin\Release\net10.0-windows\Pencil2.UI.dll
+  Pencil2.Domain.Tests -> D:\Projects\dotnetschool\dotnet\tests\Pencil2.Domain.Tests\bin\Release\net10.0-windows\Pencil2.Domain.Tests.dll
+  Pencil2.Application -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\bin\Release\net10.0\Pencil2.Application.dll
+D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\ImportCenter\ImportPipelineBatchIntegrationTests.cs(162,46): error CA1805: Member 'SkippedRows' is explicitly initialized to its default value (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1805) [D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Pencil2.Application.Tests.csproj]
+  Pencil2.Infrastructure -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\bin\Release\net10.0-windows\Pencil2.Infrastructure.dll
+D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\ImportBatchesMigrationTests.cs(129,21): error CA1861: Prefer 'static readonly' fields over constant array arguments if the called method is called repeatedly and is not mutating the passed array (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1861) [D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Pencil2.Infrastructure.Tests.csproj]
+D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\ImportBatchesMigrationTests.cs(132,21): error CA1861: Prefer 'static readonly' fields over constant array arguments if the called method is called repeatedly and is not mutating the passed array (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1861) [D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Pencil2.Infrastructure.Tests.csproj]
+  Pencil2.App -> D:\Projects\dotnetschool\dotnet\src\Pencil2.App\bin\Release\net10.0-windows\Pencil2.App.dll
+  Pencil2.App.Tests -> D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Release\net10.0-windows\Pencil2.App.Tests.dll
+
+Build FAILED.
+
+D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\ImportCenter\ImportPipelineBatchIntegrationTests.cs(162,46): error CA1805: Member 'SkippedRows' is explicitly initialized to its default value (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1805) [D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Pencil2.Application.Tests.csproj]
+D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\ImportBatchesMigrationTests.cs(129,21): error CA1861: Prefer 'static readonly' fields over constant array arguments if the called method is called repeatedly and is not mutating the passed array (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1861) [D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Pencil2.Infrastructure.Tests.csproj]
+D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\ImportBatchesMigrationTests.cs(132,21): error CA1861: Prefer 'static readonly' fields over constant array arguments if the called method is called repeatedly and is not mutating the passed array (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1861) [D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Pencil2.Infrastructure.Tests.csproj]
+    0 Warning(s)
+    3 Error(s)
+
+Time Elapsed 00:00:43.26

@@ -21,7 +21,7 @@ internal enum ProfileCorrectionPhase
     InsertingAudit,
 }
 
-internal sealed class ProfileCorrectionPlan : IDisposable
+internal sealed class ProfileCorrectionPlan : IDisposable, ICorrectionPlan
 {
     private static readonly AsyncLocal<ProfileCorrectionPlan?> Ambient = new();
     private readonly Pencil2DbContext context;
@@ -235,7 +235,7 @@ internal sealed class ProfileCorrectionPlan : IDisposable
             context, profileData, persisted, request, confirmation, isNew,
             currentTabs.Count, otherTabs, initialAudits, initialRisks, annualStudentBaseline);
 
-        context.ProfileCorrectionPlans.Add(plan);
+        context.CorrectionPlans.Add(plan);
         return plan;
     }
 
@@ -709,7 +709,7 @@ internal sealed class ProfileCorrectionPlan : IDisposable
         }
     }
 
-    internal void RequireFinalCommit()
+    public void RequireFinalCommit()
     {
         confirmation.RequireValid();
         if (!completed || savedRow is null || savedAudit is null)
@@ -936,7 +936,7 @@ internal sealed class ProfileCorrectionPlan : IDisposable
 
         if (!completed)
         {
-            context.ProfileCorrectionPlans.Remove(this);
+            context.CorrectionPlans.Remove(this);
         }
     }
 

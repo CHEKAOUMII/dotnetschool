@@ -17,6 +17,7 @@ public sealed class TeacherPerformanceServiceTests
     private sealed class FakeGradeStore : IGradeStore
     {
         public List<GradeRecord> Rows { get; } = [];
+        public int ListByYearCallCount { get; private set; }
 
         public Task<GradePage> ListAsync(GradeFilter filter, CancellationToken ct = default) =>
             throw new NotSupportedException();
@@ -26,8 +27,11 @@ public sealed class TeacherPerformanceServiceTests
             throw new NotSupportedException();
 
         public Task<IReadOnlyList<GradeRecord>> ListByYearAsync(
-            string schoolYear, string cycleCode, CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlyList<GradeRecord>>(Rows);
+            string schoolYear, string cycleCode, CancellationToken ct = default)
+        {
+            ListByYearCallCount++;
+            return Task.FromResult<IReadOnlyList<GradeRecord>>(Rows);
+        }
 
         public Task<IReadOnlyList<GradeRecord>> ListZeroGradesAsync(
             GradeFilter filter, CancellationToken ct = default) =>
@@ -83,6 +87,14 @@ public sealed class TeacherPerformanceServiceTests
         public Task<IReadOnlyList<string>> GetDistinctValuesAsync(
             string schoolYear, CompensationDistinctField field, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<string>>([]);
+
+        public Task<IReadOnlyList<CompensationSession>> GetSessionsForTeacherAndDateAsync(
+            string schoolYear, int? teacherId, string teacherName, DateOnly targetDate, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<CompensationSession>>([]);
+
+        public Task ReconcileSessionsAsync(
+            IReadOnlyList<int> toDeleteIds, IReadOnlyList<CompensationSession> toAdd, CancellationToken ct = default) =>
+            Task.CompletedTask;
     }
 
     private sealed class FakeSupportReader : ISupportSessionReader
@@ -495,4 +507,32 @@ public sealed class TeacherPerformanceServiceTests
     [InlineData("  أحمد   العلمي ", "أحمد العلمي")]
     public void SanitizerRejectsJunkTeacherNames(string input, string expected) =>
         Assert.Equal(expected, TeacherNameSanitizer.Sanitize(input));
+
+    [Fact]
+    public async Task CascadeCallsLoadGradesOnceUntilInvalidated()
+    {
+        FakeGradeStore grades = new();
+        grades.Rows.AddRange(
+        [
+            Grade(1, "أحمد", 12, subject: "رياضيات", semester: "1"),
+            Grade(2, "سعاد", 14, subject: "فيزياء", semester: "2"),
+        ]);
+        TeacherPerformanceService service = CreateService(grades);
+
+        IReadOnlyList<string> subjects = await service.GetSubjectOptionsAsync(Year, CycleCodes.Collegial);
+        IReadOnlyList<string> semesters = await service.GetSemesterOptionsAsync(Year, CycleCodes.Collegial, "رياضيات");
+        IReadOnlyList<PerformanceTeacherOption> teachers = await service.GetTeacherOptionsAsync(Inputs(subject: "رياضيات"));
+        PerformanceAnalysis analysis = await service.AnalyzeAsync(Inputs(subject: "رياضيات"));
+
+        Assert.NotEmpty(subjects);
+        Assert.NotEmpty(semesters);
+        Assert.NotEmpty(teachers);
+        Assert.NotEmpty(analysis.Rows);
+        Assert.Equal(1, grades.ListByYearCallCount);
+
+        service.InvalidateCache();
+
+        await service.AnalyzeAsync(Inputs(subject: "رياضيات"));
+        Assert.Equal(2, grades.ListByYearCallCount);
+    }
 }

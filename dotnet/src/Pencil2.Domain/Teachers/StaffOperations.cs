@@ -18,7 +18,7 @@ namespace Pencil2.Domain.Teachers;
 /// identity + date + type, plus <c>absence_period</c> for absences) inside the save
 /// transaction and reports duplicates instead of failing.
 /// </summary>
-public sealed class StaffAttendanceRecord : AuditableEntity
+public sealed class StaffAttendanceRecord : AuditableEntity, IAudited
 {
     public int? TeacherId { get; set; }
 
@@ -53,7 +53,7 @@ public sealed class StaffAttendanceRecord : AuditableEntity
 /// <see cref="Reason"/> and <see cref="CycleCode"/> extend the legacy shape (plan §3)
 /// and stay NULL for imported rows.
 /// </summary>
-public sealed class CompensationSession : AuditableEntity
+public sealed class CompensationSession : AuditableEntity, IAudited, ICycleScoped
 {
     public DateOnly AbsenceDate { get; set; }
 

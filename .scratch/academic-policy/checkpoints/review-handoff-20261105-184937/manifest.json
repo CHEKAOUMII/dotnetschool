@@ -1,0 +1,466 @@
+[
+  {
+    "path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\StageRules\\RuleProvisionerTests.cs",
+    "sha256": "F48454C4BF4A84185F14031FF04CDF54BCC78296833D2FBD97F65A79C1D9659B"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\StageRules\\RulePackagePublicationTests.cs",
+    "sha256": "3D6DACD3FF7F145C1995D18A463522D05357DBAAF3E2DD73F1D1FD4087EB6E63"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\StageRules\\ReferenceDataServiceTests.cs",
+    "sha256": "D6F35E4D7C878C587748E86E287E3B64E155C1B557B0DA4DB22AF18698D1B0C1"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\StageRules\\ReferenceDataEndToEndTests.cs",
+    "sha256": "9458BFD547EA3411EDCBEFAE00AEE34E642EB27B09FD7CC8C90DB443F3624BEB"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\StageRules\\HistoricalRuleCorrectionTests.cs",
+    "sha256": "9B2F5D4A83B42915DE2AD9FAE9E704F48874FC7E6F7AB08FD8887ACCF439F162"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\StageRules\\EfStageRuleSetStoreTests.cs",
+    "sha256": "890E1F805336F562F1F8909F2F3AB09392C831C745C9846D49254BEACA33D137"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\Issuance\\CalculationIssuanceMigrationAndStorageTests.cs",
+    "sha256": "590BECAE6F522CE59802DA9A475199935969173C78F3752BD34FDF3A9923D63E"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Repositories\\EfFetSectionMappingStore.cs",
+    "sha256": "3AD19E7DECE07DA22DCBE27B608EA577537D5814EBDE026469023A8661F4496A"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Repositories\\EfCalculationIssuanceStore.cs",
+    "sha256": "1D2E068F25F5D4D0DB80DD34579EECD1776DD1B329EAA9F22094840949886D1B"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\StageRules\\StageRulesViewModelTests.cs",
+    "sha256": "F9EB470D232C05B1BE1CFBBB6C12D785CFBFFD913BEC98C2962C797947E7F500"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\StageRules\\StageRulesRowsTests.cs",
+    "sha256": "75C192B1F3B7D670FD17C97BD1C287C4106E38A4651A5F96DA93AE097A58CF26"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\StageRules\\RuleYearActivationTests.cs",
+    "sha256": "AB1760BBB6F45066A481BBAC497ED6DA7927963ED064A83A7CF0B1F18E38A759"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\StageRules\\RulePackageUiTests.cs",
+    "sha256": "230255EEBD1CF06D273981EA7CA50D5E5CCBD8CC23985449F51A31233F11E143"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\StageRules\\HistoricalRuleCorrectionUiTests.cs",
+    "sha256": "E472A912EA04B998B454A53D1B9F8251C8C0D41755D3528118D921986484A786"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\ImportCenter\\ImportCenterFetMappingTests.cs",
+    "sha256": "1930827062062EE03F0489E65FC4CC793DD542BAB7708F02517D3DA38D777ACA"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\StudentProfile\\StudentProfileViewTests.cs",
+    "sha256": "81267141DD0E98E67B4F7C54B5D67D6FE050697ADB309EF07DABB5CB9A812837"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\StudentProfile\\StudentProfileViewModelTests.cs",
+    "sha256": "13B3B1303813D34EE20002A20B28CE20C37F02630BBC50C748141EE2988CD1EF"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\StudentProfile\\StudentProfilePrintServiceTests.cs",
+    "sha256": "DD01C37A313EC57B75034AFE6BC97E88B0FFDE607A02BE21A66A3DA067FF3024"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\StudentProfile\\StudentProfilePrintCoordinatorTests.cs",
+    "sha256": "4E61804BDB06B83E5B4D122B757920EA37703126682BEAF516C650E7A616A6DE"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\StudentProfile\\StudentProfileIssuanceHistoryTests.cs",
+    "sha256": "664EC06B06D2A002CE7DAD3AF737D7C4221EEFB4BA781BA1488732C198FE89E0"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\StudentProfile\\ProfileTabViewModelTests.cs",
+    "sha256": "0CB7D13071C8EBB3836823758C0FEE86E257AB94269E60BC34D6E1243E3A48CD"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\StudentProfile\\ProfileSnapshotPolicyTests.cs",
+    "sha256": "723B06EB0ECA8E0E4A9F505D72059834DA4D3F4E9C7E665F2E5E0E6A0BD30B6C"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\StudentProfile\\ProfilePreviewSessionTests.cs",
+    "sha256": "E84BE1857574C1E459DCDEF6EB269BBA7B30F396D9C3FE0120F1CD80E5C5FF43"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\Views\\StudentProfileView.xaml.cs",
+    "sha256": "78BB06BEF6D03B28BA13D292004D4478732BD3616926BF06FACC8FEAAC3F7C5F"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\Views\\StudentProfileView.xaml",
+    "sha256": "B012A834A561D68C431016AD073290AC798C11939F5B7DBE639FDFFB09D2DD78"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\Views\\StudentProfileIssuanceHistoryDialog.xaml.cs",
+    "sha256": "DE54305123D3AC6891B85498D325664A897ADD3B96A0F536427522F249B64B03"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\Views\\StudentProfileIssuanceHistoryDialog.xaml",
+    "sha256": "48D2ABB792AE97F6A5170B07C7BFCE21433040F41E0DA2542E817508EEDD1E73"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\Views\\ProfileConverters.cs",
+    "sha256": "94CE766405029182BDC2B48D3FBDA3EEC4D66F74C3D2526F09C8BD6DBE2C0E82"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Migrations\\20261105120000_0023_CalculationIssuances.Designer.cs",
+    "sha256": "6F753232F9BD13EB3D0A0BB52552514316BC33A0B2F6CCF2EEFC8E8DBAD763D1"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Migrations\\20261105120000_0023_CalculationIssuances.cs",
+    "sha256": "8CDB9D88DC9670930DE006198E753FBC5C731495D701528E2667079AAA04E53B"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Migrations\\20261104120000_0021_FetSectionMappings.Designer.cs",
+    "sha256": "3903C04E9FE2BDB8BFA0913DAF691632579B11773F64B22A9AA94567708A4AB1"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Migrations\\20261104120000_0021_FetSectionMappings.cs",
+    "sha256": "BE97844BFE4773E88290179459CEC45C9FCE71BA168AFEEE307B66B45C2475E6"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Migrations\\20261030224635_0014_StudentProfile.Designer.cs",
+    "sha256": "89DAD6ED30F1CAF247ACD05E2B7EF8A4ADCBB9C4CFD28F3038660F19DF1FF656"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Migrations\\20261030224635_0014_StudentProfile.cs",
+    "sha256": "DBBBB6938578E039A576A6A65566818915875857BF3850927AE06871BD303352"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\ImportCenter\\Fet\\FetSectionMappingServiceTests.cs",
+    "sha256": "36C6FFE215B91EF106E01E4965996F2E607D8FA8DFF10B351C852FECCB9C98BF"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\ImportCenter\\Fet\\FetSubjectMappingServiceTests.cs",
+    "sha256": "480A42D37A3FF261F1D9D2BC2959D136033DE2CA16D2C5E260565B60AF5FFEB3"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\ImportCenter\\Fet\\FetTeacherMappingServiceTests.cs",
+    "sha256": "3FE97CE6351F5823DA70828ACBDDDCC1E0824AB71FFA18388C79E00365798014"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\Tabs\\SocialTabViewModel.cs",
+    "sha256": "FDC848861E03C5B6150375446EB696A56E7809745B8E41D1B32B1CD6511A086B"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\Tabs\\RiskTabViewModel.cs",
+    "sha256": "7941A333D78A8B7A06689FC97E5FF91EAC93D24F0E8DC3AF6C8026ECBC1C25B8"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\Tabs\\ProfileTabViewModel.cs",
+    "sha256": "93192BDFF4684814717FBF7617CF025FB38EF431E043D4D85F9F129E8751437C"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\Tabs\\HealthTabViewModel.cs",
+    "sha256": "3B9B1EBFE64654B76552167ACCCC7EE84FB3B0BAD77C6A3CFF985EDE67ECA4F9"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\Tabs\\GuidanceTabViewModel.cs",
+    "sha256": "06971D64A8DACA7C56BDE417C141CD8221482EA545FA76BE0D75250259D1EE11"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\Tabs\\FollowupTabViewModel.cs",
+    "sha256": "F9EE83E46DB9EABFF55BD216F1B6B74E8E918A77E668776A34CBF5BEC6AB9611"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\Tabs\\EconomicTabViewModel.cs",
+    "sha256": "6F1392E7AC466E1E814FCF7009444DAF158005A7D57FBFA0F389F429C3B7709D"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\StudentProfileViewModel.cs",
+    "sha256": "B49C73B54B8810E59896C1587B19A82C3E0986E3D6F916BFBC94CB20F34EE14D"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\StudentProfilePrintService.cs",
+    "sha256": "BBA641C46FD47BC50E072E63B7B552935F352CDA782B24CC4183F9B1942B9B4D"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\StudentProfilePrintCoordinator.cs",
+    "sha256": "941F7D3B734E0329EEBD053EDD2F88D27C20EEA96E35477660E3699ACBD98DFD"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\StudentProfileIssuanceHistoryViewModel.cs",
+    "sha256": "DFC4AB026E01F28E49DBB83108D4BF245339F8193A18FBAC05B785EF39066F79"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\IssuanceFreeze.cs",
+    "sha256": "1F1BE6268B9B3790F9FDA077AFC29E16A361FDBD14ACFAB0AB2D60A1365CD29C"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\IProfilePrinterAdapter.cs",
+    "sha256": "FF52E3D5847DC9496CD9292CD7EB29B07C81D9B2E314445747014B9290EF0C81"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\StageRules\\StageRuleResolverPrecedenceTests.cs",
+    "sha256": "0B7D97DD0DBAB7880D8904AA468B167FA891B0FB562033584C6E063B167735F1"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\StageRules\\Packages\\RulePackageValidationTests.cs",
+    "sha256": "2D861F66ADA02712B084A18219E1DD10326699825802CBD4D95CAA35D5C05A6F"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\StageRules\\Packages\\RulePackagePreviewTests.cs",
+    "sha256": "AE31500E58EA736A148D1EA21D9E532D58339B75492DAC433B71BE57F9D22EFC"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\StageRules\\Packages\\RulePackageCodecTests.cs",
+    "sha256": "EE12C240F5860DCFFBCEB118F919829993F5CFA7FE233A0146CF09C4577714AB"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\StageRules\\Packages\\PackageTestData.cs",
+    "sha256": "F090DB5DD43AC24045E426C5E757A2A2DC32F1492323029306ECA1E67EE7B511"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\StageRules\\OfficialSubjectAverageTests.cs",
+    "sha256": "13F7EE9C5CC25A60A2224F1D7752F20837C0DEA15FCF360FD3847ECBCA414D2E"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\StageRules\\CalculationPolicyTests.cs",
+    "sha256": "097802875683BB44405DDBA6A68EA0474D8B5B727F1D28EBB09EF706A8E61521"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\Profile\\StudentProfileQueryTests.cs",
+    "sha256": "C9757E7EAE3ECF2A1E15EF5B51C848C10EE8EF2BE8D9252F4463748F5046805C"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StageRules\\Views\\StageRulesView.xaml.cs",
+    "sha256": "F2AF4D9C281ADED6FB8D73DC09C27B4C6EAF8261072037BEDB5EDB2B659ADB09"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StageRules\\Views\\StageRulesView.xaml",
+    "sha256": "9EADBDE8C2D0DAC7BE1240194D67C5DFB4DC88472A3466014231060C7665682D"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StageRules\\StageRulesViewModel.cs",
+    "sha256": "7584FA82439D197E2FB39E0E3036D20322F087D3452685B0A7AEB6F0528F566B"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StageRules\\StageRulesRows.cs",
+    "sha256": "B7F9C39CF9F6E4B5AB64125CE4FFA37E45AD46B5FA7FF0643F2049CC560C5799"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StageRules\\RulePackagePanelViewModel.cs",
+    "sha256": "1ABAE308810C2A7CA43ACFFB25C4300672092B3FFE2866E3ABB779AA6EBCEB57"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StageRules\\RulePackageFiles.cs",
+    "sha256": "B2946708F3C01E7118472F3FD6B02F3CD9FBFC87DF5068B319D8144F779CEE55"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StageRules\\HistoricalRuleEditor.cs",
+    "sha256": "AD17347FAB8E3520A5E286ACB6D72F131068A7DD61216119D14D310346E692F3"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Domain\\Profile\\StudentProfileData.cs",
+    "sha256": "3B30D489A743F2623BA0281DA66E0FE577EEF0EC9F2E095CAE7F9347972B0A73"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\StudentProfileDataConfiguration.cs",
+    "sha256": "B843DC445440AD811E8BB491A17947259044BDAC028893DD3951CE477CAECCD4"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\FetMappingCorrectionPlan.cs",
+    "sha256": "93B8E00AF21EC42A61625207C5827E9C32C443B18414C8DD588E81AF95318413"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\EfFetMappingCorrectionPlanScope.cs",
+    "sha256": "B5809A57351E1E24DD6BB1D4995A1CD46CBBBF68A5438D3A1AF7D356D3C6FF17"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Domain\\Lookups\\FetSectionMapping.cs",
+    "sha256": "27FBEB7EFF2D25E2597C6D4EE78AEADC2C49419229252D25CEC157BCA3B5DC1A"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\StageRules\\RuleRevisionPublisher.cs",
+    "sha256": "AD79BA64B3BF4A2A466CB9D80823E66B3F710DF95888E6EF59A84BAD4581D1CC"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\StageRules\\RuleProvisioner.cs",
+    "sha256": "6ADCD35941DD2070365E7DC870B5CB1E579ECB4D0B9FBE5462AA636861DA8B20"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\StageRules\\RulePolicyWriteGuard.cs",
+    "sha256": "2C72424A518A87D1A75A33653E7394A57180391935A76342C5838D2AC5E0516D"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\StageRules\\RuleCyclePolicy.cs",
+    "sha256": "724F834789E5AA727C03F4C8CA2B13CA263C0A517459C0F1E123F257286D7ADD"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\StageRules\\RuleCorrectionPlan.cs",
+    "sha256": "1EF18E00D228FC651476AF9EC2A930A2B0997B269C2D6152CB64BAFB40CCAC92"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\StageRules\\PublishedRuleRowGuard.cs",
+    "sha256": "B533174AD197F0819A3CD4050E8984883D92761A67347DA4E53CB4DD5BBACF66"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\StageRules\\EfStageRuleSetStore.cs",
+    "sha256": "FC24412A9B1BB4D3679B8C6C6F83698448BC3F3AE5E7851DFE2A36853A4E4AF2"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\StageRules\\EfRulePackageService.Storage.cs",
+    "sha256": "526933C490F256B6DB3969DCA4BA7F7A6BB27EDC92FF2EF8D7901BCD229E0CCE"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\StageRules\\EfRulePackageService.cs",
+    "sha256": "F614DD2BEB2B777844B4BD3D48DB23963DF4A5DE59825AC22D5629C161F50DEF"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\StageRules\\EfReferenceDataService.cs",
+    "sha256": "EA0BD2AEFEEF4449FB9EE019F693CF47BEA05BE8F815D5499C108B345FEA32F5"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\StageRules\\EfReferenceDataService.Correction.cs",
+    "sha256": "E99507F87D6ED15AD475C692F7C004F38F0A50C4FD30A839A6D2FD70817FC636"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\Lookups\\FetSectionMappingEntityConfiguration.cs",
+    "sha256": "0084ED3FD30F46A54B1AC9B6EB5D36277F6E22954602D2D36CFA505C3E94F164"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Domain\\Issuance\\CalculationIssuanceRecord.cs",
+    "sha256": "8BC86FB84BA66EE26F6CD90C128800CF4C636FB95005A6F6B79DD4F08811FD9A"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\Issuance\\CalculationIssuanceGuard.cs",
+    "sha256": "9BDC25BDB385450E4A888981F10CCC5ED5A402484F2EB25D2C670E49792F427D"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\Issuance\\CalculationIssuanceConfiguration.cs",
+    "sha256": "9AF3B0E252F580191B246D219C9AF8E02F8031BB334AB01C01E6C5B46BA53818"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\StageRules\\StageRuleResolver.cs",
+    "sha256": "C41B5F52D50CBF8F2EB56BC75C1B55485578D860498A52D16A3C352A68894936"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\StageRules\\StageRuleEditing.cs",
+    "sha256": "485E393E4F37B5B29060C200971A1B5E9765C84ACCA57234F3BFB9E4AA7CB4E9"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\StageRules\\RuleSetPayload.cs",
+    "sha256": "300368A31F3B742191122124E55269F4F26F87004550E7BB486A3420ED483F98"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\StageRules\\RuleCorrection.cs",
+    "sha256": "6C99868962A25A63B213A7B72AAE2D6E0F67E02DC5168571C0C6ABC528743155"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\StageRules\\ReferenceDataService.cs",
+    "sha256": "00B975C52578E68D8621D2E8556C7F374471FDBE4179F288C9B1B8866D92CAD2"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\StageRules\\Packages\\RulePackageWriter.cs",
+    "sha256": "5124C7AD5B271500C3E9D7F93876A3A732A1A5052144770F4FF683D7D7A33333"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\StageRules\\Packages\\RulePackageValidationContext.cs",
+    "sha256": "D54C2E6DB19586474724642535807E060572B95FDE4EFBD31A3D7109A703710F"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\StageRules\\Packages\\RulePackageResult.cs",
+    "sha256": "00BD512FF9BA3BB481851D41DFED320EC5B10247D7AE8137D2026CC20DA72FDB"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\StageRules\\Packages\\RulePackageReader.cs",
+    "sha256": "4D51FBF73CA96C4895D065F0D52BC79E32914A9F4CE6EFA53EB29C645D901328"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\StageRules\\Packages\\RulePackagePreview.cs",
+    "sha256": "4F75EDB921CAD008E944A8EFE415B54A3F805A77F52CD1587094D8C1B4550D4E"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\StageRules\\Packages\\RulePackageModel.cs",
+    "sha256": "31CA58F0395C835645346D9B7EB079F3123ADFBC66B4AAFB89D16BA77303F7E0"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\StageRules\\Packages\\RulePackageFormat.cs",
+    "sha256": "532741947D1EE3E7EAF6BE8E8FE9A4B22B3DF335A55301F6A83C5EF12366ED35"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\StageRules\\Packages\\RulePackageDiagnostic.cs",
+    "sha256": "2B5838BCA399D4D796E213484CB8C1EDCF02D67B379C767539CF3E891CEE3129"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\StageRules\\Packages\\RulePackageDefaults.cs",
+    "sha256": "12BD8094A95A0325DAC7F5AB8F5C54D8BF316A62EB57D3D24EF013E9C137686E"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\StageRules\\Packages\\RulePackageCodec.cs",
+    "sha256": "FD3B86488B9BB4960D5431EB67CF08F1C6CD6BAF1A6F7D0FBA131852E4B2B1D4"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\StageRules\\Packages\\IRulePackageService.cs",
+    "sha256": "E0D9B9ED179B0B4747C22EE445FE196CED04FFF248FED9A0F7E57B45F360F6EB"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\StageRules\\GradingContext.cs",
+    "sha256": "496ECABED9C2DBF14D006A48BD0070E9E970564282DC187D6CD7036E9B333D3F"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\StageRules\\CalculationPolicy.cs",
+    "sha256": "650AC6A87CA06152B33F463DDB2BB6D562804C3F702A4E4066B87E445324F95E"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\StageRules\\BranchDetection.cs",
+    "sha256": "10B7FCFA94E02B870971E7193DD8DBEF8B14F38728CB16C8F18944B8BDDC0699"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\Issuance\\ICalculationIssuanceStore.cs",
+    "sha256": "E53AACD0C6BAAB3DB9960939DECC16214DE0438F48556A43BDD8928CCD54A787"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\ImportCenter\\FetSectionMappingMigrationTests.cs",
+    "sha256": "1BE6AA34A737BCF90872389439E1816BAB7345C87E1E81BC0F4A68EDB50B5216"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\ImportCenter\\FetSectionMappingIntegrationTests.cs",
+    "sha256": "A12EAF3CA49C51738F577F1BAFFCE1F8D50EAE2365C6BE8C1499C73AADFB6F22"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\ImportCenter\\FetMappingCorrectionIntegrationTests.cs",
+    "sha256": "45432170D38CC82E2F857D5312DCC11EA88B847B97C29BFD6EE57C37BBF47C88"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\Profile\\StudentProfileQuery.cs",
+    "sha256": "C798F460021BA6F58754BBBA69FD9B91B7B8B576A482A404C9EA737241027405"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\ImportCenter\\Fet\\IFetSectionMappingStore.cs",
+    "sha256": "CB409D206F4C13D48FF820C93D6AC4060969F7BF13CB6B4B803BF14D685F25BB"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\ImportCenter\\Fet\\IFetMappingCorrectionPlanScope.cs",
+    "sha256": "7954849C8A3A90C2C8A71E99C2EE44F4ABACDCEE841E25044C31401BF9EE9996"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\ImportCenter\\Fet\\FetTeacherMappingService.cs",
+    "sha256": "EF4062CF486F14C7E70C6853D6629EB7682921EEC3063F658D5C99A468903316"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\ImportCenter\\Fet\\FetSubjectMappingService.cs",
+    "sha256": "9910455EE7D68555383BFA4FF611C02149A5F13E55E7B4CB2263DC9610E84806"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\ImportCenter\\Fet\\FetSectionMappingService.cs",
+    "sha256": "82B5BFD0358AC656ED0213A3E479BA5061287912138A7FBA4E26098E4E155E96"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\ImportCenter\\Fet\\FetMappingReadData.cs",
+    "sha256": "6C71037526E09DCF4AED9A06DE8A6464D74E3056EA09FD15688C12A84A107625"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\ImportCenter\\Fet\\FetMappingCorrection.cs",
+    "sha256": "E40685D44199C693A81589B8B5EEDD43E6625E6A47B82516BE1D1CD4F236B96D"
+  }
+]

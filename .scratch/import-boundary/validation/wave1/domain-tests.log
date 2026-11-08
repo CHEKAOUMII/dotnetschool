@@ -1,0 +1,6 @@
+  Pencil2.Domain -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Domain\bin\Release\net10.0\Pencil2.Domain.dll
+  Pencil2.Domain.Tests -> D:\Projects\dotnetschool\dotnet\tests\Pencil2.Domain.Tests\bin\Release\net10.0-windows\Pencil2.Domain.Tests.dll
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Domain.Tests\bin\Release\net10.0-windows\Pencil2.Domain.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:    85, Skipped:     0, Total:    85, Duration: 242 ms - Pencil2.Domain.Tests.dll (net10.0)

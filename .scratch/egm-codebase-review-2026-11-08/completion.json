@@ -1,0 +1,104 @@
+{
+  "reviewers": [
+    {
+      "id": "R1",
+      "status": "completed",
+      "provider": "antigravity_antipadar35",
+      "model": "gemini-3.8-flash",
+      "link": "<t3-thread://v2/a7f0d9de-d269-4786-8d43-dc5d033c6c5f/thread:delegated-task:command%3Amcp%3Aedde4a70-7f4e-411d-adfa-cf862ee61142%3Adelegate-task%3A166e3fc9-51e2-41d7-8de1-cc1768d77acc>",
+      "recentRuns": [
+        {
+          "status": "completed",
+          "startedAt": "2026-11-08T16:03:58.156Z",
+          "completedAt": "2026-11-08T16:21:03.575Z"
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "status": "completed",
+      "provider": "antigravity_antipadar35",
+      "model": "gemini-3.8-flash",
+      "link": "<t3-thread://v2/a7f0d9de-d269-4786-8d43-dc5d033c6c5f/thread:delegated-task:command%3Amcp%3Aedde4a70-7f4e-411d-adfa-cf862ee61142%3Adelegate-task%3A964e9821-e968-42b5-ae8a-aa89d89f1e5a>",
+      "recentRuns": [
+        {
+          "status": "completed",
+          "startedAt": "2026-11-08T16:03:58.277Z",
+          "completedAt": "2026-11-08T16:22:41.764Z"
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "status": "completed",
+      "provider": "antigravity_antipadar35",
+      "model": "gemini-3.8-flash",
+      "link": "<t3-thread://v2/a7f0d9de-d269-4786-8d43-dc5d033c6c5f/thread:delegated-task:command%3Amcp%3Aedde4a70-7f4e-411d-adfa-cf862ee61142%3Adelegate-task%3Ae9d69205-e16e-4db0-879f-eeb02acb3825>",
+      "recentRuns": [
+        {
+          "status": "completed",
+          "startedAt": "2026-11-08T16:03:58.208Z",
+          "completedAt": "2026-11-08T16:17:39.732Z"
+        }
+      ]
+    },
+    {
+      "id": "R4",
+      "status": "completed",
+      "provider": "antigravity_chakaoumi",
+      "model": "gemini-3.8-flash",
+      "link": "<t3-thread://v2/a7f0d9de-d269-4786-8d43-dc5d033c6c5f/thread:delegated-task:command%3Amcp%3Aedde4a70-7f4e-411d-adfa-cf862ee61142%3Adelegate-task%3Aa3e9df8a-fc9e-4574-87c5-efad8b4bd038>",
+      "recentRuns": [
+        {
+          "status": "completed",
+          "startedAt": "2026-11-08T16:03:58.330Z",
+          "completedAt": "2026-11-08T16:19:36.197Z"
+        }
+      ]
+    },
+    {
+      "id": "R5",
+      "status": "completed",
+      "provider": "antigravity_chakaoumi",
+      "model": "gemini-3.8-flash",
+      "link": "<t3-thread://v2/a7f0d9de-d269-4786-8d43-dc5d033c6c5f/thread:delegated-task:command%3Amcp%3Aedde4a70-7f4e-411d-adfa-cf862ee61142%3Adelegate-task%3A6db2faec-2263-4881-a76a-23027558986a>",
+      "recentRuns": [
+        {
+          "status": "completed",
+          "startedAt": "2026-11-08T16:04:39.966Z",
+          "completedAt": "2026-11-08T16:17:44.360Z"
+        }
+      ]
+    },
+    {
+      "id": "R6",
+      "status": "completed",
+      "provider": "antigravity_chakaoumi",
+      "model": "gemini-3.8-flash",
+      "link": "<t3-thread://v2/a7f0d9de-d269-4786-8d43-dc5d033c6c5f/thread:delegated-task:command%3Amcp%3Aedde4a70-7f4e-411d-adfa-cf862ee61142%3Adelegate-task%3Ab1e66fab-aa3a-4091-bce1-f5e4a9ef7701>",
+      "recentRuns": [
+        {
+          "status": "completed",
+          "startedAt": "2026-11-08T16:04:42.069Z",
+          "completedAt": "2026-11-08T16:21:55.658Z"
+        }
+      ]
+    }
+  ],
+  "retained": {
+    "major": 4,
+    "nit": 3
+  },
+  "rawFindingCount": 29,
+  "tests": {
+    "total": 4635,
+    "passed": 4633,
+    "failed": 2,
+    "skipped": 0,
+    "exitCode": 1
+  },
+  "protocolIncompleteReviewers": [
+    "R1",
+    "R4"
+  ]
+}

@@ -1,0 +1,41 @@
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Domain.Tests\bin\Release\net10.0-windows\Pencil2.Domain.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.73]     Pencil2.Domain.Tests.Calendar.SchoolYearStateEvaluatorTests.SchoolYearUsesTheSuppliedOffsetDateAtAugustBoundary(timestamp: "2026-07-31T23:30:00-12:00", expectedYear: "2025/2026") [FAIL]
+[xUnit.net 00:00:00.75]     Pencil2.Domain.Tests.Calendar.SchoolYearStateEvaluatorTests.SchoolYearUsesTheSuppliedOffsetDateAtAugustBoundary(timestamp: "2026-08-01T00:30:00+14:00", expectedYear: "2026/2027") [FAIL]
+[xUnit.net 00:00:00.75]     Pencil2.Domain.Tests.Calendar.SchoolYearStateEvaluatorTests.CurrentSchoolYearUsesProviderTimeZoneAtAugustBoundary [FAIL]
+  Failed Pencil2.Domain.Tests.Calendar.SchoolYearStateEvaluatorTests.SchoolYearUsesTheSuppliedOffsetDateAtAugustBoundary(timestamp: "2026-07-31T23:30:00-12:00", expectedYear: "2025/2026") [115 ms]
+  Error Message:
+   Assert.Equal() Failure: Strings differ
+              ↓ (pos 3)
+Expected: "2025/2026"
+Actual:   "2026/2027"
+              ↑ (pos 3)
+  Stack Trace:
+     at Pencil2.Domain.Tests.Calendar.SchoolYearStateEvaluatorTests.SchoolYearUsesTheSuppliedOffsetDateAtAugustBoundary(String timestamp, String expectedYear) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Domain.Tests\Calendar\SchoolYearStateEvaluatorTests.cs:line 244
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+  Failed Pencil2.Domain.Tests.Calendar.SchoolYearStateEvaluatorTests.SchoolYearUsesTheSuppliedOffsetDateAtAugustBoundary(timestamp: "2026-08-01T00:30:00+14:00", expectedYear: "2026/2027") [< 1 ms]
+  Error Message:
+   Assert.Equal() Failure: Strings differ
+              ↓ (pos 3)
+Expected: "2026/2027"
+Actual:   "2025/2026"
+              ↑ (pos 3)
+  Stack Trace:
+     at Pencil2.Domain.Tests.Calendar.SchoolYearStateEvaluatorTests.SchoolYearUsesTheSuppliedOffsetDateAtAugustBoundary(String timestamp, String expectedYear) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Domain.Tests\Calendar\SchoolYearStateEvaluatorTests.cs:line 244
+   at InvokeStub_SchoolYearStateEvaluatorTests.SchoolYearUsesTheSuppliedOffsetDateAtAugustBoundary(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Pencil2.Domain.Tests.Calendar.SchoolYearStateEvaluatorTests.CurrentSchoolYearUsesProviderTimeZoneAtAugustBoundary [< 1 ms]
+  Error Message:
+   Assert.Equal() Failure: Strings differ
+              ↓ (pos 3)
+Expected: "2026/2027"
+Actual:   "2025/2026"
+              ↑ (pos 3)
+  Stack Trace:
+     at Pencil2.Domain.Tests.Calendar.SchoolYearStateEvaluatorTests.CurrentSchoolYearUsesProviderTimeZoneAtAugustBoundary() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Domain.Tests\Calendar\SchoolYearStateEvaluatorTests.cs:line 253
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+Results File: D:\Projects\dotnetschool\.scratch\ssot-academic-context\validation\parent\regression-domain.trx
+
+Failed!  - Failed:     3, Passed:     0, Skipped:     0, Total:     3, Duration: 153 ms - Pencil2.Domain.Tests.dll (net10.0)

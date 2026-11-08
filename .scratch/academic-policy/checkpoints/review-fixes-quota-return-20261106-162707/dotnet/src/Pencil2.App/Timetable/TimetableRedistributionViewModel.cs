@@ -1,0 +1,907 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Windows.Input;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Common.Session;
+using Pencil2.App.Navigation;
+using Pencil2.App.Timetable.Output;
+using Pencil2.Application.Auth;
+using Pencil2.Application.Levels;
+using Pencil2.Application.Timetable;
+
+namespace Pencil2.App.Timetable;
+
+/// <summary>
+/// Row item view model for the redistribution grid.
+/// Represents an independently assignable whole-week class+subgroup+subject row.
+/// </summary>
+public sealed class TimetableRedistributionRowItemViewModel : ObservableObject
+{
+    private readonly TimetableRedistributionRow _row;
+    private readonly Action<TimetableRedistributionRowItemViewModel> _onSelectionChanged;
+    private RedistributionCandidateTeacher? _selectedTargetTeacher;
+    private string? _validationMessage;
+    private bool _hasConflict;
+
+    public TimetableRedistributionRowItemViewModel(
+        TimetableRedistributionRow row,
+        IReadOnlyList<RedistributionCandidateTeacher> candidateTeachers,
+        Action<TimetableRedistributionRowItemViewModel> onSelectionChanged)
+    {
+        _row = row ?? throw new ArgumentNullException(nameof(row));
+        CandidateTeachers = candidateTeachers ?? [];
+        _onSelectionChanged = onSelectionChanged ?? throw new ArgumentNullException(nameof(onSelectionChanged));
+    }
+
+    public string RowKey => _row.RowKey;
+    public string ClassName => _row.ClassName;
+    public string? Subgroup => _row.Subgroup;
+    public bool IsWholeClass => _row.IsWholeClass;
+    public string FormattedGroup => _row.FormattedGroup;
+    public string SubjectCode => _row.SubjectCode;
+    public string SubjectName => _row.SubjectName;
+    public string Level => _row.Level;
+    public IReadOnlyList<string> OriginalTeacherKeys => _row.OriginalTeacherKeys;
+    public IReadOnlyList<string> OriginalTeacherNames => _row.OriginalTeacherNames;
+    public string OriginalTeacherLabel => _row.OriginalTeacherLabel;
+    public string? PrimaryTeacherKey => _row.PrimaryTeacherKey;
+    public int WeeklyPeriodsCount => _row.WeeklyPeriodsCount;
+    public IReadOnlyList<string> TimeChips => _row.TimeChips;
+    public IReadOnlyList<string> ActivityIds => _row.ActivityIds;
+    public TimetableRedistributionRow DomainRow => _row;
+
+    public IReadOnlyList<RedistributionCandidateTeacher> CandidateTeachers { get; }
+
+    public RedistributionCandidateTeacher? SelectedTargetTeacher
+    {
+        get => _selectedTargetTeacher;
+        set
+        {
+            if (SetProperty(ref _selectedTargetTeacher, value))
+            {
+                OnPropertyChanged(nameof(IsModified));
+                _onSelectionChanged(this);
+            }
+        }
+    }
+
+    public bool IsModified =>
+        _selectedTargetTeacher is not null
+        && !string.Equals(_selectedTargetTeacher.TeacherKey, PrimaryTeacherKey, StringComparison.OrdinalIgnoreCase);
+
+    public string? ValidationMessage
+    {
+        get => _validationMessage;
+        set => SetProperty(ref _validationMessage, value);
+    }
+
+    public bool HasConflict
+    {
+        get => _hasConflict;
+        set => SetProperty(ref _hasConflict, value);
+    }
+
+    internal void SetSelectedWithoutNotify(RedistributionCandidateTeacher? teacher)
+    {
+        _selectedTargetTeacher = teacher;
+        OnPropertyChanged(nameof(SelectedTargetTeacher));
+        OnPropertyChanged(nameof(IsModified));
+    }
+}
+
+/// <summary>
+/// View model for the separate Timetable Redistribution destination (إعادة توزيع أقسام المادة).
+/// Features:
+/// - Filters (Level, Subject, Current Teacher, Search text)
+/// - 20-row pagination with First/Previous/Next/Last controls
+/// - Counters for filtered assignments, scheduled periods, and pending changes
+/// - Complete-week subgroup-aware rows (G1, G2 separate from whole-class)
+/// - Pure candidate validation preview against ITimetableValidator and OtherCycleOccupancy
+/// - Atomic Apply Batch command creating ONE Undo unit on the shared ITimetableWorkspace
+/// - Reset Selections command clearing unapplied choices without discarding applied draft changes
+/// - Shared Save executing transactional whole-workspace persistence
+/// </summary>
+public sealed class TimetableRedistributionViewModel : PageViewModel, IPageActivation, IDirtyAware, IDisposable
+{
+    private const int PageSize = 20;
+    private readonly TimetableUiDispatcher _uiDispatcher = new();
+
+    private readonly ITimetableWorkspaceSession _session;
+    private readonly ISchoolYearProvider _schoolYearProvider;
+    private readonly ICycleProvider _cycleProvider;
+    private readonly ITimetableSaveService _saveService;
+    private readonly ITimetableValidator _validator;
+    private readonly ICandidateTeachersProvider _candidateProvider;
+    private readonly IActorProvider? _actorProvider;
+    private readonly ITimetableOutputService? _output;
+
+    private readonly Dictionary<string, RedistributionCandidateTeacher> _pendingAssignments = new(StringComparer.OrdinalIgnoreCase);
+
+    private List<TimetableRedistributionRowItemViewModel> _allRowItems = [];
+    private List<TimetableRedistributionRowItemViewModel> _filteredRowItems = [];
+
+    private string _selectedLevel = "كل المستويات";
+    private string _selectedSubject = "كل المواد";
+    private string _selectedTeacher = "كل الأساتذة";
+    private string _searchText = string.Empty;
+
+    private int _currentPage = 1;
+    private int _totalPages = 1;
+    private int _filteredAssignmentsCount;
+    private int _scheduledPeriodsCount;
+
+    private bool _hasValidationConflicts;
+    private string? _validationSummary;
+    private readonly ObservableCollection<string> _validationErrors = [];
+    private readonly GradeReassignmentReviewService? _gradeReviewService;
+    private bool _syncGrades;
+    private bool _semesterOne;
+    private bool _semesterTwo;
+    private bool _gradeReviewValid;
+    private int _reviewVersion;
+    public ObservableCollection<GradeSyncReviewItem> GradeReviewItems { get; } = [];
+    public ObservableCollection<string> GradeReviewMessages { get; } = [];
+    public bool CanSyncGrades => _gradeReviewService is not null && _actorProvider is not null
+        && AccessPolicy.IsAllowed(_actorProvider.Current, Capability.GradesWrite)
+        && AccessPolicy.IsAllowed(_actorProvider.Current, Capability.TimetableWrite);
+    public bool SyncGrades
+    {
+        get => _syncGrades;
+        set { if (SetProperty(ref _syncGrades, value && CanSyncGrades)) { InvalidateGradeReview(); } }
+    }
+    public bool SemesterOne
+    {
+        get => _semesterOne;
+        set { if (SetProperty(ref _semesterOne, value)) { InvalidateGradeReview(); } }
+    }
+    public bool SemesterTwo
+    {
+        get => _semesterTwo;
+        set { if (SetProperty(ref _semesterTwo, value)) { InvalidateGradeReview(); } }
+    }
+    public IAsyncRelayCommand ReviewGradesCommand { get; }
+
+    public TimetableRedistributionViewModel(
+        ITimetableWorkspaceSession session,
+        ISchoolYearProvider schoolYearProvider,
+        ICycleProvider cycleProvider,
+        ITimetableSaveService saveService,
+        ITimetableValidator validator,
+        ICommandErrorSink errors,
+        ICandidateTeachersProvider? candidateProvider = null,
+        IActorProvider? actorProvider = null,
+        GradeReassignmentReviewService? gradeReviewService = null,
+        ITimetableOutputService? output = null)
+        : base(errors)
+    {
+        _session = session ?? throw new ArgumentNullException(nameof(session));
+        _schoolYearProvider = schoolYearProvider ?? throw new ArgumentNullException(nameof(schoolYearProvider));
+        _cycleProvider = cycleProvider ?? throw new ArgumentNullException(nameof(cycleProvider));
+        _saveService = saveService ?? throw new ArgumentNullException(nameof(saveService));
+        _validator = validator ?? throw new ArgumentNullException(nameof(validator));
+        _candidateProvider = candidateProvider ?? new TimetableCandidateTeachersProvider();
+        _actorProvider = actorProvider;
+        _output = output;
+        _gradeReviewService = gradeReviewService;
+
+        // Commands
+        PrintCommand = GuardedCommand(PrintAsync, () => Workspace is not null && _output is not null && !IsBusy);
+        ExportXmlCommand = GuardedCommand(ct => ExportAsync(null, ct), () => Workspace is not null && _output is not null && !IsBusy);
+        ExportCsvCommand = GuardedCommand(ct => ExportAsync(TimetableChangeReportFormat.Csv, ct), () => Workspace is not null && _output is not null && !IsBusy);
+        ExportJsonCommand = GuardedCommand(ct => ExportAsync(TimetableChangeReportFormat.Json, ct), () => Workspace is not null && _output is not null && !IsBusy);
+        ApplyBatchCommand = GuardedCommand(ct => ApplyBatchAsync(ct), () => CanApplyBatch);
+        ReviewGradesCommand = GuardedCommand(ReviewGradesAsync, () => CanMutate && SyncGrades
+            && _pendingAssignments.Count > 0 && (SemesterOne || SemesterTwo));
+        ResetSelectionsCommand = GuardedSyncCommand(ResetSelections, () => CanResetSelections);
+        SaveCommand = GuardedCommand(ct => SaveChangesAsync(ct), () => IsDirty && CanMutate);
+        CancelChangesCommand = GuardedSyncCommand(CancelChanges, () => IsDirty && CanMutate);
+        UndoCommand = GuardedSyncCommand(Undo, () => CanUndo);
+        RedoCommand = GuardedSyncCommand(Redo, () => CanRedo);
+
+        FirstPageCommand = GuardedSyncCommand(GoToFirstPage, () => CanGoFirst);
+        PreviousPageCommand = GuardedSyncCommand(GoToPreviousPage, () => CanGoPrevious);
+        NextPageCommand = GuardedSyncCommand(GoToNextPage, () => CanGoNext);
+        LastPageCommand = GuardedSyncCommand(GoToLastPage, () => CanGoLast);
+    }
+
+    public ITimetableWorkspace? Workspace => _session.CurrentWorkspace;
+
+    public new bool IsDirty => _session.IsDirty;
+    bool IDirtyAware.IsDirty => _session.IsDirty;
+    private bool CanWrite => _actorProvider is not null && AccessPolicy.IsAllowed(_actorProvider.Current, Capability.TimetableWrite) && Workspace?.IsSaving != true;
+    public bool CanMutate => CanWrite && !IsBusy;
+    public bool CanUndo => CanMutate && Workspace?.CanUndo == true;
+    public bool CanRedo => CanMutate && Workspace?.CanRedo == true;
+    public bool CanApplyBatch => _pendingAssignments.Count > 0 && CanMutate && (!SyncGrades || _gradeReviewValid);
+    public bool CanResetSelections => _pendingAssignments.Count > 0 && !IsBusy;
+
+    public override string DirtyMessageKey => "Timetable_UnsavedChanges";
+
+    // Counters
+    public int FilteredAssignmentsCount
+    {
+        get => _filteredAssignmentsCount;
+        private set => SetProperty(ref _filteredAssignmentsCount, value);
+    }
+
+    public int ScheduledPeriodsCount
+    {
+        get => _scheduledPeriodsCount;
+        private set => SetProperty(ref _scheduledPeriodsCount, value);
+    }
+
+    public int PendingChangesCount => _pendingAssignments.Count;
+
+    // Filter Options
+    public ObservableCollection<string> LevelOptions { get; } = [];
+    public ObservableCollection<string> SubjectOptions { get; } = [];
+    public ObservableCollection<string> TeacherOptions { get; } = [];
+
+    public string SelectedLevel
+    {
+        get => _selectedLevel;
+        set
+        {
+            if (SetProperty(ref _selectedLevel, value))
+            {
+                ApplyFilters();
+            }
+        }
+    }
+
+    public string SelectedSubject
+    {
+        get => _selectedSubject;
+        set
+        {
+            if (SetProperty(ref _selectedSubject, value))
+            {
+                ApplyFilters();
+            }
+        }
+    }
+
+    public string SelectedTeacher
+    {
+        get => _selectedTeacher;
+        set
+        {
+            if (SetProperty(ref _selectedTeacher, value))
+            {
+                ApplyFilters();
+            }
+        }
+    }
+
+    public string SearchText
+    {
+        get => _searchText;
+        set
+        {
+            if (SetProperty(ref _searchText, value))
+            {
+                ApplyFilters();
+            }
+        }
+    }
+
+    // Pagination
+    public int CurrentPage
+    {
+        get => _currentPage;
+        private set
+        {
+            if (SetProperty(ref _currentPage, value))
+            {
+                OnPropertyChanged(nameof(PageIndicator));
+                UpdatePaginationCommands();
+            }
+        }
+    }
+
+    public int TotalPages
+    {
+        get => _totalPages;
+        private set
+        {
+            if (SetProperty(ref _totalPages, value))
+            {
+                OnPropertyChanged(nameof(PageIndicator));
+                UpdatePaginationCommands();
+            }
+        }
+    }
+
+    public string PageIndicator => $"صفحة {CurrentPage} من {Math.Max(1, TotalPages)}";
+
+    public bool CanGoFirst => CurrentPage > 1;
+    public bool CanGoPrevious => CurrentPage > 1;
+    public bool CanGoNext => CurrentPage < TotalPages;
+    public bool CanGoLast => CurrentPage < TotalPages;
+
+    public ObservableCollection<TimetableRedistributionRowItemViewModel> PagedRows { get; } = [];
+
+    // Validation Preview
+    public bool HasValidationConflicts
+    {
+        get => _hasValidationConflicts;
+        private set => SetProperty(ref _hasValidationConflicts, value);
+    }
+
+    public string? ValidationSummary
+    {
+        get => _validationSummary;
+        private set => SetProperty(ref _validationSummary, value);
+    }
+
+    public ReadOnlyObservableCollection<string> ValidationErrors => new(_validationErrors);
+
+    // Commands
+    public IAsyncRelayCommand PrintCommand { get; }
+    public IAsyncRelayCommand ExportXmlCommand { get; }
+    public IAsyncRelayCommand ExportCsvCommand { get; }
+    public IAsyncRelayCommand ExportJsonCommand { get; }
+    public IAsyncRelayCommand ApplyBatchCommand { get; }
+    public IRelayCommand ResetSelectionsCommand { get; }
+    public IAsyncRelayCommand SaveCommand { get; }
+    public IRelayCommand CancelChangesCommand { get; }
+    public IRelayCommand UndoCommand { get; }
+    public IRelayCommand RedoCommand { get; }
+
+    public IRelayCommand FirstPageCommand { get; }
+    public IRelayCommand PreviousPageCommand { get; }
+    public IRelayCommand NextPageCommand { get; }
+    public IRelayCommand LastPageCommand { get; }
+
+    public async Task ActivateAsync(CancellationToken ct = default)
+    {
+        using IDisposable busy = BeginBusy();
+
+        string? schoolYear = await _schoolYearProvider.GetActiveAsync(ct).ConfigureAwait(true);
+        string? cycleCode = await _cycleProvider.GetActiveAsync(ct).ConfigureAwait(true);
+
+        if (string.IsNullOrWhiteSpace(schoolYear) || string.IsNullOrWhiteSpace(cycleCode))
+        {
+            ValidationSummary = "اختر السنة الدراسية والسلك قبل إعادة التوزيع.";
+            return;
+        }
+
+        var workspace = await _session.GetOrLoadWorkspaceAsync(schoolYear, cycleCode, ct).ConfigureAwait(true);
+        workspace.DraftChanged -= OnWorkspaceDraftChanged;
+        workspace.DraftChanged += OnWorkspaceDraftChanged;
+
+        RefreshFromWorkspace();
+    }
+
+    private void OnWorkspaceDraftChanged(object? sender, TimetableDraftChangedEventArgs e)
+    {
+        _uiDispatcher.Refresh(() =>
+        {
+            InvalidateGradeReview();
+            RefreshFromWorkspace();
+            NotifyStateChanged();
+        });
+    }
+
+    private void RefreshFromWorkspace()
+    {
+        if (Workspace is null)
+        {
+            _allRowItems.Clear();
+            _filteredRowItems.Clear();
+            PagedRows.Clear();
+            FilteredAssignmentsCount = 0;
+            ScheduledPeriodsCount = 0;
+            return;
+        }
+
+        IReadOnlyList<TimetableRedistributionRow> domainRows = TimetableRedistributionRow.BuildRows(Workspace.DraftDocument);
+        string schoolYear = Workspace.SchoolYear;
+
+        // Build item view models while retaining existing pending selections
+        var newItems = new List<TimetableRedistributionRowItemViewModel>(domainRows.Count);
+
+        foreach (var row in domainRows)
+        {
+            var candidates = _candidateProvider.GetCandidateTeachers(
+                schoolYear,
+                Workspace.DraftDocument,
+                row.SubjectCode,
+                row.SubjectName);
+
+            var item = new TimetableRedistributionRowItemViewModel(row, candidates, OnRowSelectionChanged);
+
+            if (_pendingAssignments.TryGetValue(row.RowKey, out var pendingTeacher))
+            {
+                // Re-bind matching candidate instance
+                var matched = candidates.FirstOrDefault(c => string.Equals(c.TeacherKey, pendingTeacher.TeacherKey, StringComparison.OrdinalIgnoreCase))
+                    ?? pendingTeacher;
+                item.SetSelectedWithoutNotify(matched);
+            }
+            else
+            {
+                // Default to original teacher or empty
+                item.SetSelectedWithoutNotify(null);
+            }
+
+            newItems.Add(item);
+        }
+
+        _allRowItems = newItems;
+
+        PopulateFilterOptions();
+        ApplyFilters();
+        RunValidationPreview();
+    }
+
+    private void PopulateFilterOptions()
+    {
+        // Preserve current selections if possible
+        string prevLevel = SelectedLevel;
+        string prevSubject = SelectedSubject;
+        string prevTeacher = SelectedTeacher;
+
+        LevelOptions.Clear();
+        LevelOptions.Add("كل المستويات");
+        IEnumerable<string> distinctLevels = _allRowItems
+            .Select(r => r.Level)
+            .Where(l => !string.IsNullOrWhiteSpace(l))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(l => l, StringComparer.Ordinal);
+        foreach (string l in distinctLevels)
+        {
+            LevelOptions.Add(l);
+        }
+
+        SubjectOptions.Clear();
+        SubjectOptions.Add("كل المواد");
+        IEnumerable<string> distinctSubjects = _allRowItems
+            .Select(r => r.SubjectName)
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(s => s, StringComparer.Ordinal);
+        foreach (string s in distinctSubjects)
+        {
+            SubjectOptions.Add(s);
+        }
+
+        TeacherOptions.Clear();
+        TeacherOptions.Add("كل الأساتذة");
+        IEnumerable<string> distinctTeachers = _allRowItems
+            .SelectMany(r => r.OriginalTeacherNames)
+            .Where(t => !string.IsNullOrWhiteSpace(t))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(t => t, StringComparer.Ordinal);
+        foreach (string t in distinctTeachers)
+        {
+            TeacherOptions.Add(t);
+        }
+
+        _selectedLevel = LevelOptions.Contains(prevLevel) ? prevLevel : "كل المستويات";
+        _selectedSubject = SubjectOptions.Contains(prevSubject) ? prevSubject : "كل المواد";
+        _selectedTeacher = TeacherOptions.Contains(prevTeacher) ? prevTeacher : "كل الأساتذة";
+
+        OnPropertyChanged(nameof(SelectedLevel));
+        OnPropertyChanged(nameof(SelectedSubject));
+        OnPropertyChanged(nameof(SelectedTeacher));
+    }
+
+    private void ApplyFilters()
+    {
+        IEnumerable<TimetableRedistributionRowItemViewModel> query = _allRowItems;
+
+        if (!string.IsNullOrWhiteSpace(SelectedLevel) && SelectedLevel != "كل المستويات")
+        {
+            query = query.Where(r => string.Equals(r.Level, SelectedLevel, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (!string.IsNullOrWhiteSpace(SelectedSubject) && SelectedSubject != "كل المواد")
+        {
+            query = query.Where(r => string.Equals(r.SubjectName, SelectedSubject, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (!string.IsNullOrWhiteSpace(SelectedTeacher) && SelectedTeacher != "كل الأساتذة")
+        {
+            query = query.Where(r => r.OriginalTeacherNames.Any(n => string.Equals(n, SelectedTeacher, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        if (!string.IsNullOrWhiteSpace(SearchText))
+        {
+            string search = SearchText.Trim();
+            query = query.Where(r =>
+                r.ClassName.Contains(search, StringComparison.OrdinalIgnoreCase)
+                || (!string.IsNullOrEmpty(r.Subgroup) && r.Subgroup.Contains(search, StringComparison.OrdinalIgnoreCase))
+                || r.SubjectName.Contains(search, StringComparison.OrdinalIgnoreCase)
+                || r.OriginalTeacherLabel.Contains(search, StringComparison.OrdinalIgnoreCase));
+        }
+
+        _filteredRowItems = query.ToList();
+
+        FilteredAssignmentsCount = _filteredRowItems.Count;
+        ScheduledPeriodsCount = _filteredRowItems.Sum(r => r.WeeklyPeriodsCount);
+
+        TotalPages = Math.Max(1, (int)Math.Ceiling((double)_filteredRowItems.Count / PageSize));
+        CurrentPage = Math.Clamp(CurrentPage, 1, TotalPages);
+
+        RenderCurrentPage();
+    }
+
+    private void RenderCurrentPage()
+    {
+        PagedRows.Clear();
+        int skip = (CurrentPage - 1) * PageSize;
+        var pageItems = _filteredRowItems.Skip(skip).Take(PageSize);
+        foreach (var item in pageItems)
+        {
+            PagedRows.Add(item);
+        }
+
+        UpdatePaginationCommands();
+    }
+
+    private void UpdatePaginationCommands()
+    {
+        OnPropertyChanged(nameof(CanGoFirst));
+        OnPropertyChanged(nameof(CanGoPrevious));
+        OnPropertyChanged(nameof(CanGoNext));
+        OnPropertyChanged(nameof(CanGoLast));
+        FirstPageCommand.NotifyCanExecuteChanged();
+        PreviousPageCommand.NotifyCanExecuteChanged();
+        NextPageCommand.NotifyCanExecuteChanged();
+        LastPageCommand.NotifyCanExecuteChanged();
+    }
+
+    public void GoToFirstPage() => SetPage(1);
+    public void GoToPreviousPage() => SetPage(CurrentPage - 1);
+    public void GoToNextPage() => SetPage(CurrentPage + 1);
+    public void GoToLastPage() => SetPage(TotalPages);
+
+    public void SetPage(int page)
+    {
+        int clamped = Math.Clamp(page, 1, TotalPages);
+        if (clamped != CurrentPage)
+        {
+            CurrentPage = clamped;
+            RenderCurrentPage();
+        }
+    }
+
+    private void OnRowSelectionChanged(TimetableRedistributionRowItemViewModel item)
+    {
+        InvalidateGradeReview();
+        if (item.SelectedTargetTeacher is null
+            || string.Equals(item.SelectedTargetTeacher.TeacherKey, item.PrimaryTeacherKey, StringComparison.OrdinalIgnoreCase))
+        {
+            _pendingAssignments.Remove(item.RowKey);
+        }
+        else
+        {
+            _pendingAssignments[item.RowKey] = item.SelectedTargetTeacher;
+        }
+
+        OnPropertyChanged(nameof(PendingChangesCount));
+        NotifyCommandsCanExecute();
+        RunValidationPreview();
+    }
+
+    /// <summary>
+    /// Pure candidate validation preview against shared ITimetableValidator and OtherCycleOccupancy.
+    /// </summary>
+    public TimetableRedistributionBatchResult RunValidationPreview()
+    {
+        _validationErrors.Clear();
+
+        if (Workspace is null)
+        {
+            HasValidationConflicts = false;
+            ValidationSummary = null;
+            return TimetableRedistributionBatchResult.Empty(new TimetableDocument(), TimetableValidationResult.Valid);
+        }
+
+        var domainRows = _allRowItems.Select(i => i.DomainRow).ToList();
+        TimetableRedistributionBatchResult result = TimetableRedistributionBatchBuilder.BuildBatch(
+            draftDocument: Workspace.DraftDocument,
+            rows: domainRows,
+            reassignments: _pendingAssignments,
+            validator: _validator,
+            baselineDocument: Workspace.BaselineDocument,
+            otherCycles: Workspace.OtherCycles,
+            policy: Workspace.Policy);
+
+        if (!result.Success)
+        {
+            HasValidationConflicts = true;
+            ValidationSummary = $"يوجد {result.Conflicts.Count} تعارض في التوزيع المقترح";
+            foreach (string conflict in result.Conflicts)
+            {
+                _validationErrors.Add(conflict);
+            }
+        }
+        else
+        {
+            HasValidationConflicts = false;
+            ValidationSummary = _pendingAssignments.Count > 0 ? "التوزيع المقترح صالح بدون تعارضات" : null;
+        }
+
+        // Annotate individual rows with conflict status
+        foreach (var item in _allRowItems)
+        {
+            if (_pendingAssignments.TryGetValue(item.RowKey, out var targetTeacher))
+            {
+                List<string> rowConflicts = result.Conflicts.Where(c => c.Contains(targetTeacher.DisplayName, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (rowConflicts.Count > 0)
+                {
+                    item.HasConflict = true;
+                    item.ValidationMessage = rowConflicts[0];
+                }
+                else
+                {
+                    item.HasConflict = false;
+                    item.ValidationMessage = targetTeacher.IsAlternativeSpecialty ? targetTeacher.Warning : "صالح";
+                }
+            }
+            else
+            {
+                item.HasConflict = false;
+                item.ValidationMessage = null;
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Applies candidate batch to the shared ITimetableWorkspace as ONE atomic Undo unit.
+    /// </summary>
+    public async Task<bool> ApplyBatchAsync(CancellationToken ct = default)
+    {
+        if (!CanWrite || Workspace is null || _pendingAssignments.Count == 0 || (SyncGrades && !_gradeReviewValid))
+        {
+            return false;
+        }
+
+        using IDisposable busy = BeginBusy();
+
+        var preview = RunValidationPreview();
+        if (!preview.Success || preview.ChangeSet is null)
+        {
+            return false;
+        }
+
+        var reviewedIntents = SyncGrades
+            ? GradeReviewItems.Where(item => item.CanSync).Select(item => item.ToGradeSyncIntent()).ToArray()
+            : [];
+        var superseded = Workspace.GradeSyncIntents.Where(intent => _allRowItems.Any(row =>
+            _pendingAssignments.ContainsKey(row.RowKey)
+            && string.Equals(row.ClassName, intent.ClassName, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(row.SubjectCode, intent.SubjectCode, StringComparison.OrdinalIgnoreCase))).ToArray();
+        var change = preview.ChangeSet;
+        var applyResult = Workspace.ApplyChangeSet(new TimetableChangeSet(change.Kind, change.ResourceLabel,
+            change.Description, change.ActivitiesToAdd, change.ActivitiesToUpdate, change.ActivityIdsToRemove,
+            reviewedIntents, superseded));
+        if (!applyResult.Success)
+        {
+            RunValidationPreview();
+            return false;
+        }
+
+        _pendingAssignments.Clear();
+        InvalidateGradeReview();
+        RefreshFromWorkspace();
+        NotifyStateChanged();
+
+        return true;
+    }
+
+    /// <summary>
+    /// Clears unapplied dropdown selections without discarding applied draft changes.
+    /// </summary>
+    public void ResetSelections()
+    {
+        if (_pendingAssignments.Count == 0)
+        {
+            return;
+        }
+
+        _pendingAssignments.Clear();
+        InvalidateGradeReview();
+
+        foreach (var item in _allRowItems)
+        {
+            item.SetSelectedWithoutNotify(null);
+            item.HasConflict = false;
+            item.ValidationMessage = null;
+        }
+
+        OnPropertyChanged(nameof(PendingChangesCount));
+        NotifyCommandsCanExecute();
+        RunValidationPreview();
+    }
+
+    public async Task<bool> SaveChangesAsync(CancellationToken ct = default)
+    {
+        if (!CanWrite || Workspace is null || !Workspace.IsDirty)
+        {
+            return true;
+        }
+
+        using IDisposable busy = BeginBusy();
+
+        var result = await Workspace.SaveAsync(_saveService, operationSummary: "Redistribution save", ct: ct)
+            .ConfigureAwait(true);
+
+        NotifyStateChanged();
+        return result.Success;
+    }
+
+    public void CancelChanges()
+    {
+        if (!CanMutate || Workspace is null)
+        {
+            return;
+        }
+
+        Workspace.CancelChanges();
+        _pendingAssignments.Clear();
+        RefreshFromWorkspace();
+        NotifyStateChanged();
+    }
+
+    public void Undo()
+    {
+        if (!CanUndo || Workspace is null)
+        {
+            return;
+        }
+
+        Workspace.Undo();
+        RefreshFromWorkspace();
+        NotifyStateChanged();
+    }
+
+    public void Redo()
+    {
+        if (!CanRedo || Workspace is null)
+        {
+            return;
+        }
+
+        Workspace.Redo();
+        RefreshFromWorkspace();
+        NotifyStateChanged();
+    }
+
+    private async Task PrintAsync(CancellationToken ct)
+    {
+        if (Workspace is not { } workspace || _output is null)
+        {
+            return;
+        }
+        var rows = _filteredRowItems.Select(row => row.DomainRow with { TargetTeacher = row.SelectedTargetTeacher }).ToArray();
+        await _output.PrintAsync(new TimetablePrintRequest(workspace.SchoolYear, workspace.CycleCode,
+            workspace.IsDirty, TimetableOutputKind.Redistribution, "", workspace.DraftDocument.Clone(), rows), ct);
+    }
+
+    private async Task ExportAsync(TimetableChangeReportFormat? format, CancellationToken ct)
+    {
+        if (Workspace is not { } workspace || _output is null)
+        {
+            return;
+        }
+        if (format is { } reportFormat)
+        {
+            await _output.ExportChangesAsync(workspace, reportFormat, ct);
+        }
+        else
+        {
+            await _output.ExportTeachersXmlAsync(workspace, ct);
+        }
+    }
+
+    private void NotifyStateChanged()
+    {
+        OnPropertyChanged(nameof(IsDirty));
+        OnPropertyChanged(nameof(CanUndo));
+        OnPropertyChanged(nameof(CanRedo));
+        OnPropertyChanged(nameof(PendingChangesCount));
+        NotifyCommandsCanExecute();
+    }
+
+    private void NotifyCommandsCanExecute()
+    {
+        OnPropertyChanged(nameof(CanMutate));
+        OnPropertyChanged(nameof(CanApplyBatch));
+        ReviewGradesCommand.NotifyCanExecuteChanged();
+        CancelChangesCommand.NotifyCanExecuteChanged();
+        PrintCommand.NotifyCanExecuteChanged();
+        ExportXmlCommand.NotifyCanExecuteChanged();
+        ExportCsvCommand.NotifyCanExecuteChanged();
+        ExportJsonCommand.NotifyCanExecuteChanged();
+        ApplyBatchCommand.NotifyCanExecuteChanged();
+        ResetSelectionsCommand.NotifyCanExecuteChanged();
+        SaveCommand.NotifyCanExecuteChanged();
+        UndoCommand.NotifyCanExecuteChanged();
+        RedoCommand.NotifyCanExecuteChanged();
+    }
+
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName == nameof(IsBusy) && ReviewGradesCommand is not null)
+        {
+            NotifyStateChanged();
+        }
+    }
+
+    private void InvalidateGradeReview()
+    {
+        _reviewVersion++;
+        _gradeReviewValid = false;
+        GradeReviewItems.Clear();
+        GradeReviewMessages.Clear();
+        ReviewGradesCommand?.NotifyCanExecuteChanged();
+        ApplyBatchCommand?.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(CanApplyBatch));
+    }
+
+    private async Task ReviewGradesAsync(CancellationToken ct)
+    {
+        if (!CanWrite || !SyncGrades || Workspace is not { } workspace
+            || _gradeReviewService is null || _actorProvider is null)
+        {
+            return;
+        }
+        InvalidateGradeReview();
+        int version = _reviewVersion;
+        int[] semesters = new[] { SemesterOne ? 1 : 0, SemesterTwo ? 2 : 0 }.Where(s => s > 0).ToArray();
+        if (semesters.Length == 0)
+        {
+            return;
+        }
+        using IDisposable busy = BeginBusy();
+        var reviews = new List<GradeSyncReviewItem>();
+        foreach (var row in _allRowItems.Where(row => _pendingAssignments.ContainsKey(row.RowKey)).ToArray())
+        {
+            var target = _pendingAssignments[row.RowKey];
+            var activities = workspace.DraftDocument.Activities.Where(a => row.ActivityIds.Contains(a.Id)).ToArray();
+            var previous = workspace.GradeSyncIntents.FirstOrDefault(intent =>
+                string.Equals(intent.ClassName, row.ClassName, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(intent.SubjectCode, row.SubjectCode, StringComparison.OrdinalIgnoreCase));
+            TeacherIdentity? source = previous is not null
+                ? workspace.BaselineDocument.ResolveTeacher(previous.OldTeacherKey)
+                : activities.FirstOrDefault()?.Teacher ?? (row.PrimaryTeacherKey is { } key ? workspace.DraftDocument.ResolveTeacher(key) : null);
+            GradeSyncReviewItem review = await _gradeReviewService.EvaluateCandidateAsync(
+                workspace.SchoolYear, workspace.CycleCode, row.ClassName, row.SubjectCode, row.SubjectName,
+                source?.TeacherKey ?? "", source?.TeacherId, source?.GetSafeDisplayName(),
+                target.TeacherKey, target.TeacherId, target.DisplayName,
+                activities.SelectMany(a => a.StudentGroups).Distinct().ToArray(), semesters, _actorProvider.Current, ct: ct).ConfigureAwait(true);
+            if (row.OriginalTeacherKeys.Count != 1)
+            {
+                review = review with { CanSync = false, Reason = "تعدد الأساتذة: لا يمكن إثبات إسناد النقط بدقة." };
+            }
+            reviews.Add(review);
+        }
+        if (version != _reviewVersion)
+        {
+            return;
+        }
+        foreach (var review in reviews)
+        {
+            GradeReviewItems.Add(review);
+            GradeReviewMessages.Add($"{review.ClassName} — {review.SubjectName}: {review.OldTeacherName} ← {review.NewTeacherName}؛ {review.MatchedRecordsCount} سجل؛ {review.Reason ?? "جاهز للمزامنة عند الحفظ"}");
+        }
+        _gradeReviewValid = true;
+        NotifyCommandsCanExecute();
+    }
+
+    public override void Dispose()
+    {
+        if (_session.CurrentWorkspace is { } ws)
+        {
+            ws.DraftChanged -= OnWorkspaceDraftChanged;
+        }
+        base.Dispose();
+    }
+}

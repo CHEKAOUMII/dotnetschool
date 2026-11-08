@@ -1,0 +1,143 @@
+<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="urn:pencil2-ui"
+             x:Class="Pencil2.App.Students.Views.StudentMovementCorrectionEditorView"
+             FlowDirection="RightToLeft"
+             FontFamily="{DynamicResource Pencil.FontMain}">
+  <Border Style="{StaticResource Ui.Card}" Padding="16" Margin="0,0,0,12" BorderThickness="1" BorderBrush="{DynamicResource Pencil.Primary}">
+    <StackPanel>
+      <Grid Margin="0,0,0,12">
+        <StackPanel>
+          <TextBlock Text="تصحيح أحدث حركة تلميذ (استثنائي)" Style="{StaticResource Ui.Text.Title}" Foreground="{DynamicResource Pencil.Primary}" />
+          <WrapPanel Margin="0,6,0,0">
+            <TextBlock Text="{Binding StudentName}" Style="{StaticResource Ui.Text.BodyStrong}" Margin="0,0,12,0" />
+            <TextBlock Text="{Binding StudentCode}" FlowDirection="LeftToRight" Style="{StaticResource Ui.Text.Muted}" Margin="0,0,12,0" />
+            <TextBlock Text="{Binding SchoolYear, StringFormat='السنة: {0}'}" Style="{StaticResource Ui.Text.Muted}" Margin="0,0,12,0" />
+            <TextBlock Text="{Binding CycleCode, StringFormat='السلك: {0}'}" Style="{StaticResource Ui.Text.Muted}" Margin="0,0,12,0" />
+            <TextBlock Text="{Binding MovementId, StringFormat='معرف الحركة: {0}'}" Style="{StaticResource Ui.Text.Muted}" />
+          </WrapPanel>
+        </StackPanel>
+      </Grid>
+
+      <ui:InfoBar Severity="Warning"
+                  Title="نطاق التعديل الاستثنائي"
+                  Message="{Binding WarningNotice}"
+                  IsClosable="False"
+                  Margin="0,0,0,12" />
+
+      <!-- Comparison Grid -->
+      <Grid Margin="0,0,0,12">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="12" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Current / Old State Panel -->
+        <Border Grid.Column="0" Background="{DynamicResource Pencil.Surface}" Padding="12" CornerRadius="8">
+          <StackPanel>
+            <TextBlock Text="البيانات الحالية المسجلة (المقيدة)" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,8" />
+
+            <TextBlock Text="أحدث حركة مسجلة:" Style="{StaticResource Ui.Text.Caption}" Margin="0,4,0,2" />
+            <TextBlock Text="{Binding OldMovementTypeText, StringFormat='النوع: {0}'}" Style="{StaticResource Ui.Text.BodyStrong}" />
+            <TextBlock Text="{Binding OldMovementDateText, StringFormat='التاريخ: {0}'}" Style="{StaticResource Ui.Text.Body}" />
+            <TextBlock Text="{Binding OldFromSectionText, StringFormat='من: {0}'}" Style="{StaticResource Ui.Text.Body}" />
+            <TextBlock Text="{Binding OldToSectionText, StringFormat='إلى: {0}'}" Style="{StaticResource Ui.Text.Body}" />
+            <TextBlock Text="{Binding OldNotesText, StringFormat='ملاحظات: {0}'}" Style="{StaticResource Ui.Text.Muted}" Margin="0,0,0,12" />
+
+            <TextBlock Text="وضعية وقسم التلميذ الحالية:" Style="{StaticResource Ui.Text.Caption}" Margin="0,4,0,2" />
+            <TextBlock Text="{Binding OldStudentSectionText, StringFormat='القسم: {0}'}" Style="{StaticResource Ui.Text.BodyStrong}" />
+            <TextBlock Text="{Binding OldStudentStatusText, StringFormat='الوضعية: {0}'}" Style="{StaticResource Ui.Text.BodyStrong}" />
+          </StackPanel>
+        </Border>
+
+        <!-- Proposed State Editor Panel -->
+        <Border Grid.Column="2" Background="{DynamicResource Pencil.Surface}" Padding="12" CornerRadius="8">
+          <StackPanel>
+            <TextBlock Text="البيانات المقترحة والمعتمدة" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,8" />
+
+            <UniformGrid Columns="2" Margin="0,0,0,8">
+              <ui:FormField Label="نوع الحركة المقترح" Margin="0,0,8,8">
+                <ComboBox ItemsSource="{Binding MovementTypes}"
+                          SelectedValue="{Binding ProposedMovementType, Mode=TwoWay}"
+                          SelectedValuePath="Type"
+                          DisplayMemberPath="DisplayName"
+                          AutomationProperties.Name="نوع الحركة المقترح" />
+              </ui:FormField>
+
+              <ui:FormField Label="تاريخ الحركة المقترح" Hint="DD/MM/YYYY" Margin="0,0,0,8">
+                <TextBox Text="{Binding ProposedMovementDateText, UpdateSourceTrigger=PropertyChanged}"
+                         FlowDirection="LeftToRight"
+                         AutomationProperties.Name="تاريخ الحركة المقترح" />
+              </ui:FormField>
+
+              <ui:FormField Label="من (قسم مصدر)" Margin="0,0,8,8">
+                <TextBox Text="{Binding ProposedFromSection, UpdateSourceTrigger=PropertyChanged}"
+                         AutomationProperties.Name="القسم المصدر المقترح" />
+              </ui:FormField>
+
+              <ui:FormField Label="إلى (قسم هدف)" Margin="0,0,0,8">
+                <ComboBox ItemsSource="{Binding CanonicalSections}"
+                          Text="{Binding ProposedToSection, UpdateSourceTrigger=PropertyChanged}"
+                          IsEditable="True"
+                          AutomationProperties.Name="القسم الهدف المقترح" />
+              </ui:FormField>
+            </UniformGrid>
+
+            <ui:FormField Label="ملاحظات الحركة المقترحة" Margin="0,0,0,12">
+              <TextBox Text="{Binding ProposedNotes, UpdateSourceTrigger=PropertyChanged}"
+                       AutomationProperties.Name="ملاحظات الحركة المقترحة" />
+            </ui:FormField>
+
+            <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Pencil.Border}" Padding="0,8,0,0" Margin="0,0,0,8">
+              <StackPanel>
+                <TextBlock Text="مراجعة واعتماد تمدرس التلميذ صراحةً:" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,8" />
+                <UniformGrid Columns="2" Margin="0,0,0,8">
+                  <ui:FormField Label="قسم التلميذ المعتمد" Margin="0,0,8,0">
+                    <ComboBox ItemsSource="{Binding CanonicalSections}"
+                              Text="{Binding ProposedStudentSection, UpdateSourceTrigger=PropertyChanged}"
+                              IsEditable="True"
+                              AutomationProperties.Name="قسم التلميذ المعتمد" />
+                  </ui:FormField>
+
+                  <ui:FormField Label="وضعية التلميذ المعتمدة" Margin="0,0,0,0">
+                    <ComboBox ItemsSource="{Binding Statuses}"
+                              SelectedValue="{Binding ProposedStudentStatus, Mode=TwoWay}"
+                              SelectedValuePath="Status"
+                              DisplayMemberPath="DisplayName"
+                              AutomationProperties.Name="وضعية التلميذ المعتمدة" />
+                  </ui:FormField>
+                </UniformGrid>
+
+                <CheckBox IsChecked="{Binding EnrollmentExplicitlyReviewed, Mode=TwoWay}"
+                          Content="أقر بمراجعة واعتماد قسم التلميذ ووضعيته صراحةً بعد تصحيح أحدث حركة"
+                          AutomationProperties.Name="إقرار مراجعة التمدرس"
+                          Margin="0,8,0,4" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <!-- Validation Error Display -->
+      <TextBlock Text="{Binding ValidationError}"
+                 Foreground="{DynamicResource Pencil.Destructive}"
+                 Style="{StaticResource Ui.Text.BodyStrong}"
+                 Margin="0,0,0,8"
+                 Visibility="{Binding HasValidationError, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}" />
+
+      <!-- Action Buttons -->
+      <WrapPanel HorizontalAlignment="Left">
+        <Button Content="مراجعة وتأكيد التصحيح"
+                Command="{Binding ConfirmCommand}"
+                Style="{StaticResource Ui.Button.Primary}"
+                Margin="0,0,8,0"
+                AutomationProperties.Name="تأكيد تصحيح الحركة" />
+        <Button Content="إلغاء"
+                Command="{Binding CancelCommand}"
+                Style="{StaticResource Ui.Button.Toolbar}"
+                AutomationProperties.Name="إلغاء تصحيح الحركة" />
+      </WrapPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

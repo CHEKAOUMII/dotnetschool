@@ -36,19 +36,6 @@ public sealed class TeacherLookupItem
     public override string ToString() => SafeDisplayName;
 }
 
-public sealed record TeacherAssignmentSummaryItem(
-    string ClassGroup,
-    string Subject,
-    string Room,
-    int WeeklyHours);
-
-public sealed record ClassAssignmentSummaryItem(
-    string Subject,
-    string Teacher,
-    string Room,
-    string Group,
-    int WeeklyHours);
-
 public sealed record RoomBookingSummaryItem(
     string ClassGroup,
     string Subject,
@@ -83,7 +70,7 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
     private string _teacherSearchText = string.Empty;
     private TeacherLookupItem? _selectedTeacher;
     private TimetableGridModel _teacherGridModel = TimetableGridModel.Empty;
-    private IReadOnlyList<TeacherAssignmentSummaryItem> _teacherAssignedSummaries = [];
+    private string _teacherAssignedClassesText = string.Empty;
     private int _teacherWeeklyHours;
     private int _teacherTotalLessons;
 
@@ -91,7 +78,7 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
     private string _studentLevelFilter = string.Empty;
     private string _selectedClass = string.Empty;
     private TimetableGridModel _classGridModel = TimetableGridModel.Empty;
-    private IReadOnlyList<ClassAssignmentSummaryItem> _classAssignmentsSummary = [];
+    private IReadOnlyList<IReadOnlyList<SubjectTeacherAssignment>> _classTeacherRosterRows = [];
 
     // Room tab fields
     private string _selectedRoom = string.Empty;
@@ -262,12 +249,13 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
             {
                 return;
             }
-            if (SetProperty(ref _isEditMode, value))
+            if (_isEditMode != value)
             {
                 if (TeacherTab is not null)
                 {
                     TeacherTab.IsEditMode = value;
                 }
+                SetProperty(ref _isEditMode, value);
                 ToggleEditModeCommand.NotifyCanExecuteChanged();
             }
         }
@@ -658,10 +646,10 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         private set => SetProperty(ref _teacherGridModel, value);
     }
 
-    public IReadOnlyList<TeacherAssignmentSummaryItem> TeacherAssignedSummaries
+    public string TeacherAssignedClassesText
     {
-        get => _teacherAssignedSummaries;
-        private set => SetProperty(ref _teacherAssignedSummaries, value);
+        get => _teacherAssignedClassesText;
+        private set => SetProperty(ref _teacherAssignedClassesText, value);
     }
 
     public int TeacherWeeklyHours
@@ -732,10 +720,10 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         private set => SetProperty(ref _classGridModel, value);
     }
 
-    public IReadOnlyList<ClassAssignmentSummaryItem> ClassAssignmentsSummary
+    public IReadOnlyList<IReadOnlyList<SubjectTeacherAssignment>> ClassTeacherRosterRows
     {
-        get => _classAssignmentsSummary;
-        private set => SetProperty(ref _classAssignmentsSummary, value);
+        get => _classTeacherRosterRows;
+        private set => SetProperty(ref _classTeacherRosterRows, value);
     }
 
     public int ClassOccupiedPeriods
@@ -1194,7 +1182,7 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         if (Workspace is null || SelectedTeacher is null)
         {
             TeacherGridModel = TimetableGridModel.Empty;
-            TeacherAssignedSummaries = [];
+            TeacherAssignedClassesText = string.Empty;
             TeacherWeeklyHours = 0;
             TeacherTotalLessons = 0;
             return;
@@ -1207,16 +1195,7 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         TeacherTotalLessons = lessons.Count;
         TeacherWeeklyHours = lessons.Sum(a => a.Span.Duration);
 
-        // Build assigned classes summary for below the grid
-        TeacherAssignedSummaries = lessons
-            .GroupBy(a => (Class: a.StudentsLabel, Subject: a.Subject.SubjectName, Room: a.Room.OriginalLabel))
-            .Select(g => new TeacherAssignmentSummaryItem(
-                g.Key.Class,
-                g.Key.Subject,
-                string.IsNullOrWhiteSpace(g.Key.Room) ? "—" : g.Key.Room,
-                g.Sum(a => a.Span.Duration)))
-            .OrderBy(s => s.ClassGroup, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        TeacherAssignedClassesText = TimetableAssignmentRoster.AssignedClasses(lessons);
     }
 
     private void RefreshClassGrid()
@@ -1224,7 +1203,7 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         if (Workspace is null || string.IsNullOrWhiteSpace(SelectedClass))
         {
             ClassGridModel = TimetableGridModel.Empty;
-            ClassAssignmentsSummary = [];
+            ClassTeacherRosterRows = [];
             ClassOccupiedPeriods = 0;
             ClassTotalLessons = 0;
             ClassTeacherCount = 0;
@@ -1242,25 +1221,7 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         ClassTeacherCount = stats.TeacherCount;
         ClassSubjectCount = stats.SubjectCount;
 
-        // Build structured assignment summary for below the grid
-        ClassAssignmentsSummary = lessons
-            .GroupBy(a => (
-                Subject: a.Subject.SubjectName,
-                TeacherKey: a.TeacherKey,
-                Room: a.Room.OriginalLabel,
-                Group: a.StudentGroups.FirstOrDefault(g => !g.IsWholeClass)?.Subgroup ?? "كامل القسم"))
-            .Select(g =>
-            {
-                var teacher = Workspace.DraftDocument.ResolveTeacher(g.Key.TeacherKey);
-                return new ClassAssignmentSummaryItem(
-                    g.Key.Subject,
-                    teacher.GetSafeDisplayName(),
-                    string.IsNullOrWhiteSpace(g.Key.Room) ? "—" : g.Key.Room,
-                    g.Key.Group,
-                    g.Sum(a => a.Span.Duration));
-            })
-            .OrderBy(s => s.Subject, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        ClassTeacherRosterRows = TimetableAssignmentRoster.ClassRows(lessons, Workspace.DraftDocument);
     }
 
     private void RefreshRoomGrid()

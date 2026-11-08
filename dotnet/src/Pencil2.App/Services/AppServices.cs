@@ -1,5 +1,4 @@
-// F6 services: printing (IPrintService), keyboard shortcuts (ports the map in
-// js/ux-enhancements.js), cascading filters (ports js/shared/filter-manager.js)
+// F6 services: keyboard shortcuts (ports the map in js/ux-enhancements.js)
 // and localization (resx ar-first, plan F4).
 using System.Globalization;
 using System.Resources;
@@ -53,40 +52,6 @@ public sealed class ResxLocalizer : ILocalizer
         value = localized;
         return true;
     }
-}
-
-/// <summary>Print/preview/PDF with school letterhead (QuestPDF implementation lands in Infrastructure).</summary>
-public interface IPrintService
-{
-    Task PreviewAsync(PrintDocument document, CancellationToken ct = default);
-    Task<byte[]> ExportPdfAsync(PrintDocument document, CancellationToken ct = default);
-    Task PrintAsync(PrintDocument document, string? printerName = null, CancellationToken ct = default);
-}
-
-public sealed record PrintDocument(
-    string TitleKey,
-    string TemplateKey,
-    object Model,
-    PageSize PageSize = PageSize.A4Portrait,
-    bool Letterhead = true);
-
-public enum PageSize
-{
-    A4Portrait,
-    A4Landscape,
-}
-
-/// <summary>Placeholder until the QuestPDF renderer arrives; fails closed, never silently.</summary>
-public sealed class NotConfiguredPrintService : IPrintService
-{
-    public Task PreviewAsync(PrintDocument document, CancellationToken ct = default) =>
-        throw new NotSupportedException("Print preview is not configured yet (Reporting package).");
-
-    public Task<byte[]> ExportPdfAsync(PrintDocument document, CancellationToken ct = default) =>
-        throw new NotSupportedException("PDF export is not configured yet (Reporting package).");
-
-    public Task PrintAsync(PrintDocument document, string? printerName = null, CancellationToken ct = default) =>
-        throw new NotSupportedException("Printing is not configured yet (Reporting package).");
 }
 
 /// <summary>Global keyboard shortcuts. Defaults port js/ux-enhancements.js.</summary>
@@ -149,118 +114,5 @@ public sealed class ShortcutService : IShortcutService
         }
 
         return false;
-    }
-}
-
-/// <summary>Current cascade selection (empty string = "all").</summary>
-public sealed record FilterValues(string Level, string Class, string Subject, string Teacher)
-{
-    public static FilterValues Empty { get; } = new(string.Empty, string.Empty, string.Empty, string.Empty);
-}
-
-/// <summary>Data source seam for the cascade; implemented per module (M1/M6...).</summary>
-public interface IFilterDataSource
-{
-    Task<IReadOnlyList<string>> GetLevelsAsync(string year, CancellationToken ct);
-    Task<IReadOnlyList<string>> GetClassesAsync(string year, string level, CancellationToken ct);
-    Task<IReadOnlyList<string>> GetSubjectsAsync(string year, string level, string className, CancellationToken ct);
-    Task<IReadOnlyList<string>> GetTeachersAsync(string year, string level, string className, string subject, CancellationToken ct);
-}
-
-/// <summary>
-/// Level → Section → Subject → Teacher cascading filter.
-/// Ports FilterManager: placeholders, getValues/setValues/reset, load warnings.
-/// </summary>
-public interface IFilterManager
-{
-    FilterValues Values { get; }
-    IReadOnlyDictionary<string, Exception> LoadWarnings { get; }
-    event EventHandler<FilterValues>? Changed;
-    Task InitializeAsync(IFilterDataSource source, string year, CancellationToken ct = default);
-    Task SetValuesAsync(FilterValues values, CancellationToken ct = default);
-    Task ResetAsync(CancellationToken ct = default);
-    IReadOnlyList<string> Levels { get; }
-    IReadOnlyList<string> Classes { get; }
-    IReadOnlyList<string> Subjects { get; }
-    IReadOnlyList<string> Teachers { get; }
-}
-
-public sealed class FilterManager : IFilterManager
-{
-    private IFilterDataSource? _source;
-    private string _year = string.Empty;
-    private readonly Dictionary<string, Exception> _warnings = new();
-
-    public FilterValues Values { get; private set; } = FilterValues.Empty;
-    public IReadOnlyDictionary<string, Exception> LoadWarnings => _warnings;
-    public IReadOnlyList<string> Levels { get; private set; } = [];
-    public IReadOnlyList<string> Classes { get; private set; } = [];
-    public IReadOnlyList<string> Subjects { get; private set; } = [];
-    public IReadOnlyList<string> Teachers { get; private set; } = [];
-
-    public event EventHandler<FilterValues>? Changed;
-
-    public async Task InitializeAsync(IFilterDataSource source, string year, CancellationToken ct = default)
-    {
-        _source = source;
-        _year = year;
-        Levels = await LoadAsync("levels", (s, c) => s.GetLevelsAsync(_year, c), ct).ConfigureAwait(false);
-        await RefreshDownstreamAsync(ct).ConfigureAwait(false);
-    }
-
-    public async Task SetValuesAsync(FilterValues values, CancellationToken ct = default)
-    {
-        EnsureInitialized();
-        Values = new FilterValues(
-            Levels.Contains(values.Level) ? values.Level : string.Empty,
-            string.Empty, string.Empty, string.Empty);
-        Classes = await LoadAsync("classes", (s, c) => s.GetClassesAsync(_year, Values.Level, c), ct).ConfigureAwait(false);
-        Values = Values with { Class = Classes.Contains(values.Class) ? values.Class : string.Empty };
-        Subjects = await LoadAsync("subjects", (s, c) => s.GetSubjectsAsync(_year, Values.Level, Values.Class, c), ct).ConfigureAwait(false);
-        Values = Values with { Subject = Subjects.Contains(values.Subject) ? values.Subject : string.Empty };
-        Teachers = await LoadAsync("teachers", (s, c) => s.GetTeachersAsync(_year, Values.Level, Values.Class, Values.Subject, c), ct).ConfigureAwait(false);
-        Values = Values with { Teacher = Teachers.Contains(values.Teacher) ? values.Teacher : string.Empty };
-        Changed?.Invoke(this, Values);
-    }
-
-    public async Task ResetAsync(CancellationToken ct = default)
-    {
-        EnsureInitialized();
-        Values = FilterValues.Empty;
-        await RefreshDownstreamAsync(ct).ConfigureAwait(false);
-        Changed?.Invoke(this, Values);
-    }
-
-    private async Task RefreshDownstreamAsync(CancellationToken ct)
-    {
-        Classes = await LoadAsync("classes", (s, c) => s.GetClassesAsync(_year, Values.Level, c), ct).ConfigureAwait(false);
-        Subjects = await LoadAsync("subjects", (s, c) => s.GetSubjectsAsync(_year, Values.Level, Values.Class, c), ct).ConfigureAwait(false);
-        Teachers = await LoadAsync("teachers", (s, c) => s.GetTeachersAsync(_year, Values.Level, Values.Class, Values.Subject, c), ct).ConfigureAwait(false);
-    }
-
-    private async Task<IReadOnlyList<string>> LoadAsync(
-        string key,
-        Func<IFilterDataSource, CancellationToken, Task<IReadOnlyList<string>>> load,
-        CancellationToken ct)
-    {
-        try
-        {
-            var result = await load(_source!, ct).ConfigureAwait(false);
-            _warnings.Remove(key);
-            return result;
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _warnings[key] = ex;
-            return [];
-        }
-    }
-
-    private void EnsureInitialized()
-    {
-        if (_source is null)
-        {
-            throw new InvalidOperationException("Call InitializeAsync before using the filter manager.");
-        }
     }
 }

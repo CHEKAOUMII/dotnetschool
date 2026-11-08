@@ -1,0 +1,188 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="ac6e7647-6604-4cba-9976-56f6f807877d" name="cheka@LEGION052025 2026-11-06 12:13:21" runUser="LEGION052025\cheka" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-11-06T12:13:21.0819937+00:00" queuing="2026-11-06T12:13:21.0819941+00:00" start="2026-11-06T12:13:11.4959583+00:00" finish="2026-11-06T12:14:02.8686380+00:00" />
+  <TestSettings name="default" id="7e62770c-2f9a-4042-944e-5b40247ae991">
+    <Deployment runDeploymentRoot="cheka_LEGION052025_2026-11-06_12_13_21" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="7851a556-4b07-40d4-82cc-7f83f7661b4c" testId="9d6d36fa-0346-d7ea-66c7-d26dc5d8ff29" testName="Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.MoveAssignmentToTargetCycleUpdatesCycleCode" computerName="LEGION052025" duration="00:00:04.3423483" startTime="2026-11-06T12:13:40.4042471+00:00" endTime="2026-11-06T12:13:44.7462270+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="7851a556-4b07-40d4-82cc-7f83f7661b4c" />
+    <UnitTestResult executionId="9fae1fc7-51d0-4a7e-b02a-74bb569bcbb0" testId="de2011ee-9f39-0fb2-21f0-8923e8c0fa4c" testName="Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.NonManagerActorThrowsAuthorizationException" computerName="LEGION052025" duration="00:00:03.7804771" startTime="2026-11-06T12:13:49.6975313+00:00" endTime="2026-11-06T12:13:53.4776359+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="9fae1fc7-51d0-4a7e-b02a-74bb569bcbb0" />
+    <UnitTestResult executionId="e18ce014-b934-413b-b58a-da81eae9c37e" testId="be7c4ae8-2a52-f0c1-b7da-5cdd4fe3c34c" testName="Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLGradeRetargetedOutOfScopeWithSameCountFailsAndRollsBack" computerName="LEGION052025" duration="00:00:05.2276389" startTime="2026-11-06T12:13:25.6853544+00:00" endTime="2026-11-06T12:13:30.9278964+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e18ce014-b934-413b-b58a-da81eae9c37e">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Throws() Failure: No exception was thrown&#xD;
+Expected: typeof(System.InvalidOperationException)</Message>
+          <StackTrace>   at Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLGradeRetargetedOutOfScopeWithSameCountFailsAndRollsBack() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\AssignmentCorrectionIntegrationTests.cs:line 548&#xD;
+   at Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLGradeRetargetedOutOfScopeWithSameCountFailsAndRollsBack() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\AssignmentCorrectionIntegrationTests.cs:line 577&#xD;
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="58f14adb-8d3e-4e5b-9927-d1b26de76e96" testId="930d5600-a295-8548-ec1b-7abc5f9ed9a2" testName="Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.ModifyDecisionUpdatesDecisionAndAuditsSingleEntry" computerName="LEGION052025" duration="00:00:04.5780560" startTime="2026-11-06T12:13:30.9351665+00:00" endTime="2026-11-06T12:13:35.5052623+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="58f14adb-8d3e-4e5b-9927-d1b26de76e96" />
+    <UnitTestResult executionId="ff79af22-f29c-40a9-a319-b4cab24a98cc" testId="58734bd9-92bf-381a-5945-a4ec4dec6048" testName="Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLTeacherSubjectOrActiveChangeBeforeCompletionFailsAndRollsBack" computerName="LEGION052025" duration="00:00:08.8144748" startTime="2026-11-06T12:13:12.8555892+00:00" endTime="2026-11-06T12:13:21.6785612+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ff79af22-f29c-40a9-a319-b4cab24a98cc" />
+    <UnitTestResult executionId="47a9b545-cf28-4f58-b6a0-38620745f656" testId="c46dff40-8233-c536-a03c-e8fa000923a6" testName="Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.HostileSQLTeacherFullNameChangeAfterCompletionFailsAtFinalCommitAndRollsBack" computerName="LEGION052025" duration="00:00:04.3644291" startTime="2026-11-06T12:13:54.8202146+00:00" endTime="2026-11-06T12:13:59.1846694+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="47a9b545-cf28-4f58-b6a0-38620745f656" />
+    <UnitTestResult executionId="d1e5e100-6868-4be3-94c0-1ed092134031" testId="0839588e-68a2-ad7e-be05-a05ae6dd5772" testName="Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.UnknownOrInactiveCycleRefused" computerName="LEGION052025" duration="00:00:03.1312995" startTime="2026-11-06T12:13:43.4073692+00:00" endTime="2026-11-06T12:13:46.5383927+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="d1e5e100-6868-4be3-94c0-1ed092134031" />
+    <UnitTestResult executionId="13fedf92-c13b-4a7f-8b0e-e6a51572aef1" testId="0306e98d-c790-3f38-fc96-de8eee8124d6" testName="Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.SurrogateIdReplacementRejectsStaleCorrection" computerName="LEGION052025" duration="00:00:04.5187604" startTime="2026-11-06T12:13:29.6851342+00:00" endTime="2026-11-06T12:13:34.2033531+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="13fedf92-c13b-4a7f-8b0e-e6a51572aef1" />
+    <UnitTestResult executionId="a2c2733e-26b2-4978-bd5c-d77553d48147" testId="35b6055d-99ad-7d3a-f4b3-540a1aeb2e67" testName="Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.HostileSQLTeacherSubjectOrActiveChangeBeforeCompletionFailsAndRollsBack" computerName="LEGION052025" duration="00:00:04.3560892" startTime="2026-11-06T12:13:34.2039455+00:00" endTime="2026-11-06T12:13:38.5596647+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="a2c2733e-26b2-4978-bd5c-d77553d48147" />
+    <UnitTestResult executionId="1b88c57b-1582-4807-86a6-5ef62be4d2df" testId="f71a4893-abc0-1725-dabf-481c34060724" testName="Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.MoveToUnknownOrInactiveCycleRefused" computerName="LEGION052025" duration="00:00:04.0066130" startTime="2026-11-06T12:13:21.6801558+00:00" endTime="2026-11-06T12:13:25.6851284+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="1b88c57b-1582-4807-86a6-5ef62be4d2df" />
+    <UnitTestResult executionId="5a2a3553-bb22-4591-a6dd-708bb424fd15" testId="9d5ccbf2-8627-cfa3-b4dc-21e1aced34a4" testName="Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.RepeatedCorrectionUnderFixedClockSucceeds" computerName="LEGION052025" duration="00:00:04.9505210" startTime="2026-11-06T12:13:44.7463875+00:00" endTime="2026-11-06T12:13:49.6969760+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="5a2a3553-bb22-4591-a6dd-708bb424fd15" />
+    <UnitTestResult executionId="9a09fac3-c78c-4302-9e69-721b3c0d25ac" testId="5f3c8492-5758-09f5-f06a-26e26f0ddefb" testName="Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.RejectAssignmentSetsIsActiveToFalse" computerName="LEGION052025" duration="00:00:04.3267989" startTime="2026-11-06T12:13:58.4484791+00:00" endTime="2026-11-06T12:14:02.7747410+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="9a09fac3-c78c-4302-9e69-721b3c0d25ac" />
+    <UnitTestResult executionId="0a7cc426-8dbf-4f68-8974-46093a650c83" testId="70b989bd-7a4a-cc2a-fbc3-39a4972980d6" testName="Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.MinistryAffiliationCannotBeModifiedOrDeleted" computerName="LEGION052025" duration="00:00:03.8399542" startTime="2026-11-06T12:13:50.9800958+00:00" endTime="2026-11-06T12:13:54.8200680+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="0a7cc426-8dbf-4f68-8974-46093a650c83" />
+    <UnitTestResult executionId="8502e8c9-abcf-4cdd-9670-da4502096683" testId="33d8b4f9-d6d1-c611-ac0e-24dad3ae459a" testName="Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.DeleteManualAffiliationRemovesRowAndAuditsDeletion" computerName="LEGION052025" duration="00:00:08.1695345" startTime="2026-11-06T12:13:12.8575432+00:00" endTime="2026-11-06T12:13:21.0373364+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="8502e8c9-abcf-4cdd-9670-da4502096683" />
+    <UnitTestResult executionId="daf31456-29d7-46b9-97f5-23735a94d579" testId="c0d6af04-1731-863d-69db-fd8d4bb05cc9" testName="Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.ReasonImmutabilityPreservedForExistingManual" computerName="LEGION052025" duration="00:00:04.4394593" startTime="2026-11-06T12:13:25.2455052+00:00" endTime="2026-11-06T12:13:29.6844308+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="daf31456-29d7-46b9-97f5-23735a94d579" />
+    <UnitTestResult executionId="d0fa19a4-710d-452a-aa2d-5867bd91cb73" testId="ceec3dfe-c190-9b44-ecfd-38cb34446d01" testName="Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.CreateManualAffiliationPersistsExactRowAndAudit" computerName="LEGION052025" duration="00:00:04.2066981" startTime="2026-11-06T12:13:21.0596972+00:00" endTime="2026-11-06T12:13:25.2447668+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="d0fa19a4-710d-452a-aa2d-5867bd91cb73" />
+    <UnitTestResult executionId="6eac82da-d9f7-4aa6-aef0-9e07828fabe3" testId="886fa229-962a-e8c3-39d0-df1ddb207268" testName="Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLTeacherFullNameChangeAfterCompletionFailsAtFinalCommitAndRollsBack" computerName="LEGION052025" duration="00:00:04.8982208" startTime="2026-11-06T12:13:35.5054961+00:00" endTime="2026-11-06T12:13:40.4037110+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="6eac82da-d9f7-4aa6-aef0-9e07828fabe3" />
+    <UnitTestResult executionId="64c86c03-edb6-4dfd-a256-ecff42dc50d6" testId="63304694-4808-a4fe-9bbf-c1ffd68488f1" testName="Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.RepeatedCorrectionUnderFixedClockSucceeds" computerName="LEGION052025" duration="00:00:04.8470654" startTime="2026-11-06T12:13:38.5604980+00:00" endTime="2026-11-06T12:13:43.4069098+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="64c86c03-edb6-4dfd-a256-ecff42dc50d6" />
+    <UnitTestResult executionId="6ff64848-ebf6-4889-a7a4-063b5db912d7" testId="82163450-31a0-b5de-ec96-12c52a5fc403" testName="Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.ModifyManualAffiliationUpdatesNoteAndActive" computerName="LEGION052025" duration="00:00:04.4413871" startTime="2026-11-06T12:13:46.5389383+00:00" endTime="2026-11-06T12:13:50.9799334+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="6ff64848-ebf6-4889-a7a4-063b5db912d7" />
+    <UnitTestResult executionId="f552034e-a7b9-4922-a227-b68ef3de3a5d" testId="e65d9351-33de-0fb6-e31e-49a91198c353" testName="Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLGradeMarkMutatedWithSameCountFailsAndRollsBack" computerName="LEGION052025" duration="00:00:04.9682324" startTime="2026-11-06T12:13:53.4781209+00:00" endTime="2026-11-06T12:13:58.4466772+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="f552034e-a7b9-4922-a227-b68ef3de3a5d">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Throws() Failure: No exception was thrown&#xD;
+Expected: typeof(System.InvalidOperationException)</Message>
+          <StackTrace>   at Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLGradeMarkMutatedWithSameCountFailsAndRollsBack() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\AssignmentCorrectionIntegrationTests.cs:line 463&#xD;
+   at Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLGradeMarkMutatedWithSameCountFailsAndRollsBack() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\AssignmentCorrectionIntegrationTests.cs:line 486&#xD;
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.ModifyManualAffiliationUpdatesNoteAndActive" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="82163450-31a0-b5de-ec96-12c52a5fc403">
+      <Execution id="6ff64848-ebf6-4889-a7a4-063b5db912d7" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests" name="ModifyManualAffiliationUpdatesNoteAndActive" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.MinistryAffiliationCannotBeModifiedOrDeleted" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="70b989bd-7a4a-cc2a-fbc3-39a4972980d6">
+      <Execution id="0a7cc426-8dbf-4f68-8974-46093a650c83" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests" name="MinistryAffiliationCannotBeModifiedOrDeleted" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.SurrogateIdReplacementRejectsStaleCorrection" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="0306e98d-c790-3f38-fc96-de8eee8124d6">
+      <Execution id="13fedf92-c13b-4a7f-8b0e-e6a51572aef1" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests" name="SurrogateIdReplacementRejectsStaleCorrection" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.RepeatedCorrectionUnderFixedClockSucceeds" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="9d5ccbf2-8627-cfa3-b4dc-21e1aced34a4">
+      <Execution id="5a2a3553-bb22-4591-a6dd-708bb424fd15" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests" name="RepeatedCorrectionUnderFixedClockSucceeds" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.HostileSQLTeacherSubjectOrActiveChangeBeforeCompletionFailsAndRollsBack" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="35b6055d-99ad-7d3a-f4b3-540a1aeb2e67">
+      <Execution id="a2c2733e-26b2-4978-bd5c-d77553d48147" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests" name="HostileSQLTeacherSubjectOrActiveChangeBeforeCompletionFailsAndRollsBack" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.UnknownOrInactiveCycleRefused" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="0839588e-68a2-ad7e-be05-a05ae6dd5772">
+      <Execution id="d1e5e100-6868-4be3-94c0-1ed092134031" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests" name="UnknownOrInactiveCycleRefused" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.NonManagerActorThrowsAuthorizationException" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="de2011ee-9f39-0fb2-21f0-8923e8c0fa4c">
+      <Execution id="9fae1fc7-51d0-4a7e-b02a-74bb569bcbb0" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests" name="NonManagerActorThrowsAuthorizationException" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.RepeatedCorrectionUnderFixedClockSucceeds" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="63304694-4808-a4fe-9bbf-c1ffd68488f1">
+      <Execution id="64c86c03-edb6-4dfd-a256-ecff42dc50d6" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests" name="RepeatedCorrectionUnderFixedClockSucceeds" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.HostileSQLTeacherFullNameChangeAfterCompletionFailsAtFinalCommitAndRollsBack" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="c46dff40-8233-c536-a03c-e8fa000923a6">
+      <Execution id="47a9b545-cf28-4f58-b6a0-38620745f656" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests" name="HostileSQLTeacherFullNameChangeAfterCompletionFailsAtFinalCommitAndRollsBack" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLGradeMarkMutatedWithSameCountFailsAndRollsBack" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="e65d9351-33de-0fb6-e31e-49a91198c353">
+      <Execution id="f552034e-a7b9-4922-a227-b68ef3de3a5d" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests" name="HostileSQLGradeMarkMutatedWithSameCountFailsAndRollsBack" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLTeacherSubjectOrActiveChangeBeforeCompletionFailsAndRollsBack" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="58734bd9-92bf-381a-5945-a4ec4dec6048">
+      <Execution id="ff79af22-f29c-40a9-a319-b4cab24a98cc" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests" name="HostileSQLTeacherSubjectOrActiveChangeBeforeCompletionFailsAndRollsBack" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.ModifyDecisionUpdatesDecisionAndAuditsSingleEntry" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="930d5600-a295-8548-ec1b-7abc5f9ed9a2">
+      <Execution id="58f14adb-8d3e-4e5b-9927-d1b26de76e96" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests" name="ModifyDecisionUpdatesDecisionAndAuditsSingleEntry" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.DeleteManualAffiliationRemovesRowAndAuditsDeletion" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="33d8b4f9-d6d1-c611-ac0e-24dad3ae459a">
+      <Execution id="8502e8c9-abcf-4cdd-9670-da4502096683" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests" name="DeleteManualAffiliationRemovesRowAndAuditsDeletion" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLTeacherFullNameChangeAfterCompletionFailsAtFinalCommitAndRollsBack" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="886fa229-962a-e8c3-39d0-df1ddb207268">
+      <Execution id="6eac82da-d9f7-4aa6-aef0-9e07828fabe3" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests" name="HostileSQLTeacherFullNameChangeAfterCompletionFailsAtFinalCommitAndRollsBack" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.CreateManualAffiliationPersistsExactRowAndAudit" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="ceec3dfe-c190-9b44-ecfd-38cb34446d01">
+      <Execution id="d0fa19a4-710d-452a-aa2d-5867bd91cb73" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests" name="CreateManualAffiliationPersistsExactRowAndAudit" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.RejectAssignmentSetsIsActiveToFalse" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="5f3c8492-5758-09f5-f06a-26e26f0ddefb">
+      <Execution id="9a09fac3-c78c-4302-9e69-721b3c0d25ac" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests" name="RejectAssignmentSetsIsActiveToFalse" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.ReasonImmutabilityPreservedForExistingManual" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="c0d6af04-1731-863d-69db-fd8d4bb05cc9">
+      <Execution id="daf31456-29d7-46b9-97f5-23735a94d579" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests" name="ReasonImmutabilityPreservedForExistingManual" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.MoveAssignmentToTargetCycleUpdatesCycleCode" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="9d6d36fa-0346-d7ea-66c7-d26dc5d8ff29">
+      <Execution id="7851a556-4b07-40d4-82cc-7f83f7661b4c" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests" name="MoveAssignmentToTargetCycleUpdatesCycleCode" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.MoveToUnknownOrInactiveCycleRefused" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="f71a4893-abc0-1725-dabf-481c34060724">
+      <Execution id="1b88c57b-1582-4807-86a6-5ef62be4d2df" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests" name="MoveToUnknownOrInactiveCycleRefused" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLGradeRetargetedOutOfScopeWithSameCountFailsAndRollsBack" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="be7c4ae8-2a52-f0c1-b7da-5cdd4fe3c34c">
+      <Execution id="e18ce014-b934-413b-b58a-da81eae9c37e" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests" name="HostileSQLGradeRetargetedOutOfScopeWithSameCountFailsAndRollsBack" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="9d6d36fa-0346-d7ea-66c7-d26dc5d8ff29" executionId="7851a556-4b07-40d4-82cc-7f83f7661b4c" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="de2011ee-9f39-0fb2-21f0-8923e8c0fa4c" executionId="9fae1fc7-51d0-4a7e-b02a-74bb569bcbb0" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="be7c4ae8-2a52-f0c1-b7da-5cdd4fe3c34c" executionId="e18ce014-b934-413b-b58a-da81eae9c37e" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="930d5600-a295-8548-ec1b-7abc5f9ed9a2" executionId="58f14adb-8d3e-4e5b-9927-d1b26de76e96" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="58734bd9-92bf-381a-5945-a4ec4dec6048" executionId="ff79af22-f29c-40a9-a319-b4cab24a98cc" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="c46dff40-8233-c536-a03c-e8fa000923a6" executionId="47a9b545-cf28-4f58-b6a0-38620745f656" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="0839588e-68a2-ad7e-be05-a05ae6dd5772" executionId="d1e5e100-6868-4be3-94c0-1ed092134031" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="0306e98d-c790-3f38-fc96-de8eee8124d6" executionId="13fedf92-c13b-4a7f-8b0e-e6a51572aef1" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="35b6055d-99ad-7d3a-f4b3-540a1aeb2e67" executionId="a2c2733e-26b2-4978-bd5c-d77553d48147" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="f71a4893-abc0-1725-dabf-481c34060724" executionId="1b88c57b-1582-4807-86a6-5ef62be4d2df" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="9d5ccbf2-8627-cfa3-b4dc-21e1aced34a4" executionId="5a2a3553-bb22-4591-a6dd-708bb424fd15" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="5f3c8492-5758-09f5-f06a-26e26f0ddefb" executionId="9a09fac3-c78c-4302-9e69-721b3c0d25ac" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="70b989bd-7a4a-cc2a-fbc3-39a4972980d6" executionId="0a7cc426-8dbf-4f68-8974-46093a650c83" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="33d8b4f9-d6d1-c611-ac0e-24dad3ae459a" executionId="8502e8c9-abcf-4cdd-9670-da4502096683" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="c0d6af04-1731-863d-69db-fd8d4bb05cc9" executionId="daf31456-29d7-46b9-97f5-23735a94d579" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="ceec3dfe-c190-9b44-ecfd-38cb34446d01" executionId="d0fa19a4-710d-452a-aa2d-5867bd91cb73" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="886fa229-962a-e8c3-39d0-df1ddb207268" executionId="6eac82da-d9f7-4aa6-aef0-9e07828fabe3" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="63304694-4808-a4fe-9bbf-c1ffd68488f1" executionId="64c86c03-edb6-4dfd-a256-ecff42dc50d6" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="82163450-31a0-b5de-ec96-12c52a5fc403" executionId="6ff64848-ebf6-4889-a7a4-063b5db912d7" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="e65d9351-33de-0fb6-e31e-49a91198c353" executionId="f552034e-a7b9-4922-a227-b68ef3de3a5d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Failed">
+    <Counters total="20" executed="20" passed="18" failed="2" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.14)&#xD;
+[xUnit.net 00:00:00.48]   Discovering: Pencil2.Infrastructure.Tests&#xD;
+[xUnit.net 00:00:00.70]   Discovered:  Pencil2.Infrastructure.Tests&#xD;
+[xUnit.net 00:00:00.75]   Starting:    Pencil2.Infrastructure.Tests&#xD;
+[xUnit.net 00:00:18.85]       Assert.Throws() Failure: No exception was thrown&#xD;
+[xUnit.net 00:00:18.85]       Expected: typeof(System.InvalidOperationException)&#xD;
+[xUnit.net 00:00:18.85]       Stack Trace:&#xD;
+[xUnit.net 00:00:18.85]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\AssignmentCorrectionIntegrationTests.cs(548,0): at Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLGradeRetargetedOutOfScopeWithSameCountFailsAndRollsBack()&#xD;
+[xUnit.net 00:00:18.85]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\AssignmentCorrectionIntegrationTests.cs(577,0): at Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLGradeRetargetedOutOfScopeWithSameCountFailsAndRollsBack()&#xD;
+[xUnit.net 00:00:18.85]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:46.37]       Assert.Throws() Failure: No exception was thrown&#xD;
+[xUnit.net 00:00:46.37]       Expected: typeof(System.InvalidOperationException)&#xD;
+[xUnit.net 00:00:46.37]       Stack Trace:&#xD;
+[xUnit.net 00:00:46.37]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\AssignmentCorrectionIntegrationTests.cs(463,0): at Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLGradeMarkMutatedWithSameCountFailsAndRollsBack()&#xD;
+[xUnit.net 00:00:46.37]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\AssignmentCorrectionIntegrationTests.cs(486,0): at Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLGradeMarkMutatedWithSameCountFailsAndRollsBack()&#xD;
+[xUnit.net 00:00:46.37]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:50.70]   Finished:    Pencil2.Infrastructure.Tests&#xD;
+</StdOut>
+    </Output>
+    <RunInfos>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-11-06T12:13:30.9308331+00:00">
+        <Text>[xUnit.net 00:00:18.85]     Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLGradeRetargetedOutOfScopeWithSameCountFailsAndRollsBack [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-11-06T12:13:58.4472350+00:00">
+        <Text>[xUnit.net 00:00:46.37]     Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLGradeMarkMutatedWithSameCountFailsAndRollsBack [FAIL]</Text>
+      </RunInfo>
+    </RunInfos>
+  </ResultSummary>
+</TestRun>

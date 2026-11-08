@@ -1,0 +1,440 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Pencil2.Application.Auth;
+using Pencil2.Domain.Calendar;
+using Pencil2.Domain.Common;
+using Pencil2.Domain.Students;
+
+namespace Pencil2.Application.Students;
+
+public sealed record StudentMovementCorrectionRequest(
+    int MovementId,
+    int StudentId,
+    string StudentCode,
+    string SchoolYear,
+    string CycleCode,
+    // Expected movement state
+    MovementType ExpectedMovementType,
+    string? ExpectedFromSection,
+    string? ExpectedToSection,
+    DateOnly ExpectedMovementDate,
+    string? ExpectedNotes,
+    DateTime? ExpectedMovementUpdatedAt,
+    // Proposed movement state
+    MovementType ProposedMovementType,
+    string? ProposedFromSection,
+    string? ProposedToSection,
+    DateOnly ProposedMovementDate,
+    string? ProposedNotes,
+    // Expected student state
+    string? ExpectedStudentSection,
+    StudentStatus ExpectedStudentStatus,
+    DateTime? ExpectedStudentUpdatedAt,
+    // Proposed student state (explicitly reviewed)
+    string? ProposedStudentSection,
+    StudentStatus ProposedStudentStatus,
+    bool EnrollmentExplicitlyReviewed,
+    // Hashes & Reason
+    string ExpectedTimelineHash,
+    string ExpectedMovementHash,
+    string ExpectedStudentHash,
+    string Reason);
+
+public sealed record StudentMovementCorrectionSnapshot(
+    int MovementId,
+    int StudentId,
+    string StudentCode,
+    string StudentFullName,
+    string SchoolYear,
+    string CycleCode,
+    MovementType MovementType,
+    string? FromSection,
+    string? ToSection,
+    DateOnly MovementDate,
+    string? Notes,
+    DateTime? MovementUpdatedAt,
+    string? StudentSection,
+    StudentStatus StudentStatus,
+    DateTime? StudentUpdatedAt,
+    bool IsLatestMovement,
+    string TimelineHash,
+    string MovementStateHash,
+    string StudentStateHash);
+
+public interface IStudentMovementCorrectionStore
+{
+    Task<StudentMovementCorrectionSnapshot?> ReadSnapshotAsync(
+        int movementId, CancellationToken ct = default);
+
+    Task<IReadOnlyList<string>> ListCanonicalSectionsAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default);
+
+    Task CorrectAsync(
+        StudentMovementCorrectionRequest request, CancellationToken ct = default);
+}
+
+public sealed class StudentMovementCorrectionService
+{
+    private readonly IStudentMovementCorrectionStore _store;
+    private readonly IAcademicWriteGuard _guard;
+    private readonly IActorProvider _actor;
+    private readonly TimeProvider _clock;
+
+    public StudentMovementCorrectionService(
+        IStudentMovementCorrectionStore store,
+        IAcademicWriteGuard guard,
+        IActorProvider actor,
+        TimeProvider? clock = null)
+    {
+        _store = store ?? throw new ArgumentNullException(nameof(store));
+        _guard = guard ?? throw new ArgumentNullException(nameof(guard));
+        _actor = actor ?? throw new ArgumentNullException(nameof(actor));
+        _clock = clock ?? TimeProvider.System;
+    }
+
+    public Task<StudentMovementCorrectionSnapshot?> ReadSnapshotAsync(int movementId, CancellationToken ct = default) =>
+        _store.ReadSnapshotAsync(movementId, ct);
+
+    public Task<IReadOnlyList<string>> ListCanonicalSectionsAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+        _store.ListCanonicalSectionsAsync(schoolYear, cycleCode, ct);
+
+    public async Task CorrectHistoricalMovementAsync(StudentMovementCorrectionRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        StudentMovementCorrection.Validate(request);
+
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Capability.StudentsWrite);
+        AccessPolicy.Require(actor, Capability.YearReopen);
+        string actorCycle = AccessPolicy.RequireCycle(actor);
+        if (!string.Equals(actorCycle, request.CycleCode, StringComparison.Ordinal))
+        {
+            throw new AuthorizationException(AuthorizationErrorCodes.Forbidden, string.Empty);
+        }
+
+        string currentYear = SchoolYearCalendar.FromTimeProvider(_clock);
+        if (string.CompareOrdinal(request.SchoolYear, currentYear) >= 0)
+        {
+            throw new BusinessRuleException(
+                "تصحيح حركة التلميذ مخصص للسنوات الدراسية السابقة فقط.",
+                AcademicWriteGuardErrorCodes.NonCurrentYear);
+        }
+
+        CorrectionOperation op = StudentMovementCorrection.For(request, request.CycleCode);
+
+        var intent = new AcademicWriteIntent(
+            Capability.StudentsWrite,
+            request.SchoolYear,
+            Section: request.ProposedStudentSection ?? request.ExpectedStudentSection,
+            StudentId: request.StudentId,
+            Operation: StudentMovementCorrection.Operation,
+            TargetDigest: op.Target.InputDigest,
+            CycleCode: request.CycleCode);
+
+        _guard.Require(intent);
+
+        await _store.CorrectAsync(request, ct).ConfigureAwait(false);
+    }
+}
+
+public static class StudentMovementCorrection
+{
+    public const string Operation = "student_movement.update";
+
+    public static CorrectionOperation For(StudentMovementCorrectionRequest request, string cycleCode)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentException.ThrowIfNullOrWhiteSpace(cycleCode);
+        Validate(request);
+
+        byte[] digestBytes = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            request.MovementId,
+            request.StudentId,
+            request.StudentCode,
+            request.SchoolYear,
+            request.CycleCode,
+            ExpectedMovementType = request.ExpectedMovementType.ToString(),
+            request.ExpectedFromSection,
+            request.ExpectedToSection,
+            request.ExpectedMovementDate,
+            ExpectedNotesHash = HashString(request.ExpectedNotes),
+            request.ExpectedMovementUpdatedAt,
+            ProposedMovementType = request.ProposedMovementType.ToString(),
+            request.ProposedFromSection,
+            request.ProposedToSection,
+            request.ProposedMovementDate,
+            ProposedNotesHash = HashString(request.ProposedNotes),
+            request.ExpectedStudentSection,
+            ExpectedStudentStatus = request.ExpectedStudentStatus.ToString(),
+            request.ExpectedStudentUpdatedAt,
+            request.ProposedStudentSection,
+            ProposedStudentStatus = request.ProposedStudentStatus.ToString(),
+            request.EnrollmentExplicitlyReviewed,
+            request.ExpectedTimelineHash,
+            request.ExpectedMovementHash,
+            request.ExpectedStudentHash,
+        });
+
+        string inputDigest = Convert.ToHexString(SHA256.HashData(digestBytes));
+
+        return new CorrectionOperation(
+            Operation,
+            request.SchoolYear,
+            cycleCode,
+            Capability.StudentsWrite,
+            new CorrectionTarget(
+                nameof(StudentMovement),
+                request.MovementId.ToString(CultureInfo.InvariantCulture),
+                RelatedSection: request.ProposedStudentSection ?? request.ExpectedStudentSection,
+                InputDigest: inputDigest));
+    }
+
+    public static void Validate(StudentMovementCorrectionRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        if (request.MovementId <= 0)
+        {
+            throw new ArgumentException("Movement ID must be positive.", nameof(request));
+        }
+
+        if (request.StudentId <= 0)
+        {
+            throw new ArgumentException("Student ID must be positive.", nameof(request));
+        }
+
+        if (string.IsNullOrWhiteSpace(request.StudentCode))
+        {
+            throw new ArgumentException("Student code is required.", nameof(request));
+        }
+
+        SchoolYearCalendar.ValidateSchoolYear(request.SchoolYear);
+
+        if (string.IsNullOrWhiteSpace(request.CycleCode))
+        {
+            throw new ArgumentException("Cycle code is required.", nameof(request));
+        }
+
+        if (!request.EnrollmentExplicitlyReviewed)
+        {
+            throw new StudentValidationException(
+                "يجب مراجعة واعتماد قسم التلميذ ووضعيته صراحةً لإتمام عملية التصحيح.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.ExpectedTimelineHash))
+        {
+            throw new ArgumentException("Expected timeline hash is required.", nameof(request));
+        }
+
+        if (string.IsNullOrWhiteSpace(request.ExpectedMovementHash))
+        {
+            throw new ArgumentException("Expected movement hash is required.", nameof(request));
+        }
+
+        if (string.IsNullOrWhiteSpace(request.ExpectedStudentHash))
+        {
+            throw new ArgumentException("Expected student hash is required.", nameof(request));
+        }
+
+        // Validate movement date is in data year (Aug 1 - Jul 31)
+        string movementYear = SchoolYearCalendar.FromDate(request.ProposedMovementDate);
+        if (!string.Equals(movementYear, request.SchoolYear, StringComparison.Ordinal))
+        {
+            throw new StudentValidationException(
+                $"تاريخ الحركة {request.ProposedMovementDate:dd/MM/yyyy} خارج نطاق السنة الدراسية {request.SchoolYear}.");
+        }
+
+        // String length limits
+        if (request.ProposedFromSection?.Length > 100)
+        {
+            throw new StudentValidationException("طول القسم المصدر يتجاوز 100 حرف.");
+        }
+
+        if (request.ProposedToSection?.Length > 100)
+        {
+            throw new StudentValidationException("طول القسم الهدف يتجاوز 100 حرف.");
+        }
+
+        if (request.ProposedStudentSection?.Length > 100)
+        {
+            throw new StudentValidationException("طول قسم التلميذ يتجاوز 100 حرف.");
+        }
+
+        if (request.ProposedNotes?.Length > 500)
+        {
+            throw new StudentValidationException("طول الملاحظات يتجاوز 500 حرف.");
+        }
+
+        // Domain semantics
+        if (request.ProposedMovementType == MovementType.Arrival && request.ProposedStudentStatus != StudentStatus.Active)
+        {
+            throw new StudentValidationException(
+                "حركة الوافد (Arrival) تتطلب أن تكون وضعية التلميذ متمدرس (Active).");
+        }
+
+        if (request.ProposedMovementType is MovementType.Departure or MovementType.Dropout
+            && request.ProposedStudentStatus != StudentStatus.Inactive)
+        {
+            throw new StudentValidationException(
+                "حركة المغادرة أو الانقطاع (Departure/Dropout) تتطلب أن تكون وضعية التلميذ غير متمدرس (Inactive).");
+        }
+
+        if (request.ProposedMovementType == MovementType.Internal)
+        {
+            if (string.IsNullOrWhiteSpace(request.ProposedToSection))
+            {
+                throw new StudentValidationException(
+                    "الحركة الداخلية (Internal) تتطلب تحديد القسم الهدف.");
+            }
+
+            if (!string.Equals(request.ProposedToSection.Trim(), request.ProposedStudentSection?.Trim(), StringComparison.Ordinal))
+            {
+                throw new StudentValidationException(
+                    "في الحركة الداخلية (Internal) يجب أن يتطابق القسم الهدف مع قسم التلميذ المعتمد.");
+            }
+        }
+
+        // Detect if anything changed
+        bool movementChanged = HasMovementChanges(request);
+        bool studentChanged = HasStudentChanges(request);
+
+        if (!movementChanged && !studentChanged)
+        {
+            throw new StudentValidationException(
+                "لم يطرأ أي تغيير على بيانات أحدث حركة أو وضعية وقسم التلميذ.");
+        }
+    }
+
+    public static bool HasMovementChanges(StudentMovementCorrectionRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return request.ProposedMovementType != request.ExpectedMovementType
+            || !string.Equals(request.ProposedFromSection?.Trim(), request.ExpectedFromSection?.Trim(), StringComparison.Ordinal)
+            || !string.Equals(request.ProposedToSection?.Trim(), request.ExpectedToSection?.Trim(), StringComparison.Ordinal)
+            || request.ProposedMovementDate != request.ExpectedMovementDate
+            || !string.Equals(request.ProposedNotes?.Trim(), request.ExpectedNotes?.Trim(), StringComparison.Ordinal);
+    }
+
+    public static bool HasStudentChanges(StudentMovementCorrectionRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return !string.Equals(request.ProposedStudentSection?.Trim(), request.ExpectedStudentSection?.Trim(), StringComparison.Ordinal)
+            || request.ProposedStudentStatus != request.ExpectedStudentStatus;
+    }
+
+    public static string HashString(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return string.Empty;
+        }
+
+        byte[] bytes = SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(value));
+        return Convert.ToHexString(bytes);
+    }
+
+    public static string ComputeTimelineHash(IEnumerable<StudentMovement> movements)
+    {
+        ArgumentNullException.ThrowIfNull(movements);
+        var ordered = movements.OrderBy(m => m.MovementDate).ThenBy(m => m.Id);
+        var payload = ordered.Select(m => new
+        {
+            m.Id,
+            MovementType = m.MovementType.ToString(),
+            MovementDate = m.MovementDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            FromSection = m.FromSection ?? string.Empty,
+            ToSection = m.ToSection ?? string.Empty,
+            NotesHash = HashString(m.Notes),
+            m.SchoolYear,
+            m.CycleCode,
+            Deleted = m.DeletedAt.HasValue,
+        }).ToArray();
+
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(payload);
+        return Convert.ToHexString(SHA256.HashData(bytes));
+    }
+
+    public static string ComputeMovementStateHash(StudentMovement m)
+    {
+        ArgumentNullException.ThrowIfNull(m);
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            m.Id,
+            m.StudentId,
+            MovementType = m.MovementType.ToString(),
+            FromSection = m.FromSection ?? string.Empty,
+            ToSection = m.ToSection ?? string.Empty,
+            MovementDate = m.MovementDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            NotesHash = HashString(m.Notes),
+            m.SchoolYear,
+            m.CycleCode,
+            m.CreatedAt,
+            m.UpdatedAt,
+            m.DeletedAt,
+        });
+        return Convert.ToHexString(SHA256.HashData(bytes));
+    }
+
+    public static string ComputeStudentStateHash(Student s)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            s.Id,
+            s.Code,
+            s.FullName,
+            s.FamilyName,
+            s.NormalizedFullName,
+            s.NormalizerVersion,
+            BirthDate = s.BirthDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            s.BirthPlace,
+            s.Gender,
+            s.Section,
+            s.Level,
+            s.SchoolName,
+            s.SchoolYear,
+            Status = s.Status.ToString(),
+            s.RegistrationType,
+            s.CycleCode,
+            s.CreatedAt,
+            s.UpdatedAt,
+            s.DeletedAt,
+        });
+        return Convert.ToHexString(SHA256.HashData(bytes));
+    }
+
+    public static string MovementAuditJson(
+        int movementId,
+        int studentId,
+        string studentCode,
+        string schoolYear,
+        string cycleCode,
+        MovementType movementType,
+        DateOnly movementDate,
+        string? fromSection,
+        string? toSection,
+        string? notes,
+        string? studentSection,
+        StudentStatus studentStatus,
+        string fullStateEvidenceHash)
+    {
+        return JsonSerializer.Serialize(new
+        {
+            MovementId = movementId,
+            StudentId = studentId,
+            StudentCode = studentCode,
+            SchoolYear = schoolYear,
+            CycleCode = cycleCode,
+            MovementType = movementType.ToString(),
+            MovementDate = movementDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            FromSection = fromSection,
+            ToSection = toSection,
+            StudentSection = studentSection,
+            StudentStatus = studentStatus.ToString(),
+            NotesSha256 = HashString(notes),
+            FullStateEvidenceSha256 = fullStateEvidenceHash,
+        });
+    }
+}

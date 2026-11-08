@@ -907,11 +907,11 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
                 {
                     if (statusBySlot.TryGetValue(slotItem.Slot, out string? status))
                     {
-                        if (string.Equals(status, "not_held", StringComparison.OrdinalIgnoreCase))
+                        if (string.Equals(status, ClassSessionStatus.NotHeld, StringComparison.OrdinalIgnoreCase))
                         {
                             slotItem.NotHeld = true;
                         }
-                        else if (string.Equals(status, "no_absence", StringComparison.OrdinalIgnoreCase))
+                        else if (string.Equals(status, ClassSessionStatus.NoAbsence, StringComparison.OrdinalIgnoreCase))
                         {
                             slotItem.NoAbsence = true;
                         }
@@ -1079,7 +1079,7 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
                     Section = SelectedSection!,
                     SessionDate = Date,
                     Slot = slot.Slot,
-                    Status = "not_held",
+                    Status = ClassSessionStatus.NotHeld,
                     SchoolYear = SchoolYear,
                 });
             }
@@ -1090,7 +1090,7 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
                     Section = SelectedSection!,
                     SessionDate = Date,
                     Slot = slot.Slot,
-                    Status = "no_absence",
+                    Status = ClassSessionStatus.NoAbsence,
                     SchoolYear = SchoolYear,
                 });
             }

@@ -156,6 +156,31 @@ public sealed class FetSectionResolverTests
         Assert.Null(resolution.SectionCode);
     }
 
+    [Fact]
+    public void ResolvesExactMatchPreservingDigitsAcrossSimilarSectionCodes()
+    {
+        Section[] sections =
+        [
+            Active("1APIC-1", "1APIC-1"),
+            Active("1APIC-2", "1APIC-2"),
+            Active("1APIC-10", "1APIC-10"),
+            Active("2APIC-1", "2APIC-1"),
+            Active("3APIC-1", "3APIC-1"),
+        ];
+
+        FetSectionResolution exactResolution = FetSectionResolver.Resolve("1APIC-1", sections);
+        Assert.Equal("1APIC-1", exactResolution.SectionCode);
+        Assert.Equal("exact", exactResolution.MatchStatus);
+        Assert.True(exactResolution.IsMatched);
+        Assert.Equal(["1APIC-1"], exactResolution.CandidateSectionCodes);
+
+        FetSectionResolution subgroupResolution = FetSectionResolver.Resolve("1APIC-1 G1", sections);
+        Assert.Equal("1APIC-1", subgroupResolution.SectionCode);
+        Assert.Equal("exact", subgroupResolution.MatchStatus);
+        Assert.True(subgroupResolution.IsMatched);
+        Assert.Equal(["1APIC-1"], subgroupResolution.CandidateSectionCodes);
+    }
+
     private static Section Active(string code, string rawName, bool isActive = true) =>
         new()
         {

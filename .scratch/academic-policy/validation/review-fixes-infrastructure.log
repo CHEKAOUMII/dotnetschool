@@ -1,0 +1,48 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  Pencil2.Domain -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Domain\bin\Release\net10.0\Pencil2.Domain.dll
+  Pencil2.Application -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\bin\Release\net10.0\Pencil2.Application.dll
+  Pencil2.Infrastructure -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\bin\Release\net10.0-windows\Pencil2.Infrastructure.dll
+  ImportBatchCrashProbe -> D:\Projects\dotnetschool\dotnet\tools\ImportBatchCrashProbe\bin\Release\net10.0-windows\ImportBatchCrashProbe.dll
+  Pencil2.Infrastructure.Tests -> D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:01:30.21]     Pencil2.Infrastructure.Tests.ImportCenter.PprTeachersCommitTests.CommitMergesByPprSeedsAliasesAndReplacesOnlyMinistryAffiliations [FAIL]
+  Failed Pencil2.Infrastructure.Tests.ImportCenter.PprTeachersCommitTests.CommitMergesByPprSeedsAliasesAndReplacesOnlyMinistryAffiliations [12 s]
+  Error Message:
+   Pencil2.Application.Auth.AuthorizationException : 
+  Stack Trace:
+     at Pencil2.Application.Auth.CycleAccess.RequireActorCycle(ActorContext actor, String cycleCode) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CycleAccess.cs:line 43
+   at Pencil2.Application.Teachers.AffiliationService.<>c__DisplayClass14_0.<<ApplyMinistryImportAsync>b__0>d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Teachers\AffiliationService.cs:line 259
+--- End of stack trace from previous location ---
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 46
+   at Pencil2.Application.Teachers.AffiliationService.ApplyMinistryImportAsync(MinistryAffiliationImport import, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Teachers\AffiliationService.cs:line 247
+   at Pencil2.Application.ImportCenter.Ppr.PprTeachersCommitter.ApplyMinistryAffiliationsAsync(TeacherChange change, PprCommitState state, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\Ppr\PprTeachersCommitter.cs:line 274
+   at Pencil2.Application.ImportCenter.Ppr.PprTeachersCommitter.CommitRowAsync(ImportRow row, PprCommitState state, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\Ppr\PprTeachersCommitter.cs:line 96
+   at Pencil2.Application.ImportCenter.Ppr.PprTeachersCommitter.CommitCoreAsync(IReadOnlyList`1 validRows, ImportReviewReport review, ImportContext context, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\Ppr\PprTeachersCommitter.cs:line 71
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 53
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 56
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 56
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 56
+   at Pencil2.Infrastructure.Tests.ImportCenter.PprTeachersCommitTests.CommitMergesByPprSeedsAliasesAndReplacesOnlyMinistryAffiliations() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\PprTeachersCommitTests.cs:line 195
+   at Pencil2.Infrastructure.Tests.ImportCenter.PprTeachersCommitTests.CommitMergesByPprSeedsAliasesAndReplacesOnlyMinistryAffiliations() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\PprTeachersCommitTests.cs:line 323
+--- End of stack trace from previous location ---
+[xUnit.net 00:01:55.83]     Pencil2.Infrastructure.Tests.ImportCenter.PprTeachersCommitTests.EmptyCycleListDoesNotDeactivateMinistryAffiliations [FAIL]
+  Failed Pencil2.Infrastructure.Tests.ImportCenter.PprTeachersCommitTests.EmptyCycleListDoesNotDeactivateMinistryAffiliations [8 s]
+  Error Message:
+   Pencil2.Application.Auth.AuthorizationException : 
+  Stack Trace:
+     at Pencil2.Application.Auth.CycleAccess.RequireActorCycle(ActorContext actor, String cycleCode) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CycleAccess.cs:line 43
+   at Pencil2.Application.Teachers.AffiliationService.<>c__DisplayClass14_0.<<ApplyMinistryImportAsync>b__0>d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Teachers\AffiliationService.cs:line 259
+--- End of stack trace from previous location ---
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 53
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 56
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 56
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 56
+   at Pencil2.Application.Teachers.AffiliationService.ApplyMinistryImportAsync(MinistryAffiliationImport import, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Teachers\AffiliationService.cs:line 247
+   at Pencil2.Infrastructure.Tests.ImportCenter.PprTeachersCommitTests.EmptyCycleListDoesNotDeactivateMinistryAffiliations() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\PprTeachersCommitTests.cs:line 503
+   at Pencil2.Infrastructure.Tests.ImportCenter.PprTeachersCommitTests.EmptyCycleListDoesNotDeactivateMinistryAffiliations() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\PprTeachersCommitTests.cs:line 521
+--- End of stack trace from previous location ---
+Results File: D:\Projects\dotnetschool\.scratch\academic-policy\validation\review-fixes-tests\review-fixes-infrastructure.trx
+
+Failed!  - Failed:     2, Passed:  1114, Skipped:     0, Total:  1116, Duration: 10 m 33 s - Pencil2.Infrastructure.Tests.dll (net10.0)

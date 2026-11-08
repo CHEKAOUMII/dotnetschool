@@ -1,0 +1,118 @@
+// Code-behind stays logic-free (plan DoD): it only forwards sidebar and
+// switcher events to ShellViewModel commands, and registers the implicit
+// view templates so navigated view-models render their paired views.
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+using Pencil2.App.Navigation;
+#if DEBUG
+using System.Windows.Input;
+using Pencil2.UI.Gallery;
+#endif
+
+namespace Pencil2.App.Shell;
+
+public partial class ShellWindow : Window
+{
+    private readonly ShutdownCoordinator? _shutdown;
+    private readonly INavigationService? _navigation;
+
+    public ShellWindow(ShutdownCoordinator? shutdown = null, INavigationService? navigation = null)
+    {
+        _shutdown = shutdown;
+        _navigation = navigation;
+        InitializeComponent();
+        RegisterPageTemplates();
+#if DEBUG
+        PreviewKeyDown += OnPreviewKeyDown;
+#endif
+    }
+
+    private ShellViewModel? ViewModel => DataContext as ShellViewModel;
+
+#if DEBUG
+    private void OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.G && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
+        {
+            var gallery = new GalleryWindow(ViewModel?.Themes)
+            {
+                Owner = this,
+                ShowInTaskbar = false,
+            };
+            gallery.Show();
+            e.Handled = true;
+        }
+    }
+#endif
+
+    private async void OnClosing(object? sender, CancelEventArgs e)
+    {
+        // The first close is cancelled synchronously: the dirty-page guard and
+        // the backup run, then Close is invoked again and the re-entrant call
+        // proceeds via the completed fast path.
+        if (_shutdown is null || _shutdown.IsCompleted)
+        {
+            return;
+        }
+
+        e.Cancel = true;
+        if (_navigation is not null &&
+            !await _navigation.CanLeaveAsync(CancellationToken.None).ConfigureAwait(true))
+        {
+            return;
+        }
+
+        await _shutdown.RequestCloseAsync(Close).ConfigureAwait(true);
+    }
+
+    private void CycleSwitch_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ComboBox box && box.SelectedItem is CycleOption option &&
+            !option.IsDisabled && ViewModel is not null)
+        {
+            ViewModel.SwitchCycleCommand.Execute(option.CycleCode);
+        }
+    }
+
+    private void SchoolYearSwitch_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ComboBox box && box.SelectedItem is string year &&
+            !string.IsNullOrWhiteSpace(year) && ViewModel is not null)
+        {
+            ViewModel.SwitchSchoolYearCommand.Execute(year);
+        }
+    }
+
+    /// <summary>
+    /// Implicit DataTemplates mapping every registered view-model type to its
+    /// view (read from the PageRegistrations API). Entries without a
+    /// constructible FrameworkElement view are skipped: their pages can still
+    /// navigate, the shell just renders them with the default template.
+    /// </summary>
+    private void RegisterPageTemplates()
+    {
+        foreach (PageViewEntry entry in PageRegistrations.All)
+        {
+            DataTemplateKey key = new(entry.ViewModelType);
+            if (Resources.Contains(key))
+            {
+                continue;
+            }
+
+            if (!typeof(FrameworkElement).IsAssignableFrom(entry.ViewType))
+            {
+                continue;
+            }
+
+            if (entry.ViewType.GetConstructor(Type.EmptyTypes) is null)
+            {
+                continue;
+            }
+
+            DataTemplate template = new() { DataType = entry.ViewModelType };
+            template.VisualTree = new FrameworkElementFactory(entry.ViewType);
+            Resources.Add(key, template);
+        }
+    }
+}

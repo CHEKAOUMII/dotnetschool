@@ -182,13 +182,13 @@ public sealed partial class DailyAbsencesViewModel
             try
             {
                 ActorContext actor = _correctionSession.Current;
-                string year = SchoolYearCalendar.ValidateSchoolYear(SchoolYear);
-                return string.CompareOrdinal(year, SchoolYearCalendar.FromTimeProvider(_timeProvider)) < 0
-                    && SchoolYearCalendar.FromDate(Date) == year
+                return CorrectionEligibility.CanCorrectHistoricalYear(
+                        actor,
+                        AcademicWriteIntent.ForYear(Capability.AbsencesWrite, SchoolYear),
+                        _timeProvider)
+                    && SchoolYearCalendar.FromDate(Date) == SchoolYear?.Trim()
                     && actor.CycleCode == _cycleCode
-                    && _correctionSession.CorrectionStamp.SelectedYear == year
-                    && AccessPolicy.IsAllowed(actor, Capability.YearReopen)
-                    && AccessPolicy.IsAllowed(actor, Capability.AbsencesWrite);
+                    && _correctionSession.CorrectionStamp.SelectedYear == SchoolYear?.Trim();
             }
             catch (Exception ex) when (ex is AuthorizationException or ArgumentException)
             {

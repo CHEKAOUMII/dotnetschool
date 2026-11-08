@@ -1,0 +1,14 @@
+dotnet/src\Pencil2.Infrastructure\Repositories\EfStudentMovementCorrectionStore.cs
+dotnet/tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs
+dotnet/tests\Pencil2.Application.Tests\Students\StudentMovementCorrectionTests.cs
+dotnet/tests\Pencil2.App.Tests\Students\StudentMovementsCorrectionUiTests.cs
+dotnet/src\Pencil2.Application\Students\StudentMovementCorrection.cs
+dotnet/src\Pencil2.Infrastructure\Data\StudentMovementCorrectionPlan.cs
+dotnet/src\Pencil2.App\Services\StudentMovementCorrectionComposition.cs
+dotnet/src\Pencil2.App\Students\StudentMovementsViewModel.Correction.cs
+dotnet/src\Pencil2.App\Students\StudentMovementCorrectionEditorViewModel.cs
+dotnet/src\Pencil2.App\Students\StudentMovementsViewModel.cs
+dotnet/src\Pencil2.App\Students\Views\StudentMovementCorrectionEditorView.xaml.cs
+dotnet/src\Pencil2.App\Students\Views\StudentMovementCorrectionEditorView.xaml
+dotnet/src\Pencil2.App\Students\Views\StudentMovementsView.xaml.cs
+dotnet/src\Pencil2.App\Students\Views\StudentMovementsView.xaml

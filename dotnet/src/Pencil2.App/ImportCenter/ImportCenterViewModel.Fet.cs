@@ -41,6 +41,8 @@ public sealed partial class ImportCenterViewModel
     private int _fetMappingsRevision;
     private FetMappingReadData? _pendingFetReadData;
     private FetMappingSnapshot? _pendingFetMappings;
+    private FetPendingSummary? _fetPendingSummary;
+    private bool _areFetMappingsLoaded;
 
     public ObservableCollection<FetSubjectMappingItem> FetSubjectMappings { get; } = new();
     public ObservableCollection<FetSubjectMappingItem> UnmatchedSubjectMappings { get; } = new();
@@ -87,9 +89,30 @@ public sealed partial class ImportCenterViewModel
     public int MatchedSubjectCount => MatchedSubjectMappings.Count;
     public int UnresolvedSectionCount => FetSectionMappings.Count(item => item.SectionCode is null);
 
-    public string Step1TabText => _localizer.GetString("Import_Fet_Step1_Tab", UnresolvedSubjectCount);
-    public string Step2TabText => _localizer.GetString("Import_Fet_Step2_Tab", FetMappings.Count);
-    public string Step3TabText => _localizer.GetString("Import_Fet_Step3_Tab", UnresolvedSectionCount);
+    private bool AreFetMappingsLoaded =>
+        SelectedCard?.Kind == ImportKind.FetTimetable && _areFetMappingsLoaded;
+
+    public int EffectiveUnresolvedTeacherCount =>
+        AreFetMappingsLoaded
+            ? FetMappings.Count
+            : _fetPendingSummary?.UnresolvedTeacherCount ?? 0;
+
+    public int EffectiveUnresolvedSubjectCount =>
+        AreFetMappingsLoaded
+            ? UnresolvedSubjectCount
+            : _fetPendingSummary?.UnresolvedSubjectCount ?? 0;
+
+    public int EffectiveUnresolvedSectionCount =>
+        AreFetMappingsLoaded
+            ? UnresolvedSectionCount
+            : _fetPendingSummary?.UnresolvedSectionCount ?? 0;
+
+    public int TotalUnresolvedCount =>
+        EffectiveUnresolvedTeacherCount + EffectiveUnresolvedSubjectCount + EffectiveUnresolvedSectionCount;
+
+    public string Step1TabText => _localizer.GetString("Import_Fet_Step1_Tab", EffectiveUnresolvedSubjectCount);
+    public string Step2TabText => _localizer.GetString("Import_Fet_Step2_Tab", EffectiveUnresolvedTeacherCount);
+    public string Step3TabText => _localizer.GetString("Import_Fet_Step3_Tab", EffectiveUnresolvedSectionCount);
 
     public string Step1TitleText => _localizer.GetString("Import_Fet_Step1_Title");
     public string Step1DescriptionText => _localizer.GetString("Import_Fet_Step1_Description");
@@ -101,7 +124,7 @@ public sealed partial class ImportCenterViewModel
         ? "تصحيح مطابقات الأقسام"
         : _localizer.GetString("Import_Fet_Step3_Confirm");
 
-    public bool HasUnresolvedSubjectsWarning => MappingStep == 2 && UnresolvedSubjectCount > 0;
+    public bool HasUnresolvedSubjectsWarning => MappingStep == 2 && EffectiveUnresolvedSubjectCount > 0;
     public string UnresolvedSubjectsWarningText => _localizer.GetString("Import_Fet_Step2_UnresolvedSubjectsWarning");
 
     public bool HasDuplicateTeacherSelection => FetMappings.Any(m => m.HasDuplicate);
@@ -128,32 +151,30 @@ public sealed partial class ImportCenterViewModel
         }
     }
 
-    public bool IsUnresolvedBannerVisible =>
-        SelectedCard?.Kind == ImportKind.FetTimetable
-        && (UnresolvedSubjectCount > 0 || FetMappings.Count > 0 || UnresolvedSectionCount > 0);
+    public bool IsUnresolvedBannerVisible => TotalUnresolvedCount > 0;
 
     public string UnresolvedTeacherCountText
     {
         get
         {
             // Preserve the historical teacher-only banner verbatim.
-            if (UnresolvedSubjectCount == 0 && UnresolvedSectionCount == 0)
+            if (EffectiveUnresolvedSubjectCount == 0 && EffectiveUnresolvedSectionCount == 0)
             {
-                return _localizer.GetString("Import_Fet_UnresolvedBanner", FetMappings.Count);
+                return _localizer.GetString("Import_Fet_UnresolvedBanner", EffectiveUnresolvedTeacherCount);
             }
 
             List<string> parts = [];
-            if (UnresolvedSubjectCount > 0)
+            if (EffectiveUnresolvedSubjectCount > 0)
             {
                 parts.Add(Step1TabText);
             }
 
-            if (FetMappings.Count > 0)
+            if (EffectiveUnresolvedTeacherCount > 0)
             {
                 parts.Add(Step2TabText);
             }
 
-            if (UnresolvedSectionCount > 0)
+            if (EffectiveUnresolvedSectionCount > 0)
             {
                 parts.Add(Step3TabText);
             }
@@ -321,10 +342,8 @@ public sealed partial class ImportCenterViewModel
             () => !IsBusy && MappingStep != 3);
 
         _reviewMappingsCommand = GuardedSyncCommand(
-            () => IsMappingPanelVisible = true,
-            () => !IsBusy
-                && SelectedCard?.Kind == ImportKind.FetTimetable
-                && (UnresolvedSubjectCount > 0 || FetMappings.Count > 0 || FetSectionMappings.Count > 0));
+            ExecuteReviewMappings,
+            () => !IsBusy && TotalUnresolvedCount > 0);
 
         _skipMappingsCommand = GuardedSyncCommand(
             () => IsMappingPanelVisible = false,
@@ -336,8 +355,70 @@ public sealed partial class ImportCenterViewModel
         PropertyChanged += OnFetSummarySourceChanged;
     }
 
+    private void ExecuteReviewMappings()
+    {
+        ImportTypeCardViewModel? fetCard = Cards.FirstOrDefault(card => card.Kind == ImportKind.FetTimetable);
+        if (fetCard is null)
+        {
+            return;
+        }
+
+        if (SelectedCard != fetCard)
+        {
+            SelectedCard = fetCard;
+        }
+        else if (_fetMappingsNeedRefresh)
+        {
+            if (_loadFetMappingsCommand.CanExecute(null))
+            {
+                _loadFetMappingsCommand.Execute(null);
+            }
+        }
+        else
+        {
+            if ((MappingStep == 1 && EffectiveUnresolvedSubjectCount == 0)
+                || (MappingStep == 2 && EffectiveUnresolvedTeacherCount == 0)
+                || (MappingStep == 3 && EffectiveUnresolvedSectionCount == 0))
+            {
+                MappingStep = EffectiveUnresolvedSubjectCount > 0
+                    ? 1
+                    : (EffectiveUnresolvedTeacherCount > 0 ? 2 : (EffectiveUnresolvedSectionCount > 0 ? 3 : 1));
+            }
+
+            IsMappingPanelVisible = true;
+        }
+    }
+
+    private void NotifyBannerAndCounts()
+    {
+        OnPropertyChanged(nameof(EffectiveUnresolvedTeacherCount));
+        OnPropertyChanged(nameof(EffectiveUnresolvedSubjectCount));
+        OnPropertyChanged(nameof(EffectiveUnresolvedSectionCount));
+        OnPropertyChanged(nameof(TotalUnresolvedCount));
+        OnPropertyChanged(nameof(IsUnresolvedBannerVisible));
+        OnPropertyChanged(nameof(UnresolvedTeacherCountText));
+        OnPropertyChanged(nameof(Step1TabText));
+        OnPropertyChanged(nameof(Step2TabText));
+        OnPropertyChanged(nameof(Step3TabText));
+        OnPropertyChanged(nameof(HasUnresolvedSubjectsWarning));
+        _reviewMappingsCommand?.NotifyCanExecuteChanged();
+    }
+
     private void OnFetSummarySourceChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(Context))
+        {
+            _fetMappingsRevision++;
+            _pendingFetReadData = null;
+            _pendingFetMappings = null;
+            _fetPendingSummary = null;
+            _fetMappingsNeedRefresh = true;
+            ClearFetMappings();
+            IsMappingPanelVisible = false;
+            NotifyBannerAndCounts();
+            return;
+        }
+
         if (e.PropertyName is not (nameof(Review) or nameof(SelectedCard)))
         {
             return;
@@ -361,7 +442,7 @@ public sealed partial class ImportCenterViewModel
                 else
                 {
                     ApplyPendingFetMappings();
-                    UpdateMappingPanelVisibility(UnresolvedSubjectCount + FetMappings.Count + UnresolvedSectionCount, openWhenUnresolved: true);
+                    UpdateMappingPanelVisibility(TotalUnresolvedCount, openWhenUnresolved: true);
                 }
             }
             else
@@ -369,7 +450,7 @@ public sealed partial class ImportCenterViewModel
                 IsMappingPanelVisible = false;
             }
 
-            OnPropertyChanged(nameof(IsUnresolvedBannerVisible));
+            NotifyBannerAndCounts();
             NotifyFetMappingCommands();
         }
     }
@@ -525,8 +606,15 @@ public sealed partial class ImportCenterViewModel
         ImportContext context = Context;
         FetCardSnapshot snapshot = await Task.Run(() => ReadFetCardsAsync(context, ct), ct).ConfigureAwait(true);
         ct.ThrowIfCancellationRequested();
+        if (context.SchoolYear != Context.SchoolYear || context.CycleCode != Context.CycleCode
+            || context.ActorUserId != Context.ActorUserId)
+        {
+            return;
+        }
+
         ApplyFetCards(snapshot);
         _pendingFetReadData = snapshot.MappingData;
+        _fetPendingSummary = snapshot.Summary;
         _fetMappingsNeedRefresh = true;
         if (SelectedCard?.Kind == ImportKind.FetTimetable)
         {
@@ -539,6 +627,8 @@ public sealed partial class ImportCenterViewModel
             ClearFetMappings();
             IsMappingPanelVisible = false;
         }
+
+        NotifyBannerAndCounts();
     }
 
     private async Task<FetCardSnapshot> ReadFetCardsAsync(ImportContext context, CancellationToken ct)
@@ -557,11 +647,11 @@ public sealed partial class ImportCenterViewModel
         TimetableDataRow? timetable = _timetableDataStore is null
             ? null
             : await _timetableDataStore.GetAsync(context.SchoolYear, context.CycleCode, ct).ConfigureAwait(false);
-        (int TeacherCount, int UnresolvedCount)? counts = timetable is null ? null : ReadFetTeacherCounts(timetable.DataJson);
+        FetPendingSummary? summary = timetable is null ? null : ReadFetSummary(timetable.DataJson);
         FetMappingReadData? mappingData = teachers is not null && _timetableDataStore is not null
             ? new FetMappingReadData(context.SchoolYear, context.CycleCode, timetable, teachers)
             : null;
-        return new FetCardSnapshot(ministryTeachers, _timetableDataStore is not null, counts, mappingData);
+        return new FetCardSnapshot(ministryTeachers, _timetableDataStore is not null, summary, mappingData);
     }
 
     private void ApplyFetCards(FetCardSnapshot snapshot)
@@ -577,21 +667,27 @@ public sealed partial class ImportCenterViewModel
         ImportTypeCardViewModel? fetCard = Cards.FirstOrDefault(card => card.Kind == ImportKind.FetTimetable);
         if (fetCard is not null && snapshot.HasTimetableStore)
         {
-            IsFetTimetableLoaded = snapshot.Counts is not null;
-            if (snapshot.Counts is not { } counts)
+            IsFetTimetableLoaded = snapshot.Summary is not null;
+            if (snapshot.Summary is not { } summary)
             {
                 SetFetCardNotLoaded(fetCard);
             }
             else
             {
-                SetFetCardLoaded(fetCard, counts);
+                SetFetCardLoaded(fetCard, summary);
             }
         }
     }
 
     private sealed record FetCardSnapshot(
-        int? MinistryTeachers, bool HasTimetableStore, (int TeacherCount, int UnresolvedCount)? Counts,
+        int? MinistryTeachers, bool HasTimetableStore, FetPendingSummary? Summary,
         FetMappingReadData? MappingData);
+
+    private sealed record FetPendingSummary(
+        int TeacherCount,
+        int UnresolvedTeacherCount,
+        int UnresolvedSubjectCount,
+        int UnresolvedSectionCount);
 
     private void SetFetCardNotLoaded(ImportTypeCardViewModel card)
     {
@@ -601,10 +697,10 @@ public sealed partial class ImportCenterViewModel
         card.Status = ImportCardStatus.NotImported;
     }
 
-    private void SetFetCardLoaded(ImportTypeCardViewModel card, (int TeacherCount, int UnresolvedCount) counts)
+    private void SetFetCardLoaded(ImportTypeCardViewModel card, FetPendingSummary summary)
     {
-        card.RecordCount = counts.TeacherCount;
-        card.RecordCountLabel = _localizer.GetString("Import_Card_Fet_CountUnit", counts.UnresolvedCount);
+        card.RecordCount = summary.TeacherCount;
+        card.RecordCountLabel = _localizer.GetString("Import_Card_Fet_CountUnit", summary.UnresolvedTeacherCount);
         card.DisplayText = null;
         card.Status = ImportCardStatus.Imported;
     }
@@ -641,12 +737,14 @@ public sealed partial class ImportCenterViewModel
         if (SelectedCard?.Kind == ImportKind.FetTimetable)
         {
             ApplyPendingFetMappings();
-            UpdateMappingPanelVisibility(UnresolvedSubjectCount + FetMappings.Count + UnresolvedSectionCount, openWhenUnresolved);
+            UpdateMappingPanelVisibility(TotalUnresolvedCount, openWhenUnresolved);
         }
         else
         {
             IsMappingPanelVisible = false;
         }
+
+        NotifyBannerAndCounts();
     }
 
     private async Task LoadFetMappingsOnDemandAsync(CancellationToken ct)
@@ -738,10 +836,14 @@ public sealed partial class ImportCenterViewModel
             _replacingFetMappings = false;
         }
 
+        _areFetMappingsLoaded = true;
         OnFetSubjectMappingsChanged(null, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
         OnFetMappingsChanged(null, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
         OnFetSectionMappingsChanged(null, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
-        MappingStep = UnmatchedSubjectMappings.Count > 0 ? 1 : 2;
+        MappingStep = UnmatchedSubjectMappings.Count > 0
+            ? 1
+            : (FetMappings.Count > 0 ? 2 : (UnresolvedSectionCount > 0 ? 3 : 1));
+        NotifyBannerAndCounts();
     }
 
     internal void SetTeacherReviewForTesting(FetTeacherReview review)
@@ -758,6 +860,7 @@ public sealed partial class ImportCenterViewModel
 
     private void ClearFetMappings()
     {
+        _areFetMappingsLoaded = false;
         _teacherReview = null;
         _sectionReview = null;
         foreach (FetSubjectMappingItem mapping in FetSubjectMappings)
@@ -1226,7 +1329,7 @@ public sealed partial class ImportCenterViewModel
         return string.IsNullOrWhiteSpace(label) ? targetCycle : label;
     }
 
-    private static (int TeacherCount, int UnresolvedCount) ReadFetTeacherCounts(string json)
+    private static FetPendingSummary ReadFetSummary(string json)
     {
         using JsonDocument document = JsonDocument.Parse(json);
         JsonElement root = document.RootElement;
@@ -1236,8 +1339,10 @@ public sealed partial class ImportCenterViewModel
         }
 
         int teacherCount = ReadRequiredArrayLength(root, "teachers");
-        int unresolvedCount = ReadRequiredArrayLength(root, "unresolvedTeacherKeys");
-        return (teacherCount, unresolvedCount);
+        int unresolvedTeacherCount = ReadRequiredArrayLength(root, "unresolvedTeacherKeys");
+        int unresolvedSubjectCount = ReadOptionalArrayLength(root, "unresolvedSubjectSources");
+        int unresolvedSectionCount = ReadOptionalArrayLength(root, "unresolvedSectionSources");
+        return new FetPendingSummary(teacherCount, unresolvedTeacherCount, unresolvedSubjectCount, unresolvedSectionCount);
     }
 
     private static int ReadRequiredArrayLength(JsonElement root, string propertyName)
@@ -1249,6 +1354,13 @@ public sealed partial class ImportCenterViewModel
         }
 
         return property.GetArrayLength();
+    }
+
+    private static int ReadOptionalArrayLength(JsonElement root, string propertyName)
+    {
+        return root.TryGetProperty(propertyName, out _)
+            ? ReadRequiredArrayLength(root, propertyName)
+            : 0;
     }
 }
 
@@ -1568,7 +1680,7 @@ public sealed class FetSectionMappingItem : ObservableObject
         {
             "exact" or "manual" or "confirmed" => localizer.GetString("Import_Fet_Status_Matched"),
             "suggested" or "alias-suggested" => localizer.GetString("Import_Fet_Step1_Status_Suggested"),
-            "ambiguous" => localizer.GetString("Import_Fet_Status_Ambiguous"),
+            "ambiguous" => localizer.GetString("Import_Fet_Section_Status_Ambiguous"),
             "stale" => localizer.GetString("Import_Fet_Section_Stale"),
             _ => localizer.GetString("Import_Fet_Status_Unmatched"),
         };

@@ -46,18 +46,10 @@ public sealed partial class TeachersViewModel
                 return false;
             }
 
-            try
-            {
-                ActorContext actor = _correctionActorProvider.Current;
-                string year = SchoolYearCalendar.ValidateSchoolYear(SchoolYear);
-                return string.CompareOrdinal(year, SchoolYearCalendar.FromTimeProvider(_correctionClock)) < 0
-                    && AccessPolicy.IsAllowed(actor, Capability.TeachersWrite)
-                    && AccessPolicy.IsAllowed(actor, Capability.YearReopen);
-            }
-            catch (Exception ex) when (ex is AuthorizationException or ArgumentException)
-            {
-                return false;
-            }
+            return CorrectionEligibility.CanCorrectHistoricalYear(
+                _correctionActorProvider.Current,
+                AcademicWriteIntent.ForYear(Capability.TeachersWrite, SchoolYear),
+                _correctionClock);
         }
     }
 

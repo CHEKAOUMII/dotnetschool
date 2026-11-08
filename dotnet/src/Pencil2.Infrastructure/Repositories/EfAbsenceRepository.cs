@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Pencil2.Application.Absences;
 using Pencil2.Domain.Absences;
 using Pencil2.Domain.Students;
@@ -613,6 +613,36 @@ public sealed class EfAbsenceRepository : IAbsenceRepository
         {
             var studentCodes = context.Students
                 .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode && s.Section == section)
+                .Select(s => s.Code);
+            query = query.Where(d => studentCodes.Contains(d.StudentCode));
+        }
+
+        return await query
+            .OrderBy(d => d.AbsenceDate)
+            .ThenBy(d => d.StudentCode)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<AbsenceDay>> ListDaysInRangeAsync(
+        string schoolYear,
+        string cycleCode,
+        string? sectionCode,
+        DateOnly startDate,
+        DateOnly endDate,
+        CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+
+        IQueryable<AbsenceDay> query = context.AbsenceDays
+            .AsNoTracking()
+            .Where(d => d.SchoolYear == schoolYear && d.CycleCode == cycleCode && d.AbsenceDate >= startDate && d.AbsenceDate <= endDate);
+
+        if (!string.IsNullOrWhiteSpace(sectionCode))
+        {
+            var studentCodes = context.Students
+                .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode && s.Section == sectionCode)
                 .Select(s => s.Code);
             query = query.Where(d => studentCodes.Contains(d.StudentCode));
         }

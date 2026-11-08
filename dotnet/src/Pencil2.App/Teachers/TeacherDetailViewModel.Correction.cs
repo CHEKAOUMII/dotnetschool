@@ -64,18 +64,10 @@ public sealed partial class TeacherDetailViewModel
                 return false;
             }
 
-            try
-            {
-                ActorContext actor = _actorProvider.Current;
-                string year = SchoolYearCalendar.ValidateSchoolYear(SchoolYear);
-                return string.CompareOrdinal(year, SchoolYearCalendar.FromTimeProvider(_clock)) < 0
-                    && AccessPolicy.IsAllowed(actor, Capability.TeachersWrite)
-                    && AccessPolicy.IsAllowed(actor, Capability.YearReopen);
-            }
-            catch (Exception ex) when (ex is AuthorizationException or ArgumentException)
-            {
-                return false;
-            }
+            return CorrectionEligibility.CanCorrectHistoricalYear(
+                _actorProvider.Current,
+                AcademicWriteIntent.ForYear(Capability.TeachersWrite, SchoolYear),
+                _clock);
         }
     }
 
@@ -90,19 +82,12 @@ public sealed partial class TeacherDetailViewModel
                 return false;
             }
 
-            try
-            {
-                ActorContext actor = _actorProvider.Current;
-                string year = SchoolYearCalendar.ValidateSchoolYear(SchoolYear);
-                return string.CompareOrdinal(year, SchoolYearCalendar.FromTimeProvider(_clock)) < 0
-                    && AssignmentReviewService.IsManager(actor)
-                    && AccessPolicy.IsAllowed(actor, Capability.TeachersWrite)
-                    && AccessPolicy.IsAllowed(actor, Capability.YearReopen);
-            }
-            catch (Exception ex) when (ex is AuthorizationException or ArgumentException)
-            {
-                return false;
-            }
+            ActorContext actor = _actorProvider.Current;
+            return AssignmentReviewService.IsManager(actor)
+                && CorrectionEligibility.CanCorrectHistoricalYear(
+                    actor,
+                    AcademicWriteIntent.ForYear(Capability.TeachersWrite, SchoolYear),
+                    _clock);
         }
     }
 

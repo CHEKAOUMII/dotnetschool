@@ -1,0 +1,46 @@
+[
+  {
+    "Path": "dotnet/src\\Pencil2.Infrastructure\\Repositories\\EfGradeTeacherCorrectionStore.cs",
+    "Sha256": "F89CAF2923F3A0212A4B1688A8815A476F65B07D0E2F95059F8F1478386B4AEA"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Grades\\Views\\GradeTeacherCorrectionEditorView.xaml.cs",
+    "Sha256": "475C821A87FE7B47110F2D783BF872C37EE96382E78CA7E0812941A15DAE4B8D"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Grades\\Views\\GradeTeacherCorrectionEditorView.xaml",
+    "Sha256": "9E00AD1233E50803D1145D7A13768BE9B00E42DB894A0305B96FC34CE59320A7"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Grades\\GradeTeacherCorrectionEditorViewModel.cs",
+    "Sha256": "F52D551AA85BD30B5E3B08575EE66F0A9EF092DFEB2A4A799769F0C10F739D0A"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Grades\\GradesSheetsViewModel.TeacherCorrection.cs",
+    "Sha256": "FD7B3F0AE4AB05ABFFAFFCEF8E3AC0DA5FA87502A357D3CEEB569BC949646CDB"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\Data\\GradeTeacherCorrectionIntegrationTests.cs",
+    "Sha256": "96AB3407B4E7A7C6962B207FD8153A4560BE8BFA65EEBD9E49AFD1A7C3BB987C"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.App.Tests\\Grades\\GradeTeacherCorrectionUiTests.cs",
+    "Sha256": "171A9AE4906BA11920AFC64D07F65CB37E61A078DC38A522DB9C714532E2BBDD"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Services\\GradeTeacherCorrectionComposition.cs",
+    "Sha256": "ADFEF7AC77A20B145453B47705C50B84DB160BAB2BF40D52989519DC38AA3263"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.Application.Tests\\Grades\\GradeTeacherCorrectionTests.cs",
+    "Sha256": "E49680DFA16CDE0C4A91C78A66A752503701B7155FFD21C861EEF5A9A2BF21CE"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Infrastructure\\Data\\GradeTeacherCorrectionPlan.cs",
+    "Sha256": "6037757B750F845EA67827BFCF51ABFC09B872A60547222ED8C4535186893289"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Application\\Grades\\GradeTeacherCorrection.cs",
+    "Sha256": "22D4D84BE5BF7C515FDE894BCEB891B4873F48A10B46F9F0986C1F96F8FB8493"
+  }
+]

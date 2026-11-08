@@ -1,0 +1,111 @@
+using Microsoft.EntityFrameworkCore;
+using Pencil2.Application.Teachers;
+using Pencil2.Domain.Common;
+using Pencil2.Domain.Teachers;
+using Pencil2.Infrastructure.Data;
+
+namespace Pencil2.Infrastructure.Repositories;
+
+/// <summary>
+/// EF implementation of <see cref="ITeacherRepository"/>. The application port is
+/// synchronous (the teachers page historically wraps calls in Task.Run), so each
+/// operation leases the ambient context and commits synchronously. Reads are
+/// no-tracking; the global filter hides soft-deleted rows and the audit interceptor
+/// records creates/updates/deletes.
+/// </summary>
+public sealed class EfTeacherRepository : ITeacherRepository
+{
+    private readonly AmbientDbScope _db;
+
+    public EfTeacherRepository(IDbContextFactory<Pencil2DbContext> factory, AmbientDbScope? ambient = null)
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+        _db = ambient ?? new AmbientDbScope(factory);
+    }
+
+    public IReadOnlyList<Teacher> List(string schoolYear, CancellationToken ct = default)
+    {
+        using DbContextLease lease = _db.Lease();
+        return lease.Context.Teachers
+            .AsNoTracking()
+            .Where(t => t.SchoolYear == schoolYear)
+            .OrderBy(t => t.FullName)
+            .ThenBy(t => t.Id)
+            .ToList();
+    }
+
+    public Teacher? Find(int id, CancellationToken ct = default)
+    {
+        using DbContextLease lease = _db.Lease();
+        return lease.Context.Teachers
+            .AsNoTracking()
+            .FirstOrDefault(t => t.Id == id);
+    }
+
+    public int Add(Teacher teacher, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(teacher);
+        using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        context.Teachers.Add(teacher);
+        context.SaveChanges();
+        return teacher.Id;
+    }
+
+    public void Update(Teacher teacher, CancellationToken ct = default) =>
+        Update(teacher, null, ct);
+
+    public void Update(Teacher teacher, DateTime? expectedUpdatedAt, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(teacher);
+        using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        context.Teachers.Update(teacher);
+        if (expectedUpdatedAt.HasValue)
+        {
+            context.Entry(teacher).Property(t => t.UpdatedAt).OriginalValue = expectedUpdatedAt.Value;
+        }
+
+        try
+        {
+            context.SaveChanges();
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            throw new BusinessRuleException("تم تعديل بيانات الأستاذ في جلسة أخرى", "CONCURRENT_CHANGE", ex);
+        }
+    }
+
+    public void SoftDelete(int id, CancellationToken ct = default)
+    {
+        using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        Teacher? teacher = context.Teachers.FirstOrDefault(t => t.Id == id);
+        if (teacher is null)
+        {
+            return;
+        }
+
+        // The audit interceptor converts Remove into deleted_at/updated_at and
+        // appends the Deleted audit row in the same save.
+        context.Teachers.Remove(teacher);
+        context.SaveChanges();
+    }
+
+    public int SoftDeleteByYear(string schoolYear, CancellationToken ct = default)
+    {
+        using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        List<Teacher> rows = context.Teachers
+            .Where(t => t.SchoolYear == schoolYear)
+            .ToList();
+        if (rows.Count == 0)
+        {
+            return 0;
+        }
+
+        context.Teachers.RemoveRange(rows);
+        context.SaveChanges();
+        return rows.Count;
+    }
+}

@@ -1,0 +1,90 @@
+[
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Repositories\\EfStudentRepository.cs",
+    "sha256": "58491B3140E10D3B080998FEEF9039EF338C227FCB330BF0B4BCC49C9802273F"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Repositories\\EfStudentFileCorrectionStore.cs",
+    "sha256": "57CD28ACAE8FB94547C450E89ACEBEBD9A57C9AA643373E7A196E3BA4E0CC259"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Domain\\Students\\StudentFile.cs",
+    "sha256": "26E780117A43406F1B6540610C4482252BB22C8BE0681398A4A655BDEA5A408A"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\Students\\StudentFileCorrectionTests.cs",
+    "sha256": "93123E09F5F22D9B5BC8243FF65401CE5E001B0398FE55DA8025C0B0B109388F"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\Students\\StudentFileCorrection.cs",
+    "sha256": "90582511689D06AF87EE46D0BDFE508CC299799BBB26D8B2A51A154DD14DA913"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\Students\\StudentCommands.cs",
+    "sha256": "BB28DCEF014AEF5ADF2D0FC1ADCE05FE875CBCE2BF00513337BB644BB57E28AE"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\Students\\StudentFilesCorrectionUiTests.cs",
+    "sha256": "CEB54CF43D582F0196BE5FDB8106A222164E63146E97E212EA4F6375FE9E80D0"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Students\\Views\\StudentFilesView.xaml.cs",
+    "sha256": "AD777A43EBAF2B9D11CEAE2607D1374489A1130523F1E98D36C1C85AE1BDA82E"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Students\\Views\\StudentFilesView.xaml",
+    "sha256": "F8B30441443C969130CCB4294E61547F2AE6A8113BEF39ADF4B6DF2DE347E5A9"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Students\\Views\\StudentFileCorrectionEditorView.xaml.cs",
+    "sha256": "104725A090C5F995BFB85013DEC90302927A0BF071D8341B843BD78B679498CA"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Students\\Views\\StudentFileCorrectionEditorView.xaml",
+    "sha256": "0B121569C455DD8740A292CEDE66095D6F5F0F356FA86E7FEC5C940CBA3B5CCA"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Students\\StudentFilesViewModel.cs",
+    "sha256": "7480132C2E9FCB5E0F712A1FDB592B8403111CB8CEF310C316D681F515C728A2"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Students\\StudentFileCorrectionEditorViewModel.cs",
+    "sha256": "BC2AB4F018CC89195FB82FBC1514A37130F61D232540B45CAC19F102E9A55030"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\Data\\StudentFileCorrectionIntegrationTests.cs",
+    "sha256": "B9E820BABA51480893AB67F436E56882F21FF421D83A418B9FE5C4B84BCFD1FC"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Services\\StudentFileCorrectionComposition.cs",
+    "sha256": "62820043F216BC155A55FD1EE807837225BF065B06A79B0DF33813C231C44CA1"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\StudentFileEntityConfiguration.cs",
+    "sha256": "0DF3FFECC64C3EAE2F7123361FAA212C8098523465C9F8BCBC20FECEFD75533C"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\StudentFileCorrectionPlan.cs",
+    "sha256": "4D71126ACB19DA79BDE640E6CEE62F5E25E7C83D4C4DA93A72C29276BCEEDB0F"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\StageRules\\RuleRevisionPublisher.cs",
+    "sha256": "2D68A31B7179C6F00E1E822B93272AA97E6014122A7B2522C36715B2B248C727"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\Pencil2DbContext.cs",
+    "sha256": "43C4D8A0AD40E529DB1E16DCFBB6A5AB8B013EF8B11A27C6C3ED99A766DC5399"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\ClosedYearBackstop.cs",
+    "sha256": "6F5312C3DA3774A711DA4E9AD835A4A3C1EE7CB43688610B4600DF4545AED630"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\Auth\\AcademicWriteGuard.cs",
+    "sha256": "BB3D9E7AC5F663FB5806645E82A98BB96280E291C54C1D3BE44F9588F42DCFBA"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Audit\\AuditSaveChangesInterceptor.cs",
+    "sha256": "4061A983A405F251F9AAADFECAA8F978C4D4843BCBB6EC75A4D79A664C6B9D33"
+  }
+]

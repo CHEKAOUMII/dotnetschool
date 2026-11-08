@@ -768,3 +768,14 @@ Plan: `docs/dotnet-migration/fundamentals-fixes-plan.md`.
   - **SF25 (ImportCenterViewModel):** On successful commit in `CommitAsync`, `_stageToken` is cleared and `Review` is updated to `Review with { CanCommit = false }`, disabling subsequent commit attempts and preventing `ALREADY_COMMITTED` errors.
   - **SF26 (AppSession):** `ISchoolYearProvider.GetActiveAsync` logs a warning (`Log.Warning(ex, "Failed to read identity store for school year {Year}", _activeSchoolYear)`) when reading the identity store fails, falling back cleanly to in-memory active year.
 
+## Grade backfill maintenance decisions (D-GB*)
+
+- **D-GB1 (C01), parameterized grade metadata backfill bypasses SaveChanges.**
+  - `GradeAssessmentBackfill` canonicalizes legacy grade rows (`SubjectCode IS NULL`) across all school years by executing parameterized direct ADO.NET updates of `subject_code` and `assessment` inside an explicit transaction.
+  - Candidates and collision keys are read with `AsNoTracking()`.
+  - The transaction begins before candidate/collision reads. Inside a caller-owned transaction, a dedicated savepoint rolls back partial backfill changes on failure without committing or discarding the caller's unrelated work.
+  - The direct update bypasses `SaveChanges` and the `ClosedYearBackstop` check so historical academic data can be canonicalized at startup without relaxing closed-year write protection for ordinary tracked edits.
+  - Grade marks, student identity, teacher identity, school year, semester, issuance, and audit columns remain untouched.
+  - Collisions, idempotence, soft-delete filtering (`deleted_at IS NULL`), and cancellation semantics are preserved.
+  - Allowlisted in `BulkWriteAllowlistTests.CommandTextAllowlist` for `GradeAssessmentBackfill.cs` with count 1 under D-SA2 / D-GB1.
+

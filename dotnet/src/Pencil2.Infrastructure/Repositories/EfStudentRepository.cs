@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
@@ -38,6 +38,7 @@ public sealed class EfStudentRepository : IStudentRepository
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
         IQueryable<Student> query = context.Students
+            .AsNoTracking()
             .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode);
         int total = await query.CountAsync(ct).ConfigureAwait(false);
         List<Student> rows = await query.OrderBy(s => s.Section).ThenBy(s => s.FullName)
@@ -52,6 +53,7 @@ public sealed class EfStudentRepository : IStudentRepository
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
         return await context.Students
+            .AsNoTracking()
             .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode)
             .OrderBy(s => s.Section).ThenBy(s => s.FullName)
             .ToListAsync(ct).ConfigureAwait(false);
@@ -63,6 +65,7 @@ public sealed class EfStudentRepository : IStudentRepository
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
         return await context.Students
+            .AsNoTracking()
             .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode && s.Status == StudentStatus.Active)
             .OrderBy(s => s.Section).ThenBy(s => s.FullName)
             .ToListAsync(ct).ConfigureAwait(false);
@@ -73,15 +76,22 @@ public sealed class EfStudentRepository : IStudentRepository
     {
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
-        return await context.Students.FirstOrDefaultAsync(
+        return await context.Students.AsNoTracking().FirstOrDefaultAsync(
             s => s.Code == code && s.SchoolYear == schoolYear && s.CycleCode == cycleCode, ct).ConfigureAwait(false);
     }
 
     public async Task<Student?> GetByIdAsync(long id, string cycleCode, CancellationToken ct = default)
     {
+        if (id <= 0 || id > int.MaxValue)
+        {
+            return null;
+        }
+
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
-        return await ByIdAsync(context, id, cycleCode, ct).ConfigureAwait(false);
+        int key = (int)id;
+        return await context.Students.AsNoTracking().FirstOrDefaultAsync(
+            s => s.Id == key && s.CycleCode == cycleCode, ct).ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyList<Student>> SearchAsync(
@@ -91,6 +101,7 @@ public sealed class EfStudentRepository : IStudentRepository
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
         IQueryable<Student> query = context.Students
+            .AsNoTracking()
             .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode);
         if (!string.IsNullOrWhiteSpace(name))
         {
@@ -129,6 +140,7 @@ public sealed class EfStudentRepository : IStudentRepository
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
         return await context.Students
+            .AsNoTracking()
             .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode)
             .OrderBy(s => s.Code)
             .Select(s => new CodeIndexEntry(s.Id, s.Code))
@@ -143,6 +155,7 @@ public sealed class EfStudentRepository : IStudentRepository
         // Live rows only: cleared students must not block a re-import as
         // "already in another cycle". The global filter supplies deleted_at IS NULL.
         List<(string Code, string CycleCode)> rows = await context.Students
+            .AsNoTracking()
             .Where(s => s.SchoolYear == schoolYear)
             .Select(s => new ValueTuple<string, string>(s.Code, s.CycleCode))
             .ToListAsync(ct).ConfigureAwait(false);
@@ -178,6 +191,7 @@ public sealed class EfStudentRepository : IStudentRepository
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
         return await context.Students
+            .AsNoTracking()
             .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode)
             .GroupBy(s => s.Gender)
             .Select(g => new ValueTuple<string?, int>(g.Key, g.Count()))
@@ -190,6 +204,7 @@ public sealed class EfStudentRepository : IStudentRepository
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
         return await context.Students
+            .AsNoTracking()
             .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode)
             .GroupBy(s => s.Section)
             .Select(g => new ValueTuple<string?, int>(g.Key, g.Count()))
@@ -202,6 +217,7 @@ public sealed class EfStudentRepository : IStudentRepository
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
         List<(string Section, string Level)> pairs = await context.Students
+            .AsNoTracking()
             .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode &&
                 s.Section != null && s.Section.Trim() != string.Empty)
             .Select(s => new ValueTuple<string, string>(s.Section!, s.Level))
@@ -224,6 +240,7 @@ public sealed class EfStudentRepository : IStudentRepository
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
         return await context.Students
+            .AsNoTracking()
             .Where(s => !string.IsNullOrEmpty(s.SchoolYear))
             .Select(s => s.SchoolYear)
             .Distinct()
@@ -576,6 +593,7 @@ public sealed class EfStudentRepository : IStudentRepository
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
         IQueryable<Student> baseQuery = context.Students
+            .AsNoTracking()
             .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode);
 
         // M36: let SQLite count the summary and return only the filtered page
@@ -684,10 +702,12 @@ public sealed class EfStudentRepository : IStudentRepository
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
         List<StudentMovement> movements = await context.StudentMovements
+            .AsNoTracking()
             .Where(m => m.SchoolYear == schoolYear && m.CycleCode == cycleCode)
             .OrderByDescending(m => m.MovementDate).ThenByDescending(m => m.Id)
             .ToListAsync(ct).ConfigureAwait(false);
         Dictionary<int, Student> students = await context.Students
+            .AsNoTracking()
             .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode)
             .ToDictionaryAsync(s => s.Id, ct).ConfigureAwait(false);
         return movements.Select(m =>
@@ -706,6 +726,7 @@ public sealed class EfStudentRepository : IStudentRepository
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
         List<MovementType> types = await context.StudentMovements
+            .AsNoTracking()
             .Where(m => m.SchoolYear == schoolYear && m.CycleCode == cycleCode)
             .Select(m => m.MovementType)
             .ToListAsync(ct).ConfigureAwait(false);
@@ -770,8 +791,8 @@ public sealed class EfStudentRepository : IStudentRepository
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
         var flat = await (
-            from s in context.Students.Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode)
-            join f in context.StudentFiles.Where(f => f.SchoolYear == schoolYear && f.CycleCode == cycleCode)
+            from s in context.Students.AsNoTracking().Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode)
+            join f in context.StudentFiles.AsNoTracking().Where(f => f.SchoolYear == schoolYear && f.CycleCode == cycleCode)
                 on s.Id equals f.StudentId into files
             orderby s.Section, s.FullName
             select new { Student = s, Files = files })
@@ -908,6 +929,7 @@ public sealed class EfStudentRepository : IStudentRepository
     {
         List<int> ids = rows.Select(s => s.Id).ToList();
         List<StudentMovement> movements = await context.StudentMovements
+            .AsNoTracking()
             .Where(m => ids.Contains(m.StudentId))
             .ToListAsync(ct).ConfigureAwait(false);
         return movements

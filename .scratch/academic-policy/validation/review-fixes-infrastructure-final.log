@@ -1,0 +1,31 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  Pencil2.Domain -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Domain\bin\Release\net10.0\Pencil2.Domain.dll
+  Pencil2.Application -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\bin\Release\net10.0\Pencil2.Application.dll
+  Pencil2.Infrastructure -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\bin\Release\net10.0-windows\Pencil2.Infrastructure.dll
+  ImportBatchCrashProbe -> D:\Projects\dotnetschool\dotnet\tools\ImportBatchCrashProbe\bin\Release\net10.0-windows\ImportBatchCrashProbe.dll
+  Pencil2.Infrastructure.Tests -> D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:19.61]     Pencil2.Infrastructure.Tests.Data.GradeAssessmentMigrationTests.PreviousDatabaseMigratesToGradeAssessmentsAndKeepsLegacyRows [FAIL]
+  Failed Pencil2.Infrastructure.Tests.Data.GradeAssessmentMigrationTests.PreviousDatabaseMigratesToGradeAssessmentsAndKeepsLegacyRows [18 s]
+  Error Message:
+   System.ObjectDisposedException : Cannot access a disposed object.
+Object name: 'SQLitePCL.sqlite3'.
+  Stack Trace:
+     at System.Runtime.InteropServices.SafeHandle.DangerousAddRef(Boolean& success)
+   at SQLitePCL.SQLite3Provider_e_sqlcipher.SQLitePCL.ISQLite3Provider.sqlite3_create_collation(sqlite3 db, Byte[] name, Object v, delegate_collation func)
+   at SQLitePCL.raw.sqlite3_create_collation(sqlite3 db, String name, Object v, strdelegate_collation f)
+   at Microsoft.Data.Sqlite.SqliteConnection.Open()
+   at System.Data.Common.DbConnection.OpenAsync(CancellationToken cancellationToken)
+--- End of stack trace from previous location ---
+   at Microsoft.EntityFrameworkCore.Storage.RelationalConnection.OpenInternalAsync(Boolean errorsExpected, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalConnection.OpenInternalAsync(Boolean errorsExpected, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalConnection.OpenAsync(CancellationToken cancellationToken, Boolean errorsExpected)
+   at Microsoft.EntityFrameworkCore.Migrations.Internal.Migrator.MigrateAsync(String targetMigration, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Tests.Data.GradeAssessmentMigrationTests.PreviousDatabaseMigratesToGradeAssessmentsAndKeepsLegacyRows() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeAssessmentMigrationTests.cs:line 205
+   at Pencil2.Infrastructure.Tests.Data.GradeAssessmentMigrationTests.PreviousDatabaseMigratesToGradeAssessmentsAndKeepsLegacyRows() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeAssessmentMigrationTests.cs:line 243
+--- End of stack trace from previous location ---
+Results File: D:\Projects\dotnetschool\.scratch\academic-policy\validation\review-fixes-tests\review-fixes-infrastructure-final.trx
+
+Failed!  - Failed:     1, Passed:  1115, Skipped:     0, Total:  1116, Duration: 10 m - Pencil2.Infrastructure.Tests.dll (net10.0)

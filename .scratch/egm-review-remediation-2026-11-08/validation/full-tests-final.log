@@ -1,0 +1,30 @@
+  Pencil2.Domain -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Domain\bin\Debug\net10.0\Pencil2.Domain.dll
+  Pencil2.Domain.Tests -> D:\Projects\dotnetschool\dotnet\tests\Pencil2.Domain.Tests\bin\Debug\net10.0-windows\Pencil2.Domain.Tests.dll
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Domain.Tests\bin\Debug\net10.0-windows\Pencil2.Domain.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+Results File: D:\Projects\dotnetschool\.scratch\egm-review-remediation-2026-11-08\validation\full-results-final\cheka_LEGION052025_2026-11-08_17_52_37_net10.0.trx
+
+Passed!  - Failed:     0, Passed:   239, Skipped:     0, Total:   239, Duration: 101 ms - Pencil2.Domain.Tests.dll (net10.0)
+  Pencil2.Application -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\bin\Debug\net10.0\Pencil2.Application.dll
+  Pencil2.Application.Tests -> D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Debug\net10.0-windows\Pencil2.Application.Tests.dll
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Debug\net10.0-windows\Pencil2.Application.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+Results File: D:\Projects\dotnetschool\.scratch\egm-review-remediation-2026-11-08\validation\full-results-final\cheka_LEGION052025_2026-11-08_17_52_39_net10.0.trx
+
+Passed!  - Failed:     0, Passed:  2055, Skipped:     0, Total:  2055, Duration: 3 s - Pencil2.Application.Tests.dll (net10.0)
+  Pencil2.Infrastructure -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\bin\Debug\net10.0-windows\Pencil2.Infrastructure.dll
+  ImportBatchCrashProbe -> D:\Projects\dotnetschool\dotnet\tools\ImportBatchCrashProbe\bin\Debug\net10.0-windows\ImportBatchCrashProbe.dll
+  Pencil2.Infrastructure.Tests -> D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Debug\net10.0-windows\Pencil2.Infrastructure.Tests.dll
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Debug\net10.0-windows\Pencil2.Infrastructure.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+Results File: D:\Projects\dotnetschool\.scratch\egm-review-remediation-2026-11-08\validation\full-results-final\cheka_LEGION052025_2026-11-08_17_52_45_net10.0.trx
+
+Passed!  - Failed:     0, Passed:  1141, Skipped:     0, Total:  1141, Duration: 9 m 16 s - Pencil2.Infrastructure.Tests.dll (net10.0)
+  Pencil2.UI -> D:\Projects\dotnetschool\dotnet\src\Pencil2.UI\bin\Debug\net10.0-windows\Pencil2.UI.dll
+  Pencil2.App -> D:\Projects\dotnetschool\dotnet\src\Pencil2.App\bin\Debug\net10.0-windows\Pencil2.App.dll
+  Pencil2.App.Tests -> D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Debug\net10.0-windows\Pencil2.App.Tests.dll
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Debug\net10.0-windows\Pencil2.App.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+Results File: D:\Projects\dotnetschool\.scratch\egm-review-remediation-2026-11-08\validation\full-results-final\cheka_LEGION052025_2026-11-08_18_02_18_net10.0.trx
+
+Passed!  - Failed:     0, Passed:  1217, Skipped:     0, Total:  1217, Duration: 5 m 41 s - Pencil2.App.Tests.dll (net10.0)

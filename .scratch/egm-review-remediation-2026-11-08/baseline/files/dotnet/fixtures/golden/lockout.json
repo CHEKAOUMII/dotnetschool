@@ -1,0 +1,201 @@
+{
+  "engine": "lockout",
+  "baselineTag": "unpinned",
+  "cases": [
+    {
+      "input": {
+        "fn": "nextLockoutDurationMs",
+        "n": 0
+      },
+      "output": 0
+    },
+    {
+      "input": {
+        "fn": "nextLockoutDurationMs",
+        "n": 1
+      },
+      "output": 0
+    },
+    {
+      "input": {
+        "fn": "nextLockoutDurationMs",
+        "n": 4
+      },
+      "output": 0
+    },
+    {
+      "input": {
+        "fn": "nextLockoutDurationMs",
+        "n": 5
+      },
+      "output": 5000
+    },
+    {
+      "input": {
+        "fn": "nextLockoutDurationMs",
+        "n": 6
+      },
+      "output": 15000
+    },
+    {
+      "input": {
+        "fn": "nextLockoutDurationMs",
+        "n": 9
+      },
+      "output": 120000
+    },
+    {
+      "input": {
+        "fn": "nextLockoutDurationMs",
+        "n": 10
+      },
+      "output": 120000
+    },
+    {
+      "input": {
+        "fn": "nextLockoutDurationMs",
+        "n": 100
+      },
+      "output": 120000
+    },
+    {
+      "input": {
+        "fn": "evaluateLoginAttempt",
+        "record": null,
+        "nowMs": 1700000000000
+      },
+      "output": {
+        "allowed": true
+      }
+    },
+    {
+      "input": {
+        "fn": "buildFailedAttemptUpdate",
+        "record": null,
+        "nowMs": 1700000000000
+      },
+      "output": {
+        "attempts": 1,
+        "locked_until": 0,
+        "updated_at": 1700000000000
+      }
+    },
+    {
+      "input": {
+        "fn": "evaluateLoginAttempt",
+        "record": {},
+        "nowMs": 1700000000000
+      },
+      "output": {
+        "allowed": true,
+        "count": 0
+      }
+    },
+    {
+      "input": {
+        "fn": "buildFailedAttemptUpdate",
+        "record": {},
+        "nowMs": 1700000000000
+      },
+      "output": {
+        "attempts": 1,
+        "locked_until": 0,
+        "updated_at": 1700000000000
+      }
+    },
+    {
+      "input": {
+        "fn": "evaluateLoginAttempt",
+        "record": {
+          "attempts": 3,
+          "locked_until": 0,
+          "updated_at": 1700000000000
+        },
+        "nowMs": 1700000000000
+      },
+      "output": {
+        "allowed": true,
+        "count": 3
+      }
+    },
+    {
+      "input": {
+        "fn": "buildFailedAttemptUpdate",
+        "record": {
+          "attempts": 3,
+          "locked_until": 0,
+          "updated_at": 1700000000000
+        },
+        "nowMs": 1700000000000
+      },
+      "output": {
+        "attempts": 4,
+        "locked_until": 0,
+        "updated_at": 1700000000000
+      }
+    },
+    {
+      "input": {
+        "fn": "evaluateLoginAttempt",
+        "record": {
+          "attempts": 5,
+          "locked_until": 1700000060000,
+          "updated_at": 1700000000000
+        },
+        "nowMs": 1700000000000
+      },
+      "output": {
+        "allowed": false,
+        "retryAfterMs": 60000,
+        "reason": "locked"
+      }
+    },
+    {
+      "input": {
+        "fn": "buildFailedAttemptUpdate",
+        "record": {
+          "attempts": 5,
+          "locked_until": 1700000060000,
+          "updated_at": 1700000000000
+        },
+        "nowMs": 1700000000000
+      },
+      "output": {
+        "attempts": 6,
+        "locked_until": 1700000015000,
+        "updated_at": 1700000000000
+      }
+    },
+    {
+      "input": {
+        "fn": "evaluateLoginAttempt",
+        "record": {
+          "attempts": 9,
+          "locked_until": 1699999999999,
+          "updated_at": 1699998140000
+        },
+        "nowMs": 1700000000000
+      },
+      "output": {
+        "allowed": true,
+        "expired": true
+      }
+    },
+    {
+      "input": {
+        "fn": "buildFailedAttemptUpdate",
+        "record": {
+          "attempts": 9,
+          "locked_until": 1699999999999,
+          "updated_at": 1699998140000
+        },
+        "nowMs": 1700000000000
+      },
+      "output": {
+        "attempts": 10,
+        "locked_until": 1700000120000,
+        "updated_at": 1700000000000
+      }
+    }
+  ]
+}

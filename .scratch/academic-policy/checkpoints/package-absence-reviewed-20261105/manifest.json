@@ -1,0 +1,126 @@
+[
+  {
+    "path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\StageRules\\RulePackagePublicationTests.cs",
+    "sha256": "FD44AEAC74CE4AA518BDE01D390CB54A62A8269CCC47EFEB9E5B53F49D089A66"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\StageRules\\HistoricalRulePackageTests.cs",
+    "sha256": "11DBFD20045F362DFDC6F09D4B18263964421AD107E435D738621BF2F94ECB55"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Repositories\\EfAbsenceCorrectionStore.cs",
+    "sha256": "5FB9862748D6E70337832C07AC5BFAEBA75AC367B9A183088B74705C2DE3CDD4"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\Data\\AbsenceHistoricalCorrectionIntegrationTests.cs",
+    "sha256": "21BC98FCBC0832BDE66E9061105E3E5CEBBFDA28726E5219AFB8A3F0A6860BDF"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\Absences\\AbsenceService.cs",
+    "sha256": "05F7B94B4947C4707DB655EBCAB88C68D6B19F4A4B30A153DF791FBE51032AA2"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\Absences\\AbsenceCorrection.cs",
+    "sha256": "B86F52ACF09F0A808D144456B275251FD7E4E0A3566D2C826C9BBF6759762E43"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\AbsenceCorrectionPlan.cs",
+    "sha256": "B78C5AD709745AD27AD990D39A51FE0DF2F9D223E0B485C3AF205E341153EFAA"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\StageRules\\EfRulePackageService.cs",
+    "sha256": "9BFF0A158956D64FC2ABD993C137AE496BFCFD9156D1991465E5B0F4D32D5731"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\StageRules\\RulePackageCorrectionPlan.cs",
+    "sha256": "D0E2388A4FCD3FE6F1591032EDC1CD252122A82B0C6062D11E421884DB156561"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\StageRules\\EfRulePackageService.Storage.cs",
+    "sha256": "BDFA82D5374E12B607FBA761D13D3141C9A10F59A490F8A7F83DDADDB12786C2"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\StageRules\\Packages\\RulePackageWriter.cs",
+    "sha256": "5124C7AD5B271500C3E9D7F93876A3A732A1A5052144770F4FF683D7D7A33333"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\StageRules\\Packages\\RulePackageValidationContext.cs",
+    "sha256": "D54C2E6DB19586474724642535807E060572B95FDE4EFBD31A3D7109A703710F"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\StageRules\\Packages\\RulePackageResult.cs",
+    "sha256": "00BD512FF9BA3BB481851D41DFED320EC5B10247D7AE8137D2026CC20DA72FDB"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\StageRules\\Packages\\RulePackageReader.cs",
+    "sha256": "4D51FBF73CA96C4895D065F0D52BC79E32914A9F4CE6EFA53EB29C645D901328"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\StageRules\\Packages\\RulePackagePreview.cs",
+    "sha256": "4F75EDB921CAD008E944A8EFE415B54A3F805A77F52CD1587094D8C1B4550D4E"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\StageRules\\Packages\\RulePackageModel.cs",
+    "sha256": "31CA58F0395C835645346D9B7EB079F3123ADFBC66B4AAFB89D16BA77303F7E0"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\StageRules\\Packages\\RulePackageFormat.cs",
+    "sha256": "532741947D1EE3E7EAF6BE8E8FE9A4B22B3DF335A55301F6A83C5EF12366ED35"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\StageRules\\Packages\\RulePackageDiagnostic.cs",
+    "sha256": "2B5838BCA399D4D796E213484CB8C1EDCF02D67B379C767539CF3E891CEE3129"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\StageRules\\Packages\\RulePackageDefaults.cs",
+    "sha256": "12BD8094A95A0325DAC7F5AB8F5C54D8BF316A62EB57D3D24EF013E9C137686E"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\StageRules\\Packages\\RulePackageCorrection.cs",
+    "sha256": "2925FFAAC83BE3410E5D0E2E0C29B509C370B169423FFB4717C9547ACB93AA01"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\StageRules\\Packages\\RulePackageCodec.cs",
+    "sha256": "FD3B86488B9BB4960D5431EB67CF08F1C6CD6BAF1A6F7D0FBA131852E4B2B1D4"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\StageRules\\Packages\\IRulePackageService.cs",
+    "sha256": "9AC7BCEA21FB2F1C1375ECE21360BEEA0EDACA393CAA86F8E01D85F8B54D4BDB"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StageRules\\RulePackagePanelViewModel.cs",
+    "sha256": "3AAA50E36C432CC9370FF67A3E3338A9198A7D728A1FFE72EFE0AACC944D12AE"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StageRules\\RulePackageFiles.cs",
+    "sha256": "B2946708F3C01E7118472F3FD6B02F3CD9FBFC87DF5068B319D8144F779CEE55"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\StageRules\\Packages\\RulePackageValidationTests.cs",
+    "sha256": "2D861F66ADA02712B084A18219E1DD10326699825802CBD4D95CAA35D5C05A6F"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\StageRules\\Packages\\RulePackagePreviewTests.cs",
+    "sha256": "AE31500E58EA736A148D1EA21D9E532D58339B75492DAC433B71BE57F9D22EFC"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\StageRules\\Packages\\RulePackageCodecTests.cs",
+    "sha256": "EE12C240F5860DCFFBCEB118F919829993F5CFA7FE233A0146CF09C4577714AB"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\StageRules\\RulePackageUiTests.cs",
+    "sha256": "253A1E33EA6A7688FA6DE7453915247A8C44B1C0C2F6F441E7C415EEDDB0D453"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\StageRules\\HistoricalRulePackageUiTests.cs",
+    "sha256": "975C55DD4F2F255B842C8AFC21C86B14F34B1669888A09333B350B76F50E1453"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\Absences\\DailyAbsencesViewModelTests.cs",
+    "sha256": "320AD327914592AD875016F22131DB56351C9906878B6657F628FE3192CD89EE"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\Absences\\DailyAbsenceCorrectionUiTests.cs",
+    "sha256": "44E5B22B498FE4E2C735269F710E5FC193DBC3F5418489F3A7F679148DB11CAE"
+  }
+]

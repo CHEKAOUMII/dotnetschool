@@ -308,4 +308,13 @@
       </DataTrigger>
     </DataTemplate.Triggers>
   </DataTemplate>
+
+  <!-- ===== Roster Cell ===== -->
+  <Style x:Key="Ui.RosterCell" TargetType="Border">
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Border}" />
+    <Setter Property="BorderThickness" Value="0.5" />
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="TextBlock.TextAlignment" Value="Center" />
+    <Setter Property="TextBlock.Foreground" Value="{DynamicResource Pencil.TextMain}" />
+  </Style>
 </ResourceDictionary>

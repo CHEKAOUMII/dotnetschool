@@ -131,6 +131,7 @@
   <data name="Import_Fet_Status_Matched" xml:space="preserve"><value>Associé</value></data>
   <data name="Import_Fet_Status_Unmatched" xml:space="preserve"><value>Non associé</value></data>
   <data name="Import_Fet_Status_Ambiguous" xml:space="preserve"><value>Plusieurs enseignants correspondants</value></data>
+  <data name="Import_Fet_Section_Status_Ambiguous" xml:space="preserve"><value>Plusieurs classes correspondantes</value></data>
   <data name="Import_Fet_Status_Placeholder" xml:space="preserve"><value>Poste vacant</value></data>
   <data name="Import_Fet_Status_UnknownSubject" xml:space="preserve"><value>Code matière inconnu</value></data>
   <data name="Import_Fet_Status_CycleUnknown" xml:space="preserve"><value>Cycle indéterminé</value></data>
@@ -380,6 +381,24 @@
   <data name="StaffAttendance.NoYear" xml:space="preserve"><value>Année scolaire non définie.</value></data>
   <data name="StaffAttendance.LoadError" xml:space="preserve"><value>Impossible de charger le registre de présence et d'absence.</value></data>
   <data name="StaffAttendance.Counter" xml:space="preserve"><value>Enregistrements : {0}</value></data>
+  <data name="StaffAttendance.ImpactNoTimetable" xml:space="preserve"><value>Aucun emploi du temps disponible pour l'établissement — impossible de calculer l'impact automatiquement</value></data>
+  <data name="StaffAttendance.ImpactTeacherMismatch" xml:space="preserve"><value>L'enseignant n'est pas dans l'emploi du temps ou aucune séance ne lui est assignée</value></data>
+  <data name="StaffAttendance.ImpactNoLessons" xml:space="preserve"><value>Aucune séance planifiée pour l'enseignant durant cette période</value></data>
+  <data name="StaffAttendance.ImpactNoLessonsSunday" xml:space="preserve"><value>La date sélectionnée est un dimanche (repos hebdomadaire) — aucune séance programmée ce jour</value></data>
+  <data name="StaffAttendance.ImpactSummary" xml:space="preserve"><value>{0} séance(s) perdue(s) dans {1} classe(s) sur {2} jour(s) — à compenser</value></data>
+  <data name="StaffAttendance.ImpactError" xml:space="preserve"><value>Impossible de calculer l'impact de l'absence</value></data>
+  <data name="StaffAttendance.ImpactLoading" xml:space="preserve"><value>Calcul de l'impact de l'absence en cours...</value></data>
+  <data name="StaffAttendance.ImpactCalendarNotice" xml:space="preserve"><value>L'aperçu repose sur l'emploi du temps hebdomadaire ; les congés ne sont pas exclus automatiquement.</value></data>
+  <data name="StaffAttendance.AcknowledgeNoTimetable" xml:space="preserve"><value>Je confirme l'enregistrement manuel de l'absence ou du retard sans emploi du temps. Aucun jour n'est exclu automatiquement.</value></data>
+  <data name="StaffAttendance.AcknowledgeRequired" xml:space="preserve"><value>La confirmation manuelle est requise en l'absence d'emploi du temps</value></data>
+  <data name="StaffAttendance.DaysPillDetailed" xml:space="preserve"><value>{0} jour(s) calendaire(s) ({1} jour(s) d'enseignement)</value></data>
+  <data name="StaffAttendance.InvalidFilterDate" xml:space="preserve"><value>Date de filtre invalide (format : AAAA-MM-JJ)</value></data>
+  <data name="StaffAttendance.StatAbsencesLabel" xml:space="preserve"><value>Absences du mois ({0})</value></data>
+  <data name="StaffAttendance.StatLatesLabel" xml:space="preserve"><value>Retards du mois ({0})</value></data>
+  <data name="StaffAttendance.StatYearTotalLabel" xml:space="preserve"><value>Total des registres de l'année</value></data>
+  <data name="StaffAttendance.HistoricalMonthNotice" xml:space="preserve"><value>(Mois {0} actuel — Année des registres : {1})</value></data>
+  <data name="StaffAttendance.CurrentMonthRecords" xml:space="preserve"><value>Registres du mois en cours</value></data>
+  <data name="StaffAttendance.StatYearHint" xml:space="preserve"><value>Année {0}</value></data>
   <!-- Staff: Compensation tracking -->
   <data name="Compensation.StatusPending" xml:space="preserve"><value>En attente</value></data>
   <data name="Compensation.StatusDone" xml:space="preserve"><value>Effectuée</value></data>
@@ -412,6 +431,8 @@
   <data name="DailyReport.InspectorEntity" xml:space="preserve"><value>Inspecteur</value></data>
   <data name="DailyReport.SubjectEntity" xml:space="preserve"><value>Matière</value></data>
   <data name="DailyReport.SectionEntity" xml:space="preserve"><value>Classe</value></data>
+  <data name="DailyReport.StudentEntity" xml:space="preserve"><value>Élève</value></data>
+  <data name="DailyReport.SessionQueued" xml:space="preserve"><value>Programmée pour compensation</value></data>
   <!-- Staff: Performance -->
   <data name="Performance.ActiveCycle" xml:space="preserve"><value>Cycle actif</value></data>
   <data name="Performance.NoYear" xml:space="preserve"><value>Année scolaire non définie.</value></data>

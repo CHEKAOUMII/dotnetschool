@@ -1,0 +1,225 @@
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.14)
+[xUnit.net 00:00:00.26]   Discovering: Pencil2.Infrastructure.Tests
+[xUnit.net 00:00:00.49]   Discovered:  Pencil2.Infrastructure.Tests
+[xUnit.net 00:00:00.54]   Starting:    Pencil2.Infrastructure.Tests
+  Passed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.PostCompletionTargetMovementMutationsFailAtFinalCommitAndRollBack(hostileSql: "UPDATE student_movements SET updated_at = '2026-11"···) [9 s]
+  Passed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.PostCompletionTargetMovementMutationsFailAtFinalCommitAndRollBack(hostileSql: "UPDATE student_movements SET from_section = 'OTHER"···) [5 s]
+  Passed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.PostCompletionTargetMovementMutationsFailAtFinalCommitAndRollBack(hostileSql: "UPDATE student_movements SET cycle_code = 'college"···) [5 s]
+  Passed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.PostCompletionTargetMovementMutationsFailAtFinalCommitAndRollBack(hostileSql: "UPDATE student_movements SET notes = 'Hacked note'"···) [5 s]
+  Passed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.PostCompletionTargetMovementMutationsFailAtFinalCommitAndRollBack(hostileSql: "UPDATE student_movements SET movement_type = 'depa"···) [5 s]
+  Passed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.PostCompletionTargetMovementMutationsFailAtFinalCommitAndRollBack(hostileSql: "UPDATE student_movements SET created_at = '2024-01"···) [5 s]
+  Passed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.PostCompletionTargetMovementMutationsFailAtFinalCommitAndRollBack(hostileSql: "UPDATE student_movements SET to_section = 'OTHER' "···) [5 s]
+  Passed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.PostCompletionTargetMovementMutationsFailAtFinalCommitAndRollBack(hostileSql: "UPDATE student_movements SET deleted_at = '2026-11"···) [5 s]
+  Passed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.PostCompletionTargetMovementMutationsFailAtFinalCommitAndRollBack(hostileSql: "UPDATE student_movements SET school_year = '2023/2"···) [5 s]
+  Passed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.PostCompletionTargetMovementMutationsFailAtFinalCommitAndRollBack(hostileSql: "UPDATE student_movements SET movement_date = '2024"···) [5 s]
+  Passed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.CorrectUnchangedStudentDoesNotUpdateStudentRow [5 s]
+  Passed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.PostCompletionTargetStudentMutationsFailAtFinalCommitAndRollBack(hostileSql: "UPDATE students SET section = 'OTHER' WHERE id = {"···) [5 s]
+  Passed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.PostCompletionTargetStudentMutationsFailAtFinalCommitAndRollBack(hostileSql: "UPDATE students SET status = 'dropout' WHERE id = "···) [5 s]
+  Passed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.PostCompletionTargetStudentMutationsFailAtFinalCommitAndRollBack(hostileSql: "UPDATE students SET full_name = 'Hacked Name' WHER"···) [5 s]
+  Passed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.PostCompletionTargetStudentMutationsFailAtFinalCommitAndRollBack(hostileSql: "UPDATE students SET deleted_at = '2026-11-06T01:00"···) [5 s]
+  Passed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.PostCompletionTargetStudentMutationsFailAtFinalCommitAndRollBack(hostileSql: "UPDATE students SET updated_at = '2026-11-06T05:00"···) [5 s]
+[xUnit.net 00:01:35.13]     Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.BeforeCompletionAuditTimeTamperCannotRedefineExpectations [FAIL]
+[xUnit.net 00:01:35.13]       System.InvalidOperationException : The LINQ expression 'DbSet<AuditLogEntry>()
+[xUnit.net 00:01:35.13]           .Where(a => a.Reason != null && a.Reason.Contains(
+[xUnit.net 00:01:35.13]               value: "Before completion audit tamper test", 
+[xUnit.net 00:01:35.13]               comparisonType: Ordinal))' could not be translated. Additional information: Translation of method 'string.Contains' failed. If this method can be mapped to your custom function, see https://go.microsoft.com/fwlink/?linkid=2132413 for more information. Either rewrite the query in a form that can be translated, or switch to client evaluation explicitly by inserting a call to 'AsEnumerable', 'AsAsyncEnumerable', 'ToList', or 'ToListAsync'. See https://go.microsoft.com/fwlink/?linkid=2101038 for more information.
+[xUnit.net 00:01:35.13]       Stack Trace:
+[xUnit.net 00:01:35.13]            at Microsoft.EntityFrameworkCore.Query.QueryableMethodTranslatingExpressionVisitor.Translate(Expression expression)
+[xUnit.net 00:01:35.13]            at Microsoft.EntityFrameworkCore.Query.QueryCompilationContext.CreateQueryExecutorExpression[TResult](Expression query)
+[xUnit.net 00:01:35.13]            at Microsoft.EntityFrameworkCore.Query.QueryCompilationContext.CreateQueryExecutor[TResult](Expression query)
+[xUnit.net 00:01:35.13]            at Microsoft.EntityFrameworkCore.Storage.Database.CompileQuery[TResult](Expression query, Boolean async)
+[xUnit.net 00:01:35.13]            at Microsoft.EntityFrameworkCore.Query.Internal.QueryCompiler.CompileQueryCore[TResult](IDatabase database, Expression query, IModel model, Boolean async)
+[xUnit.net 00:01:35.13]            at Microsoft.EntityFrameworkCore.Query.Internal.QueryCompiler.<>c__DisplayClass11_0`1.<ExecuteCore>b__0()
+[xUnit.net 00:01:35.13]            at Microsoft.EntityFrameworkCore.Query.Internal.CompiledQueryCache.GetOrAddQuery[TResult](Object cacheKey, Func`1 compiler)
+[xUnit.net 00:01:35.13]            at Microsoft.EntityFrameworkCore.Query.Internal.QueryCompiler.ExecuteAsync[TResult](Expression query, CancellationToken cancellationToken)
+[xUnit.net 00:01:35.13]            at Microsoft.EntityFrameworkCore.Query.Internal.EntityQueryable`1.GetAsyncEnumerator(CancellationToken cancellationToken)
+[xUnit.net 00:01:35.13]            at Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync[TSource](IQueryable`1 source, CancellationToken cancellationToken)
+[xUnit.net 00:01:35.14]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs(1258,0): at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.BeforeCompletionAuditTimeTamperCannotRedefineExpectations()
+[xUnit.net 00:01:35.14]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs(1258,0): at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.BeforeCompletionAuditTimeTamperCannotRedefineExpectations()
+[xUnit.net 00:01:35.14]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs(1258,0): at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.BeforeCompletionAuditTimeTamperCannotRedefineExpectations()
+[xUnit.net 00:01:35.14]         --- End of stack trace from previous location ---
+  Failed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.BeforeCompletionAuditTimeTamperCannotRedefineExpectations [5 s]
+  Error Message:
+   System.InvalidOperationException : The LINQ expression 'DbSet<AuditLogEntry>()
+    .Where(a => a.Reason != null && a.Reason.Contains(
+        value: "Before completion audit tamper test", 
+        comparisonType: Ordinal))' could not be translated. Additional information: Translation of method 'string.Contains' failed. If this method can be mapped to your custom function, see https://go.microsoft.com/fwlink/?linkid=2132413 for more information. Either rewrite the query in a form that can be translated, or switch to client evaluation explicitly by inserting a call to 'AsEnumerable', 'AsAsyncEnumerable', 'ToList', or 'ToListAsync'. See https://go.microsoft.com/fwlink/?linkid=2101038 for more information.
+  Stack Trace:
+     at Microsoft.EntityFrameworkCore.Query.QueryableMethodTranslatingExpressionVisitor.Translate(Expression expression)
+   at Microsoft.EntityFrameworkCore.Query.QueryCompilationContext.CreateQueryExecutorExpression[TResult](Expression query)
+   at Microsoft.EntityFrameworkCore.Query.QueryCompilationContext.CreateQueryExecutor[TResult](Expression query)
+   at Microsoft.EntityFrameworkCore.Storage.Database.CompileQuery[TResult](Expression query, Boolean async)
+   at Microsoft.EntityFrameworkCore.Query.Internal.QueryCompiler.CompileQueryCore[TResult](IDatabase database, Expression query, IModel model, Boolean async)
+   at Microsoft.EntityFrameworkCore.Query.Internal.QueryCompiler.<>c__DisplayClass11_0`1.<ExecuteCore>b__0()
+   at Microsoft.EntityFrameworkCore.Query.Internal.CompiledQueryCache.GetOrAddQuery[TResult](Object cacheKey, Func`1 compiler)
+   at Microsoft.EntityFrameworkCore.Query.Internal.QueryCompiler.ExecuteAsync[TResult](Expression query, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Query.Internal.EntityQueryable`1.GetAsyncEnumerator(CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync[TSource](IQueryable`1 source, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.BeforeCompletionAuditTimeTamperCannotRedefineExpectations() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs:line 1258
+   at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.BeforeCompletionAuditTimeTamperCannotRedefineExpectations() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs:line 1258
+   at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.BeforeCompletionAuditTimeTamperCannotRedefineExpectations() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs:line 1258
+--- End of stack trace from previous location ---
+  Passed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.PostCompletionAuditTimeMutationFailsAtFinalCommit [4 s]
+  Passed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.CorrectRefusesNonLatestMovement [3 s]
+[xUnit.net 00:01:48.04]     Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.BeforeCompletionAuditPayloadTamperCannotRedefineExpectations [FAIL]
+[xUnit.net 00:01:48.04]       Assert.Throws() Failure: Exception type was not an exact match
+[xUnit.net 00:01:48.04]       Expected: typeof(System.InvalidOperationException)
+[xUnit.net 00:01:48.04]       Actual:   typeof(System.FormatException)
+[xUnit.net 00:01:48.04]       ---- System.FormatException : Input string was not in a correct format. Failure to parse near offset 37. Expected an ASCII digit.
+[xUnit.net 00:01:48.04]       Stack Trace:
+[xUnit.net 00:01:48.04]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs(1220,0): at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.BeforeCompletionAuditTamperFailsAsync(ImportBatchTestDatabase database, String hostileSql)
+[xUnit.net 00:01:48.04]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs(1230,0): at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.BeforeCompletionAuditPayloadTamperCannotRedefineExpectations()
+[xUnit.net 00:01:48.04]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs(1240,0): at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.BeforeCompletionAuditPayloadTamperCannotRedefineExpectations()
+[xUnit.net 00:01:48.04]         --- End of stack trace from previous location ---
+[xUnit.net 00:01:48.04]         ----- Inner Stack Trace -----
+[xUnit.net 00:01:48.04]            at System.String.FormatHelper(IFormatProvider provider, String format, ReadOnlySpan`1 args)
+[xUnit.net 00:01:48.04]            at Microsoft.EntityFrameworkCore.Storage.Internal.RawSqlCommandBuilder.Build(String sql, IEnumerable`1 parameters, IModel model)
+[xUnit.net 00:01:48.04]            at Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.ExecuteSqlRaw(DatabaseFacade databaseFacade, String sql, IEnumerable`1 parameters)
+[xUnit.net 00:01:48.04]            at Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.ExecuteSqlRaw(DatabaseFacade databaseFacade, String sql, Object[] parameters)
+[xUnit.net 00:01:48.04]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs(1214,0): at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.<>c__DisplayClass28_0.<BeforeCompletionAuditTamperFailsAsync>b__0()
+[xUnit.net 00:01:48.04]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs(59,0): at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.HookClock.GetUtcNow()
+[xUnit.net 00:01:48.04]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs(160,0): at Pencil2.Infrastructure.Data.Pencil2DbContext.get_UtcNow()
+[xUnit.net 00:01:48.04]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\StudentMovementCorrectionPlan.cs(583,0): at Pencil2.Infrastructure.Data.StudentMovementCorrectionPlan.RequireCompletedAsync(CancellationToken ct)
+[xUnit.net 00:01:48.04]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Repositories\EfStudentMovementCorrectionStore.cs(337,0): at Pencil2.Infrastructure.Repositories.EfStudentMovementCorrectionStore.ApplyAsync(Pencil2DbContext context, StudentMovementCorrectionRequest request, CancellationToken ct)
+[xUnit.net 00:01:48.04]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Repositories\EfStudentMovementCorrectionStore.cs(145,0): at Pencil2.Infrastructure.Repositories.EfStudentMovementCorrectionStore.<>c__DisplayClass6_1.<<CorrectAsync>b__1>d.MoveNext()
+[xUnit.net 00:01:48.04]         --- End of stack trace from previous location ---
+[xUnit.net 00:01:48.04]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\StageRules\RuleRevisionPublisher.cs(36,0): at Pencil2.Infrastructure.Data.StageRules.RuleRevisionPublisher.InTransactionAsync[T](Pencil2DbContext db, Func`1 work, CancellationToken ct)
+[xUnit.net 00:01:48.04]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\StageRules\RuleRevisionPublisher.cs(86,0): at Pencil2.Infrastructure.Data.StageRules.RuleRevisionPublisher.InTransactionAsync[T](Pencil2DbContext db, Func`1 work, CancellationToken ct)
+[xUnit.net 00:01:48.04]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\StageRules\RuleRevisionPublisher.cs(93,0): at Pencil2.Infrastructure.Data.StageRules.RuleRevisionPublisher.InTransactionAsync[T](Pencil2DbContext db, Func`1 work, CancellationToken ct)
+[xUnit.net 00:01:48.04]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Repositories\EfStudentMovementCorrectionStore.cs(142,0): at Pencil2.Infrastructure.Repositories.EfStudentMovementCorrectionStore.<>c__DisplayClass6_0.<<CorrectAsync>b__0>d.MoveNext()
+[xUnit.net 00:01:48.04]         --- End of stack trace from previous location ---
+[xUnit.net 00:01:48.04]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Repositories\EfStudentMovementCorrectionStore.cs(142,0): at Pencil2.Infrastructure.Repositories.EfStudentMovementCorrectionStore.<>c__DisplayClass6_0.<<CorrectAsync>b__0>d.MoveNext()
+[xUnit.net 00:01:48.04]         --- End of stack trace from previous location ---
+[xUnit.net 00:01:48.04]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(35,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)
+[xUnit.net 00:01:48.04]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(37,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)
+[xUnit.net 00:01:48.04]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(37,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)
+[xUnit.net 00:01:48.04]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(37,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)
+[xUnit.net 00:01:48.04]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Students\StudentMovementCorrection.cs(138,0): at Pencil2.Application.Students.StudentMovementCorrectionService.CorrectHistoricalMovementAsync(StudentMovementCorrectionRequest request, CancellationToken ct)
+[xUnit.net 00:01:48.04]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs(163,0): at Pencil2.Application.Auth.ConfirmedCorrection.<>c__DisplayClass21_0.<<ExecuteAsync>b__0>d.MoveNext()
+[xUnit.net 00:01:48.04]         --- End of stack trace from previous location ---
+[xUnit.net 00:01:48.04]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs(146,0): at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync[T](Func`2 action, CancellationToken ct)
+[xUnit.net 00:01:48.04]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs(161,0): at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync(Func`2 action, CancellationToken ct)
+[xUnit.net 00:01:48.04]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs(152,0): at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.Harness.CorrectAsync(StudentMovementCorrectionRequest request)
+  Failed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.BeforeCompletionAuditPayloadTamperCannotRedefineExpectations [4 s]
+  Error Message:
+   Assert.Throws() Failure: Exception type was not an exact match
+Expected: typeof(System.InvalidOperationException)
+Actual:   typeof(System.FormatException)
+---- System.FormatException : Input string was not in a correct format. Failure to parse near offset 37. Expected an ASCII digit.
+  Stack Trace:
+     at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.BeforeCompletionAuditTamperFailsAsync(ImportBatchTestDatabase database, String hostileSql) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs:line 1220
+   at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.BeforeCompletionAuditPayloadTamperCannotRedefineExpectations() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs:line 1230
+   at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.BeforeCompletionAuditPayloadTamperCannotRedefineExpectations() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs:line 1240
+--- End of stack trace from previous location ---
+----- Inner Stack Trace -----
+   at System.String.FormatHelper(IFormatProvider provider, String format, ReadOnlySpan`1 args)
+   at Microsoft.EntityFrameworkCore.Storage.Internal.RawSqlCommandBuilder.Build(String sql, IEnumerable`1 parameters, IModel model)
+   at Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.ExecuteSqlRaw(DatabaseFacade databaseFacade, String sql, IEnumerable`1 parameters)
+   at Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.ExecuteSqlRaw(DatabaseFacade databaseFacade, String sql, Object[] parameters)
+   at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.<>c__DisplayClass28_0.<BeforeCompletionAuditTamperFailsAsync>b__0() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs:line 1214
+   at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.HookClock.GetUtcNow() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs:line 59
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.get_UtcNow() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 160
+   at Pencil2.Infrastructure.Data.StudentMovementCorrectionPlan.RequireCompletedAsync(CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\StudentMovementCorrectionPlan.cs:line 583
+   at Pencil2.Infrastructure.Repositories.EfStudentMovementCorrectionStore.ApplyAsync(Pencil2DbContext context, StudentMovementCorrectionRequest request, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Repositories\EfStudentMovementCorrectionStore.cs:line 337
+   at Pencil2.Infrastructure.Repositories.EfStudentMovementCorrectionStore.<>c__DisplayClass6_1.<<CorrectAsync>b__1>d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Repositories\EfStudentMovementCorrectionStore.cs:line 145
+--- End of stack trace from previous location ---
+   at Pencil2.Infrastructure.Data.StageRules.RuleRevisionPublisher.InTransactionAsync[T](Pencil2DbContext db, Func`1 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\StageRules\RuleRevisionPublisher.cs:line 36
+   at Pencil2.Infrastructure.Data.StageRules.RuleRevisionPublisher.InTransactionAsync[T](Pencil2DbContext db, Func`1 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\StageRules\RuleRevisionPublisher.cs:line 86
+   at Pencil2.Infrastructure.Data.StageRules.RuleRevisionPublisher.InTransactionAsync[T](Pencil2DbContext db, Func`1 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\StageRules\RuleRevisionPublisher.cs:line 93
+   at Pencil2.Infrastructure.Repositories.EfStudentMovementCorrectionStore.<>c__DisplayClass6_0.<<CorrectAsync>b__0>d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Repositories\EfStudentMovementCorrectionStore.cs:line 142
+--- End of stack trace from previous location ---
+   at Pencil2.Infrastructure.Repositories.EfStudentMovementCorrectionStore.<>c__DisplayClass6_0.<<CorrectAsync>b__0>d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Repositories\EfStudentMovementCorrectionStore.cs:line 142
+--- End of stack trace from previous location ---
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 35
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 37
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 37
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 37
+   at Pencil2.Application.Students.StudentMovementCorrectionService.CorrectHistoricalMovementAsync(StudentMovementCorrectionRequest request, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Students\StudentMovementCorrection.cs:line 138
+   at Pencil2.Application.Auth.ConfirmedCorrection.<>c__DisplayClass21_0.<<ExecuteAsync>b__0>d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs:line 163
+--- End of stack trace from previous location ---
+   at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync[T](Func`2 action, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs:line 146
+   at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync(Func`2 action, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs:line 161
+   at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.Harness.CorrectAsync(StudentMovementCorrectionRequest request) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs:line 152
+  Passed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.ForgedTrackerOriginalsAreRefusedAndRolledBack [4 s]
+  Passed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.CorrectRefusesConcurrentModificationOfStudent [5 s]
+  Passed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.PostCompletionExtraAuditFailsAtFinalCommit [4 s]
+[xUnit.net 00:02:06.44]     Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.CorrectRefusesProposedDateCrossingOlderMovementOrder [FAIL]
+[xUnit.net 00:02:06.44]       Pencil2.Domain.Students.StudentValidationException : الحركة الداخلية (Internal) تتطلب تحديد القسم الهدف.
+[xUnit.net 00:02:06.44]       Stack Trace:
+[xUnit.net 00:02:06.44]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Students\StudentMovementCorrection.cs(294,0): at Pencil2.Application.Students.StudentMovementCorrection.Validate(StudentMovementCorrectionRequest request)
+[xUnit.net 00:02:06.44]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Students\StudentMovementCorrection.cs(150,0): at Pencil2.Application.Students.StudentMovementCorrection.For(StudentMovementCorrectionRequest request, String cycleCode)
+[xUnit.net 00:02:06.44]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs(750,0): at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.CorrectRefusesProposedDateCrossingOlderMovementOrder()
+[xUnit.net 00:02:06.44]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs(757,0): at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.CorrectRefusesProposedDateCrossingOlderMovementOrder()
+[xUnit.net 00:02:06.44]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs(757,0): at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.CorrectRefusesProposedDateCrossingOlderMovementOrder()
+[xUnit.net 00:02:06.44]         --- End of stack trace from previous location ---
+  Failed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.CorrectRefusesProposedDateCrossingOlderMovementOrder [3 s]
+  Error Message:
+   Pencil2.Domain.Students.StudentValidationException : الحركة الداخلية (Internal) تتطلب تحديد القسم الهدف.
+  Stack Trace:
+     at Pencil2.Application.Students.StudentMovementCorrection.Validate(StudentMovementCorrectionRequest request) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Students\StudentMovementCorrection.cs:line 294
+   at Pencil2.Application.Students.StudentMovementCorrection.For(StudentMovementCorrectionRequest request, String cycleCode) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Students\StudentMovementCorrection.cs:line 150
+   at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.CorrectRefusesProposedDateCrossingOlderMovementOrder() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs:line 750
+   at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.CorrectRefusesProposedDateCrossingOlderMovementOrder() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs:line 757
+   at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.CorrectRefusesProposedDateCrossingOlderMovementOrder() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs:line 757
+--- End of stack trace from previous location ---
+  Passed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.NestedActiveConfirmationIsRefused [4 s]
+  Passed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.NestedSavepointFailurePreservesOuterCallerWorkAndAllowsRetry [6 s]
+[xUnit.net 00:02:23.35]     Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.BeforeCompletionAuditIdentityTamperCannotRedefineExpectations [FAIL]
+[xUnit.net 00:02:23.35]       System.InvalidOperationException : The LINQ expression 'DbSet<AuditLogEntry>()
+[xUnit.net 00:02:23.35]           .Where(a => a.Reason != null && a.Reason.Contains(
+[xUnit.net 00:02:23.35]               value: "Before completion audit tamper test", 
+[xUnit.net 00:02:23.35]               comparisonType: Ordinal))' could not be translated. Additional information: Translation of method 'string.Contains' failed. If this method can be mapped to your custom function, see https://go.microsoft.com/fwlink/?linkid=2132413 for more information. Either rewrite the query in a form that can be translated, or switch to client evaluation explicitly by inserting a call to 'AsEnumerable', 'AsAsyncEnumerable', 'ToList', or 'ToListAsync'. See https://go.microsoft.com/fwlink/?linkid=2101038 for more information.
+[xUnit.net 00:02:23.35]       Stack Trace:
+[xUnit.net 00:02:23.35]            at Microsoft.EntityFrameworkCore.Query.QueryableMethodTranslatingExpressionVisitor.Translate(Expression expression)
+[xUnit.net 00:02:23.35]            at Microsoft.EntityFrameworkCore.Query.QueryCompilationContext.CreateQueryExecutorExpression[TResult](Expression query)
+[xUnit.net 00:02:23.35]            at Microsoft.EntityFrameworkCore.Query.QueryCompilationContext.CreateQueryExecutor[TResult](Expression query)
+[xUnit.net 00:02:23.35]            at Microsoft.EntityFrameworkCore.Storage.Database.CompileQuery[TResult](Expression query, Boolean async)
+[xUnit.net 00:02:23.35]            at Microsoft.EntityFrameworkCore.Query.Internal.QueryCompiler.CompileQueryCore[TResult](IDatabase database, Expression query, IModel model, Boolean async)
+[xUnit.net 00:02:23.35]            at Microsoft.EntityFrameworkCore.Query.Internal.QueryCompiler.<>c__DisplayClass11_0`1.<ExecuteCore>b__0()
+[xUnit.net 00:02:23.35]            at Microsoft.EntityFrameworkCore.Query.Internal.CompiledQueryCache.GetOrAddQuery[TResult](Object cacheKey, Func`1 compiler)
+[xUnit.net 00:02:23.35]            at Microsoft.EntityFrameworkCore.Query.Internal.QueryCompiler.ExecuteAsync[TResult](Expression query, CancellationToken cancellationToken)
+[xUnit.net 00:02:23.35]            at Microsoft.EntityFrameworkCore.Query.Internal.EntityQueryable`1.GetAsyncEnumerator(CancellationToken cancellationToken)
+[xUnit.net 00:02:23.35]            at Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync[TSource](IQueryable`1 source, CancellationToken cancellationToken)
+[xUnit.net 00:02:23.35]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs(1276,0): at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.BeforeCompletionAuditIdentityTamperCannotRedefineExpectations()
+[xUnit.net 00:02:23.35]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs(1276,0): at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.BeforeCompletionAuditIdentityTamperCannotRedefineExpectations()
+[xUnit.net 00:02:23.36]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs(1276,0): at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.BeforeCompletionAuditIdentityTamperCannotRedefineExpectations()
+[xUnit.net 00:02:23.36]         --- End of stack trace from previous location ---
+  Failed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.BeforeCompletionAuditIdentityTamperCannotRedefineExpectations [5 s]
+  Error Message:
+   System.InvalidOperationException : The LINQ expression 'DbSet<AuditLogEntry>()
+    .Where(a => a.Reason != null && a.Reason.Contains(
+        value: "Before completion audit tamper test", 
+        comparisonType: Ordinal))' could not be translated. Additional information: Translation of method 'string.Contains' failed. If this method can be mapped to your custom function, see https://go.microsoft.com/fwlink/?linkid=2132413 for more information. Either rewrite the query in a form that can be translated, or switch to client evaluation explicitly by inserting a call to 'AsEnumerable', 'AsAsyncEnumerable', 'ToList', or 'ToListAsync'. See https://go.microsoft.com/fwlink/?linkid=2101038 for more information.
+  Stack Trace:
+     at Microsoft.EntityFrameworkCore.Query.QueryableMethodTranslatingExpressionVisitor.Translate(Expression expression)
+   at Microsoft.EntityFrameworkCore.Query.QueryCompilationContext.CreateQueryExecutorExpression[TResult](Expression query)
+   at Microsoft.EntityFrameworkCore.Query.QueryCompilationContext.CreateQueryExecutor[TResult](Expression query)
+   at Microsoft.EntityFrameworkCore.Storage.Database.CompileQuery[TResult](Expression query, Boolean async)
+   at Microsoft.EntityFrameworkCore.Query.Internal.QueryCompiler.CompileQueryCore[TResult](IDatabase database, Expression query, IModel model, Boolean async)
+   at Microsoft.EntityFrameworkCore.Query.Internal.QueryCompiler.<>c__DisplayClass11_0`1.<ExecuteCore>b__0()
+   at Microsoft.EntityFrameworkCore.Query.Internal.CompiledQueryCache.GetOrAddQuery[TResult](Object cacheKey, Func`1 compiler)
+   at Microsoft.EntityFrameworkCore.Query.Internal.QueryCompiler.ExecuteAsync[TResult](Expression query, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Query.Internal.EntityQueryable`1.GetAsyncEnumerator(CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync[TSource](IQueryable`1 source, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.BeforeCompletionAuditIdentityTamperCannotRedefineExpectations() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs:line 1276
+   at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.BeforeCompletionAuditIdentityTamperCannotRedefineExpectations() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs:line 1276
+   at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.BeforeCompletionAuditIdentityTamperCannotRedefineExpectations() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs:line 1276
+--- End of stack trace from previous location ---
+  Passed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.DirectStoreRefusesCurrentOrFutureSchoolYear [4 s]
+  Passed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.PostCompletionAuditTamperingFailsAtFinalCommit [4 s]
+  Passed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.CorrectRefusesTimelineDriftWithAddedMovement [5 s]
+  Passed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.CorrectUpdatesLatestMovementAndStudentWithSingleCompactAudit [5 s]
+  Passed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.ReusingConsumedConfirmationFails [5 s]
+  Passed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.CorrectUnchangedMovementDoesNotUpdateMovementRow [4 s]
+  Passed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.CorrectPreservesRetainedRawLegacySectionOnStatusOnlyCorrection [4 s]
+[xUnit.net 00:03:02.87]   Finished:    Pencil2.Infrastructure.Tests
+  Passed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.CorrectRequiresCanonicalSectionWhenSectionIsChanged [4 s]
+Results File: D:\Projects\dotnetschool\.scratch\academic-policy\validation\test-results\31-infrastructure-reviewed.trx
+
+Test Run Failed.
+Total tests: 35
+     Passed: 31
+     Failed: 4
+ Total time: 3.0602 Minutes

@@ -1,0 +1,887 @@
+using System.Globalization;
+using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Absences;
+using Pencil2.App.Common.Errors;
+using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Correspondence;
+using Pencil2.App.Navigation;
+using Pencil2.App.Services;
+using Pencil2.App.Tests.TestDoubles;
+using Pencil2.Application.Absences;
+using Pencil2.Application.Auth;
+using Pencil2.Application.Data;
+using Pencil2.Application.Students;
+using Pencil2.Domain.Absences;
+using Pencil2.Domain.Students;
+using Xunit;
+
+namespace Pencil2.App.Tests.Absences;
+
+/// <summary>
+/// H2: the absence/correspondence pages load their data on activation.
+/// Task 16: load/save/failure/busy coverage for the four view-models.
+/// </summary>
+public sealed class AbsenceViewModelTests
+{
+    private const string Year = "2025/2026";
+    private const string Cycle = "C";
+
+    private sealed class FakeYearProvider : ISchoolYearProvider
+    {
+        public string? ActiveYear { get; set; } = Year;
+        public event Action<string>? ActiveYearChanged;
+
+        public Task<string?> GetActiveAsync(CancellationToken ct = default) => Task.FromResult(ActiveYear);
+
+        public Task<IReadOnlyList<string>> ListAsync(CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<string>>([Year]);
+
+        public Task SetActiveAsync(string schoolYear, CancellationToken ct = default)
+        {
+            ActiveYear = schoolYear;
+            ActiveYearChanged?.Invoke(schoolYear);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class StubUnitOfWork : IUnitOfWork
+    {
+        public Task ExecuteAsync(Func<CancellationToken, Task> work, CancellationToken ct = default) =>
+            work(ct);
+
+        public Task<T> ExecuteAsync<T>(
+            Func<CancellationToken, Task<T>> work, CancellationToken ct = default) => work(ct);
+    }
+
+    private sealed class FakeStudentResolver : IAbsenceStudentResolver
+    {
+        public AbsenceStudentOwner? Owner { get; set; }
+
+        public Task<AbsenceStudentOwner?> ResolveAsync(
+            string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult(Owner);
+
+        public Task<IReadOnlyList<AbsenceStudentOwner?>> ResolveManyAsync(
+            IReadOnlyList<(string StudentCode, string SchoolYear)> keys,
+            string cycleCode,
+            CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<AbsenceStudentOwner?>>(keys.Select(_ => Owner).ToList());
+
+        public Task<AbsenceStudentOwner?> FindByIdAsync(
+            long id, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult(Owner);
+    }
+
+    private sealed class FakeAbsenceRepository : IAbsenceRepository
+    {
+        public List<AbsenceDto> Rows { get; } = [];
+        public List<AbsenceDay> DayRows { get; } = [];
+        public List<StudentAbsenceSummaryDto> Summary { get; } = [];
+        public List<Absence> Upserted { get; } = [];
+        public List<long> DeletedIds { get; } = [];
+        public List<string> DeletedYears { get; } = [];
+        public bool ThrowOnRead { get; set; }
+        public bool ThrowOnWrite { get; set; }
+        public TaskCompletionSource? ReadGate { get; set; }
+
+        public Task<IReadOnlyList<AbsenceDay>> ListDaysAsync(
+            string schoolYear, string cycleCode, string? section, DateOnly? targetDate, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<AbsenceDay>>(DayRows);
+
+        public async Task<IReadOnlyList<AbsenceDto>> ListByYearAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default)
+        {
+            if (ThrowOnRead)
+            {
+                throw new InvalidOperationException("absence store down");
+            }
+
+            if (ReadGate is not null)
+            {
+                await ReadGate.Task;
+            }
+
+            return Rows;
+        }
+
+        public Task<AbsenceStatsDto> GetStatsAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            ThrowOnRead
+                ? throw new InvalidOperationException("absence store down")
+                : Task.FromResult(new AbsenceStatsDto(Rows.Sum(r => r.Hours), [], [], []));
+
+        public Task<IReadOnlyList<StudentAbsenceSummaryDto>> GetSummaryByStudentAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            ThrowOnRead
+                ? throw new InvalidOperationException("absence store down")
+                : Task.FromResult<IReadOnlyList<StudentAbsenceSummaryDto>>(Summary);
+
+        public Task<IReadOnlyList<AbsenceDto>> GetByStudentCodeAsync(
+            string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<AbsenceDto>> GetByStudentIdAsync(
+            long studentId, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<AbsenceDto>> GetBySectionAsync(
+            string section, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<int> UpsertAsync(Absence row, CancellationToken ct = default)
+        {
+            if (ThrowOnWrite)
+            {
+                throw new InvalidOperationException("absence write down");
+            }
+
+            Upserted.Add(row);
+            return Task.FromResult(1);
+        }
+
+        public Task<int> DeleteByIdAsync(long id, string cycleCode, CancellationToken ct = default)
+        {
+            if (ThrowOnWrite)
+            {
+                throw new InvalidOperationException("absence write down");
+            }
+
+            DeletedIds.Add(id);
+            return Task.FromResult(1);
+        }
+
+        public Task<int> DeleteByYearAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default)
+        {
+            if (ThrowOnWrite)
+            {
+                throw new InvalidOperationException("absence write down");
+            }
+
+            DeletedYears.Add(schoolYear);
+            return Task.FromResult(Rows.Count);
+        }
+
+        public Task<IReadOnlyList<(string StudentCode, string Month, string AbsenceType)>>
+            DistinctKeysByYearAsync(
+                string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+    }
+
+    private sealed class FakeCorrespondenceRepository : ICorrespondenceRepository
+    {
+        public List<CorrespondenceLetterDto> Rows { get; } = [];
+        public List<CorrespondenceLetter> Inserted { get; } = [];
+        public List<long> MarkedPrinted { get; } = [];
+        public bool ThrowOnRead { get; set; }
+        public bool ThrowOnWrite { get; set; }
+        public TaskCompletionSource? ReadGate { get; set; }
+
+        public async Task<IReadOnlyList<CorrespondenceLetterDto>> ListByYearAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default)
+        {
+            if (ThrowOnRead)
+            {
+                throw new InvalidOperationException("correspondence store down");
+            }
+
+            if (ReadGate is not null)
+            {
+                await ReadGate.Task;
+            }
+
+            return Rows;
+        }
+
+        public Task<IReadOnlyList<CorrespondenceLetterDto>> ListByStudentAsync(
+            long studentId, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<long> InsertAsync(CorrespondenceLetter letter, CancellationToken ct = default)
+        {
+            if (ThrowOnWrite)
+            {
+                throw new InvalidOperationException("correspondence write down");
+            }
+
+            Inserted.Add(letter);
+            return Task.FromResult(7L);
+        }
+
+        public Task MarkPrintedAsync(long id, string cycleCode, CancellationToken ct = default)
+        {
+            if (ThrowOnWrite)
+            {
+                throw new InvalidOperationException("correspondence write down");
+            }
+
+            MarkedPrinted.Add(id);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class FakeStudentRepository : IStudentRepository
+    {
+        public List<Student> Rows { get; } = [];
+
+        public TaskCompletionSource? ReadGate { get; set; }
+
+        public async Task<IReadOnlyList<Student>> ListByYearAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default)
+        {
+            if (ReadGate is not null)
+            {
+                await ReadGate.Task;
+            }
+
+            return Rows;
+        }
+
+        public Task<(IReadOnlyList<Student> Rows, int Total)> ListPagedAsync(
+            string schoolYear, string cycleCode, int pageSize, int offset, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<Student>> GetActiveCodesAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<Student?> GetByCodeAsync(string code, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<Student?> GetByIdAsync(long id, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<Student>> SearchAsync(string schoolYear, string cycleCode, string name, string className, string code, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<long> InsertAsync(Student student, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<BulkUpsertResult> UpsertBulkAsync(IReadOnlyList<StudentBulkUpsert> items, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<int> UpdateFieldsAsync(long id, string cycleCode, IReadOnlyDictionary<string, object?> fields, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<int> SoftDeleteByIdAsync(long id, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<int> SoftDeleteByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<StudentsByStatusResult> GetByStatusAsync(string schoolYear, string cycleCode, string status, string section, string searchTerm, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<int> UpdateStatusBulkAsync(IReadOnlyList<(long StudentId, string Status)> items, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<CodeIndexEntry>> ListCodeIndexAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyDictionary<string, string>> ListCodeCyclesAsync(string schoolYear, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<StudentMovementRow>> ListMovementsAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<MovementStats> GetMovementStatsAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<bool> ExistsInAnyCycleAsync(string studentCode, string schoolYear, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task InsertMovementAsync(StudentMovement movement, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<int> UpdateSectionAsync(long id, string cycleCode, string section, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<int> UpdateStatusAsync(long id, string cycleCode, StudentStatus status, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<StudentFileRow>> ListFilesByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task SetDocumentStatusAsync(string studentCode, string schoolYear, string cycleCode, string docKey, bool isPresent, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<FilesBulkResult> UpsertFilesBulkAsync(IReadOnlyList<FileUpsertItem> items, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<int> CountTotalAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<(string? Gender, int Count)>> CountByGenderAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<(string? Section, int Count)>> CountBySectionAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<(string Section, string? Level)>> ListSectionLevelsAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<string>> ListSchoolYearsAsync(CancellationToken ct = default) =>
+            throw new NotImplementedException();
+    }
+
+    private static AbsenceService AbsenceService(IAbsenceRepository repo, AbsenceStudentOwner? owner = null) =>
+        new(repo, new FakeStudentResolver { Owner = owner }, new StubUnitOfWork(),
+            new StubActorProvider(new ActorContext(1, Cycle, new HashSet<string> { Roles.Admin })));
+
+    private static CorrespondenceService CorrespondenceService(
+        ICorrespondenceRepository repo, AbsenceStudentOwner? owner = null) =>
+        new(repo, new FakeStudentResolver { Owner = owner }, new StubUnitOfWork(),
+            new StubActorProvider(new ActorContext(1, Cycle, new HashSet<string> { Roles.Admin })));
+
+    private static AbsenceDto Absence(string code, DateOnly date, AbsenceType type, double hours = 2) =>
+        new(1, null, code, "تلميذ", "1AC-1", date, date.Month.ToString(CultureInfo.InvariantCulture), type, hours, 0, null, Year, Cycle);
+
+    private static Student Student(string code, string name, string section, string level) =>
+        new()
+        {
+            Code = code,
+            FullName = name,
+            Section = section,
+            Level = level,
+            SchoolYear = Year,
+            CycleCode = Cycle,
+        };
+
+    [Fact]
+    public async Task AbsencesActivationSeedsYearAndLoadsRows()
+    {
+        FakeAbsenceRepository repo = new();
+        repo.Rows.Add(Absence("M1", new DateOnly(2025, 10, 6), AbsenceType.Unjustified));
+        AbsencesViewModel vm = new(AbsenceService(repo), new RecordingErrorSink(), new FakeYearProvider());
+
+        await vm.ActivateAsync();
+
+        Assert.Equal(Year, vm.SchoolYear);
+        Assert.Single(vm.Rows);
+    }
+
+    [Fact]
+    public async Task AnalyticsActivationSeedsYearAndLoadsStats()
+    {
+        FakeAbsenceRepository repo = new();
+        repo.Rows.Add(Absence("M1", new DateOnly(2025, 10, 6), AbsenceType.Unjustified));
+        repo.Summary.Add(new StudentAbsenceSummaryDto(1, "M1", "تلميذ", null, "1AC-1", 2, 0, 2));
+        AbsenceAnalyticsViewModel vm = new(AbsenceService(repo), new RecordingErrorSink(), new FakeYearProvider());
+
+        await vm.ActivateAsync();
+
+        Assert.Equal(Year, vm.SchoolYear);
+        Assert.NotNull(vm.Stats);
+        Assert.Equal(2, vm.Stats.TotalHours);
+        Assert.NotEmpty(vm.RatioBuckets);
+    }
+
+    [Fact]
+    public async Task CorrespondenceActivationSeedsYearAndLoadsLetters()
+    {
+        FakeCorrespondenceRepository repo = new();
+        repo.Rows.Add(new CorrespondenceLetterDto(
+            1, null, "M1", "تلميذ", "1AC-1", "outgoing", new DateOnly(2025, 10, 6),
+            2, Year, Cycle, false));
+        CorrespondenceViewModel vm = new(CorrespondenceService(repo), new RecordingErrorSink(), new FakeYearProvider());
+
+        await vm.ActivateAsync();
+
+        Assert.Equal(Year, vm.SchoolYear);
+        Assert.Single(vm.Letters);
+    }
+
+    [Fact]
+    public async Task WeeklyActivationBuildsRosterAndFillsMarks()
+    {
+        DateOnly monday = new(2025, 10, 6);
+        FakeStudentRepository students = new();
+        students.Rows.Add(Student("M1", "أحمد", "1AC-1", "الأولى إعدادي"));
+        students.Rows.Add(Student("M2", "سارة", "1AC-1", "الأولى إعدادي"));
+        students.Rows.Add(Student("M3", "آدم", "2AC-1", "الثانية إعدادي"));
+
+        FakeAbsenceRepository absences = new();
+        absences.Rows.Add(Absence("M1", monday, AbsenceType.Justified));
+        absences.Rows.Add(Absence("M2", monday.AddDays(1), AbsenceType.Unjustified));
+        AbsenceService service = AbsenceService(absences);
+
+        AbsenceWeeklyViewModel vm = new(
+            new RecordingErrorSink(), Cycle, students, service, new FakeYearProvider())
+        {
+            WeekStart = monday,
+            ClassName = "1AC-1",
+        };
+
+        await vm.ActivateAsync();
+
+        Assert.Equal(2, vm.Sheet.Count);
+        WeeklySheetRow first = vm.Sheet.First(r => r.StudentCode == "M1");
+        Assert.Equal(AbsenceWeeklyViewModel.JustifiedMark, first.DayMarks[0]);
+        WeeklySheetRow second = vm.Sheet.First(r => r.StudentCode == "M2");
+        Assert.Equal(AbsenceWeeklyViewModel.UnjustifiedMark, second.DayMarks[1]);
+        Assert.Equal(string.Empty, second.DayMarks[0]);
+    }
+
+    [Fact]
+    public async Task WeeklyActivationMergesDayRowsWithLegacyDatedRows()
+    {
+        DateOnly monday = new(2025, 10, 6);
+        FakeStudentRepository students = new();
+        students.Rows.Add(Student("M1", "أحمد", "1AC-1", "الأولى إعدادي"));
+        students.Rows.Add(Student("M2", "سارة", "1AC-1", "الأولى إعدادي"));
+
+        FakeAbsenceRepository absences = new();
+        absences.DayRows.Add(new AbsenceDay
+        {
+            StudentCode = "M1",
+            AbsenceDate = monday,
+            AbsenceType = AbsenceType.Justified,
+            SchoolYear = Year,
+            CycleCode = Cycle,
+        });
+        absences.Rows.Add(Absence("M2", monday.AddDays(1), AbsenceType.Unjustified));
+        AbsenceService service = AbsenceService(absences);
+
+        AbsenceWeeklyViewModel vm = new(
+            new RecordingErrorSink(), Cycle, students, service, new FakeYearProvider(), absenceRepo: absences)
+        {
+            WeekStart = monday,
+            ClassName = "1AC-1",
+        };
+
+        await vm.ActivateAsync();
+
+        Assert.Equal(2, vm.Sheet.Count);
+        WeeklySheetRow first = vm.Sheet.First(r => r.StudentCode == "M1");
+        Assert.Equal(AbsenceWeeklyViewModel.JustifiedMark, first.DayMarks[0]);
+        WeeklySheetRow second = vm.Sheet.First(r => r.StudentCode == "M2");
+        Assert.Equal(AbsenceWeeklyViewModel.UnjustifiedMark, second.DayMarks[1]);
+    }
+
+    private sealed class StubActorProvider(ActorContext actor) : IActorProvider
+    {
+        public ActorContext Current { get; } = actor;
+    }
+
+    private static Absence AbsenceRow(string code, DateOnly date) => new()
+    {
+        StudentCode = code,
+        AbsenceDate = date,
+        Month = date.Month.ToString(CultureInfo.InvariantCulture),
+        AbsenceType = AbsenceType.Unjustified,
+        Hours = 2,
+        SchoolYear = Year,
+    };
+
+    private static CorrespondenceLetter Letter(string code) => new()
+    {
+        StudentCode = code,
+        SchoolYear = Year,
+        LetterType = "outgoing",
+        LetterDate = new DateOnly(2025, 10, 6),
+    };
+
+    [Fact]
+    public async Task RefreshCommandLoadsRowsAndLeavesTheSinkQuiet()
+    {
+        FakeAbsenceRepository repo = new();
+        repo.Rows.Add(Absence("M1", new DateOnly(2025, 10, 6), AbsenceType.Unjustified));
+        RecordingErrorSink sink = new();
+        AbsencesViewModel vm = new(AbsenceService(repo), sink, new FakeYearProvider())
+        {
+            SchoolYear = Year,
+        };
+
+        await ((IAsyncRelayCommand)vm.RefreshCommand).ExecuteAsync(null);
+
+        Assert.Single(vm.Rows);
+        Assert.False(vm.IsBusy);
+        Assert.Empty(sink.Reported);
+    }
+
+    [Fact]
+    public async Task SaveSingleAsyncPersistsOwnedRowsAndRefreshes()
+    {
+        FakeAbsenceRepository repo = new();
+        var owner = new AbsenceStudentOwner(9, "M1", Cycle, false);
+        AbsencesViewModel vm = new(AbsenceService(repo, owner), new RecordingErrorSink(), new FakeYearProvider())
+        {
+            SchoolYear = Year,
+        };
+
+        await vm.SaveSingleAsync(AbsenceRow("M1", new DateOnly(2025, 10, 7)));
+
+        Assert.Single(repo.Upserted);
+        Assert.Equal("تم الحفظ", vm.StatusMessage);
+        Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task ReplaceByYearAsyncWithConfirmReplacesAndRefreshes()
+    {
+        FakeAbsenceRepository repo = new();
+        var owner = new AbsenceStudentOwner(9, "M1", Cycle, false);
+        AbsencesViewModel vm = new(AbsenceService(repo, owner), new RecordingErrorSink(), new FakeYearProvider())
+        {
+            SchoolYear = Year,
+        };
+
+        var result = await vm.ReplaceByYearAsync(
+            [AbsenceRow("M1", new DateOnly(2025, 10, 7))], confirm: true);
+
+        Assert.True(result.Success);
+        Assert.Equal([Year], repo.DeletedYears);
+        Assert.Single(repo.Upserted);
+        Assert.Contains("تم الاستبدال", vm.StatusMessage);
+        Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task DeleteCommandDeletesAndRefreshes()
+    {
+        FakeAbsenceRepository repo = new();
+        AbsencesViewModel vm = new(AbsenceService(repo), new RecordingErrorSink(), new FakeYearProvider())
+        {
+            SchoolYear = Year,
+        };
+
+        await ((IAsyncRelayCommand<long>)vm.DeleteCommand).ExecuteAsync(42);
+
+        Assert.Equal([42L], repo.DeletedIds);
+        Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task RefreshAsyncWhenStoreThrowsPropagatesAndResetsBusy()
+    {
+        FakeAbsenceRepository repo = new() { ThrowOnRead = true };
+        AbsencesViewModel vm = new(AbsenceService(repo), new RecordingErrorSink(), new FakeYearProvider())
+        {
+            SchoolYear = Year,
+        };
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => vm.RefreshAsync());
+
+        Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task RefreshCommandReportsFailuresToTheErrorSink()
+    {
+        FakeAbsenceRepository repo = new() { ThrowOnRead = true };
+        RecordingErrorSink sink = new();
+        AbsencesViewModel vm = new(AbsenceService(repo), sink, new FakeYearProvider())
+        {
+            SchoolYear = Year,
+        };
+
+        await ((IAsyncRelayCommand)vm.RefreshCommand).ExecuteAsync(null);
+
+        Assert.Single(sink.Reported);
+        Assert.IsType<InvalidOperationException>(sink.Reported[0]);
+        Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task RefreshAsyncSetsBusyWhileLoading()
+    {
+        FakeAbsenceRepository repo = new()
+        {
+            ReadGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously),
+        };
+        AbsencesViewModel vm = new(AbsenceService(repo), new RecordingErrorSink(), new FakeYearProvider())
+        {
+            SchoolYear = Year,
+        };
+
+        Task refresh = vm.RefreshAsync();
+        Assert.True(vm.IsBusy);
+        repo.ReadGate.SetResult();
+        await refresh;
+
+        Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task AnalyticsRefreshCommandLoadsStatsAndBuckets()
+    {
+        FakeAbsenceRepository repo = new();
+        repo.Rows.Add(Absence("M1", new DateOnly(2025, 10, 6), AbsenceType.Unjustified));
+        repo.Summary.Add(new StudentAbsenceSummaryDto(1, "M1", "تلميذ", null, "1AC-1", 2, 0, 2));
+        RecordingErrorSink sink = new();
+        AbsenceAnalyticsViewModel vm = new(AbsenceService(repo), sink, new FakeYearProvider())
+        {
+            SchoolYear = Year,
+        };
+
+        await ((IAsyncRelayCommand)vm.RefreshCommand).ExecuteAsync(null);
+
+        Assert.NotNull(vm.Stats);
+        Assert.NotEmpty(vm.RatioBuckets);
+        Assert.False(vm.IsBusy);
+        Assert.Empty(sink.Reported);
+    }
+
+    [Fact]
+    public async Task AnalyticsRefreshAsyncWhenStoreThrowsPropagatesAndResetsBusy()
+    {
+        FakeAbsenceRepository repo = new() { ThrowOnRead = true };
+        AbsenceAnalyticsViewModel vm = new(AbsenceService(repo), new RecordingErrorSink(), new FakeYearProvider())
+        {
+            SchoolYear = Year,
+        };
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => vm.RefreshAsync());
+
+        Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task WeeklyRefreshCommandBuildsTheSheet()
+    {
+        DateOnly monday = new(2025, 10, 6);
+        FakeStudentRepository students = new();
+        students.Rows.Add(Student("M1", "أحمد", "1AC-1", "الأولى إعدادي"));
+        FakeAbsenceRepository absences = new();
+        absences.Rows.Add(Absence("M1", monday, AbsenceType.Justified));
+        RecordingErrorSink sink = new();
+        AbsenceWeeklyViewModel vm = new(
+            sink, Cycle, students, AbsenceService(absences), new FakeYearProvider())
+        {
+            WeekStart = monday,
+            ClassName = "1AC-1",
+        };
+
+        await ((IAsyncRelayCommand)vm.RefreshCommand).ExecuteAsync(null);
+
+        Assert.Single(vm.Sheet);
+        Assert.Equal(AbsenceWeeklyViewModel.JustifiedMark, vm.Sheet[0].DayMarks[0]);
+        Assert.False(vm.IsBusy);
+        Assert.Empty(sink.Reported);
+    }
+
+    [Fact]
+    public async Task WeeklyActivateAsyncWhenStoreThrowsPropagatesAndResetsBusy()
+    {
+        FakeStudentRepository students = new();
+        students.Rows.Add(Student("M1", "أحمد", "1AC-1", "الأولى إعدادي"));
+        FakeAbsenceRepository absences = new() { ThrowOnRead = true };
+        AbsenceWeeklyViewModel vm = new(
+            new RecordingErrorSink(), Cycle, students, AbsenceService(absences), new FakeYearProvider());
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => vm.ActivateAsync());
+
+        Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task WeeklyActivateAsyncSetsBusyWhileLoading()
+    {
+        FakeStudentRepository students = new()
+        {
+            ReadGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously),
+        };
+        AbsenceWeeklyViewModel vm = new(
+            new RecordingErrorSink(), Cycle, students, AbsenceService(new FakeAbsenceRepository()),
+            new FakeYearProvider());
+
+        Task activate = vm.ActivateAsync();
+        Assert.True(vm.IsBusy);
+        students.ReadGate.SetResult();
+        await activate;
+
+        Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task CorrespondenceRefreshCommandLoadsLetters()
+    {
+        FakeCorrespondenceRepository repo = new();
+        repo.Rows.Add(new CorrespondenceLetterDto(
+            1, null, "M1", "تلميذ", "1AC-1", "outgoing", new DateOnly(2025, 10, 6),
+            2, Year, Cycle, false));
+        RecordingErrorSink sink = new();
+        CorrespondenceViewModel vm = new(CorrespondenceService(repo), sink, new FakeYearProvider())
+        {
+            SchoolYear = Year,
+        };
+
+        await ((IAsyncRelayCommand)vm.RefreshCommand).ExecuteAsync(null);
+
+        Assert.Single(vm.Letters);
+        Assert.False(vm.IsBusy);
+        Assert.Empty(sink.Reported);
+    }
+
+    [Fact]
+    public async Task CorrespondenceSaveAsyncPersistsOwnedLettersAndRefreshes()
+    {
+        FakeCorrespondenceRepository repo = new();
+        var owner = new AbsenceStudentOwner(9, "M1", Cycle, false);
+        CorrespondenceViewModel vm = new(
+            CorrespondenceService(repo, owner), new RecordingErrorSink(), new FakeYearProvider())
+        {
+            SchoolYear = Year,
+        };
+
+        long id = await vm.SaveAsync(Letter("M1"));
+
+        Assert.Equal(7, id);
+        Assert.Single(repo.Inserted);
+        Assert.Equal("تم حفظ المراسلة", vm.StatusMessage);
+        Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task CorrespondenceMarkPrintedCommandRecordsAndRefreshes()
+    {
+        FakeCorrespondenceRepository repo = new();
+        CorrespondenceViewModel vm = new(
+            CorrespondenceService(repo), new RecordingErrorSink(), new FakeYearProvider())
+        {
+            SchoolYear = Year,
+        };
+
+        await ((IAsyncRelayCommand<long>)vm.MarkPrintedCommand).ExecuteAsync(5);
+
+        Assert.Equal([5L], repo.MarkedPrinted);
+        Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task CorrespondenceRefreshAsyncWhenStoreThrowsPropagatesAndResetsBusy()
+    {
+        FakeCorrespondenceRepository repo = new() { ThrowOnRead = true };
+        CorrespondenceViewModel vm = new(
+            CorrespondenceService(repo), new RecordingErrorSink(), new FakeYearProvider())
+        {
+            SchoolYear = Year,
+        };
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => vm.RefreshAsync());
+
+        Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task CorrespondenceRefreshAsyncSetsBusyWhileLoading()
+    {
+        FakeCorrespondenceRepository repo = new()
+        {
+            ReadGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously),
+        };
+        CorrespondenceViewModel vm = new(
+            CorrespondenceService(repo), new RecordingErrorSink(), new FakeYearProvider())
+        {
+            SchoolYear = Year,
+        };
+
+        Task refresh = vm.RefreshAsync();
+        Assert.True(vm.IsBusy);
+        repo.ReadGate.SetResult();
+        await refresh;
+
+        Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task AbsencesIsEmptyTracksTheLoadedRows()
+    {
+        FakeAbsenceRepository repo = new();
+        AbsencesViewModel vm = new(AbsenceService(repo), new RecordingErrorSink(), new FakeYearProvider())
+        {
+            SchoolYear = Year,
+        };
+
+        await vm.RefreshAsync();
+        Assert.True(vm.IsEmpty);
+
+        repo.Rows.Add(Absence("M1", new DateOnly(2025, 10, 6), AbsenceType.Unjustified));
+        await vm.RefreshAsync();
+        Assert.False(vm.IsEmpty);
+    }
+
+    [Fact]
+    public async Task AnalyticsIsEmptyWhenStatsHaveNoHoursOrAbsentees()
+    {
+        FakeAbsenceRepository repo = new();
+        AbsenceAnalyticsViewModel vm = new(AbsenceService(repo), new RecordingErrorSink(), new FakeYearProvider())
+        {
+            SchoolYear = Year,
+        };
+
+        await vm.RefreshAsync();
+        Assert.True(vm.IsEmpty);
+
+        repo.Rows.Add(Absence("M1", new DateOnly(2025, 10, 6), AbsenceType.Unjustified));
+        repo.Summary.Add(new StudentAbsenceSummaryDto(1, "M1", "تلميذ", null, "1AC-1", 2, 0, 2));
+        await vm.RefreshAsync();
+        Assert.False(vm.IsEmpty);
+    }
+
+    [Fact]
+    public async Task WeeklyIsEmptyOnlyWhenNoStudentsAndNoWarning()
+    {
+        FakeStudentRepository students = new();
+        AbsenceWeeklyViewModel vm = new(
+            new RecordingErrorSink(), Cycle, students, AbsenceService(new FakeAbsenceRepository()),
+            new FakeYearProvider())
+        {
+            WeekStart = new DateOnly(2025, 10, 6),
+            ClassName = "1AC-1",
+        };
+
+        await vm.ActivateAsync();
+        Assert.True(vm.IsEmpty);
+
+        students.Rows.Add(Student("M1", "أحمد", "1AC-1", "الأولى إعدادي"));
+        await vm.ActivateAsync();
+        Assert.False(vm.IsEmpty);
+    }
+
+    [Fact]
+    public async Task WeeklyIsEmptyStaysOffWhenTheYearIsMissing()
+    {
+        AbsenceWeeklyViewModel vm = new(
+            new RecordingErrorSink(), Cycle, new FakeStudentRepository(),
+            AbsenceService(new FakeAbsenceRepository()), new FakeYearProvider { ActiveYear = null });
+
+        await vm.ActivateAsync();
+
+        Assert.False(string.IsNullOrEmpty(vm.Notice));
+        Assert.False(vm.IsEmpty);
+    }
+
+    [Fact]
+    public async Task CorrespondenceIsEmptyTracksTheLoadedLetters()
+    {
+        FakeCorrespondenceRepository repo = new();
+        CorrespondenceViewModel vm = new(
+            CorrespondenceService(repo), new RecordingErrorSink(), new FakeYearProvider())
+        {
+            SchoolYear = Year,
+        };
+
+        await vm.RefreshAsync();
+        Assert.True(vm.IsEmpty);
+
+        repo.Rows.Add(new CorrespondenceLetterDto(
+            1, null, "M1", "تلميذ", "1AC-1", "outgoing", new DateOnly(2025, 10, 6),
+            2, Year, Cycle, false));
+        await vm.RefreshAsync();
+        Assert.False(vm.IsEmpty);
+    }
+
+    [Fact]
+    public async Task AbsencesViewModelReactivationUpdatesYearFromProvider()
+    {
+        var yearProvider = new FakeYearProvider { ActiveYear = "2025/2026" };
+        var repo = new FakeAbsenceRepository();
+        AbsencesViewModel vm = new(AbsenceService(repo), new RecordingErrorSink(), yearProvider);
+
+        await vm.ActivateAsync();
+        Assert.Equal("2025/2026", vm.SchoolYear);
+
+        yearProvider.ActiveYear = "2026/2027";
+        await vm.ActivateAsync();
+        Assert.Equal("2026/2027", vm.SchoolYear);
+    }
+
+    [Fact]
+    public async Task AbsenceAnalyticsViewModelReactivationUpdatesYearFromProvider()
+    {
+        var yearProvider = new FakeYearProvider { ActiveYear = "2025/2026" };
+        var repo = new FakeAbsenceRepository();
+        AbsenceAnalyticsViewModel vm = new(AbsenceService(repo), new RecordingErrorSink(), yearProvider);
+
+        await vm.ActivateAsync();
+        Assert.Equal("2025/2026", vm.SchoolYear);
+
+        yearProvider.ActiveYear = "2026/2027";
+        await vm.ActivateAsync();
+        Assert.Equal("2026/2027", vm.SchoolYear);
+    }
+
+    [Fact]
+    public async Task CorrespondenceViewModelReactivationUpdatesYearFromProvider()
+    {
+        var yearProvider = new FakeYearProvider { ActiveYear = "2025/2026" };
+        var repo = new FakeCorrespondenceRepository();
+        CorrespondenceViewModel vm = new(CorrespondenceService(repo), new RecordingErrorSink(), yearProvider);
+
+        await vm.ActivateAsync();
+        Assert.Equal("2025/2026", vm.SchoolYear);
+
+        yearProvider.ActiveYear = "2026/2027";
+        await vm.ActivateAsync();
+        Assert.Equal("2026/2027", vm.SchoolYear);
+    }
+}

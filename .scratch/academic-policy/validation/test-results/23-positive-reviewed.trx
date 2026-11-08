@@ -1,0 +1,34 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="3ceae312-c2d2-42b8-bbec-40be13f12870" name="cheka@LEGION052025 2026-11-06 00:54:27" runUser="LEGION052025\cheka" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-11-06T00:54:27.6899956+00:00" queuing="2026-11-06T00:54:27.6899959+00:00" start="2026-11-06T00:54:16.8962479+00:00" finish="2026-11-06T00:54:27.6967421+00:00" />
+  <TestSettings name="default" id="080e512d-173d-40f1-8d92-303883af0184">
+    <Deployment runDeploymentRoot="cheka_LEGION052025_2026-11-06_00_54_27" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="55a2ec83-7613-4667-8d15-671441f0ed33" testId="4d22a322-e774-f39d-e150-da02cd0c766e" testName="Pencil2.Infrastructure.Tests.StageRules.HistoricalRulePackageTests.HistoricalPublishCreatesSuccessorAndPreservesHistory" computerName="LEGION052025" duration="00:00:06.8774881" startTime="2026-11-06T00:54:20.6940011+00:00" endTime="2026-11-06T00:54:27.5689806+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="55a2ec83-7613-4667-8d15-671441f0ed33" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Pencil2.Infrastructure.Tests.StageRules.HistoricalRulePackageTests.HistoricalPublishCreatesSuccessorAndPreservesHistory" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="4d22a322-e774-f39d-e150-da02cd0c766e">
+      <Execution id="55a2ec83-7613-4667-8d15-671441f0ed33" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.StageRules.HistoricalRulePackageTests" name="HistoricalPublishCreatesSuccessorAndPreservesHistory" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="4d22a322-e774-f39d-e150-da02cd0c766e" executionId="55a2ec83-7613-4667-8d15-671441f0ed33" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Completed">
+    <Counters total="1" executed="1" passed="1" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.14)&#xD;
+[xUnit.net 00:00:01.38]   Discovering: Pencil2.Infrastructure.Tests&#xD;
+[xUnit.net 00:00:01.62]   Discovered:  Pencil2.Infrastructure.Tests&#xD;
+[xUnit.net 00:00:01.66]   Starting:    Pencil2.Infrastructure.Tests&#xD;
+[xUnit.net 00:00:08.60]   Finished:    Pencil2.Infrastructure.Tests&#xD;
+</StdOut>
+    </Output>
+  </ResultSummary>
+</TestRun>

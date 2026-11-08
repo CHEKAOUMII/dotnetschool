@@ -12,8 +12,7 @@ public sealed class HistoricalRuleEditor(
     CorrectionExecution corrections, IStageRuleSetStore rules, IRuleCorrectionService writer,
     IMessageService messages, TimeProvider clock)
 {
-    public bool IsHistorical(string schoolYear) => !string.IsNullOrWhiteSpace(schoolYear)
-        && string.CompareOrdinal(schoolYear, SchoolYearCalendar.FromTimeProvider(clock)) < 0;
+    public bool IsHistorical(string schoolYear) => CorrectionEligibility.IsHistoricalSchoolYear(schoolYear, clock);
 
     public async Task<RuleEditResult?> ApplyAsync(RuleCorrectionChange change, CancellationToken ct)
     {

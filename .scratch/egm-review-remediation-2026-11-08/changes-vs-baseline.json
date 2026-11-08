@@ -1,0 +1,25 @@
+{
+  "modified": [
+    "docs/dotnet-migration/decisions.md",
+    "dotnet/fixtures/golden/student-averages.json",
+    "dotnet/src/Pencil2.App/ImportCenter/ImportCenterViewModel.Batch.cs",
+    "dotnet/src/Pencil2.App/Staff/Views/DailyReportView.xaml",
+    "dotnet/src/Pencil2.App/Timetable/TimetableTeacherTabViewModel.cs",
+    "dotnet/src/Pencil2.App/Timetable/Views/TimetableView.xaml",
+    "dotnet/src/Pencil2.App/Timetable/Views/TimetableView.xaml.cs",
+    "dotnet/src/Pencil2.Application/Staff/DailyReportService.cs",
+    "dotnet/src/Pencil2.Domain/Teachers/StaffOperations.cs",
+    "dotnet/src/Pencil2.Infrastructure/Audit/AuditReader.cs",
+    "dotnet/src/Pencil2.Infrastructure/Data/Grades/GradeAssessmentBackfill.cs",
+    "dotnet/src/Pencil2.UI/Themes/Components.xaml",
+    "dotnet/tests/Pencil2.App.Tests/ImportCenter/ImportCenterBatchTests.cs",
+    "dotnet/tests/Pencil2.App.Tests/Timetable/TimetableTeacherInteractionTests.cs",
+    "dotnet/tests/Pencil2.Application.Tests/Staff/DailyReportServiceTests.cs",
+    "dotnet/tests/Pencil2.Infrastructure.Tests/Data/BulkWriteAllowlistTests.cs",
+    "dotnet/tests/Pencil2.Infrastructure.Tests/Data/GradeAssessmentBackfillTests.cs",
+    "dotnet/tests/Pencil2.Infrastructure.Tests/Repositories/StaffAttendanceAndCompensationIntegrationTests.cs"
+  ],
+  "new": [
+    ".gitattributes"
+  ]
+}

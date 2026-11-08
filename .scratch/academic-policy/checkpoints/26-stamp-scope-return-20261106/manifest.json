@@ -1,0 +1,50 @@
+[
+  {
+    "Path": "dotnet/src\\Pencil2.Infrastructure\\Repositories\\EfProfileCorrectionStore.cs",
+    "Sha256": "17445A9A65261881D77E1F9C5F429327B19DAEF5FA4B1FE72C513493A2009190"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\Data\\ProfileCorrectionIntegrationTests.cs",
+    "Sha256": "867D8AF218040422610729E2B1B6263A6E9BDEC879896440A77C15F809764012"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\StudentProfile\\Views\\ProfileTabCorrectionEditorView.xaml.cs",
+    "Sha256": "D570D3116BA42EA0C896AF6958F9BBFE0A4F7BF8193650E27683FD39933A839E"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\StudentProfile\\Views\\ProfileTabCorrectionEditorView.xaml",
+    "Sha256": "DCE7AB992285F19E2D887FDD5142BDAF763B8E7CAC15488EC2E8202942C896BB"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Application\\Profile\\ProfileService.cs",
+    "Sha256": "84440BD41902257559E04FDED5BB495C4F58E783BB881A4136FF8A0DB489F698"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Application\\Profile\\ProfileCorrection.cs",
+    "Sha256": "57D14FB8FE01BEFB823389CC361AE9A93ECDBCFC6D03B4DE3E22D08A20D0060E"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\StudentProfile\\StudentProfileViewModel.Correction.cs",
+    "Sha256": "97C727B0CFE54578B698471077AF86BEB39BC868C1495C63E56454E8D54F31E5"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\StudentProfile\\ProfileTabCorrectionEditorViewModel.cs",
+    "Sha256": "5426445DB615DD8AF338DF17D082BE625079FC03E78F7499E4552FDAD3EC212D"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Infrastructure\\Data\\ProfileCorrectionPlan.cs",
+    "Sha256": "34E955DC1BD960D13F97CDA9FEE8735F54DC7F8AF0A3E089A3EE6771DC3075D9"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.Application.Tests\\Profile\\ProfileCorrectionTests.cs",
+    "Sha256": "01935823ECAB30400D8120B7D3E67535F81FB6888A9CC74BAB25FFE727B79147"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Services\\ProfileCorrectionComposition.cs",
+    "Sha256": "3CDBB68691F30CE99D2C0B2C4C79D403602E0693B56EBB901E9CA7441CC4CB32"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.App.Tests\\StudentProfile\\StudentProfileCorrectionUiTests.cs",
+    "Sha256": "7ACFFA4BE0AB5C2102A66DC779AD200A9B34EC28BFA27D5EA630E82CFB1FA267"
+  }
+]

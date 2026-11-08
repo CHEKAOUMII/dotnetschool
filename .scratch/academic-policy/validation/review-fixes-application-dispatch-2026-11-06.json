@@ -1,0 +1,33 @@
+{
+  "delegation": {
+    "taskId": "node:delegated-task:command%3Amcp%3A9f88114f-815c-4643-9c12-f24f800b3273%3Adelegate-task%3A51fcf2d0-c831-49b9-a70e-edc1dd3ecc03",
+    "childThreadId": "thread:delegated-task:command%3Amcp%3A9f88114f-815c-4643-9c12-f24f800b3273%3Adelegate-task%3A51fcf2d0-c831-49b9-a70e-edc1dd3ecc03",
+    "link": "<t3-thread://v2/a7f0d9de-d269-4786-8d43-dc5d033c6c5f/thread:delegated-task:command%3Amcp%3A9f88114f-815c-4643-9c12-f24f800b3273%3Adelegate-task%3A51fcf2d0-c831-49b9-a70e-edc1dd3ecc03>",
+    "childRunId": "run:thread:thread%3Adelegated-task%3Acommand%253Amcp%253A9f88114f-815c-4643-9c12-f24f800b3273%253Adelegate-task%253A51fcf2d0-c831-49b9-a70e-edc1dd3ecc03:ordinal:1",
+    "childNodeId": "node:delegated-task:command%3Amcp%3A9f88114f-815c-4643-9c12-f24f800b3273%3Adelegate-task%3A51fcf2d0-c831-49b9-a70e-edc1dd3ecc03",
+    "status": "running",
+    "workState": "working",
+    "hasPendingChildRuns": false,
+    "latestTerminalRunId": null,
+    "latestTerminalStatus": null,
+    "latestTerminalSummary": null,
+    "latestTerminalResultContextTransferId": null,
+    "providerInstanceId": "opencode",
+    "model": "opencode/crouton-alpha-free",
+    "options": [
+      {
+        "id": "variant",
+        "value": "max"
+      }
+    ],
+    "summary": null,
+    "resultContextTransferId": null,
+    "hasPendingQuestion": false,
+    "pendingApproval": null,
+    "waitTimedOut": false,
+    "next": "Completion wakes this thread, so end your turn. Do not wait on it or poll it."
+  },
+  "persistenceTestSession": 5339,
+  "persistenceTestLog": ".scratch/academic-policy/validation/review-fixes-persistence.log",
+  "parentFix": "Removed vacuous comparison of timeline hash to movement hash in Application test; corrected historical-origin wording and added toolbar omission to review reports."
+}

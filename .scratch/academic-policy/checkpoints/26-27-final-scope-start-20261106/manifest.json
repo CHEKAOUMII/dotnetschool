@@ -1,0 +1,130 @@
+[
+  {
+    "Path": "dotnet/src\\Pencil2.Infrastructure\\Repositories\\EfProfileCorrectionStore.cs",
+    "Sha256": "17445A9A65261881D77E1F9C5F429327B19DAEF5FA4B1FE72C513493A2009190"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Infrastructure\\Repositories\\EfAssignmentCorrectionStore.cs",
+    "Sha256": "BC43B496FFED7A97D59C0447F01864E81CCB5B13C3B2F6FA225DF83732199724"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Infrastructure\\Repositories\\EfAffiliationCorrectionStore.cs",
+    "Sha256": "20C6839069AF96A9CA899DE18E33CF69633F22F5503A87F10CE226B5AC248B05"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Teachers\\Views\\TeacherAssignmentCorrectionEditorView.xaml.cs",
+    "Sha256": "7E892D430FFFC4DD050AFAD571343E18D07DF8CF4C89384DDE66B02A025E21FC"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Teachers\\Views\\TeacherAssignmentCorrectionEditorView.xaml",
+    "Sha256": "636EDD57BA0D10DD27067181B2B76EE8A8C7E55AB861F25F1425C2B4411C8AC9"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Teachers\\Views\\TeacherAffiliationCorrectionEditorView.xaml.cs",
+    "Sha256": "2752AB190BA40263164097800D585E70F11B1ED18FE630166B0D641A96EDDF93"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Teachers\\Views\\TeacherAffiliationCorrectionEditorView.xaml",
+    "Sha256": "919186046533A18A16B01E56DA0CA491E8C8A89447F850654C53D03AB41DA179"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Teachers\\TeachersViewModel.Correction.cs",
+    "Sha256": "A12922D516B442910BBBD4FF57D35B4D1E3784A67D404349B4844757EE5ABD1C"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Teachers\\TeacherDetailViewModel.Correction.cs",
+    "Sha256": "F19D003C02097D39BAF38BA740BF0821E31412D26BDEA8ADA926EA90F7EFA283"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Teachers\\TeacherAssignmentCorrectionEditorViewModel.cs",
+    "Sha256": "4C16E6D542FB69F4AB66192F7DF8F2BBFCBA39C3ECA6FBD9CF6FB36D777488C2"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Teachers\\TeacherAffiliationCorrectionEditorViewModel.cs",
+    "Sha256": "020EA8E23FCD9522C32AA2144C864FCFAC89E6F0F48DA5C566E5DD924431612D"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.App.Tests\\Teachers\\TeacherRelationshipCorrectionUiTests.cs",
+    "Sha256": "146E7AC86082981CA5A5DCF321BC482146F6440668439ED099B05A73ED9EA175"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.Application.Tests\\Teachers\\AssignmentCorrectionTests.cs",
+    "Sha256": "41E5BC5FAD1BA2212A926F1B408EF76F8D41B0A0EBEC3609974F2E1EA293E899"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.Application.Tests\\Teachers\\AffiliationCorrectionTests.cs",
+    "Sha256": "BD223B594CE3B0E4401DE931710F601654169A64393124D228399F139A8E305F"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Infrastructure\\Migrations\\20261025204804_0008_AssignmentReview.cs",
+    "Sha256": "4DA02BA32AC03F622B35DC5E4195CBB90ED81B0975F29E33AE3BE0424A867231"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Application\\Teachers\\AssignmentReview.cs",
+    "Sha256": "B7C30B6D82DB50AEFA44D1D5AAC6544610C31AEF5D022A9B77E82CBE1959B412"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Application\\Teachers\\AssignmentCorrection.cs",
+    "Sha256": "62176AD57D21BAEFDEC926CD24FD65BC86A9DF7414AFDDAEF62F4F262E581A3E"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Application\\Teachers\\AffiliationService.cs",
+    "Sha256": "3D3A22020B0E32525E8C45C7BFF15CDAB4DCDCC0F98752A32FA84487F353C6D0"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Application\\Teachers\\AffiliationCorrection.cs",
+    "Sha256": "BC53D02637093C3E3B757143CC2BA725AE86F6AC4D14C80FD402B288964CF054"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\Data\\ProfileCorrectionIntegrationTests.cs",
+    "Sha256": "867D8AF218040422610729E2B1B6263A6E9BDEC879896440A77C15F809764012"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\Data\\AssignmentCorrectionIntegrationTests.cs",
+    "Sha256": "8B2BB409281624A2F94027A8851F53C7DDDEF10BDCCA2172E11EE7291609DEE4"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\Data\\AffiliationCorrectionIntegrationTests.cs",
+    "Sha256": "BABD10EF9DF5F56B33698C77D4729810887BE2459FA75E4D28E4FB03081C0BB5"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.App.Tests\\StudentProfile\\StudentProfileCorrectionUiTests.cs",
+    "Sha256": "7ACFFA4BE0AB5C2102A66DC779AD200A9B34EC28BFA27D5EA630E82CFB1FA267"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.Application.Tests\\Profile\\ProfileCorrectionTests.cs",
+    "Sha256": "01935823ECAB30400D8120B7D3E67535F81FB6888A9CC74BAB25FFE727B79147"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Application\\Profile\\ProfileService.cs",
+    "Sha256": "AAD80DEFD27A105ADB1A5A23A0664E71304E58ED33384A63646802962B14EF66"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Application\\Profile\\ProfileCorrection.cs",
+    "Sha256": "57D14FB8FE01BEFB823389CC361AE9A93ECDBCFC6D03B4DE3E22D08A20D0060E"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Infrastructure\\Data\\AssignmentCorrectionPlan.cs",
+    "Sha256": "1613FCF0C4688D1CF059C7D90BD8E58546147E00F7358E41BDA03416DDFBD043"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Infrastructure\\Data\\AffiliationCorrectionPlan.cs",
+    "Sha256": "EEE774E43F18B78CB500625B8B7E8766F472E65A15F8E439586CF6AC355F6DFB"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Infrastructure\\Data\\ProfileCorrectionPlan.cs",
+    "Sha256": "34E955DC1BD960D13F97CDA9FEE8735F54DC7F8AF0A3E089A3EE6771DC3075D9"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Services\\TeacherRelationshipCorrectionComposition.cs",
+    "Sha256": "F40A418CFC438C6B26CE11A9C41D545B4F9D1DBFB3F048C1ECF76B029EBE8E3B"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Services\\ProfileCorrectionComposition.cs",
+    "Sha256": "3CDBB68691F30CE99D2C0B2C4C79D403602E0693B56EBB901E9CA7441CC4CB32"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Application\\Auth\\AcademicWriteGuard.cs",
+    "Sha256": "D4B30FA01F47C4A61DB55191C6CEAAFD38441DC593705A9455A70F26C21772F1"
+  }
+]

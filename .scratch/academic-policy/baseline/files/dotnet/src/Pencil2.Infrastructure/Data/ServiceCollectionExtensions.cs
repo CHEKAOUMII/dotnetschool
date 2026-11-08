@@ -1,0 +1,123 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Pencil2.Application.Absences;
+using Pencil2.Application.Auth;
+using Pencil2.Application.Calendar;
+using Pencil2.Application.Data;
+using Pencil2.Application.Grades;
+using Pencil2.Application.Staff;
+using Pencil2.Application.ImportCenter;
+using Pencil2.Application.ImportCenter.Fet;
+using Pencil2.Application.SettingsMin;
+using Pencil2.Application.Students;
+using Pencil2.Application.Teachers;
+using Pencil2.Domain.Common;
+using Pencil2.Infrastructure.Audit;
+using Pencil2.Infrastructure.Auth;
+using Pencil2.Infrastructure.Data;
+using Pencil2.Infrastructure.Importer;
+using Pencil2.Infrastructure.Importer.LookupResolve;
+using Pencil2.Infrastructure.Repositories;
+
+namespace Microsoft.Extensions.DependencyInjection;
+
+public static class Pencil2ServiceCollectionExtensions
+{
+    /// <summary>
+    /// Registers the Pencil2 data layer: clock + ambient user defaults, context
+    /// factory (keyed encryption via <paramref name="keyProvider"/>), repositories,
+    /// password hashing, importer. A null key opens plaintext databases and fails
+    /// closed on encrypted ones.
+    /// </summary>
+    public static IServiceCollection AddPencil2Data(
+        this IServiceCollection services,
+        string dbPath,
+        Func<byte[]?> keyProvider,
+        bool encryptionEnabled)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentException.ThrowIfNullOrWhiteSpace(dbPath);
+        ArgumentNullException.ThrowIfNull(keyProvider);
+
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<ICurrentUser>(SystemCurrentUser.Instance);
+        services.AddSingleton<IDbContextFactory<Pencil2DbContext>>(sp =>
+        {
+            ISchoolCalendar? calendar = sp.GetService<ISchoolCalendar>();
+            return new Pencil2DbContextFactory(
+                dbPath,
+                keyProvider,
+                encryptionEnabled,
+                sp.GetService<TimeProvider>(),
+                sp.GetService<ICurrentUser>(),
+                snapshotAccessor: calendar is null ? null : () => calendar.Snapshot);
+        });
+        services.AddSingleton(sp =>
+            new AmbientDbScope(sp.GetRequiredService<IDbContextFactory<Pencil2DbContext>>()));
+        services.AddTransient<IUnitOfWork, EfUnitOfWork>();
+        // Repositories are transient: they hold the singleton ambient scope and lease
+        // a short-lived DbContext per operation, or the unit's context inside a unit;
+        // the WPF host has no request scope.
+        services.AddTransient<IStudentRepository, EfStudentRepository>();
+        services.AddTransient<ITeacherRepository, EfTeacherRepository>();
+        services.AddTransient<IAffiliationRepository, EfAffiliationRepository>();
+        services.AddTransient<IAssignmentReviewRepository,
+            Pencil2.Infrastructure.Repositories.EfAssignmentReviewRepository>();
+
+        // Staff-section rebuild plan §4.2 adapters (async ports over the ambient unit).
+        services.AddTransient<IStaffTimetableReader, Pencil2.Infrastructure.Repositories.JsonStaffTimetableReader>();
+        services.AddTransient<IInspectorRepository, Pencil2.Infrastructure.Repositories.EfInspectorRepository>();
+        services.AddTransient<IStaffAttendanceRepository, Pencil2.Infrastructure.Repositories.EfStaffAttendanceRepository>();
+        services.AddTransient<ICompensationRepository, Pencil2.Infrastructure.Repositories.EfCompensationRepository>();
+        services.AddTransient<ITagNoteRepository, Pencil2.Infrastructure.Repositories.EfTagNoteRepository>();
+        services.AddTransient<ISupportSessionReader, Pencil2.Infrastructure.Repositories.EfSupportSessionReader>();
+        services.AddTransient<IGradeStore, Pencil2.Infrastructure.Repositories.EfGradeStore>();
+        services.AddTransient<IGradeImportStore, Pencil2.Infrastructure.Repositories.EfGradeImportStore>();
+        services.AddTransient<ITeacherImportStore, Pencil2.Infrastructure.Repositories.EfTeacherImportStore>();
+        services.AddTransient<ITimetableDataStore, Pencil2.Infrastructure.Repositories.EfTimetableDataStore>();
+        services.AddTransient<Pencil2.Application.ImportCenter.Fet.ISubjectAliasStore, Pencil2.Infrastructure.Repositories.EfSubjectAliasStore>();
+        services.AddTransient<IUnresolvedReferenceSink, EfUnresolvedReferenceStore>();
+        services.AddTransient<IAliasWriter, EfAliasWriter>();
+        services.AddTransient<IUnresolvedEntityWriter, EfUnresolvedEntityWriter>();
+        services.AddTransient<IAbsenceRepository, EfAbsenceRepository>();
+        services.AddTransient<ICorrespondenceRepository, EfCorrespondenceRepository>();
+        services.AddTransient<EfAbsenceStudentResolver>();
+        services.AddTransient<IAbsenceStudentResolver>(sp => sp.GetRequiredService<EfAbsenceStudentResolver>());
+        services.AddTransient<Pencil2.Application.Profile.IProfileRepository, EfProfileRepository>();
+        services.AddTransient<ISettingsStore, EfSettingsStore>();
+        services.AddTransient<ISchoolIdentityStore, EfSchoolIdentityStore>();
+        services.AddTransient<ISchoolYearCalendarRepository, EfSchoolYearCalendarRepository>();
+        services.AddSingleton<ISchoolCalendar>(sp =>
+            new SchoolCalendar(
+                () => sp.GetRequiredService<ISchoolYearCalendarRepository>(),
+                sp.GetService<TimeProvider>()));
+        services.AddTransient<EfUserCredentialStore>();
+        services.AddTransient<IUserCredentialStore>(sp => sp.GetRequiredService<EfUserCredentialStore>());
+        services.AddTransient<IUserAdminStore, EfUserAdminStore>();
+        services.AddTransient<EfPageRoleAccessRepository>();
+        services.AddTransient<IAuditReader, AuditReader>();
+        services.AddTransient<IImportAuditSink, EfImportAuditSink>();
+        services.AddTransient<IImportLifecycleAuditSink, EfImportAuditSink>();
+        services.AddTransient<IImportBatchStore, EfImportBatchStore>();
+        services.AddTransient<IImportBatchHistoryReader, EfImportBatchHistoryReader>();
+        services.AddTransient<Pencil2.Application.Timetable.ITimetableAuditSink, EfTimetableAuditSink>();
+        // Task 21 / D-RF9: audit retention purge, started once from App after
+        // startup under the database lifecycle gate.
+        services.AddTransient<AuditRetentionService>();
+        services.AddSingleton<IPasswordHasher, PasswordHasher>();
+        services.TryAddSingleton(LookupResolvePolicy.Default);
+        services.AddTransient<ILookupResolveStage, LookupResolveStage>();
+        services.AddTransient(sp => new UnresolvedWorklistService(
+            sp.GetRequiredService<IUnresolvedReferenceSink>(),
+            sp.GetRequiredService<IAliasWriter>(),
+            sp.GetRequiredService<IUnitOfWork>(),
+            sp.GetRequiredService<Pencil2.Application.Auth.IActorProvider>(),
+            reResolve: null,
+            clock: sp.GetService<TimeProvider>(),
+            entityWriter: sp.GetRequiredService<IUnresolvedEntityWriter>()));
+        // The importer creates and fully owns the transient target per run
+        // (Task 16); the root container must not hand out a disposable writer.
+        services.AddTransient<IElectronDbImporter, ElectronDbImporter>();
+        return services;
+    }
+}

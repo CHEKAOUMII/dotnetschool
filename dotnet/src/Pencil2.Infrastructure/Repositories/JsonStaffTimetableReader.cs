@@ -320,8 +320,7 @@ public sealed class JsonStaffTimetableReader : IStaffTimetableReader
                     continue;
                 }
 
-                int? id = entry.TryGetProperty("teacherId", out JsonElement idElement)
-                    && idElement.TryGetInt32(out int parsed) && parsed > 0 ? parsed : result.GetValueOrDefault(key).Item1;
+                int? id = ReadTeacherId(entry) ?? result.GetValueOrDefault(key).Item1;
 
                 string[] existingNames = result.GetValueOrDefault(key).Item2 ?? [];
                 List<string> names = [
@@ -459,8 +458,7 @@ public sealed class JsonStaffTimetableReader : IStaffTimetableReader
                     continue;
                 }
 
-                int? id = entry.TryGetProperty("teacherId", out JsonElement idElement)
-                    && idElement.TryGetInt32(out int parsed) ? parsed : null;
+                int? id = ReadTeacherId(entry);
                 List<string> names = [key, ReadString(entry, "teacherName"), ReadString(entry, "displayName"),
                     ReadString(entry, "sourceDisplayName"), ReadString(entry, "sourceName")];
                 result[key] = (id, [.. names.Where(n => !string.IsNullOrEmpty(n))]);
@@ -486,6 +484,31 @@ public sealed class JsonStaffTimetableReader : IStaffTimetableReader
         }
 
         return trimmed.Normalize(NormalizationForm.FormKC);
+    }
+
+    /// <summary>
+    /// Tolerant <c>teacherId</c> read: imported timetables store it as a number, a numeric
+    /// string, or <c>null</c> for teachers not yet linked to the teachers table.
+    /// <see cref="JsonElement.TryGetInt32(out int)"/> throws on non-number kinds, so the kind
+    /// is checked first; missing, null, non-numeric and non-positive ids map to null.
+    /// </summary>
+    private static int? ReadTeacherId(JsonElement entry)
+    {
+        if (!entry.TryGetProperty("teacherId", out JsonElement idElement))
+        {
+            return null;
+        }
+
+        int parsed;
+        bool ok = idElement.ValueKind switch
+        {
+            JsonValueKind.Number => idElement.TryGetInt32(out parsed),
+            JsonValueKind.String => int.TryParse(
+                idElement.GetString()?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed),
+            _ => (parsed = 0) != 0,
+        };
+
+        return ok && parsed > 0 ? parsed : null;
     }
 
     private static string ReadString(JsonElement element, string property) =>

@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Text;
+using Pencil2.Application.ImportCenter;
 using Pencil2.Application.Staff;
 using Pencil2.Domain.Lookups;
 
@@ -74,6 +76,23 @@ public static class FetSectionResolver
         }
 
         // 2. Exact match against canonical section code, raw name, or normalized name
+        List<Section> literalMatches = activeSections
+            .Where(s =>
+                string.Equals(s.SectionCode, baseName, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(s.RawName, baseName, StringComparison.OrdinalIgnoreCase))
+            .DistinctBy(s => s.SectionCode, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (literalMatches.Count == 1)
+        {
+            return new FetSectionResolution(
+                rawSource,
+                literalMatches[0].SectionCode,
+                "exact",
+                null,
+                [literalMatches[0].SectionCode]);
+        }
+
         string normalizedBase = NormalizeKey(baseName);
         List<Section> exactMatches = activeSections
             .Where(s =>
@@ -183,11 +202,39 @@ public static class FetSectionResolver
             return string.Empty;
         }
 
-        string trimmed = value.Trim().ToLowerInvariant();
-        return ArabicNameSimilarity.Normalize(trimmed)
-            .Replace("-", string.Empty, StringComparison.Ordinal)
-            .Replace("_", string.Empty, StringComparison.Ordinal)
-            .Replace("/", string.Empty, StringComparison.Ordinal)
-            .Replace(" ", string.Empty, StringComparison.Ordinal);
+        string latin = ImportNormalizer.ToLatinDigits(value).Trim();
+        if (latin.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        StringBuilder sb = new(latin.Length);
+        int i = 0;
+        while (i < latin.Length)
+        {
+            if (latin[i] >= '0' && latin[i] <= '9')
+            {
+                sb.Append(latin[i]);
+                i++;
+            }
+            else
+            {
+                int start = i;
+                while (i < latin.Length && !(latin[i] >= '0' && latin[i] <= '9'))
+                {
+                    i++;
+                }
+
+                string chunk = latin[start..i];
+                string normalizedChunk = ArabicNameSimilarity.Normalize(chunk)
+                    .Replace("-", string.Empty, StringComparison.Ordinal)
+                    .Replace("_", string.Empty, StringComparison.Ordinal)
+                    .Replace("/", string.Empty, StringComparison.Ordinal)
+                    .Replace(" ", string.Empty, StringComparison.Ordinal);
+                sb.Append(normalizedChunk);
+            }
+        }
+
+        return sb.ToString();
     }
 }

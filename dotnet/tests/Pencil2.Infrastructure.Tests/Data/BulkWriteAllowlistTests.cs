@@ -68,6 +68,10 @@ public sealed class BulkWriteAllowlistTests
             new(
                 1,
                 "D-SA2: direct ADO.NET writes in SectionLevelBackfill backfill section levels"),
+        ["src/Pencil2.Infrastructure/Data/Grades/GradeAssessmentBackfill.cs"] =
+            new(
+                1,
+                "D-SA2 / D-GB1: parameterized maintenance backfill of grades.subject_code/assessment bypasses SaveChanges to avoid false ClosedYearBackstop blocking on historical records"),
     };
 
     private static readonly Regex BulkWrite = new(

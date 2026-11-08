@@ -1,0 +1,103 @@
+diff --git a/dotnet/src/Pencil2.Application/Auth/AcademicWriteGuard.cs b/dotnet/src/Pencil2.Application/Auth/AcademicWriteGuard.cs
+--- a/dotnet/src/Pencil2.Application/Auth/AcademicWriteGuard.cs
++++ b/dotnet/src/Pencil2.Application/Auth/AcademicWriteGuard.cs
+@@ -362,6 +362,39 @@
+                  return AcademicWriteDecision.Allowed;
+              }
+ 
++            if (string.CompareOrdinal(year, currentYear) < 0
++                && intent.Operation == GradeTeacherCorrection.Operation
++                && intent.Capability == Capability.GradesWrite
++                && intent.GradeId is int gradeTeacherGradeId
++                && intent.CycleCode == actor.CycleCode
++                && !string.IsNullOrWhiteSpace(intent.TargetDigest)
++                && ConfirmedCorrection.Current is { } gradeTeacherCorrection
++                && gradeTeacherCorrection.Operation.Name == GradeTeacherCorrection.Operation
++                && gradeTeacherCorrection.Operation.Capability == Capability.GradesWrite
++                && gradeTeacherCorrection.Operation.SchoolYear == year
++                && gradeTeacherCorrection.ActorId == actor.UserId
++                && gradeTeacherCorrection.Operation.CycleCode == actor.CycleCode
++                && gradeTeacherCorrection.Operation.Target.EntityType == "GradeRecord"
++                && gradeTeacherCorrection.Operation.Target.EntityId == gradeTeacherGradeId.ToString(System.Globalization.CultureInfo.InvariantCulture)
++                && gradeTeacherCorrection.Matches(new CorrectionOperation(
++                    GradeTeacherCorrection.Operation,
++                    year,
++                    actor.CycleCode,
++                    Capability.GradesWrite,
++                    new CorrectionTarget(
++                        "GradeRecord",
++                        gradeTeacherGradeId.ToString(System.Globalization.CultureInfo.InvariantCulture),
++                        intent.Section,
++                        intent.TargetDigest))))
++            {
++                gradeTeacherCorrection.RequireValid();
++                return AcademicWriteDecision.Allowed;
++            }
++
+             if (string.CompareOrdinal(year, currentYear) < 0
+                 && intent.Operation == AbsenceCorrection.Operation
+                 && intent.Capability == Capability.AbsencesWrite
+diff --git a/dotnet/src/Pencil2.Infrastructure/Data/ClosedYearBackstop.cs b/dotnet/src/Pencil2.Infrastructure/Data/ClosedYearBackstop.cs
+--- a/dotnet/src/Pencil2.Infrastructure/Data/ClosedYearBackstop.cs
++++ b/dotnet/src/Pencil2.Infrastructure/Data/ClosedYearBackstop.cs
+@@ -87,6 +87,7 @@
+                      || correction.Operation.Name == RulePackageCorrection.Operation
+                      || FetMappingCorrection.IsMappingOperation(correction.Operation.Name)
+                      || correction.Operation.Name == GradeCorrection.Operation
++                    || correction.Operation.Name == GradeTeacherCorrection.Operation
+                      || correction.Operation.Name == AbsenceCorrection.Operation)
+                  && !IsConfirmedEffect(context, entry, correction))
+              {
+@@ -183,6 +184,11 @@
+          if (operation.Name == GradeCorrection.Operation)
+          {
+              return GradeCorrectionPlan.IsConfirmed(context, entry, correction);
++        }
++
++        if (operation.Name == GradeTeacherCorrection.Operation)
++        {
++            return GradeTeacherCorrectionPlan.IsConfirmed(context, entry, correction);
+          }
+ 
+          if (operation.Name == AbsenceCorrection.Operation)
+diff --git a/dotnet/src/Pencil2.Infrastructure/Audit/AuditSaveChangesInterceptor.cs b/dotnet/src/Pencil2.Infrastructure/Audit/AuditSaveChangesInterceptor.cs
+--- a/dotnet/src/Pencil2.Infrastructure/Audit/AuditSaveChangesInterceptor.cs
++++ b/dotnet/src/Pencil2.Infrastructure/Audit/AuditSaveChangesInterceptor.cs
+@@ -226,6 +226,13 @@
+                  continue;
+              }
+ 
++            // The bounded adapter supplies one exact compact audit in the same save.
++            // The skip requires the exact managed plan + same confirmation, never
++            // the operation name alone.
++            if (entry.Entity is Pencil2.Domain.Grading.GradeRecord
++                && correction?.Operation.Name == Pencil2.Application.Grades.GradeTeacherCorrection.Operation
++                && Pencil2.Infrastructure.Data.GradeTeacherCorrectionPlan.IsManagedCorrectionEffect(context, entry, correction))
++            {
++                continue;
++            }
++
+             if (entry.Entity is Pencil2.Domain.Absences.AbsenceDay or Pencil2.Domain.Absences.Absence
+                  && correction?.Operation.Name == Pencil2.Application.Absences.AbsenceCorrection.Operation
+                  && Pencil2.Infrastructure.Data.AbsenceCorrectionPlan.IsManagedCorrectionEffect(context, entry, correction))
+diff --git a/dotnet/src/Pencil2.Infrastructure/Data/ServiceCollectionExtensions.cs b/dotnet/src/Pencil2.Infrastructure/Data/ServiceCollectionExtensions.cs
+--- a/dotnet/src/Pencil2.Infrastructure/Data/ServiceCollectionExtensions.cs
++++ b/dotnet/src/Pencil2.Infrastructure/Data/ServiceCollectionExtensions.cs
+@@ -75,6 +75,7 @@
+          services.AddTransient<IGradeStore, Pencil2.Infrastructure.Repositories.EfGradeStore>();
+          services.AddTransient<IGradeCorrectionStore, Pencil2.Infrastructure.Repositories.EfGradeCorrectionStore>();
++        services.AddTransient<IGradeTeacherCorrectionStore, Pencil2.Infrastructure.Repositories.EfGradeTeacherCorrectionStore>();
+          services.AddTransient<IGradeImportStore, Pencil2.Infrastructure.Repositories.EfGradeImportStore>();
+          services.AddTransient<ITeacherImportStore, Pencil2.Infrastructure.Repositories.EfTeacherImportStore>();
+          services.AddTransient<ITimetableDataStore, Pencil2.Infrastructure.Repositories.EfTimetableDataStore>();
+diff --git a/dotnet/src/Pencil2.App/Services/AppHostFactory.cs b/dotnet/src/Pencil2.App/Services/AppHostFactory.cs
+--- a/dotnet/src/Pencil2.App/Services/AppHostFactory.cs
++++ b/dotnet/src/Pencil2.App/Services/AppHostFactory.cs
+@@ -166,6 +166,7 @@
+          services.AddPencil2Application();
+          services.AddTeacherCorrections();
+          services.AddGradeCorrections();
++        services.AddGradeTeacherCorrections();
+      }
+ 
+      /// <summary>

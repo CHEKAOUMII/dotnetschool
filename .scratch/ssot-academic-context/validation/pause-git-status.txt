@@ -1,0 +1,195 @@
+ M docs/dotnet-migration/decisions.md
+ M docs/dotnet-migration/import-destination-context-plan.md
+ M docs/dotnet-migration/school-architecture-plan.md
+ M dotnet/fixtures/golden/student-averages.json
+ M dotnet/src/Pencil2.App/Absences/AbsenceAnalyticsViewModel.cs
+ M dotnet/src/Pencil2.App/Absences/AbsencesViewModel.cs
+ M dotnet/src/Pencil2.App/Absences/Views/AbsenceAnalyticsView.xaml
+ M dotnet/src/Pencil2.App/Absences/Views/AbsencesView.xaml
+ M dotnet/src/Pencil2.App/Common/PrintPreviewService.cs
+ M dotnet/src/Pencil2.App/Correspondence/CorrespondenceViewModel.cs
+ M dotnet/src/Pencil2.App/Correspondence/Views/CorrespondenceView.xaml
+ M dotnet/src/Pencil2.App/Exams/ExamsScheduleViewModel.cs
+ M dotnet/src/Pencil2.App/Grades/GradesViewModels.cs
+ M dotnet/src/Pencil2.App/Grades/Views/GradesResultsView.xaml
+ M dotnet/src/Pencil2.App/Grades/Views/GradesSheetsView.xaml
+ M dotnet/src/Pencil2.App/ImportCenter/BatchGroupItem.cs
+ M dotnet/src/Pencil2.App/ImportCenter/ImportCenterViewModel.Batch.cs
+ M dotnet/src/Pencil2.App/ImportCenter/ImportCenterViewModel.cs
+ M dotnet/src/Pencil2.App/ImportCenter/Views/ImportCenterView.xaml
+ M dotnet/src/Pencil2.App/Navigation/Navigation.cs
+ M dotnet/src/Pencil2.App/Navigation/PageRegistrations.cs
+ M dotnet/src/Pencil2.App/Reports/ReportsViewModel.cs
+ M dotnet/src/Pencil2.App/Resources/Strings.fr.resx
+ M dotnet/src/Pencil2.App/Resources/Strings.resx
+ M dotnet/src/Pencil2.App/Services/AppComposition.cs
+ M dotnet/src/Pencil2.App/Services/Session.cs
+ M dotnet/src/Pencil2.App/Settings/SchoolIdentityViewModel.cs
+ M dotnet/src/Pencil2.App/Settings/Views/SchoolIdentityView.xaml
+ M dotnet/src/Pencil2.App/Shell/ShellViewModel.cs
+ M dotnet/src/Pencil2.App/Shell/SidebarMenu.cs
+ M dotnet/src/Pencil2.App/Staff/CompensationViewModel.cs
+ M dotnet/src/Pencil2.App/Staff/PerformanceViewModel.cs
+ M dotnet/src/Pencil2.App/Staff/StaffAttendanceViewModel.cs
+ M dotnet/src/Pencil2.App/Staff/Views/StaffAttendanceView.xaml
+ M dotnet/src/Pencil2.App/Startup/StartupCoordinator.cs
+ M dotnet/src/Pencil2.App/StudentProfile/StudentProfileViewModel.cs
+ M dotnet/src/Pencil2.App/Students/StudentEditorViewModel.cs
+ M dotnet/src/Pencil2.App/Students/StudentFilesViewModel.cs
+ M dotnet/src/Pencil2.App/Students/StudentMovementsViewModel.cs
+ M dotnet/src/Pencil2.App/Students/StudentsListViewModel.cs
+ M dotnet/src/Pencil2.App/Students/StudentsStatusViewModel.cs
+ M dotnet/src/Pencil2.App/Students/Views/StudentEditorView.xaml
+ M dotnet/src/Pencil2.App/Students/Views/StudentFilesView.xaml
+ M dotnet/src/Pencil2.App/Students/Views/StudentMovementsView.xaml
+ M dotnet/src/Pencil2.App/Students/Views/StudentsStatusView.xaml
+ M dotnet/src/Pencil2.App/Teachers/TeachersViewModel.cs
+ M dotnet/src/Pencil2.App/Timetable/TimetableViewModel.cs
+ M dotnet/src/Pencil2.App/Timetable/Views/TimetableView.xaml
+ M dotnet/src/Pencil2.App/Timetable/Views/TimetableView.xaml.cs
+ M dotnet/src/Pencil2.Application/Auth/AcademicWriteGuard.cs
+ M dotnet/src/Pencil2.Application/Auth/Capability.cs
+ M dotnet/src/Pencil2.Application/Auth/RoleCapabilities.cs
+ M dotnet/src/Pencil2.Application/Grades/GradeStore.cs
+ M dotnet/src/Pencil2.Application/ImportCenter/Fet/FetSubjectMappingService.cs
+ M dotnet/src/Pencil2.Application/ImportCenter/Fet/FetTeacherMappingService.cs
+ M dotnet/src/Pencil2.Application/ImportCenter/Fet/FetTimetableCommitter.cs
+ M dotnet/src/Pencil2.Application/ImportCenter/Fet/FetTimetableValidator.cs
+ M dotnet/src/Pencil2.Application/ImportCenter/ITimetableDataStore.cs
+ M dotnet/src/Pencil2.Application/ImportCenter/ImportPipeline.cs
+ M dotnet/src/Pencil2.Domain/Calendar/SchoolYearCalendar.cs
+ M dotnet/src/Pencil2.Domain/Teachers/TimetableDataRow.cs
+ M dotnet/src/Pencil2.Infrastructure/Data/ServiceCollectionExtensions.cs
+ M dotnet/src/Pencil2.Infrastructure/Data/TimetableDataRowEntityConfiguration.cs
+ M dotnet/src/Pencil2.Infrastructure/ImportCenter/Readers/Fet/FetDocumentParser.cs
+ M dotnet/src/Pencil2.Infrastructure/Migrations/Pencil2DbContextModelSnapshot.cs
+ M dotnet/src/Pencil2.Infrastructure/Repositories/EfGradeStore.cs
+ M dotnet/src/Pencil2.Infrastructure/Repositories/EfTimetableDataStore.cs
+ M dotnet/src/Pencil2.UI/Themes/Templates.Layout.xaml
+ M dotnet/src/Pencil2.UI/UiText.cs
+ M dotnet/tests/Pencil2.App.Tests/Absences/AbsenceViewModelTests.cs
+ M dotnet/tests/Pencil2.App.Tests/AppSessionTests.cs
+ M dotnet/tests/Pencil2.App.Tests/Architecture/ModuleAvailabilityDriftTests.cs
+ M dotnet/tests/Pencil2.App.Tests/AuditAndBackupTests.cs
+ M dotnet/tests/Pencil2.App.Tests/Common/PrintPreviewServiceTests.cs
+ M dotnet/tests/Pencil2.App.Tests/Grades/GradesResultsViewModelTests.cs
+ M dotnet/tests/Pencil2.App.Tests/ImportCenter/ImportCenterBatchTests.cs
+ M dotnet/tests/Pencil2.App.Tests/ImportCenter/ImportCenterViewModelTests.cs
+ M dotnet/tests/Pencil2.App.Tests/Settings/SchoolIdentityViewModelTests.cs
+ M dotnet/tests/Pencil2.App.Tests/SidebarTests.cs
+ M dotnet/tests/Pencil2.App.Tests/Staff/StaffAttendanceViewModelTests.cs
+ M dotnet/tests/Pencil2.App.Tests/Students/StudentEditorValidationTests.cs
+ M dotnet/tests/Pencil2.App.Tests/Students/StudentsStatusViewModelTests.cs
+ M dotnet/tests/Pencil2.App.Tests/Timetable/TimetableViewModelTests.cs
+ M dotnet/tests/Pencil2.Application.Tests/Architecture/ApplicationAuthorizationArchitectureTests.cs
+ M dotnet/tests/Pencil2.Application.Tests/ImportCenter/Fet/FetSubjectMappingServiceTests.cs
+ M dotnet/tests/Pencil2.Application.Tests/ImportCenter/Fet/FetTeacherMappingServiceTests.cs
+ M dotnet/tests/Pencil2.Application.Tests/ImportCenter/Fet/FetTimetableCommitterTests.cs
+ M dotnet/tests/Pencil2.Application.Tests/ImportCenter/Fet/FetTimetableValidatorTests.cs
+ M dotnet/tests/Pencil2.Application.Tests/ImportCenter/ImportStageTokenTests.cs
+ M dotnet/tests/Pencil2.Domain.Tests/Calendar/SchoolYearStateEvaluatorTests.cs
+ M dotnet/tests/Pencil2.Infrastructure.Tests/Data/EfSubjectAliasStoreTests.cs
+?? .scratch/ssot-academic-context/
+?? .scratch/timetable-rebuild/
+?? GLOSSARY.md
+?? docs/reviews/layered-review-2026-11-03.md
+?? docs/reviews/ssot-context-audit-2026-11-03.md
+?? dotnet/src/Pencil2.App/Timetable/ITimetableQuery.cs
+?? dotnet/src/Pencil2.App/Timetable/JsonTimetableQuery.cs
+?? dotnet/src/Pencil2.App/Timetable/Output/
+?? dotnet/src/Pencil2.App/Timetable/TimetableExitDialogHelper.cs
+?? dotnet/src/Pencil2.App/Timetable/TimetableGridCellViewModel.cs
+?? dotnet/src/Pencil2.App/Timetable/TimetableGridModel.cs
+?? dotnet/src/Pencil2.App/Timetable/TimetableRedistributionViewModel.cs
+?? dotnet/src/Pencil2.App/Timetable/TimetableTeacherEditViewModel.cs
+?? dotnet/src/Pencil2.App/Timetable/TimetableTeacherTabViewModel.cs
+?? dotnet/src/Pencil2.App/Timetable/TimetableUiDispatcher.cs
+?? dotnet/src/Pencil2.App/Timetable/Views/TimetableRedistributionView.xaml
+?? dotnet/src/Pencil2.App/Timetable/Views/TimetableRedistributionView.xaml.cs
+?? dotnet/src/Pencil2.App/Timetable/Views/TimetableTeacherEditDialog.xaml
+?? dotnet/src/Pencil2.App/Timetable/Views/TimetableTeacherEditDialog.xaml.cs
+?? dotnet/src/Pencil2.App/Timetable/Views/WeeklyTimetableGrid.xaml
+?? dotnet/src/Pencil2.App/Timetable/Views/WeeklyTimetableGrid.xaml.cs
+?? dotnet/src/Pencil2.Application/Grades/GradeTeacherReassignment.cs
+?? dotnet/src/Pencil2.Application/Timetable/ActivitySourceMetadata.cs
+?? dotnet/src/Pencil2.Application/Timetable/GradeReassignmentParticipantFactory.cs
+?? dotnet/src/Pencil2.Application/Timetable/GradeReassignmentReviewService.cs
+?? dotnet/src/Pencil2.Application/Timetable/GradeReassignmentSaveParticipant.cs
+?? dotnet/src/Pencil2.Application/Timetable/ITimetableAuditSink.cs
+?? dotnet/src/Pencil2.Application/Timetable/ITimetableGradeSyncParticipantFactory.cs
+?? dotnet/src/Pencil2.Application/Timetable/ITimetableSaveParticipant.cs
+?? dotnet/src/Pencil2.Application/Timetable/ITimetableSaveService.cs
+?? dotnet/src/Pencil2.Application/Timetable/ITimetableValidator.cs
+?? dotnet/src/Pencil2.Application/Timetable/ITimetableWorkspace.cs
+?? dotnet/src/Pencil2.Application/Timetable/ITimetableWorkspaceSession.cs
+?? dotnet/src/Pencil2.Application/Timetable/OtherCycleOccupancy.cs
+?? dotnet/src/Pencil2.Application/Timetable/RedistributionCandidateTeacher.cs
+?? dotnet/src/Pencil2.Application/Timetable/RoomIdentity.cs
+?? dotnet/src/Pencil2.Application/Timetable/StudentGroupReference.cs
+?? dotnet/src/Pencil2.Application/Timetable/SubjectIdentity.cs
+?? dotnet/src/Pencil2.Application/Timetable/TeacherIdentity.cs
+?? dotnet/src/Pencil2.Application/Timetable/TimetableActivity.cs
+?? dotnet/src/Pencil2.Application/Timetable/TimetableApplyResult.cs
+?? dotnet/src/Pencil2.Application/Timetable/TimetableCandidateTeachersProvider.cs
+?? dotnet/src/Pencil2.Application/Timetable/TimetableChangeSet.cs
+?? dotnet/src/Pencil2.Application/Timetable/TimetableCsvChangeReportExporter.cs
+?? dotnet/src/Pencil2.Application/Timetable/TimetableDays.cs
+?? dotnet/src/Pencil2.Application/Timetable/TimetableDocument.cs
+?? dotnet/src/Pencil2.Application/Timetable/TimetableDocumentCodec.cs
+?? dotnet/src/Pencil2.Application/Timetable/TimetableExceptions.cs
+?? dotnet/src/Pencil2.Application/Timetable/TimetableGradeSyncIntent.cs
+?? dotnet/src/Pencil2.Application/Timetable/TimetableJsonChangeReportExporter.cs
+?? dotnet/src/Pencil2.Application/Timetable/TimetableMetadata.cs
+?? dotnet/src/Pencil2.Application/Timetable/TimetableMovePreviewResult.cs
+?? dotnet/src/Pencil2.Application/Timetable/TimetableOperation.cs
+?? dotnet/src/Pencil2.Application/Timetable/TimetableOperationKind.cs
+?? dotnet/src/Pencil2.Application/Timetable/TimetableRedistributionBatchBuilder.cs
+?? dotnet/src/Pencil2.Application/Timetable/TimetableRedistributionRow.cs
+?? dotnet/src/Pencil2.Application/Timetable/TimetableSaveRequest.cs
+?? dotnet/src/Pencil2.Application/Timetable/TimetableSaveResult.cs
+?? dotnet/src/Pencil2.Application/Timetable/TimetableSaveService.cs
+?? dotnet/src/Pencil2.Application/Timetable/TimetableSlotNormalizer.cs
+?? dotnet/src/Pencil2.Application/Timetable/TimetableSpan.cs
+?? dotnet/src/Pencil2.Application/Timetable/TimetableValidationContext.cs
+?? dotnet/src/Pencil2.Application/Timetable/TimetableValidationDiagnostic.cs
+?? dotnet/src/Pencil2.Application/Timetable/TimetableValidationPolicy.cs
+?? dotnet/src/Pencil2.Application/Timetable/TimetableValidationResult.cs
+?? dotnet/src/Pencil2.Application/Timetable/TimetableValidator.cs
+?? dotnet/src/Pencil2.Application/Timetable/TimetableViolation.cs
+?? dotnet/src/Pencil2.Application/Timetable/TimetableViolationKind.cs
+?? dotnet/src/Pencil2.Application/Timetable/TimetableWorkspace.cs
+?? dotnet/src/Pencil2.Application/Timetable/TimetableWorkspaceChangeReport.cs
+?? dotnet/src/Pencil2.Application/Timetable/TimetableWorkspaceSession.cs
+?? dotnet/src/Pencil2.Application/Timetable/TimetableXmlExporter.cs
+?? dotnet/src/Pencil2.Application/Timetable/ViolationSeverity.cs
+?? dotnet/src/Pencil2.Application/Timetable/WorkspaceExitChoice.cs
+?? dotnet/src/Pencil2.Infrastructure/Audit/EfTimetableAuditSink.cs
+?? dotnet/src/Pencil2.Infrastructure/Migrations/20261102000000_0019_TimetableRevisionAndConcurrency.Designer.cs
+?? dotnet/src/Pencil2.Infrastructure/Migrations/20261102000000_0019_TimetableRevisionAndConcurrency.cs
+?? dotnet/src/Pencil2.UI/Controls/DateRangePicker.cs
+?? dotnet/tests/Pencil2.App.Tests/Navigation/NavigationContextRefreshTests.cs
+?? dotnet/tests/Pencil2.App.Tests/Timetable/FlowDocumentTimetablePrintServiceTests.cs
+?? dotnet/tests/Pencil2.App.Tests/Timetable/JsonTimetableQueryTests.cs
+?? dotnet/tests/Pencil2.App.Tests/Timetable/TimetableExitDialogHelperTests.cs
+?? dotnet/tests/Pencil2.App.Tests/Timetable/TimetableOutputServiceTests.cs
+?? dotnet/tests/Pencil2.App.Tests/Timetable/TimetablePrintDocumentBuilderTests.cs
+?? dotnet/tests/Pencil2.App.Tests/Timetable/TimetableRedistributionInteractionTests.cs
+?? dotnet/tests/Pencil2.App.Tests/Timetable/TimetableTeacherInteractionTests.cs
+?? dotnet/tests/Pencil2.Application.Tests/Timetable/JointActivityAndMultiplicityTests.cs
+?? dotnet/tests/Pencil2.Application.Tests/Timetable/StudentGroupIdentityTests.cs
+?? dotnet/tests/Pencil2.Application.Tests/Timetable/TeacherAndRoomIdentityTests.cs
+?? dotnet/tests/Pencil2.Application.Tests/Timetable/TimetableCsvChangeReportExporterTests.cs
+?? dotnet/tests/Pencil2.Application.Tests/Timetable/TimetableDocumentCodecTests.cs
+?? dotnet/tests/Pencil2.Application.Tests/Timetable/TimetableJsonChangeReportExporterTests.cs
+?? dotnet/tests/Pencil2.Application.Tests/Timetable/TimetableRedistributionIdentityTests.cs
+?? dotnet/tests/Pencil2.Application.Tests/Timetable/TimetableSaveServiceTests.cs
+?? dotnet/tests/Pencil2.Application.Tests/Timetable/TimetableSpanAndSlotTests.cs
+?? dotnet/tests/Pencil2.Application.Tests/Timetable/TimetableValidatorTests.cs
+?? dotnet/tests/Pencil2.Application.Tests/Timetable/TimetableWorkspaceSaveSafetyTests.cs
+?? dotnet/tests/Pencil2.Application.Tests/Timetable/TimetableWorkspaceTests.cs
+?? dotnet/tests/Pencil2.Application.Tests/Timetable/TimetableXmlExporterTests.cs
+?? dotnet/tests/Pencil2.Infrastructure.Tests/Data/TimetableGradeSyncIntegrationTests.cs
+?? dotnet/tests/Pencil2.Infrastructure.Tests/Data/TimetableRevisionAndConcurrencyMigrationTests.cs
+?? dotnet/tests/Pencil2.Infrastructure.Tests/Data/TimetableSaveServiceIntegrationTests.cs
+?? dotnet/tests/Pencil2.Infrastructure.Tests/ImportCenter/Fet/TimetableXmlExporterIntegrationTests.cs
+?? dotnet/tests/Pencil2.Infrastructure.Tests/Repositories/

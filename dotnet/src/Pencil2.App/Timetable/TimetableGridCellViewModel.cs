@@ -14,6 +14,7 @@ public sealed class TimetableGridCellViewModel : ObservableObject
     private bool _isMoveSource;
     private bool _isMoveTarget;
     private bool _isMoveBlocked;
+    private bool? _canAcceptMove;
     private string? _conflictWarningText;
     private string? _noticeText;
     private bool _hasConflict;
@@ -106,6 +107,18 @@ public sealed class TimetableGridCellViewModel : ObservableObject
         set => SetProperty(ref _isMoveBlocked, value);
     }
 
+    public bool? CanAcceptMove
+    {
+        get => _canAcceptMove;
+        set
+        {
+            if (SetProperty(ref _canAcceptMove, value))
+            {
+                OnPropertyChanged(nameof(AccessibleName));
+            }
+        }
+    }
+
     public bool HasConflict
     {
         get => _hasConflict;
@@ -178,7 +191,9 @@ public sealed class TimetableGridCellViewModel : ObservableObject
             string baseInfo = $"{Day} {TimeLabel}";
             if (_lesson is null)
             {
-                return $"{baseInfo}: خانة فارغة";
+                string availability = CanAcceptMove is null ? string.Empty
+                    : CanAcceptMove == true ? "، يمكن نقل الحصة إليها" : "، لا يمكن نقل الحصة إليها";
+                return $"{baseInfo}: خانة فارغة{availability}";
             }
             string text = $"{baseInfo}: {SubjectText}، القسم {StudentsText}، القاعة {RoomText}";
             if (SpanDuration > 1)
@@ -213,6 +228,7 @@ public sealed class TimetableGridCellViewModel : ObservableObject
         IsMoveSource = false;
         IsMoveTarget = false;
         IsMoveBlocked = false;
+        CanAcceptMove = null;
     }
 
     public override string ToString() =>

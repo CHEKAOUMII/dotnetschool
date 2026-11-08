@@ -1,0 +1,1231 @@
+diff --git "a/.scratch\\ssot-academic-context\\baseline\\files\\dotnet\\tests\\Pencil2.App.Tests\\Absences\\AbsenceViewModelTests.cs" b/dotnet/tests/Pencil2.App.Tests/Absences/AbsenceViewModelTests.cs
+index 39715b8..aa6e86b 100644
+--- "a/.scratch\\ssot-academic-context\\baseline\\files\\dotnet\\tests\\Pencil2.App.Tests\\Absences\\AbsenceViewModelTests.cs"
++++ b/dotnet/tests/Pencil2.App.Tests/Absences/AbsenceViewModelTests.cs
+@@ -839,4 +839,49 @@ public sealed class AbsenceViewModelTests
+         await vm.RefreshAsync();
+         Assert.False(vm.IsEmpty);
+     }
++
++    [Fact]
++    public async Task AbsencesViewModelReactivationUpdatesYearFromProvider()
++    {
++        var yearProvider = new FakeYearProvider { ActiveYear = "2025/2026" };
++        var repo = new FakeAbsenceRepository();
++        AbsencesViewModel vm = new(AbsenceService(repo), new RecordingErrorSink(), yearProvider);
++
++        await vm.ActivateAsync();
++        Assert.Equal("2025/2026", vm.SchoolYear);
++
++        yearProvider.ActiveYear = "2026/2027";
++        await vm.ActivateAsync();
++        Assert.Equal("2026/2027", vm.SchoolYear);
++    }
++
++    [Fact]
++    public async Task AbsenceAnalyticsViewModelReactivationUpdatesYearFromProvider()
++    {
++        var yearProvider = new FakeYearProvider { ActiveYear = "2025/2026" };
++        var repo = new FakeAbsenceRepository();
++        AbsenceAnalyticsViewModel vm = new(AbsenceService(repo), new RecordingErrorSink(), yearProvider);
++
++        await vm.ActivateAsync();
++        Assert.Equal("2025/2026", vm.SchoolYear);
++
++        yearProvider.ActiveYear = "2026/2027";
++        await vm.ActivateAsync();
++        Assert.Equal("2026/2027", vm.SchoolYear);
++    }
++
++    [Fact]
++    public async Task CorrespondenceViewModelReactivationUpdatesYearFromProvider()
++    {
++        var yearProvider = new FakeYearProvider { ActiveYear = "2025/2026" };
++        var repo = new FakeCorrespondenceRepository();
++        CorrespondenceViewModel vm = new(CorrespondenceService(repo), new RecordingErrorSink(), yearProvider);
++
++        await vm.ActivateAsync();
++        Assert.Equal("2025/2026", vm.SchoolYear);
++
++        yearProvider.ActiveYear = "2026/2027";
++        await vm.ActivateAsync();
++        Assert.Equal("2026/2027", vm.SchoolYear);
++    }
+ }
+diff --git "a/.scratch\\ssot-academic-context\\baseline\\files\\dotnet\\tests\\Pencil2.App.Tests\\AppSessionTests.cs" b/dotnet/tests/Pencil2.App.Tests/AppSessionTests.cs
+index a674574..9330ed1 100644
+--- "a/.scratch\\ssot-academic-context\\baseline\\files\\dotnet\\tests\\Pencil2.App.Tests\\AppSessionTests.cs"
++++ b/dotnet/tests/Pencil2.App.Tests/AppSessionTests.cs
+@@ -3,6 +3,7 @@ using Pencil2.App.Navigation;
+ using Pencil2.App.Services;
+ using Pencil2.Application.Auth;
+ using Pencil2.Application.Calendar;
++using Pencil2.Application.ImportCenter;
+ using Pencil2.Domain.Calendar;
+ using Pencil2.Application.SettingsMin;
+ using Pencil2.Application.Students;
+@@ -119,7 +120,7 @@ public sealed class AppSessionTests
+     }
+ 
+     [Fact]
+-    public async Task BlankIdentityYearComputesAndPersistsCurrentAcademicYear()
++    public async Task BlankIdentityYearComputesCurrentAcademicYearWithoutPersisting()
+     {
+         SessionContext session = new();
+         session.SignIn(new SessionUser(1, "admin", "admin@school.test", "admin"));
+@@ -136,12 +137,12 @@ public sealed class AppSessionTests
+         await appSession.InitializeAfterLoginAsync();
+ 
+         Assert.Equal("2026/2027", appSession.ActiveSchoolYear);
+-        Assert.Equal("2026/2027", store.Current.SchoolYear);
+-        Assert.Equal(1, store.SaveCalls);
++        Assert.Equal(0, store.SaveCalls);
++        Assert.Equal("", store.Current.SchoolYear);
+     }
+ 
+     [Fact]
+-    public async Task DateBeforeSeptemberComputesPriorAcademicYear()
++    public async Task DateBeforeAugustComputesPriorAcademicYear()
+     {
+         SessionContext session = new();
+         session.SignIn(new SessionUser(1, "admin", "admin@school.test", "admin"));
+@@ -151,46 +152,46 @@ public sealed class AppSessionTests
+             Current = SchoolIdentity.Defaults with { SchoolYear = "" }
+         };
+ 
+-        // Date in March 2026 -> 2025/2026
+-        SettableTimeProvider clock = new(new DateTimeOffset(2026, 3, 15, 12, 0, 0, TimeSpan.Zero));
++        // Date in July 2026 -> 2025/2026
++        SettableTimeProvider clock = new(new DateTimeOffset(2026, 7, 31, 12, 0, 0, TimeSpan.Zero));
+         AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), () => store, null, clock);
+ 
+         await appSession.InitializeAfterLoginAsync();
+ 
+         Assert.Equal("2025/2026", appSession.ActiveSchoolYear);
+-        Assert.Equal("2025/2026", store.Current.SchoolYear);
+-        Assert.Equal(1, store.SaveCalls);
++        Assert.Equal(0, store.SaveCalls);
+     }
+ 
+     [Fact]
+-    public async Task ValidExistingIdentityYearIsPreservedWithoutSaving()
++    public async Task DateInAugustComputesCurrentAcademicYear()
+     {
+         SessionContext session = new();
+         session.SignIn(new SessionUser(1, "admin", "admin@school.test", "admin"));
+ 
+         FakeSchoolIdentityStore store = new()
+         {
+-            Current = SchoolIdentity.Defaults with { SchoolYear = "2023/2024" }
++            Current = SchoolIdentity.Defaults with { SchoolYear = "" }
+         };
+ 
+-        SettableTimeProvider clock = new(new DateTimeOffset(2026, 10, 10, 12, 0, 0, TimeSpan.Zero));
++        // Date in August 2026 -> 2026/2027
++        SettableTimeProvider clock = new(new DateTimeOffset(2026, 8, 1, 0, 0, 0, TimeSpan.Zero));
+         AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), () => store, null, clock);
+ 
+         await appSession.InitializeAfterLoginAsync();
+ 
+-        Assert.Equal("2023/2024", appSession.ActiveSchoolYear);
++        Assert.Equal("2026/2027", appSession.ActiveSchoolYear);
+         Assert.Equal(0, store.SaveCalls);
+     }
+ 
+     [Fact]
+-    public async Task InvalidIdentityYearIsReplacedAndSaved()
++    public async Task NewSessionStartsCurrentYearRegardlessOfStoredIdentity()
+     {
+         SessionContext session = new();
+         session.SignIn(new SessionUser(1, "admin", "admin@school.test", "admin"));
+ 
+         FakeSchoolIdentityStore store = new()
+         {
+-            Current = SchoolIdentity.Defaults with { SchoolYear = "invalid-year" }
++            Current = SchoolIdentity.Defaults with { SchoolYear = "2023/2024" }
+         };
+ 
+         SettableTimeProvider clock = new(new DateTimeOffset(2026, 10, 10, 12, 0, 0, TimeSpan.Zero));
+@@ -199,41 +200,35 @@ public sealed class AppSessionTests
+         await appSession.InitializeAfterLoginAsync();
+ 
+         Assert.Equal("2026/2027", appSession.ActiveSchoolYear);
+-        Assert.Equal("2026/2027", store.Current.SchoolYear);
+-        Assert.Equal(1, store.SaveCalls);
++        Assert.Equal(0, store.SaveCalls);
++        Assert.Equal("2023/2024", store.Current.SchoolYear);
+     }
+ 
+     [Fact]
+-    public async Task SetActiveSchoolYearValidatesAndPersists()
++    public async Task InvalidIdentityYearIsIgnoredAndSessionStartsCurrentYear()
+     {
+         SessionContext session = new();
+         session.SignIn(new SessionUser(1, "admin", "admin@school.test", "admin"));
+ 
+         FakeSchoolIdentityStore store = new()
+         {
+-            Current = SchoolIdentity.Defaults with { SchoolYear = "2025/2026" }
++            Current = SchoolIdentity.Defaults with { SchoolYear = "invalid-year" }
+         };
+ 
+-        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), () => store);
+-        ISchoolYearProvider provider = appSession;
+-
+-        await provider.SetActiveAsync("2024/2025");
++        SettableTimeProvider clock = new(new DateTimeOffset(2026, 10, 10, 12, 0, 0, TimeSpan.Zero));
++        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), () => store, null, clock);
+ 
+-        Assert.Equal("2024/2025", appSession.ActiveSchoolYear);
+-        Assert.Equal("2024/2025", await provider.GetActiveAsync());
+-        Assert.Equal("2024/2025", store.Current.SchoolYear);
++        await appSession.InitializeAfterLoginAsync();
+ 
+-        // Invalid format rejected
+-        await Assert.ThrowsAsync<StudentValidationException>(() => provider.SetActiveAsync("invalid"));
+-        await Assert.ThrowsAsync<StudentValidationException>(() => provider.SetActiveAsync("2024-2025"));
+-        await Assert.ThrowsAsync<StudentValidationException>(() => provider.SetActiveAsync(""));
++        Assert.Equal("2026/2027", appSession.ActiveSchoolYear);
++        Assert.Equal(0, store.SaveCalls);
+     }
+ 
+     [Fact]
+-    public async Task NonAdminSetActiveSchoolYearChangesSessionYearWithoutPersistingToStore()
++    public async Task SetActiveSchoolYearValidatesWithoutPersistingToStore()
+     {
+         SessionContext session = new();
+-        session.SignIn(new SessionUser(2, "teacher", "teacher@school.test", "teacher"));
++        session.SignIn(new SessionUser(1, "admin", "admin@school.test", "admin"));
+ 
+         FakeSchoolIdentityStore store = new()
+         {
+@@ -246,41 +241,39 @@ public sealed class AppSessionTests
+         await provider.SetActiveAsync("2024/2025");
+ 
+         Assert.Equal("2024/2025", appSession.ActiveSchoolYear);
++        Assert.Equal("2024/2025", await provider.GetActiveAsync());
+         Assert.Equal(0, store.SaveCalls);
+         Assert.Equal("2025/2026", store.Current.SchoolYear);
++
++        // Invalid format rejected
++        await Assert.ThrowsAsync<StudentValidationException>(() => provider.SetActiveAsync("invalid"));
++        await Assert.ThrowsAsync<StudentValidationException>(() => provider.SetActiveAsync("2024-2025"));
++        await Assert.ThrowsAsync<StudentValidationException>(() => provider.SetActiveAsync(""));
+     }
+ 
+     [Fact]
+-    public async Task InFlightStoreReadCannotOverwriteSessionYearSwitch()
++    public async Task NonAdminSetActiveSchoolYearChangesSessionYearWithoutPersistingToStore()
+     {
+         SessionContext session = new();
+         session.SignIn(new SessionUser(2, "teacher", "teacher@school.test", "teacher"));
++
+         FakeSchoolIdentityStore store = new()
+         {
+             Current = SchoolIdentity.Defaults with { SchoolYear = "2025/2026" }
+         };
++
+         AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), () => store);
+         ISchoolYearProvider provider = appSession;
+-        await appSession.InitializeAfterLoginAsync();
+ 
+-        TaskCompletionSource started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+-        TaskCompletionSource<SchoolIdentity> read = new(TaskCreationOptions.RunContinuationsAsynchronously);
+-        store.ReadOverride = _ =>
+-        {
+-            started.TrySetResult();
+-            return read.Task;
+-        };
+-        Task<string?> pending = provider.GetActiveAsync();
+-        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+         await provider.SetActiveAsync("2024/2025");
+-        read.SetResult(store.Current with { SchoolYear = "2023/2024" });
+ 
+-        Assert.Equal("2024/2025", await pending.WaitAsync(TimeSpan.FromSeconds(10)));
+         Assert.Equal("2024/2025", appSession.ActiveSchoolYear);
++        Assert.Equal(0, store.SaveCalls);
++        Assert.Equal("2025/2026", store.Current.SchoolYear);
+     }
+ 
+     [Fact]
+-    public async Task ReadStartedDuringAdminSaveCannotRevertCompletedSwitch()
++    public async Task SessionYearSwitchIsInMemoryAndNeverQueriesStore()
+     {
+         SessionContext session = new();
+         session.SignIn(new SessionUser(1, "admin", "admin@school.test", "admin"));
+@@ -292,33 +285,13 @@ public sealed class AppSessionTests
+         ISchoolYearProvider provider = appSession;
+         await appSession.InitializeAfterLoginAsync();
+ 
+-        TaskCompletionSource saveStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+-        TaskCompletionSource finishSave = new(TaskCreationOptions.RunContinuationsAsynchronously);
+-        SchoolIdentity previousIdentity = store.Current;
+-        store.SaveOverride = async (identity, _) =>
+-        {
+-            saveStarted.TrySetResult();
+-            await finishSave.Task;
+-            store.Current = identity;
+-        };
+-        Task switching = provider.SetActiveAsync("2024/2025");
+-        await saveStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+-
+-        TaskCompletionSource readStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+-        TaskCompletionSource<SchoolIdentity> finishRead = new(TaskCreationOptions.RunContinuationsAsynchronously);
+-        store.ReadOverride = _ =>
+-        {
+-            readStarted.TrySetResult();
+-            return finishRead.Task;
+-        };
+-        Task<string?> pending = provider.GetActiveAsync();
+-        await readStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+-        finishSave.SetResult();
+-        await switching.WaitAsync(TimeSpan.FromSeconds(10));
+-        finishRead.SetResult(previousIdentity);
++        store.ThrowOnGet = true; // store would throw if accessed
++        await provider.SetActiveAsync("2024/2025");
+ 
+-        Assert.Equal("2024/2025", await pending.WaitAsync(TimeSpan.FromSeconds(10)));
+         Assert.Equal("2024/2025", appSession.ActiveSchoolYear);
++        Assert.Equal("2024/2025", await provider.GetActiveAsync());
++        Assert.Equal(0, store.SaveCalls);
++        Assert.Equal("2025/2026", store.Current.SchoolYear);
+     }
+ 
+     [Fact]
+@@ -391,7 +364,7 @@ public sealed class AppSessionTests
+     }
+ 
+     [Fact]
+-    public async Task GetActiveAsyncSyncsWhenIdentityStoreUpdatedExternally()
++    public async Task GetActiveAsyncIsStableAndDoesNotAdoptExternalIdentityStoreChanges()
+     {
+         SessionContext session = new();
+         session.SignIn(new SessionUser(1, "admin", "admin@school.test", "admin"));
+@@ -401,7 +374,8 @@ public sealed class AppSessionTests
+             Current = SchoolIdentity.Defaults with { SchoolYear = "2024/2025" }
+         };
+ 
+-        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), () => store);
++        SettableTimeProvider clock = new(new DateTimeOffset(2024, 10, 10, 12, 0, 0, TimeSpan.Zero));
++        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), () => store, null, clock);
+         await appSession.InitializeAfterLoginAsync();
+         Assert.Equal("2024/2025", appSession.ActiveSchoolYear);
+ 
+@@ -410,49 +384,32 @@ public sealed class AppSessionTests
+ 
+         ISchoolYearProvider provider = appSession;
+         string? active = await provider.GetActiveAsync();
+-        Assert.Equal("2027/2028", active);
+-        Assert.Equal("2027/2028", appSession.ActiveSchoolYear);
++        Assert.Equal("2024/2025", active);
++        Assert.Equal("2024/2025", appSession.ActiveSchoolYear);
+     }
+ 
+     [Fact]
+-    public async Task GetActiveSchoolYearLogsWarningWhenIdentityStoreFails()
++    public async Task GetActiveAsyncDoesNotQueryStoreEvenIfStoreThrows()
+     {
+-        var collectingSink = new CollectingSink();
+-        var prevLogger = Log.Logger;
+-        Log.Logger = new LoggerConfiguration()
+-            .MinimumLevel.Verbose()
+-            .WriteTo.Sink(collectingSink)
+-            .CreateLogger();
+-
+-        try
+-        {
+-            SessionContext session = new();
+-            session.SignIn(new SessionUser(1, "admin", "admin@school.test", "admin"));
++        SessionContext session = new();
++        session.SignIn(new SessionUser(1, "admin", "admin@school.test", "admin"));
+ 
+-            FakeSchoolIdentityStore store = new()
+-            {
+-                Current = SchoolIdentity.Defaults with { SchoolYear = "2024/2025" }
+-            };
++        FakeSchoolIdentityStore store = new()
++        {
++            Current = SchoolIdentity.Defaults with { SchoolYear = "2024/2025" }
++        };
+ 
+-            AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), () => store);
+-            await appSession.InitializeAfterLoginAsync();
+-            Assert.Equal("2024/2025", appSession.ActiveSchoolYear);
++        SettableTimeProvider clock = new(new DateTimeOffset(2024, 10, 10, 12, 0, 0, TimeSpan.Zero));
++        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), () => store, null, clock);
++        await appSession.InitializeAfterLoginAsync();
++        Assert.Equal("2024/2025", appSession.ActiveSchoolYear);
+ 
+-            store.ThrowOnGet = true;
++        store.ThrowOnGet = true;
+ 
+-            ISchoolYearProvider provider = appSession;
+-            string? active = await provider.GetActiveAsync();
++        ISchoolYearProvider provider = appSession;
++        string? active = await provider.GetActiveAsync();
+ 
+-            Assert.Equal("2024/2025", active);
+-            LogEvent warningEvent = Assert.Single(collectingSink.Events, e => e.Level == LogEventLevel.Warning);
+-            Assert.Contains("Failed to read identity store", warningEvent.MessageTemplate.Text, StringComparison.Ordinal);
+-            Assert.NotNull(warningEvent.Exception);
+-            Assert.IsType<InvalidOperationException>(warningEvent.Exception);
+-        }
+-        finally
+-        {
+-            Log.Logger = prevLogger;
+-        }
++        Assert.Equal("2024/2025", active);
+     }
+ 
+     [Fact]
+@@ -533,8 +490,8 @@ public sealed class AppSessionTests
+         await appSession.InitializeAfterLoginAsync();
+ 
+         Assert.Equal("2027/2028", appSession.ActiveSchoolYear);
+-        Assert.Equal("2027/2028", store.Current.SchoolYear);
+-        Assert.Equal(1, store.SaveCalls);
++        Assert.Equal("2026/2027", store.Current.SchoolYear);
++        Assert.Equal(0, store.SaveCalls);
+     }
+ 
+     [Fact]
+@@ -565,7 +522,8 @@ public sealed class AppSessionTests
+         await appSession.InitializeAfterLoginAsync();
+ 
+         Assert.Equal("2026/2027", appSession.ActiveSchoolYear);
+-        Assert.Equal("2026/2027", store.Current.SchoolYear);
++        Assert.Equal("", store.Current.SchoolYear);
++        Assert.Equal(0, store.SaveCalls);
+     }
+ 
+     [Fact]
+@@ -622,4 +580,52 @@ public sealed class AppSessionTests
+ 
+         Assert.Equal(1, calendar.RefreshCalls);
+     }
++
++    [Fact]
++    public async Task SessionContextSwitchesTriggerImportStageInvalidation()
++    {
++        SessionContext session = new();
++        session.SignIn(new SessionUser(1, "admin", "admin@school.test", "admin"));
++
++        ImportStageStore stages = new();
++        SettableTimeProvider clock = new(new DateTimeOffset(2025, 10, 10, 12, 0, 0, TimeSpan.Zero));
++        AppSession appSession = new(
++            session,
++            _ => Task.FromResult<IReadOnlyList<string>>([CycleCodes.Collegial, CycleCodes.Qualifiant]),
++            clock: clock);
++
++        appSession.AddActivationHandler((_, _) =>
++        {
++            stages.InvalidatePending();
++            return Task.CompletedTask;
++        });
++        appSession.ActiveCycleChanged += _ => stages.InvalidatePending();
++        appSession.SessionReset += () => stages.InvalidatePending();
++
++        await appSession.InitializeAfterLoginAsync();
++
++        // Register a pending stage for collegial 2025/2026
++        var token = stages.Register(
++            ImportKind.MassarStudents, "test.csv", "test.csv", "hash",
++            [new ImportRow(1, new Dictionary<string, string?>())],
++            new ImportReviewReport(ImportKind.MassarStudents, "test.csv", 1, 1, [], [], true),
++            new ImportContext("2025/2026", "INST1", "collegial", 1));
++
++        // Year switch invalidates pending stage
++        await ((ISchoolYearProvider)appSession).SetActiveAsync("2026/2027");
++        Assert.Null(stages.Claim(token, out string? error1));
++        Assert.Equal(ImportErrorCodes.StageExpired, error1);
++
++        // Register another pending stage for 2026/2027 collegial
++        var token2 = stages.Register(
++            ImportKind.MassarStudents, "test2.csv", "test2.csv", "hash",
++            [new ImportRow(1, new Dictionary<string, string?>())],
++            new ImportReviewReport(ImportKind.MassarStudents, "test2.csv", 1, 1, [], [], true),
++            new ImportContext("2026/2027", "INST1", "collegial", 1));
++
++        // Cycle switch invalidates pending stage
++        await appSession.SetActiveAsync(CycleCodes.Qualifiant);
++        Assert.Null(stages.Claim(token2, out string? error2));
++        Assert.Equal(ImportErrorCodes.StageExpired, error2);
++    }
+ }
+diff --git "a/.scratch\\ssot-academic-context\\baseline\\files\\dotnet\\tests\\Pencil2.App.Tests\\Common\\PrintPreviewServiceTests.cs" b/dotnet/tests/Pencil2.App.Tests/Common/PrintPreviewServiceTests.cs
+index 88c51dc..1507b8b 100644
+--- "a/.scratch\\ssot-academic-context\\baseline\\files\\dotnet\\tests\\Pencil2.App.Tests\\Common\\PrintPreviewServiceTests.cs"
++++ b/dotnet/tests/Pencil2.App.Tests/Common/PrintPreviewServiceTests.cs
+@@ -78,6 +78,26 @@ public sealed class PrintPreviewServiceTests
+         Assert.Equal("specialty", data.Fields["groupBy"]);
+     }
+ 
++    [Fact]
++    public void BuildReportDataDoesNotAllowExtraFieldsToOverrideSchoolYear()
++    {
++        ReportData data = PrintPreviewService.BuildReportData(
++            Request() with
++            {
++                ExtraFields = new Dictionary<string, object?>
++                {
++                    ["groupBy"] = "specialty",
++                    ["schoolYear"] = "1999/2000",
++                    ["SchoolYear"] = "1999/2000",
++                },
++            },
++            SchoolIdentity.Defaults);
++
++        Assert.Equal("2025/2026", data.SchoolYear);
++        Assert.Equal("2025/2026", data.Fields["schoolYear"]);
++        Assert.Equal("specialty", data.Fields["groupBy"]);
++    }
++
+     [Fact]
+     public async Task PreviewRejectsEmptyRowsWithoutRendering()
+     {
+diff --git "a/.scratch\\ssot-academic-context\\baseline\\files\\dotnet\\tests\\Pencil2.App.Tests\\Grades\\GradesResultsViewModelTests.cs" b/dotnet/tests/Pencil2.App.Tests/Grades/GradesResultsViewModelTests.cs
+index 78e8e43..d0f3b99 100644
+--- "a/.scratch\\ssot-academic-context\\baseline\\files\\dotnet\\tests\\Pencil2.App.Tests\\Grades\\GradesResultsViewModelTests.cs"
++++ b/dotnet/tests/Pencil2.App.Tests/Grades/GradesResultsViewModelTests.cs
+@@ -146,4 +146,56 @@ public sealed class GradesResultsViewModelTests
+         Assert.Contains(nameof(GradesResultsViewModel.ExportStatusLabel), raised);
+         Assert.Empty(sink.Reported);
+     }
++
++    private sealed class FakeSchoolYearProvider(string? activeYear = "2026/2027") : Pencil2.App.Common.Session.ISchoolYearProvider
++    {
++        public string? ActiveYear { get; set; } = activeYear;
++        public event Action<string>? ActiveYearChanged;
++        public Task<string?> GetActiveAsync(CancellationToken ct = default) => Task.FromResult(ActiveYear);
++        public Task<IReadOnlyList<string>> ListAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<string>>([ActiveYear ?? "2026/2027"]);
++        public Task SetActiveAsync(string schoolYear, CancellationToken ct = default)
++        {
++            ActiveYear = schoolYear;
++            ActiveYearChanged?.Invoke(schoolYear);
++            return Task.CompletedTask;
++        }
++    }
++
++    private sealed class FakeCycleProvider(string? activeCycle = CycleCodes.Collegial) : Pencil2.App.Common.Session.ICycleProvider
++    {
++        public string? ActiveCycle { get; set; } = activeCycle;
++        public event Action<string>? ActiveCycleChanged;
++        public Task<string?> GetActiveAsync(CancellationToken ct = default) => Task.FromResult(ActiveCycle);
++        public Task<IReadOnlyList<(string CycleCode, string LabelAr, bool IsActive, string Capability)>> ListAsync(CancellationToken ct = default) =>
++            Task.FromResult<IReadOnlyList<(string CycleCode, string LabelAr, bool IsActive, string Capability)>>([]);
++        public Task SetActiveAsync(string cycleCode, CancellationToken ct = default)
++        {
++            ActiveCycle = cycleCode;
++            ActiveCycleChanged?.Invoke(cycleCode);
++            return Task.CompletedTask;
++        }
++    }
++
++    [Fact]
++    public void CycleCodeDefaultsToEmptyNotQualifiant()
++    {
++        var vm = new GradesResultsViewModel(new ResultsGradeStore(), new NullRuleStore(), new RecordingErrorSink());
++        Assert.Equal(string.Empty, vm.CycleCode);
++        Assert.NotEqual(CycleCodes.Qualifiant, vm.CycleCode);
++    }
++
++    [Fact]
++    public async Task ActivateAsyncSeedsSchoolYearAndCycleCodeFromProviders()
++    {
++        var yearProvider = new FakeSchoolYearProvider("2026/2027");
++        var cycleProvider = new FakeCycleProvider(CycleCodes.Collegial);
++        var vm = new GradesResultsViewModel(
++            new ResultsGradeStore(), new NullRuleStore(), new RecordingErrorSink(),
++            schoolYears: yearProvider, cycles: cycleProvider);
++
++        await vm.ActivateAsync();
++
++        Assert.Equal("2026/2027", vm.SchoolYear);
++        Assert.Equal(CycleCodes.Collegial, vm.CycleCode);
++    }
+ }
+diff --git "a/.scratch\\ssot-academic-context\\baseline\\files\\dotnet\\tests\\Pencil2.App.Tests\\ImportCenter\\ImportCenterBatchTests.cs" b/dotnet/tests/Pencil2.App.Tests/ImportCenter/ImportCenterBatchTests.cs
+index 77fb8c0..71b6c67 100644
+--- "a/.scratch\\ssot-academic-context\\baseline\\files\\dotnet\\tests\\Pencil2.App.Tests\\ImportCenter\\ImportCenterBatchTests.cs"
++++ b/dotnet/tests/Pencil2.App.Tests/ImportCenter/ImportCenterBatchTests.cs
+@@ -86,10 +86,11 @@ public sealed class ImportCenterBatchTests : IDisposable
+     }
+ 
+     [Fact]
+-    public async Task SwitchingToAnotherGroupResumesTheWholeBatchThroughTheSlot()
++    public async Task BatchOtherGroupShowsHeaderGuidanceAndNoInlineSwitchButton()
+     {
+         using TestHost host = await CreateSignedInHostWithStudentAsync();
+         await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2026/2027");
++        ILocalizer localizer = host.Services.GetRequiredService<ILocalizer>();
+ 
+         string current = CreateFile("current.xlsx");
+         string other = CreateFile("other.xlsx");
+@@ -114,15 +115,14 @@ public sealed class ImportCenterBatchTests : IDisposable
+         await vm.LoadFilesAsync([current, other]);
+ 
+         BatchGroupItem group = Assert.Single(vm.OtherBatchGroups);
+-        await ((IAsyncRelayCommand)vm.SwitchToGroupCommand).ExecuteAsync(group);
+-
+-        (ImportKind Kind, IReadOnlyList<string> Paths)? pending = slot.Take(TimeSpan.FromMinutes(5));
+-        Assert.NotNull(pending);
+-        Assert.Equal(ImportKind.Grades, pending.Value.Kind);
+-        Assert.Equal([current, other], pending.Value.Paths);
+-        (string? Year, string? Cycle) call = Assert.Single(switcher.Calls);
+-        Assert.Equal("2027/2028", call.Year);
+-        Assert.Equal(CycleCodes.Collegial, call.Cycle);
++        Assert.True(group.IsBannerVisible);
++        Assert.True(group.CanSwitch);
++        Assert.False(group.IsSwitchButtonVisible);
++        Assert.True(group.IsGuidanceVisible);
++        Assert.Equal(localizer.GetString("Import_Switch_HeaderGuidance"), group.HeaderGuidanceText);
++        Assert.False(vm.SwitchToGroupCommand.CanExecute(group));
++        Assert.Null(slot.Take(TimeSpan.FromMinutes(5)));
++        Assert.Empty(switcher.Calls);
+     }
+ 
+     [Fact]
+diff --git "a/.scratch\\ssot-academic-context\\baseline\\files\\dotnet\\tests\\Pencil2.App.Tests\\ImportCenter\\ImportCenterViewModelTests.cs" b/dotnet/tests/Pencil2.App.Tests/ImportCenter/ImportCenterViewModelTests.cs
+index 781ed60..aeaf248 100644
+--- "a/.scratch\\ssot-academic-context\\baseline\\files\\dotnet\\tests\\Pencil2.App.Tests\\ImportCenter\\ImportCenterViewModelTests.cs"
++++ b/dotnet/tests/Pencil2.App.Tests/ImportCenter/ImportCenterViewModelTests.cs
+@@ -1036,7 +1036,7 @@ public sealed class ImportCenterViewModelTests
+     }
+ 
+     [Fact]
+-    public async Task ActivateAsyncConsumesTheResumeSlotSelectsGradesAndPreviews()
++    public async Task ActivateAsyncClearsResumeSlotAndDoesNotSilentlyResume()
+     {
+         using TestHost host = await CreateSignedInHostWithStudentAsync();
+         await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2026/2027");
+@@ -1052,20 +1052,17 @@ public sealed class ImportCenterViewModelTests
+ 
+         await vm.ActivateAsync();
+ 
+-        Assert.Equal(ImportKind.Grades, vm.SelectedCard?.Kind);
+-        Assert.Equal(path, vm.FilePath);
+-        Assert.NotNull(vm.Review);
+-        Assert.Equal(ImportKind.Grades, vm.Review!.Kind);
+         Assert.Null(slot.Take(TimeSpan.FromMinutes(5)));
++        Assert.Null(vm.Review);
+     }
+ 
+     [Fact]
+-    public async Task SwitchCommandClearsTheResumeSlotWhenTheSwitchIsCancelled()
++    public async Task DestinationMismatchShowsHeaderGuidanceAndNoInlineSwitchButton()
+     {
+         using TestHost host = await CreateSignedInHostWithStudentAsync();
+         await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2024/2025");
+         ImportResumeSlot slot = new();
+-        var switcher = new FakeDestinationSwitcher(result: false);
++        var switcher = new FakeDestinationSwitcher(result: true);
+         ImportCenterViewModel vm = CreateGradesImportVm(
+             host,
+             CreateGradesPipeline(host, NotesMetadata(year: "2025/2026")),
+@@ -1081,42 +1078,43 @@ public sealed class ImportCenterViewModelTests
+ 
+         Assert.True(vm.IsSwitchBannerVisible);
+         Assert.True(vm.CanSwitch);
+-        Assert.True(vm.IsSwitchButtonVisible);
+-        slot.Put(ImportKind.Grades, ["stale.xlsx"]);
+-
+-        await ((IAsyncRelayCommand)vm.SwitchDestinationCommand).ExecuteAsync(null);
+-
+-        Assert.Single(switcher.Calls);
+-        Assert.Equal("2025/2026", switcher.Calls[0].Year);
+-        Assert.Null(slot.Take(TimeSpan.FromMinutes(5)));
++        Assert.False(vm.IsSwitchButtonVisible);
++        Assert.Equal(
++            host.Services.GetRequiredService<ILocalizer>().GetString("Import_Switch_HeaderGuidance"),
++            vm.HeaderGuidanceText);
++        Assert.False(vm.SwitchDestinationCommand.CanExecute(null));
++        Assert.Empty(switcher.Calls);
+     }
+ 
+     [Fact]
+-    public async Task SwitchCommandLeavesTheFilePathForTheFreshPageWhenTheSwitchSucceeds()
++    public async Task DestinationContextChangeInvalidatesPendingPreviewAndStageToken()
+     {
+         using TestHost host = await CreateSignedInHostWithStudentAsync();
+-        await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2024/2025");
++        await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2026/2027");
+         ImportResumeSlot slot = new();
+-        var switcher = new FakeDestinationSwitcher(result: true);
+         ImportCenterViewModel vm = CreateGradesImportVm(
+             host,
+-            CreateGradesPipeline(host, NotesMetadata(year: "2025/2026")),
++            CreateGradesPipeline(host, NotesMetadata(year: "2026/2027")),
+             slot,
+             new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")),
+-            switcher);
++            new FakeDestinationSwitcher(result: true));
+         await vm.ActivateAsync();
+         vm.SelectedCard = vm.Cards.Single(c => c.Kind == ImportKind.Grades);
+         string path = Path.Combine(host.DataDir, "NotesCC_20261002.xlsx");
+         vm.FilePath = path;
++
+         await vm.PreviewAsync(default);
+ 
+-        await ((IAsyncRelayCommand)vm.SwitchDestinationCommand).ExecuteAsync(null);
++        Assert.NotNull(vm.Review);
++        Assert.NotNull(vm.StageTokenForTesting);
++
++        // Switch school year from the session
++        await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2025/2026");
++        await vm.RefreshStateAsync();
+ 
+-        (ImportKind Kind, IReadOnlyList<string> Paths)? pending = slot.Take(TimeSpan.FromMinutes(5));
+-        Assert.NotNull(pending);
+-        Assert.Equal(ImportKind.Grades, pending.Value.Kind);
+-        Assert.Equal([path], pending.Value.Paths);
+-        Assert.Single(switcher.Calls);
++        Assert.Null(vm.Review);
++        Assert.Null(vm.StageTokenForTesting);
++        Assert.False(vm.CanCommit);
+     }
+ 
+     [Fact]
+diff --git "a/.scratch\\ssot-academic-context\\baseline\\files\\dotnet\\tests\\Pencil2.App.Tests\\Settings\\SchoolIdentityViewModelTests.cs" b/dotnet/tests/Pencil2.App.Tests/Settings/SchoolIdentityViewModelTests.cs
+index d65f227..dff909a 100644
+--- "a/.scratch\\ssot-academic-context\\baseline\\files\\dotnet\\tests\\Pencil2.App.Tests\\Settings\\SchoolIdentityViewModelTests.cs"
++++ b/dotnet/tests/Pencil2.App.Tests/Settings/SchoolIdentityViewModelTests.cs
+@@ -55,7 +55,7 @@ public sealed class SchoolIdentityViewModelTests
+     }
+ 
+     [Fact]
+-    public async Task AdminSaveUpdatesIdentityStoreAndSchoolYearProvider()
++    public async Task AdminSavePreservesIdentityStoreYearAndDoesNotChangeSchoolYearProvider()
+     {
+         FakeSchoolIdentityStore store = new()
+         {
+@@ -74,12 +74,12 @@ public sealed class SchoolIdentityViewModelTests
+ 
+         Assert.Equal("2024/2025", vm.SchoolYear);
+ 
+-        vm.SchoolYear = "2026/2027";
++        vm.SchoolName = "مدرسة جديدة";
+         await vm.SaveAsync();
+ 
+-        Assert.Equal("2026/2027", store.Current.SchoolYear);
+-        Assert.Equal("2026/2027", yearProvider.ActiveYear);
+-        Assert.Equal("2026/2027", changedYear);
++        Assert.Equal("2024/2025", store.Current.SchoolYear);
++        Assert.Equal("2024/2025", yearProvider.ActiveYear);
++        Assert.Null(changedYear);
+     }
+ 
+     [Fact]
+@@ -194,35 +194,8 @@ public sealed class SchoolIdentityViewModelTests
+         Assert.Equal("تذييل", store.Current.FooterText);
+     }
+ 
+-    [Theory]
+-    [InlineData("2025/26")]
+-    [InlineData("٢٠٢٥/٢٠٢٦")]
+-    [InlineData("2025-2026")]
+-    [InlineData("invalid")]
+-    [InlineData("")]
+-    public async Task SavingWithInvalidSchoolYearSetsSchoolYearErrorAndDoesNotSave(string invalidYear)
+-    {
+-        FakeSchoolIdentityStore store = new()
+-        {
+-            Current = SchoolIdentity.Defaults with { SchoolYear = "2024/2025" }
+-        };
+-        FakeActorProvider actor = new(new ActorContext(1, "college", new HashSet<string> { "admin" }));
+-        FakeUserPrompts prompts = new();
+-        TrackingSchoolYearProvider yearProvider = new();
+-
+-        SchoolIdentityViewModel vm = new(store, actor, prompts, new RecordingErrorSink(), yearProvider);
+-        await vm.LoadAsync();
+-
+-        vm.SchoolYear = invalidYear;
+-        await vm.SaveAsync();
+-
+-        Assert.NotNull(vm.SchoolYearError);
+-        Assert.Equal("2024/2025", store.Current.SchoolYear);
+-        Assert.Equal("2024/2025", yearProvider.ActiveYear);
+-    }
+-
+     [Fact]
+-    public async Task SavingWithValidSchoolYearClearsSchoolYearErrorAndPersists()
++    public async Task SavingIdentityPreservesStoredSchoolYearAndNeverChangesSessionYear()
+     {
+         FakeSchoolIdentityStore store = new()
+         {
+@@ -230,23 +203,16 @@ public sealed class SchoolIdentityViewModelTests
+         };
+         FakeActorProvider actor = new(new ActorContext(1, "college", new HashSet<string> { "admin" }));
+         FakeUserPrompts prompts = new();
+-        TrackingSchoolYearProvider yearProvider = new();
++        TrackingSchoolYearProvider yearProvider = new() { ActiveYear = "2026/2027" };
+ 
+         SchoolIdentityViewModel vm = new(store, actor, prompts, new RecordingErrorSink(), yearProvider);
+         await vm.LoadAsync();
+ 
+-        // First trigger an error
+-        vm.SchoolYear = "2025/26";
+-        await vm.SaveAsync();
+-        Assert.NotNull(vm.SchoolYearError);
+-
+-        // Now fix it
+-        vm.SchoolYear = "2025/2026";
+-        Assert.Null(vm.SchoolYearError);
++        Assert.Equal("2024/2025", vm.SchoolYear);
++        vm.SchoolName = "مدرسة السلام";
+         await vm.SaveAsync();
+ 
+-        Assert.Null(vm.SchoolYearError);
+-        Assert.Equal("2025/2026", store.Current.SchoolYear);
+-        Assert.Equal("2025/2026", yearProvider.ActiveYear);
++        Assert.Equal("2024/2025", store.Current.SchoolYear);
++        Assert.Equal("2026/2027", yearProvider.ActiveYear);
+     }
+ }
+diff --git "a/.scratch\\ssot-academic-context\\baseline\\files\\dotnet\\tests\\Pencil2.App.Tests\\ShellViewModelTests.cs" b/dotnet/tests/Pencil2.App.Tests/ShellViewModelTests.cs
+index 4fa8747..cf56ba6 100644
+--- "a/.scratch\\ssot-academic-context\\baseline\\files\\dotnet\\tests\\Pencil2.App.Tests\\ShellViewModelTests.cs"
++++ b/dotnet/tests/Pencil2.App.Tests/ShellViewModelTests.cs
+@@ -422,6 +422,12 @@ public sealed class ShellViewModelTests
+         public int ActivationCalls => Volatile.Read(ref activation.Value);
+     }
+ 
++    private sealed class SettableTimeProvider(DateTimeOffset now) : TimeProvider
++    {
++        public override DateTimeOffset GetUtcNow() => now;
++        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
++    }
++
+     private static async Task<DirtyShell> NewDirtyShellAsync(ConfirmMessages messages, ResxLocalizer localizer)
+     {
+         NavigationService navigation = new(messages, localizer);
+@@ -433,11 +439,13 @@ public sealed class ShellViewModelTests
+         {
+             Current = SchoolIdentity.Defaults with { SchoolYear = "2025/2026" },
+         };
++        SettableTimeProvider clock = new(new DateTimeOffset(2025, 10, 15, 12, 0, 0, TimeSpan.Zero));
+         AppSession session = new(
+             sessionContext,
+             _ => Task.FromResult<IReadOnlyList<string>>([]),
+             () => store,
+-            studentRepoFactory: null);
++            studentRepoFactory: null,
++            clock: clock);
+         await session.InitializeAfterLoginAsync();
+         ActivationCounter activation = new();
+         session.AddActivationHandler((_, _) =>
+@@ -447,7 +455,7 @@ public sealed class ShellViewModelTests
+         });
+ 
+         ShellViewModel vm = NewShell(
+-            new PageRegistry(), navigation, messages, localizer, session, session);
++            new PageRegistry(), navigation, messages, localizer, session, session, timeProvider: clock);
+         await vm.LoadCyclesAsync();
+         await vm.LoadSchoolYearsAsync();
+         await navigation.NavigateAsync("dirty");
+@@ -505,8 +513,8 @@ public sealed class ShellViewModelTests
+         await vm.SwitchSchoolYearAsync("2026/2027");
+ 
+         Assert.Equal("2026/2027", shell.Session.ActiveSchoolYear);
+-        Assert.Equal("2026/2027", shell.Store.Current.SchoolYear);
+-        Assert.Equal(1, shell.Store.SaveCalls);
++        Assert.Equal("2025/2026", shell.Store.Current.SchoolYear);
++        Assert.Equal(0, shell.Store.SaveCalls);
+         Assert.Equal(1, shell.ActivationCalls);
+         Assert.Equal("2026/2027", vm.SelectedSchoolYear);
+         Assert.Equal(1, messages.ConfirmCalls);
+diff --git "a/.scratch\\ssot-academic-context\\baseline\\files\\dotnet\\tests\\Pencil2.App.Tests\\Students\\StudentEditorValidationTests.cs" b/dotnet/tests/Pencil2.App.Tests/Students/StudentEditorValidationTests.cs
+index eb13d15..39347fb 100644
+--- "a/.scratch\\ssot-academic-context\\baseline\\files\\dotnet\\tests\\Pencil2.App.Tests\\Students\\StudentEditorValidationTests.cs"
++++ b/dotnet/tests/Pencil2.App.Tests/Students/StudentEditorValidationTests.cs
+@@ -34,7 +34,8 @@ public sealed class StudentEditorValidationTests
+             host.Services.GetRequiredService<StudentQueryService>(),
+             host.Services.GetRequiredService<StudentCommandService>(),
+             prompts,
+-            errors ?? new RecordingErrorSink());
++            errors ?? new RecordingErrorSink(),
++            host.Services.GetService<Pencil2.App.Common.Session.ISchoolYearProvider>());
+ 
+     private static async Task<(TestHost Host, string Year, string Cycle)> SignedInHostAsync()
+     {
+@@ -238,4 +239,47 @@ public sealed class StudentEditorValidationTests
+             Assert.Equal("تعديل خارجي", vm.FullName);
+         }
+     }
++
++    [Fact]
++    public async Task ActivateAsyncSeedsActiveYearForNewStudent()
++    {
++        (TestHost host, string year, string cycle) = await SignedInHostAsync();
++        using (host)
++        {
++            var prompts = new StubPrompts();
++            var vm = CreateVm(host, cycle, prompts);
++            Assert.Equal(string.Empty, vm.SchoolYear);
++            Assert.True(vm.IsNew);
++
++            await vm.ActivateAsync();
++
++            Assert.Equal(year, vm.SchoolYear);
++        }
++    }
++
++    [Fact]
++    public async Task BeginEditAsyncPreservesStudentRecordYear()
++    {
++        (TestHost host, string year, string cycle) = await SignedInHostAsync();
++        using (host)
++        {
++            var repo = host.Services.GetRequiredService<IStudentRepository>();
++            long id = await repo.InsertAsync(new Student
++            {
++                Code = "RECORD-YEAR",
++                FullName = "Record Year Student",
++                SchoolYear = year,
++                CycleCode = cycle,
++            });
++
++            var prompts = new StubPrompts();
++            var vm = CreateVm(host, cycle, prompts);
++            vm.SchoolYear = year;
++
++            await vm.BeginEditAsync(id);
++
++            Assert.Equal(year, vm.SchoolYear);
++            Assert.Equal("Record Year Student", vm.FullName);
++        }
++    }
+ }
+diff --git "a/.scratch\\ssot-academic-context\\baseline\\files\\dotnet\\tests\\Pencil2.App.Tests\\Students\\StudentsStatusViewModelTests.cs" b/dotnet/tests/Pencil2.App.Tests/Students/StudentsStatusViewModelTests.cs
+index 675674f..2cb35bd 100644
+--- "a/.scratch\\ssot-academic-context\\baseline\\files\\dotnet\\tests\\Pencil2.App.Tests\\Students\\StudentsStatusViewModelTests.cs"
++++ b/dotnet/tests/Pencil2.App.Tests/Students/StudentsStatusViewModelTests.cs
+@@ -97,6 +97,29 @@ public sealed class StudentsStatusViewModelTests
+         Assert.True(vm.ExportCommand.CanExecute(null));
+     }
+ 
++    private sealed class FakeSchoolYearProvider(string activeYear = "2026/2027") : Pencil2.App.Common.Session.ISchoolYearProvider
++    {
++        public Task<string?> GetActiveAsync(CancellationToken ct = default) => Task.FromResult<string?>(activeYear);
++        public Task<IReadOnlyList<string>> ListAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<string>>([activeYear]);
++        public Task SetActiveAsync(string schoolYear, CancellationToken ct = default) => Task.CompletedTask;
++        public event Action<string>? ActiveYearChanged { add { } remove { } }
++    }
++
++    [Fact]
++    public async Task ActivateAsyncSeedsSchoolYearFromProvider()
++    {
++        var yearProvider = new FakeSchoolYearProvider("2026/2027");
++        var vm = new StudentsStatusViewModel(
++            null!, null!, null!, new StubPrompts(), new RecordingErrorSink(),
++            FakeModuleAvailability.AllAvailable(), schoolYears: yearProvider);
++
++        Assert.Equal(string.Empty, vm.SchoolYear);
++
++        await vm.ActivateAsync();
++
++        Assert.Equal("2026/2027", vm.SchoolYear);
++    }
++
+     private sealed class StubPrompts : IUserPrompts
+     {
+         public List<string> Toasts { get; } = [];
+diff --git "a/.scratch\\ssot-academic-context\\baseline\\files\\dotnet\\tests\\Pencil2.Application.Tests\\ImportCenter\\ImportStageTokenTests.cs" b/dotnet/tests/Pencil2.Application.Tests/ImportCenter/ImportStageTokenTests.cs
+index 9c2cf3f..3ea1066 100644
+--- "a/.scratch\\ssot-academic-context\\baseline\\files\\dotnet\\tests\\Pencil2.Application.Tests\\ImportCenter\\ImportStageTokenTests.cs"
++++ b/dotnet/tests/Pencil2.Application.Tests/ImportCenter/ImportStageTokenTests.cs
+@@ -85,6 +85,7 @@ public sealed class ImportStageTokenTests : IDisposable
+     {
+         public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+         public TaskCompletionSource Continue { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
++        public int Calls { get; private set; }
+ 
+         public ImportKind Kind => ImportKind.MassarStudents;
+ 
+@@ -92,6 +93,7 @@ public sealed class ImportStageTokenTests : IDisposable
+             IReadOnlyList<ImportRow> validRows, ImportReviewReport review, ImportContext context,
+             CancellationToken ct = default)
+         {
++            Calls++;
+             Started.TrySetResult();
+             await Continue.Task.WaitAsync(ct);
+             return new ImportCommitResult(
+@@ -328,4 +330,121 @@ public sealed class ImportStageTokenTests : IDisposable
+         Assert.Equal(1, committer.Calls);
+         Assert.Equal(1, Assert.Single(committer.LastRows).RowNumber);
+     }
++
++    [Fact]
++    public async Task CommitRejectedWhenActorUserIdDiffersFromStage()
++    {
++        var validator = new Validator();
++        var committer = new Committer();
++        var store = new ImportStageStore();
++        ImportPipeline pipeline1 = new(
++            [new Reader()],
++            [validator],
++            [committer],
++            new StubActorProvider(new ActorContext(1, "collegial", new HashSet<string> { "principal" })),
++            stages: store);
++
++        ImportPreview preview = await pipeline1.PreviewAsync(
++            ImportKind.MassarStudents, _path, Context());
++        Assert.NotNull(preview.Token);
++
++        ImportPipeline pipeline2 = new(
++            [new Reader()],
++            [validator],
++            [committer],
++            new StubActorProvider(new ActorContext(2, "collegial", new HashSet<string> { "principal" })),
++            stages: store);
++
++        var (result, failure) = await pipeline2.CommitAsync(preview.Token!);
++
++        Assert.Null(result);
++        Assert.NotNull(failure);
++        Assert.Equal(ImportErrorCodes.Forbidden, failure.Code);
++        Assert.Equal(0, committer.Calls);
++    }
++
++    [Fact]
++    public async Task CommitRejectedWhenActorCycleDiffersFromStage()
++    {
++        var validator = new Validator();
++        var committer = new Committer();
++        var store = new ImportStageStore();
++        ImportPipeline pipeline1 = new(
++            [new Reader()],
++            [validator],
++            [committer],
++            new StubActorProvider(new ActorContext(1, "collegial", new HashSet<string> { "principal" })),
++            stages: store);
++
++        ImportPreview preview = await pipeline1.PreviewAsync(
++            ImportKind.MassarStudents, _path, Context());
++        Assert.NotNull(preview.Token);
++
++        ImportPipeline pipeline2 = new(
++            [new Reader()],
++            [validator],
++            [committer],
++            new StubActorProvider(new ActorContext(1, "qualifiant", new HashSet<string> { "principal" })),
++            stages: store);
++
++        var (result, failure) = await pipeline2.CommitAsync(preview.Token!);
++
++        Assert.Null(result);
++        Assert.NotNull(failure);
++        Assert.Equal(ImportErrorCodes.CycleMismatch, failure.Code);
++        Assert.Equal(0, committer.Calls);
++    }
++
++    [Fact]
++    public async Task InvalidatePendingPreventsReplayAfterSwitchingAwayAndBack()
++    {
++        var validator = new Validator();
++        var committer = new Committer();
++        var store = new ImportStageStore();
++        ImportPipeline pipeline = new(
++            [new Reader()],
++            [validator],
++            [committer],
++            new StubActorProvider(new ActorContext(1, "collegial", new HashSet<string> { "principal" })),
++            stages: store);
++
++        ImportPreview preview = await pipeline.PreviewAsync(
++            ImportKind.MassarStudents, _path, Context());
++        Assert.NotNull(preview.Token);
++
++        // Context switch away (e.g. year or cycle changed in session) invalidates pending stages
++        store.InvalidatePending();
++
++        // Switching back to the original context does not allow reusing the old token
++        var (result, failure) = await pipeline.CommitAsync(preview.Token!);
++
++        Assert.Null(result);
++        Assert.NotNull(failure);
++        Assert.Equal(ImportErrorCodes.StageExpired, failure.Code);
++        Assert.Equal(0, committer.Calls);
++    }
++
++    [Fact]
++    public async Task InvalidatePendingPreservesClaimedInFlightCommits()
++    {
++        var committer = new PausedCommitter();
++        var store = new ImportStageStore();
++        ImportPipeline pipeline = Pipeline(new Validator(), committer, stages: store);
++        ImportPreview preview = await pipeline.PreviewAsync(ImportKind.MassarStudents, _path, Context());
++        Assert.NotNull(preview.Token);
++
++        Task<(ImportCommitResult? Result, ImportFailure? Failure)> commitTask = pipeline.CommitAsync(preview.Token);
++        await committer.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
++
++        // While commit is in-flight (Status == Committing), a destination/context switch occurs
++        int invalidated = store.InvalidatePending();
++        Assert.Equal(0, invalidated); // Claimed stage was not pending, so not removed
++
++        committer.Continue.SetResult();
++        var (committed, failure) = await commitTask;
++
++        Assert.Null(failure);
++        Assert.NotNull(committed);
++        Assert.Equal(1, committer.Calls);
++    }
+ }
+diff --git "a/.scratch\\ssot-academic-context\\baseline\\files\\dotnet\\tests\\Pencil2.Domain.Tests\\Calendar\\SchoolYearStateEvaluatorTests.cs" b/dotnet/tests/Pencil2.Domain.Tests/Calendar/SchoolYearStateEvaluatorTests.cs
+index 2c3cf46..7323a05 100644
+--- "a/.scratch\\ssot-academic-context\\baseline\\files\\dotnet\\tests\\Pencil2.Domain.Tests\\Calendar\\SchoolYearStateEvaluatorTests.cs"
++++ b/dotnet/tests/Pencil2.Domain.Tests/Calendar/SchoolYearStateEvaluatorTests.cs
+@@ -11,7 +11,7 @@ public sealed class SchoolYearStateEvaluatorTests
+     [Fact]
+     public void SchoolYearIsPreparingOnDayBeforeStartDate()
+     {
+-        var targetDate = new DateOnly(2026, 8, 31);
++        var targetDate = new DateOnly(2026, 7, 31);
+         SchoolYearState state = SchoolYearStateEvaluator.EvaluateState(Calendar2026, targetDate);
+         Assert.Equal(SchoolYearState.Preparing, state);
+     }
+@@ -19,7 +19,7 @@ public sealed class SchoolYearStateEvaluatorTests
+     [Fact]
+     public void SchoolYearIsActiveOnStartDate()
+     {
+-        var targetDate = new DateOnly(2026, 9, 1);
++        var targetDate = new DateOnly(2026, 8, 1);
+         SchoolYearState state = SchoolYearStateEvaluator.EvaluateState(Calendar2026, targetDate);
+         Assert.Equal(SchoolYearState.Active, state);
+     }
+@@ -102,12 +102,27 @@ public sealed class SchoolYearStateEvaluatorTests
+     public void YearWithNoRowUsesDefaultsDerivedFromName()
+     {
+         SchoolYearCalendar generated = SchoolYearCalendar.CreateDefault("2028/2029");
+-        Assert.Equal(new DateOnly(2028, 9, 1), generated.StartDate);
++        Assert.Equal(new DateOnly(2028, 8, 1), generated.StartDate);
+         Assert.Equal(new DateOnly(2029, 7, 31), generated.EndDate);
+         Assert.Null(generated.ClosedAt);
+         Assert.Null(generated.ReopenUntil);
+     }
+ 
++    [Theory]
++    [InlineData(2026, 7, 31, "2025/2026")]
++    [InlineData(2026, 8, 1, "2026/2027")]
++    [InlineData(2026, 8, 31, "2026/2027")]
++    [InlineData(2026, 9, 1, "2026/2027")]
++    [InlineData(2026, 12, 31, "2026/2027")]
++    [InlineData(2027, 1, 1, "2026/2027")]
++    [InlineData(2027, 7, 31, "2026/2027")]
++    [InlineData(2027, 8, 1, "2027/2028")]
++    public void FromDateComputesAugustThroughJulyYear(int year, int month, int day, string expectedYear)
++    {
++        DateOnly date = new(year, month, day);
++        Assert.Equal(expectedYear, SchoolYearCalendar.FromDate(date));
++    }
++
+     [Theory]
+     [InlineData("")]
+     [InlineData("   ")]
+using Pencil2.App.Navigation;
+using Pencil2.App.Services;
+using Pencil2.App.Tests.TestDoubles;
+using Xunit;
+
+namespace Pencil2.App.Tests.Navigation;
+
+public sealed class NavigationContextRefreshTests
+{
+    private sealed class FakeMessages : IMessageService
+    {
+        public bool ConfirmAnswer { get; set; } = true;
+        public int ConfirmCalls { get; private set; }
+
+        public Task<ConfirmResult> ConfirmAsync(ConfirmRequest request, CancellationToken ct = default)
+        {
+            ConfirmCalls++;
+            return Task.FromResult(new ConfirmResult(ConfirmAnswer, null, false));
+        }
+
+        public void Toast(string message, MessageSeverity severity = MessageSeverity.Info) { }
+        public ILoadingHandle Loading(string message) => throw new NotImplementedException();
+        public Task<int> ActionAsync(ActionRequest request, CancellationToken ct = default) => throw new NotImplementedException();
+        public void ReportValidation(IEnumerable<FieldValidation> issues) { }
+        public event EventHandler<(string Message, MessageSeverity Severity)>? ToastRaised { add { } remove { } }
+        public event EventHandler<IReadOnlyList<FieldValidation>>? ValidationReported { add { } remove { } }
+    }
+
+    private sealed class TargetPage : INavigationTarget, IDirtyAware, IDisposable
+    {
+        public int CreationId { get; }
+        public object? NavigationParameter { get; private set; }
+        public bool IsDirty { get; set; }
+        public string DirtyMessageKey => "Nav.UnsavedMessage";
+        public bool IsDisposed { get; private set; }
+
+        public TargetPage(int creationId) => CreationId = creationId;
+
+        public void SetNavigationParameter(object? parameter) =>
+            NavigationParameter = parameter;
+
+        public void Dispose() => IsDisposed = true;
+    }
+
+    [Fact]
+    public async Task SamePageNavigateRetainsInstanceAndUpdatesParameter()
+    {
+        FakeMessages messages = new();
+        NavigationService nav = new(messages, new ResxLocalizer());
+        int createdCount = 0;
+        nav.RegisterFactory("target", () => new TargetPage(++createdCount));
+
+        await nav.NavigateAsync("target", "param1");
+        TargetPage first = Assert.IsType<TargetPage>(nav.CurrentViewModel);
+        Assert.Equal(1, first.CreationId);
+        Assert.Equal("param1", first.NavigationParameter);
+
+        // Same page navigation (e.g. tab switch inside page) retains same instance
+        await nav.NavigateAsync("target", "param2");
+        TargetPage second = Assert.IsType<TargetPage>(nav.CurrentViewModel);
+        Assert.Same(first, second);
+        Assert.Equal(1, second.CreationId);
+        Assert.Equal("param2", second.NavigationParameter);
+        Assert.False(first.IsDisposed);
+    }
+
+    [Fact]
+    public async Task RefreshAsyncRecreatesViewModelFromFactoryAndPreservesParameter()
+    {
+        FakeMessages messages = new();
+        NavigationService nav = new(messages, new ResxLocalizer());
+        int createdCount = 0;
+        nav.RegisterFactory("target", () => new TargetPage(++createdCount));
+
+        string? navigatedPage = null;
+        nav.Navigated += (_, id) => navigatedPage = id;
+
+        await nav.NavigateAsync("target", "preserved-student-request");
+        TargetPage first = Assert.IsType<TargetPage>(nav.CurrentViewModel);
+        Assert.Equal(1, first.CreationId);
+
+        navigatedPage = null;
+        bool refreshed = await nav.RefreshAsync();
+        Assert.True(refreshed);
+        Assert.Equal("target", navigatedPage);
+
+        TargetPage fresh = Assert.IsType<TargetPage>(nav.CurrentViewModel);
+        Assert.NotSame(first, fresh);
+        Assert.Equal(2, fresh.CreationId);
+        Assert.Equal("preserved-student-request", fresh.NavigationParameter);
+        Assert.True(first.IsDisposed);
+    }
+
+    [Fact]
+    public async Task CanLeaveRefusalPreventsDirtyPageContextSwitch()
+    {
+        FakeMessages messages = new() { ConfirmAnswer = false };
+        NavigationService nav = new(messages, new ResxLocalizer());
+        int createdCount = 0;
+        nav.RegisterFactory("target", () => new TargetPage(++createdCount) { IsDirty = true });
+
+        await nav.NavigateAsync("target");
+        bool canLeave = await nav.CanLeaveAsync();
+        Assert.False(canLeave);
+        Assert.Equal(1, messages.ConfirmCalls);
+    }
+}

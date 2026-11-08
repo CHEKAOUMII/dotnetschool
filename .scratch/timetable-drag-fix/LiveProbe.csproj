@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TestBin>$(MSBuildThisFileDirectory)../../dotnet/tests/Pencil2.App.Tests/bin/Debug/net10.0-windows</TestBin>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Pencil2.App"><HintPath>$(TestBin)/Pencil2.App.dll</HintPath></Reference>
+    <Reference Include="Pencil2.App.Tests"><HintPath>$(TestBin)/Pencil2.App.Tests.dll</HintPath></Reference>
+    <Reference Include="Pencil2.Application"><HintPath>$(TestBin)/Pencil2.Application.dll</HintPath></Reference>
+    <Reference Include="Pencil2.Domain"><HintPath>$(TestBin)/Pencil2.Domain.dll</HintPath></Reference>
+    <Reference Include="Pencil2.UI"><HintPath>$(TestBin)/Pencil2.UI.dll</HintPath></Reference>
+    <Reference Include="CommunityToolkit.Mvvm"><HintPath>$(TestBin)/CommunityToolkit.Mvvm.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

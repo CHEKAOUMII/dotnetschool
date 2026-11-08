@@ -1,0 +1,1785 @@
+--- baseline/dotnet/src/Pencil2.Application/ImportCenter/Fet/FetSectionMappingService.cs
++++ dotnet/src/Pencil2.Application/ImportCenter/Fet/FetSectionMappingService.cs
+@@ -0,0 +1,479 @@
++using System.Globalization;
++using System.Text.Encodings.Web;
++using System.Text.Json;
++using Pencil2.Application.Auth;
++using Pencil2.Application.Calendar;
++using Pencil2.Application.Data;
++using Pencil2.Application.Timetable;
++using Pencil2.Domain.Lookups;
++
++namespace Pencil2.Application.ImportCenter.Fet;
++
++public sealed record FetSectionOption(
++    string SectionCode,
++    string DisplayName,
++    string? LevelCode = null,
++    string? StreamCode = null);
++
++public sealed record FetSectionItem(
++    string SourceName,
++    string? SectionCode,
++    string MatchStatus,
++    string? SuggestedCode,
++    IReadOnlyList<string> CandidateSectionCodes,
++    int LessonCount,
++    int TeacherCount,
++    IReadOnlyList<string> TeacherNames,
++    IReadOnlyList<string> Subgroups);
++
++public sealed record FetSectionMappingReport(
++    IReadOnlyList<FetSectionItem> Items,
++    IReadOnlyList<FetSectionOption> CanonicalSections);
++
++/// <summary>
++/// Reviews unresolved FET sections and persists confirmed mappings scoped by school year and cycle.
++/// Updates the timetable document activities and section metadata without renaming canonical sections.
++/// </summary>
++public sealed class FetSectionMappingService
++{
++    private static readonly JsonSerializerOptions JsonOptions = new()
++    {
++        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
++        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
++        PropertyNameCaseInsensitive = true,
++        WriteIndented = false,
++    };
++
++    private readonly ISectionStore _sectionStore;
++    private readonly IFetSectionMappingStore? _mappingStore;
++    private readonly ITimetableDataStore _timetableStore;
++    private readonly ISchoolYearProvider _schoolYearProvider;
++    private readonly IActorProvider _actorProvider;
++    private readonly IUnitOfWork _unitOfWork;
++    private readonly IImportLifecycleAuditSink _auditSink;
++    private readonly IAcademicWriteGuard _guard;
++
++    private sealed record MappingDestination(string SchoolYear, string CycleCode, long ActorUserId);
++
++    public FetSectionMappingService(
++        ISectionStore sectionStore,
++        ITimetableDataStore timetableStore,
++        ISchoolYearProvider schoolYearProvider,
++        IActorProvider actorProvider,
++        IUnitOfWork unitOfWork,
++        IImportLifecycleAuditSink auditSink,
++        IFetSectionMappingStore? mappingStore = null,
++        IAcademicWriteGuard? guard = null)
++    {
++        ArgumentNullException.ThrowIfNull(sectionStore);
++        ArgumentNullException.ThrowIfNull(timetableStore);
++        ArgumentNullException.ThrowIfNull(schoolYearProvider);
++        ArgumentNullException.ThrowIfNull(actorProvider);
++        ArgumentNullException.ThrowIfNull(unitOfWork);
++        ArgumentNullException.ThrowIfNull(auditSink);
++
++        _sectionStore = sectionStore;
++        _timetableStore = timetableStore;
++        _schoolYearProvider = schoolYearProvider;
++        _actorProvider = actorProvider;
++        _unitOfWork = unitOfWork;
++        _auditSink = auditSink;
++        _mappingStore = mappingStore;
++        _guard = guard ?? new AcademicWriteGuard(actorProvider, () => PermissiveSchoolYearCalendarSnapshot.Instance);
++    }
++
++    /// <summary>
++    /// Loads all FET sections present in the active timetable document, categorized with
++    /// lesson/teacher counts, current resolution status, and active canonical section options.
++    /// </summary>
++    public async Task<FetSectionMappingReport> GetAllAsync(CancellationToken ct = default)
++    {
++        MappingDestination? destination = await GetReadableDestinationAsync(ct).ConfigureAwait(false);
++        if (destination is null)
++        {
++            return new FetSectionMappingReport([], []);
++        }
++
++        return await ReadReportAsync(destination, ct).ConfigureAwait(false);
++    }
++
++    private async Task<FetSectionMappingReport> ReadReportAsync(
++        MappingDestination destination,
++        CancellationToken ct)
++    {
++        TimetableDataRow? timetable = await _timetableStore
++            .GetAsync(destination.SchoolYear, destination.CycleCode, ct)
++            .ConfigureAwait(false);
++
++        if (timetable is null || string.IsNullOrWhiteSpace(timetable.DataJson))
++        {
++            return new FetSectionMappingReport([], []);
++        }
++
++        if (!TimetableDocumentCodec.TryDecode(timetable.DataJson, out TimetableDocument? document, out _) || document is null)
++        {
++            return new FetSectionMappingReport([], []);
++        }
++
++        IReadOnlyList<Section> sections = await _sectionStore
++            .ListActiveByYearAndCycleAsync(destination.SchoolYear, destination.CycleCode, ct)
++            .ConfigureAwait(false);
++
++        IReadOnlyList<SectionAlias> aliases = await _sectionStore
++            .ListAliasesByCycleAsync(destination.CycleCode, ct)
++            .ConfigureAwait(false);
++
++        IReadOnlyList<FetSectionMapping> confirmedMappings = _mappingStore is not null
++            ? await _mappingStore.ListByYearAndCycleAsync(destination.SchoolYear, destination.CycleCode, ct).ConfigureAwait(false)
++            : [];
++
++        var canonicalOptions = sections
++            .Select(s => new FetSectionOption(
++                s.SectionCode,
++                string.IsNullOrWhiteSpace(s.RawName) ? s.SectionCode : s.RawName,
++                s.LevelCode,
++                s.StreamCode))
++            .OrderBy(o => o.SectionCode, StringComparer.Ordinal)
++            .ToList();
++
++        List<FetSectionItem> items = ExtractSectionItems(document, sections, aliases, confirmedMappings);
++
++        return new FetSectionMappingReport(items, canonicalOptions);
++    }
++
++    /// <summary>
++    /// Saves confirmed section mappings scoped by school year and cycle.
++    /// Updates the timetable document and records an audit event.
++    /// </summary>
++    public async Task SaveAsync(
++        IReadOnlyList<(string SourceName, string SectionCode)> mappings,
++        CancellationToken ct = default)
++    {
++        ArgumentNullException.ThrowIfNull(mappings);
++        if (mappings.Count == 0)
++        {
++            return;
++        }
++
++        MappingDestination destination = await GetWritableDestinationAsync(ct).ConfigureAwait(false);
++        IReadOnlyList<Section> activeSections = await _sectionStore
++            .ListActiveByYearAndCycleAsync(destination.SchoolYear, destination.CycleCode, ct)
++            .ConfigureAwait(false);
++
++        ValidateMappings(mappings, activeSections);
++
++        await _unitOfWork.ExecuteAsync(
++            token => SaveMappingsWithinUnitOfWorkAsync(mappings, destination, token),
++            ct).ConfigureAwait(false);
++    }
++
++    private async Task<MappingDestination?> GetReadableDestinationAsync(CancellationToken ct)
++    {
++        ActorContext actor = _actorProvider.Current;
++        AccessPolicy.Require(actor, Capability.PageView("settings-imports"));
++        string cycle = AccessPolicy.RequireCycle(actor);
++        string? activeYear = await _schoolYearProvider.GetActiveAsync(ct).ConfigureAwait(false);
++        string year = activeYear?.Trim() ?? string.Empty;
++        return year.Length == 0 ? null : new MappingDestination(year, cycle, actor.UserId);
++    }
++
++    private async Task<MappingDestination> GetWritableDestinationAsync(CancellationToken ct)
++    {
++        ActorContext actor = _actorProvider.Current;
++        AccessPolicy.Require(actor, Capability.ImportWrite);
++        string cycle = AccessPolicy.RequireCycle(actor);
++        string? activeYear = await _schoolYearProvider.GetActiveAsync(ct).ConfigureAwait(false);
++        string year = activeYear?.Trim() ?? string.Empty;
++        if (year.Length == 0)
++        {
++            throw new InvalidOperationException("No active school year is available for FET section mapping.");
++        }
++
++        _guard.Require(AcademicWriteIntent.ForYear(Capability.ImportWrite, year));
++
++        return new MappingDestination(year, cycle, actor.UserId);
++    }
++
++    private static void ValidateMappings(
++        IReadOnlyList<(string SourceName, string SectionCode)> mappings,
++        IReadOnlyList<Section> activeSections)
++    {
++        var validCodes = activeSections
++            .Select(s => s.SectionCode)
++            .ToHashSet(StringComparer.OrdinalIgnoreCase);
++
++        var sources = new HashSet<string>(StringComparer.Ordinal);
++        foreach ((string source, string code) in mappings)
++        {
++            string normalizedSource = source?.Trim() ?? string.Empty;
++            string normalizedCode = code?.Trim().ToUpperInvariant() ?? string.Empty;
++
++            if (normalizedSource.Length == 0 || normalizedCode.Length == 0 || !sources.Add(normalizedSource))
++            {
++                throw new ArgumentException("Mappings must contain non-empty unique source names and valid section codes.", nameof(mappings));
++            }
++
++            if (!validCodes.Contains(normalizedCode))
++            {
++                throw new ArgumentException($"Section code '{code}' is not an active canonical section for the target school year and cycle.", nameof(mappings));
++            }
++        }
++    }
++
++    private async Task SaveMappingsWithinUnitOfWorkAsync(
++        IReadOnlyList<(string SourceName, string SectionCode)> mappings,
++        MappingDestination destination,
++        CancellationToken ct)
++    {
++        // 1. Scoped persistence to store (if available)
++        if (_mappingStore is not null)
++        {
++            foreach ((string source, string code) in mappings)
++            {
++                await _mappingStore.UpsertAsync(
++                    destination.SchoolYear,
++                    destination.CycleCode,
++                    source.Trim(),
++                    code.Trim().ToUpperInvariant(),
++                    ct).ConfigureAwait(false);
++            }
++        }
++
++        // 2. Load timetable JSON
++        TimetableDataRow? timetable = await _timetableStore
++            .GetAsync(destination.SchoolYear, destination.CycleCode, ct)
++            .ConfigureAwait(false);
++
++        if (timetable is null || string.IsNullOrWhiteSpace(timetable.DataJson))
++        {
++            throw new InvalidOperationException("The active FET timetable is no longer available.");
++        }
++
++        if (!TimetableDocumentCodec.TryDecode(timetable.DataJson, out TimetableDocument? document, out _) || document is null)
++        {
++            throw new InvalidOperationException("The saved timetable JSON could not be parsed.");
++        }
++
++        var mappingDict = mappings.ToDictionary(
++            m => m.SourceName.Trim(),
++            m => m.SectionCode.Trim().ToUpperInvariant(),
++            StringComparer.Ordinal);
++
++        // 3. Update document SectionMetaBySource
++        var metaDict = new Dictionary<string, TimetableSectionMeta>(document.SectionMetaBySource, StringComparer.Ordinal);
++        foreach ((string source, string code) in mappingDict)
++        {
++            metaDict[source] = new TimetableSectionMeta
++            {
++                SourceName = source,
++                SectionCode = code,
++                MatchStatus = "manual",
++                SuggestedCode = null,
++                CandidateSectionCodes = [code],
++            };
++        }
++        document.SectionMetaBySource = metaDict;
++
++        // 4. Update activities student groups & classes while preserving OriginalLabel and Subgroup
++        var updatedActivities = new List<TimetableActivity>(document.Activities.Count);
++        foreach (TimetableActivity activity in document.Activities)
++        {
++            bool modified = false;
++            var updatedGroups = new List<StudentGroupReference>(activity.StudentGroups.Count);
++
++            foreach (StudentGroupReference group in activity.StudentGroups)
++            {
++                string sourceClass = ExtractSourceClassName(group);
++                if (mappingDict.TryGetValue(sourceClass, out string? canonicalCode) && !string.IsNullOrWhiteSpace(canonicalCode))
++                {
++                    updatedGroups.Add(new StudentGroupReference(canonicalCode, group.Subgroup, group.OriginalLabel));
++                    modified = true;
++                }
++                else
++                {
++                    updatedGroups.Add(group);
++                }
++            }
++
++            if (modified)
++            {
++                updatedActivities.Add(new TimetableActivity(
++                    activity.Id,
++                    activity.TeacherKey,
++                    activity.Subject,
++                    activity.StudentsLabel,
++                    activity.Room,
++                    activity.Span,
++                    activity.Teacher,
++                    updatedGroups,
++                    activity.SourceMetadata,
++                    activity.ExtensionData,
++                    activity.LegacyLessonExtensionData));
++            }
++            else
++            {
++                updatedActivities.Add(activity);
++            }
++        }
++        document.Activities = updatedActivities;
++
++        // 5. Update catalog Classes
++        document.Classes = updatedActivities
++            .SelectMany(a => a.Classes)
++            .Distinct(StringComparer.OrdinalIgnoreCase)
++            .Order(StringComparer.Ordinal)
++            .ToList();
++
++        // 6. Update UnresolvedSectionSources
++        var unresolved = new List<string>();
++        foreach ((string src, TimetableSectionMeta meta) in document.SectionMetaBySource)
++        {
++            if (string.IsNullOrWhiteSpace(meta.SectionCode))
++            {
++                unresolved.Add(src);
++            }
++        }
++        unresolved.Sort(StringComparer.Ordinal);
++        document.UnresolvedSectionSources = unresolved;
++
++        // 7. Save document with concurrency checks
++        string updatedJson = TimetableDocumentCodec.Encode(document);
++        await _timetableStore.UpsertAsync(
++            destination.SchoolYear,
++            destination.CycleCode,
++            updatedJson,
++            expectedRevision: timetable.Revision,
++            expectedGenerationId: timetable.GenerationId,
++            policyJson: timetable.PolicyJson,
++            ct: ct).ConfigureAwait(false);
++
++        // 8. Record audit event
++        await _auditSink.RecordFetSectionMappingsSavedAsync(
++            mappings.Count,
++            destination.SchoolYear,
++            destination.CycleCode,
++            destination.ActorUserId,
++            ct).ConfigureAwait(false);
++    }
++
++    private static List<FetSectionItem> ExtractSectionItems(
++        TimetableDocument document,
++        IReadOnlyList<Section> sections,
++        IReadOnlyList<SectionAlias> aliases,
++        IReadOnlyList<FetSectionMapping> confirmedMappings)
++    {
++        var confirmedDict = confirmedMappings.ToDictionary(
++            m => m.SourceName,
++            m => m.SectionCode,
++            StringComparer.Ordinal);
++
++        // Collect stats from activities
++        var statsBySource = new Dictionary<string, (int Lessons, HashSet<string> Teachers, HashSet<string> Subgroups)>(StringComparer.Ordinal);
++
++        foreach (TimetableActivity activity in document.Activities)
++        {
++            string teacherName = activity.Teacher?.TeacherName ?? activity.TeacherKey;
++
++            foreach (StudentGroupReference group in activity.StudentGroups)
++            {
++                string sourceName = ExtractSourceClassName(group);
++                if (string.IsNullOrWhiteSpace(sourceName))
++                {
++                    continue;
++                }
++
++                if (!statsBySource.TryGetValue(sourceName, out var stats))
++                {
++                    stats = (0, new HashSet<string>(StringComparer.Ordinal), new HashSet<string>(StringComparer.Ordinal));
++                    statsBySource[sourceName] = stats;
++                }
++
++                stats.Lessons++;
++                if (!string.IsNullOrWhiteSpace(teacherName))
++                {
++                    stats.Teachers.Add(teacherName);
++                }
++                if (!string.IsNullOrWhiteSpace(group.Subgroup))
++                {
++                    stats.Subgroups.Add(group.Subgroup!);
++                }
++            }
++        }
++
++        // Also ensure any keys already in SectionMetaBySource are represented
++        foreach (string sourceName in document.SectionMetaBySource.Keys)
++        {
++            if (!statsBySource.ContainsKey(sourceName))
++            {
++                statsBySource[sourceName] = (0, new HashSet<string>(StringComparer.Ordinal), new HashSet<string>(StringComparer.Ordinal));
++            }
++        }
++
++        var items = new List<FetSectionItem>(statsBySource.Count);
++
++        foreach ((string sourceName, var stats) in statsBySource)
++        {
++            // Check existing metadata
++            document.SectionMetaBySource.TryGetValue(sourceName, out TimetableSectionMeta? meta);
++
++            FetSectionResolution resolution = FetSectionResolver.Resolve(
++                sourceName,
++                sections,
++                aliases,
++                confirmedMappings);
++
++            string? sectionCode;
++            string matchStatus;
++            string? suggestedCode = resolution.SuggestedCode;
++            IReadOnlyList<string> candidates = resolution.CandidateSectionCodes;
++
++            if (meta is not null && !string.IsNullOrWhiteSpace(meta.SectionCode) && meta.MatchStatus == "manual")
++            {
++                sectionCode = meta.SectionCode;
++                matchStatus = "manual";
++            }
++            else if (confirmedDict.TryGetValue(sourceName, out string? confirmedCode))
++            {
++                sectionCode = confirmedCode;
++                matchStatus = "confirmed";
++            }
++            else
++            {
++                sectionCode = resolution.SectionCode;
++                matchStatus = resolution.MatchStatus;
++            }
++
++            items.Add(new FetSectionItem(
++                sourceName,
++                sectionCode,
++                matchStatus,
++                suggestedCode,
++                candidates,
++                stats.Lessons,
++                stats.Teachers.Count,
++                stats.Teachers.Order(StringComparer.Ordinal).ToList(),
++                stats.Subgroups.Order(StringComparer.Ordinal).ToList()));
++        }
++
++        return items
++            .OrderBy(i => i.MatchStatus is "unmatched" or "ambiguous" or "alias-suggested" or "suggested" ? 0 : 1)
++            .ThenBy(i => i.SourceName, StringComparer.Ordinal)
++            .ToList();
++    }
++
++    private static string ExtractSourceClassName(StudentGroupReference group)
++    {
++        // If OriginalLabel is "2/1:G1", the base source name is "2/1"
++        if (!string.IsNullOrWhiteSpace(group.OriginalLabel))
++        {
++            int colonIndex = group.OriginalLabel.LastIndexOf(':');
++            if (colonIndex > 0)
++            {
++                return group.OriginalLabel[..colonIndex].Trim();
++            }
++            return group.OriginalLabel.Trim();
++        }
++
++        return group.ClassName;
++    }
++}
+--- baseline/dotnet/src/Pencil2.Application/ImportCenter/Fet/FetSectionResolution.cs
++++ dotnet/src/Pencil2.Application/ImportCenter/Fet/FetSectionResolution.cs
+@@ -0,0 +1,14 @@
++namespace Pencil2.Application.ImportCenter.Fet;
++
++/// <summary>
++/// Resolution result for a FET class / section source name against canonical institution sections.
++/// </summary>
++public sealed record FetSectionResolution(
++    string SourceName,
++    string? SectionCode,
++    string MatchStatus,
++    string? SuggestedCode,
++    IReadOnlyList<string> CandidateSectionCodes)
++{
++    public bool IsMatched => !string.IsNullOrEmpty(SectionCode) && (MatchStatus is "exact" or "manual" or "confirmed");
++}
+--- baseline/dotnet/src/Pencil2.Application/ImportCenter/Fet/FetSectionResolver.cs
++++ dotnet/src/Pencil2.Application/ImportCenter/Fet/FetSectionResolver.cs
+@@ -0,0 +1,197 @@
++using System.Globalization;
++using Pencil2.Application.Staff;
++using Pencil2.Domain.Lookups;
++
++namespace Pencil2.Application.ImportCenter.Fet;
++
++/// <summary>
++/// Resolves source FET class/section names against canonical institution sections for a school year and cycle.
++/// Respects fail-closed matching: only unique exact matches or previously confirmed annual mappings resolve automatically.
++/// Year-less aliases and similarity scoring produce suggestions for explicit review.
++/// </summary>
++public static class FetSectionResolver
++{
++    private const double HighConfidenceThreshold = 0.75;
++    private const double MinimumConfidenceThreshold = 0.60;
++    private const double DominantScoreMargin = 0.15;
++
++    public static FetSectionResolution Resolve(
++        string sourceName,
++        IReadOnlyList<Section> canonicalSections,
++        IReadOnlyList<SectionAlias>? aliases = null,
++        IReadOnlyList<FetSectionMapping>? confirmedMappings = null)
++    {
++        string rawSource = (sourceName ?? string.Empty).Trim();
++        if (rawSource.Length == 0)
++        {
++            return new FetSectionResolution(string.Empty, null, "unmatched", null, []);
++        }
++
++        string baseName = ExtractBaseClassName(rawSource);
++        if (baseName.Length == 0)
++        {
++            baseName = rawSource;
++        }
++
++        List<Section> activeSections = (canonicalSections ?? [])
++            .Where(s => s.IsActive && !string.IsNullOrWhiteSpace(s.SectionCode))
++            .GroupBy(s => s.SectionCode, StringComparer.OrdinalIgnoreCase)
++            .Select(g => g.First())
++            .ToList();
++
++        var activeByCode = activeSections.ToDictionary(
++            s => s.SectionCode,
++            StringComparer.OrdinalIgnoreCase);
++
++        // 1. Previously confirmed annual mapping for this (year, cycle)
++        if (confirmedMappings is not null)
++        {
++            FetSectionMapping? mapping = confirmedMappings.FirstOrDefault(m =>
++                string.Equals(m.SourceName, rawSource, StringComparison.OrdinalIgnoreCase)
++                || string.Equals(m.SourceName, baseName, StringComparison.OrdinalIgnoreCase));
++
++            if (mapping is not null && activeByCode.TryGetValue(mapping.SectionCode, out Section? targetSection))
++            {
++                return new FetSectionResolution(
++                    rawSource,
++                    targetSection.SectionCode,
++                    "confirmed",
++                    null,
++                    [targetSection.SectionCode]);
++            }
++        }
++
++        // 2. Exact match against canonical section code, raw name, or normalized name
++        string normalizedBase = NormalizeKey(baseName);
++        List<Section> exactMatches = activeSections
++            .Where(s =>
++                string.Equals(s.SectionCode, baseName, StringComparison.OrdinalIgnoreCase)
++                || string.Equals(s.RawName, baseName, StringComparison.OrdinalIgnoreCase)
++                || string.Equals(NormalizeKey(s.SectionCode), normalizedBase, StringComparison.Ordinal)
++                || string.Equals(NormalizeKey(s.RawName), normalizedBase, StringComparison.Ordinal)
++                || (!string.IsNullOrWhiteSpace(s.NormalizedName) && string.Equals(NormalizeKey(s.NormalizedName), normalizedBase, StringComparison.Ordinal)))
++            .DistinctBy(s => s.SectionCode, StringComparer.OrdinalIgnoreCase)
++            .ToList();
++
++        if (exactMatches.Count == 1)
++        {
++            return new FetSectionResolution(
++                rawSource,
++                exactMatches[0].SectionCode,
++                "exact",
++                null,
++                [exactMatches[0].SectionCode]);
++        }
++
++        if (exactMatches.Count > 1)
++        {
++            return new FetSectionResolution(
++                rawSource,
++                null,
++                "ambiguous",
++                null,
++                exactMatches.Select(s => s.SectionCode).Order(StringComparer.OrdinalIgnoreCase).ToArray());
++        }
++
++        // 3. Year-less section alias suggestion (never auto-confirmed across years)
++        if (aliases is not null)
++        {
++            SectionAlias? alias = aliases.FirstOrDefault(a =>
++                string.Equals(NormalizeKey(a.NormalizedAlias), normalizedBase, StringComparison.Ordinal)
++                || string.Equals(NormalizeKey(a.RawAlias ?? string.Empty), normalizedBase, StringComparison.Ordinal)
++                || string.Equals(a.RawAlias, baseName, StringComparison.OrdinalIgnoreCase));
++
++            if (alias is not null && activeByCode.TryGetValue(alias.SectionCode, out Section? aliasTarget))
++            {
++                return new FetSectionResolution(
++                    rawSource,
++                    null,
++                    "alias-suggested",
++                    aliasTarget.SectionCode,
++                    [aliasTarget.SectionCode]);
++            }
++        }
++
++        // 4. Similarity suggestion ranking
++        var scored = new List<(Section Section, double Score)>();
++        foreach (Section section in activeSections)
++        {
++            double codeScore = ArabicNameSimilarity.Score(baseName, section.SectionCode);
++            double nameScore = ArabicNameSimilarity.Score(baseName, section.RawName);
++            double maxScore = Math.Max(codeScore, nameScore);
++
++            if (maxScore >= MinimumConfidenceThreshold)
++            {
++                scored.Add((section, maxScore));
++            }
++        }
++
++        scored.Sort((a, b) =>
++        {
++            int cmp = b.Score.CompareTo(a.Score);
++            return cmp != 0 ? cmp : string.Compare(a.Section.SectionCode, b.Section.SectionCode, StringComparison.OrdinalIgnoreCase);
++        });
++
++        if (scored.Count > 0)
++        {
++            double topScore = scored[0].Score;
++            if (topScore >= HighConfidenceThreshold)
++            {
++                if (scored.Count == 1 || (topScore - scored[1].Score >= DominantScoreMargin))
++                {
++                    return new FetSectionResolution(
++                        rawSource,
++                        null,
++                        "suggested",
++                        scored[0].Section.SectionCode,
++                        scored.Select(s => s.Section.SectionCode).ToArray());
++                }
++            }
++
++            return new FetSectionResolution(
++                rawSource,
++                null,
++                "ambiguous",
++                null,
++                scored.Select(s => s.Section.SectionCode).ToArray());
++        }
++
++        return new FetSectionResolution(
++            rawSource,
++            null,
++            "unmatched",
++            null,
++            []);
++    }
++
++    private static string ExtractBaseClassName(string label)
++    {
++        if (string.IsNullOrWhiteSpace(label))
++        {
++            return string.Empty;
++        }
++
++        int colon = label.LastIndexOf(':');
++        if (colon > 0)
++        {
++            return label[..colon].Trim();
++        }
++
++        return label.Trim();
++    }
++
++    private static string NormalizeKey(string? value)
++    {
++        if (string.IsNullOrWhiteSpace(value))
++        {
++            return string.Empty;
++        }
++
++        string trimmed = value.Trim().ToLowerInvariant();
++        return ArabicNameSimilarity.Normalize(trimmed)
++            .Replace("-", string.Empty, StringComparison.Ordinal)
++            .Replace("_", string.Empty, StringComparison.Ordinal)
++            .Replace("/", string.Empty, StringComparison.Ordinal)
++            .Replace(" ", string.Empty, StringComparison.Ordinal);
++    }
++}
+--- baseline/dotnet/src/Pencil2.Application/ImportCenter/Fet/FetTimetableCommitter.cs
++++ dotnet/src/Pencil2.Application/ImportCenter/Fet/FetTimetableCommitter.cs
+@@ -44,6 +44,8 @@
+     private readonly ITimetableWorkspaceSession? _workspaceSession;
+     private readonly IUnitOfWork _unitOfWork;
+     private readonly TimeProvider _clock;
++    private readonly ISectionStore? _sectionStore;
++    private readonly IFetSectionMappingStore? _sectionMappingStore;
+ 
+ 
+     public FetTimetableCommitter(
+@@ -63,6 +65,31 @@
+         _subjectAliasStore = subjectAliasStore;
+         _workspaceSession = workspaceSession;
+         _clock = clock ?? TimeProvider.System;
++        _sectionStore = null;
++        _sectionMappingStore = null;
++    }
++
++    public FetTimetableCommitter(
++        ITimetableDataStore timetableStore,
++        ITeacherImportStore teacherStore,
++        IUnitOfWork unitOfWork,
++        ISubjectAliasStore? subjectAliasStore,
++        ITimetableWorkspaceSession? workspaceSession,
++        TimeProvider? clock,
++        ISectionStore? sectionStore,
++        IFetSectionMappingStore? sectionMappingStore = null)
++    {
++        ArgumentNullException.ThrowIfNull(timetableStore);
++        ArgumentNullException.ThrowIfNull(teacherStore);
++        ArgumentNullException.ThrowIfNull(unitOfWork);
++        _timetableStore = timetableStore;
++        _teacherStore = teacherStore;
++        _unitOfWork = unitOfWork;
++        _subjectAliasStore = subjectAliasStore;
++        _workspaceSession = workspaceSession;
++        _clock = clock ?? TimeProvider.System;
++        _sectionStore = sectionStore;
++        _sectionMappingStore = sectionMappingStore;
+     }
+ 
+ 
+@@ -169,10 +196,21 @@
+         IReadOnlyList<SubjectAlias> subjectAliases = _subjectAliasStore is not null
+             ? await _subjectAliasStore.ListByCycleAsync(parameters.Context.CycleCode, ct).ConfigureAwait(false)
+             : [];
++        IReadOnlyList<Section> sections = _sectionStore is not null
++            ? await _sectionStore.ListActiveByYearAndCycleAsync(parameters.Context.SchoolYear, parameters.Context.CycleCode, ct).ConfigureAwait(false)
++            : [];
++        IReadOnlyList<SectionAlias> sectionAliases = _sectionStore is not null
++            ? await _sectionStore.ListAliasesByCycleAsync(parameters.Context.CycleCode, ct).ConfigureAwait(false)
++            : [];
++        IReadOnlyList<FetSectionMapping> confirmedMappings = _sectionMappingStore is not null
++            ? await _sectionMappingStore.ListByYearAndCycleAsync(parameters.Context.SchoolYear, parameters.Context.CycleCode, ct).ConfigureAwait(false)
++            : [];
++
+         Dictionary<string, FetTeacherMetadata> teacherMetadata = BuildTeacherMetadata(rows, teachers, aliases);
+         Dictionary<string, FetSubjectMetadata> subjectMetadata = BuildSubjectMetadata(rows, subjectAliases);
+-
+-        string json = TimetableDocumentCodec.Encode(BuildDocument(rows, teacherMetadata, subjectMetadata, parameters, existing));
++        Dictionary<string, TimetableSectionMeta> sectionMetadata = BuildSectionMetadata(rows, sections, sectionAliases, confirmedMappings, existing);
++
++        string json = TimetableDocumentCodec.Encode(BuildDocument(rows, teacherMetadata, subjectMetadata, sectionMetadata, parameters, existing));
+         EnsureWithinSizeLimit(json);
+         return json;
+     }
+@@ -281,6 +319,7 @@
+         IReadOnlyList<ImportRow> rows,
+         IReadOnlyDictionary<string, FetTeacherMetadata> teacherMetadata,
+         IReadOnlyDictionary<string, FetSubjectMetadata> subjectMetadata,
++        IReadOnlyDictionary<string, TimetableSectionMeta> sectionMetadata,
+         CommitParameters parameters,
+         TimetableDataRow? existing)
+     {
+@@ -335,7 +374,7 @@
+ 
+         string[] unresolvedTeacherKeys = UnresolvedTeacherKeys(orderedTeacherMetadata);
+ 
+-        var activities = BuildActivities(rows, teacherMetadata, subjectMetadata);
++        var activities = BuildActivities(rows, teacherMetadata, subjectMetadata, sectionMetadata);
+ 
+         Dictionary<string, JsonElement>? extensionData = null;
+         if (existing is not null && !string.IsNullOrWhiteSpace(existing.DataJson))
+@@ -346,6 +385,12 @@
+                 extensionData = new Dictionary<string, JsonElement>(existingDoc.ExtensionData, StringComparer.Ordinal);
+             }
+         }
++
++        string[] unresolvedSectionSources = sectionMetadata.Values
++            .Where(s => string.IsNullOrWhiteSpace(s.SectionCode))
++            .Select(s => s.SourceName)
++            .Order(StringComparer.Ordinal)
++            .ToArray();
+ 
+         var document = new TimetableDocument
+         {
+@@ -353,8 +398,10 @@
+             Teachers = teacherMetaList,
+             TeacherMetaByKey = teacherMetaByKey,
+             SubjectMetaBySource = subjectMetaBySource,
++            SectionMetaBySource = sectionMetadata,
+             UnresolvedTeacherKeys = unresolvedTeacherKeys,
+             UnresolvedSubjectSources = unresolvedSubjectSources,
++            UnresolvedSectionSources = unresolvedSectionSources,
+             Subjects = DistinctRowValues(rows, "subject"),
+             Classes = DistinctClasses(rows),
+             Source = CreateSourceMetadata(parameters),
+@@ -378,10 +425,97 @@
+         };
+     }
+ 
++    private static Dictionary<string, TimetableSectionMeta> BuildSectionMetadata(
++        IReadOnlyList<ImportRow> rows,
++        IReadOnlyList<Section> sections,
++        IReadOnlyList<SectionAlias> aliases,
++        IReadOnlyList<FetSectionMapping> confirmedMappings,
++        TimetableDataRow? existing)
++    {
++        var result = new Dictionary<string, TimetableSectionMeta>(StringComparer.Ordinal);
++        var confirmedDict = confirmedMappings.ToDictionary(m => m.SourceName, m => m.SectionCode, StringComparer.Ordinal);
++
++        Dictionary<string, TimetableSectionMeta>? existingSectionMeta = null;
++        if (existing is not null && !string.IsNullOrWhiteSpace(existing.DataJson)
++            && TimetableDocumentCodec.TryDecode(existing.DataJson, out var existingDoc, out _)
++            && existingDoc?.SectionMetaBySource is not null)
++        {
++            existingSectionMeta = new Dictionary<string, TimetableSectionMeta>(existingDoc.SectionMetaBySource, StringComparer.Ordinal);
++        }
++
++        var sourceClassNames = new HashSet<string>(StringComparer.Ordinal);
++        foreach (ImportRow row in rows)
++        {
++            string students = FetTimetableRowRules.ReadText(row, "students_all");
++            if (students.Length == 0)
++            {
++                students = FetTimetableRowRules.ReadText(row, "students");
++            }
++            foreach (var g in StudentGroupReference.ParseAll(students))
++            {
++                string baseName = ExtractBaseClassName(g);
++                if (baseName.Length > 0)
++                {
++                    sourceClassNames.Add(baseName);
++                }
++            }
++        }
++
++        foreach (string sourceName in sourceClassNames)
++        {
++            if (existingSectionMeta is not null && existingSectionMeta.TryGetValue(sourceName, out var prevMeta)
++                && prevMeta.MatchStatus == "manual" && !string.IsNullOrWhiteSpace(prevMeta.SectionCode))
++            {
++                result[sourceName] = prevMeta;
++                continue;
++            }
++
++            if (confirmedDict.TryGetValue(sourceName, out string? confirmedCode))
++            {
++                result[sourceName] = new TimetableSectionMeta
++                {
++                    SourceName = sourceName,
++                    SectionCode = confirmedCode,
++                    MatchStatus = "confirmed",
++                    SuggestedCode = null,
++                    CandidateSectionCodes = [confirmedCode],
++                };
++                continue;
++            }
++
++            FetSectionResolution resolution = FetSectionResolver.Resolve(sourceName, sections, aliases, confirmedMappings);
++            result[sourceName] = new TimetableSectionMeta
++            {
++                SourceName = sourceName,
++                SectionCode = resolution.SectionCode,
++                MatchStatus = resolution.MatchStatus,
++                SuggestedCode = resolution.SuggestedCode,
++                CandidateSectionCodes = resolution.CandidateSectionCodes,
++            };
++        }
++
++        return result;
++    }
++
++    private static string ExtractBaseClassName(StudentGroupReference group)
++    {
++        if (!string.IsNullOrWhiteSpace(group.OriginalLabel))
++        {
++            int colon = group.OriginalLabel.LastIndexOf(':');
++            if (colon > 0)
++            {
++                return group.OriginalLabel[..colon].Trim();
++            }
++            return group.OriginalLabel.Trim();
++        }
++        return group.ClassName;
++    }
++
+     private static List<TimetableActivity> BuildActivities(
+         IReadOnlyList<ImportRow> rows,
+         IReadOnlyDictionary<string, FetTeacherMetadata> teachers,
+-        IReadOnlyDictionary<string, FetSubjectMetadata> subjects)
++        IReadOnlyDictionary<string, FetSubjectMetadata> subjects,
++        IReadOnlyDictionary<string, TimetableSectionMeta> sectionMetadata)
+     {
+         var activities = new List<TimetableActivity>();
+         foreach (ImportRow row in rows.OrderBy(r => FetTimetableRowRules.ReadText(r, "slot_key"), StringComparer.Ordinal))
+@@ -416,12 +550,27 @@
+                 activities[index] = previous.WithSpan(new TimetableSpan(span.Day, span.Period, previous.Span.StartSlot, previous.Span.Duration + 1));
+                 continue;
+             }
++            var parsedGroups = StudentGroupReference.ParseAll(students);
++            var resolvedGroups = new List<StudentGroupReference>(parsedGroups.Count);
++            foreach (var g in parsedGroups)
++            {
++                string baseName = ExtractBaseClassName(g);
++                if (sectionMetadata.TryGetValue(baseName, out var sMeta) && !string.IsNullOrWhiteSpace(sMeta.SectionCode))
++                {
++                    resolvedGroups.Add(new StudentGroupReference(sMeta.SectionCode, g.Subgroup, g.OriginalLabel));
++                }
++                else
++                {
++                    resolvedGroups.Add(g);
++                }
++            }
++
+             string identity = string.Join("\u001f", teacherKey, subject, students, span.Day, span.Period, span.StartSlot, sourceId, tag, FetTimetableRowRules.ReadText(row, "room"), activities.Count);
+             string id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity))).ToLowerInvariant();
+             activities.Add(new TimetableActivity(id, teacherKey,
+                 new SubjectIdentity(metadata?.SubjectCode, subject, subject, metadata?.MatchStatus ?? "unmatched", metadata?.SuggestedCode),
+                 students, RoomIdentity.Create(FetTimetableRowRules.ReadText(row, "room")), span,
+-                teacher: teacher, sourceMetadata: ActivitySourceMetadata.FromFet(sourceId, tag)));
++                teacher: teacher, studentGroups: resolvedGroups, sourceMetadata: ActivitySourceMetadata.FromFet(sourceId, tag)));
+         }
+         return activities;
+     }
+--- baseline/dotnet/src/Pencil2.Application/ImportCenter/Fet/FetTimetableValidator.cs
++++ dotnet/src/Pencil2.Application/ImportCenter/Fet/FetTimetableValidator.cs
+@@ -18,6 +18,8 @@
+     public const string TeacherPlaceholder = "FET_TEACHER_PLACEHOLDER";
+     public const string SubjectCodeUnknown = "FET_SUBJECT_CODE_UNKNOWN";
+     public const string SubjectUnmatched = "FET_SUBJECT_UNMATCHED";
++    public const string SectionUnmatched = "FET_SECTION_UNMATCHED";
++    public const string SectionAmbiguous = "FET_SECTION_AMBIGUOUS";
+     public const string ClassCycleUnknown = "FET_CLASS_CYCLE_UNKNOWN";
+     public const string OtherCycleSkipped = "FET_OTHER_CYCLE_SKIPPED";
+     public const string ReplacesExisting = "FET_REPLACES_EXISTING";
+--- baseline/dotnet/src/Pencil2.Application/ImportCenter/Fet/IFetSectionMappingStore.cs
++++ dotnet/src/Pencil2.Application/ImportCenter/Fet/IFetSectionMappingStore.cs
+@@ -0,0 +1,21 @@
++using Pencil2.Domain.Lookups;
++
++namespace Pencil2.Application.ImportCenter.Fet;
++
++/// <summary>
++/// Scoped persistence store for annual FET section mappings.
++/// </summary>
++public interface IFetSectionMappingStore
++{
++    Task<IReadOnlyList<FetSectionMapping>> ListByYearAndCycleAsync(
++        string schoolYear,
++        string cycleCode,
++        CancellationToken ct = default);
++
++    Task UpsertAsync(
++        string schoolYear,
++        string cycleCode,
++        string sourceName,
++        string sectionCode,
++        CancellationToken ct = default);
++}
+--- baseline/dotnet/src/Pencil2.Application/ImportCenter/Fet/ISectionStore.cs
++++ dotnet/src/Pencil2.Application/ImportCenter/Fet/ISectionStore.cs
+@@ -0,0 +1,18 @@
++using Pencil2.Domain.Lookups;
++
++namespace Pencil2.Application.ImportCenter.Fet;
++
++/// <summary>
++/// Provides read access to active sections and legacy section aliases for FET section mapping.
++/// </summary>
++public interface ISectionStore
++{
++    Task<IReadOnlyList<Section>> ListActiveByYearAndCycleAsync(
++        string schoolYear,
++        string cycleCode,
++        CancellationToken ct = default);
++
++    Task<IReadOnlyList<SectionAlias>> ListAliasesByCycleAsync(
++        string cycleCode,
++        CancellationToken ct = default);
++}
+--- baseline/dotnet/src/Pencil2.Application/Timetable/TimetableDocument.cs
++++ dotnet/src/Pencil2.Application/Timetable/TimetableDocument.cs
+@@ -21,9 +21,14 @@
+     public IReadOnlyDictionary<string, TimetableSubjectMeta> SubjectMetaBySource { get; set; } =
+         new Dictionary<string, TimetableSubjectMeta>(StringComparer.Ordinal);
+ 
++    public IReadOnlyDictionary<string, TimetableSectionMeta> SectionMetaBySource { get; set; } =
++        new Dictionary<string, TimetableSectionMeta>(StringComparer.Ordinal);
++
+     public IReadOnlyList<string> UnresolvedTeacherKeys { get; set; } = [];
+ 
+     public IReadOnlyList<string> UnresolvedSubjectSources { get; set; } = [];
++
++    public IReadOnlyList<string> UnresolvedSectionSources { get; set; } = [];
+ 
+     public IReadOnlyList<string> Subjects { get; set; } = [];
+ 
+@@ -113,6 +118,20 @@
+             explicitSubjectCode is not null ? "catalog" : "unmatched");
+     }
+ 
++    /// <summary>
++    /// Resolves a section canonical code by its source name.
++    /// </summary>
++    public string? ResolveSectionCode(string sourceName)
++    {
++        if (SectionMetaBySource.TryGetValue(sourceName, out TimetableSectionMeta? meta)
++            && !string.IsNullOrWhiteSpace(meta.SectionCode))
++        {
++            return meta.SectionCode;
++        }
++
++        return null;
++    }
++
+     internal IReadOnlyDictionary<string, TimetableTeacherMeta> TeacherMetadataWithResolvedActivities()
+     {
+         var metadata = new Dictionary<string, TimetableTeacherMeta>(TeacherMetaByKey, StringComparer.Ordinal);
+@@ -151,8 +170,10 @@
+             Teachers = Teachers.ToList(),
+             TeacherMetaByKey = TeacherMetadataWithResolvedActivities(),
+             SubjectMetaBySource = new Dictionary<string, TimetableSubjectMeta>(SubjectMetaBySource, StringComparer.Ordinal),
++            SectionMetaBySource = new Dictionary<string, TimetableSectionMeta>(SectionMetaBySource, StringComparer.Ordinal),
+             UnresolvedTeacherKeys = UnresolvedTeacherKeys.ToList(),
+             UnresolvedSubjectSources = UnresolvedSubjectSources.ToList(),
++            UnresolvedSectionSources = UnresolvedSectionSources.ToList(),
+             Subjects = Subjects.ToList(),
+             Classes = Classes.ToList(),
+             Source = Source,
+--- baseline/dotnet/src/Pencil2.Application/Timetable/TimetableDocumentCodec.cs
++++ dotnet/src/Pencil2.Application/Timetable/TimetableDocumentCodec.cs
+@@ -84,8 +84,10 @@
+             Teachers = raw.Teachers ?? [],
+             TeacherMetaByKey = raw.TeacherMetaByKey ?? new Dictionary<string, TimetableTeacherMeta>(StringComparer.Ordinal),
+             SubjectMetaBySource = raw.SubjectMetaBySource ?? new Dictionary<string, TimetableSubjectMeta>(StringComparer.Ordinal),
++            SectionMetaBySource = raw.SectionMetaBySource ?? new Dictionary<string, TimetableSectionMeta>(StringComparer.Ordinal),
+             UnresolvedTeacherKeys = raw.UnresolvedTeacherKeys ?? [],
+             UnresolvedSubjectSources = raw.UnresolvedSubjectSources ?? [],
++            UnresolvedSectionSources = raw.UnresolvedSectionSources ?? [],
+             Subjects = raw.Subjects ?? [],
+             Classes = raw.Classes ?? [],
+             Source = raw.Source,
+@@ -147,7 +149,9 @@
+             Timetables = BuildTimetablesProjection(document),
+             UnresolvedTeacherKeys = document.UnresolvedTeacherKeys.ToList(),
+             SubjectMetaBySource = new Dictionary<string, TimetableSubjectMeta>(document.SubjectMetaBySource, StringComparer.Ordinal),
++            SectionMetaBySource = new Dictionary<string, TimetableSectionMeta>(document.SectionMetaBySource, StringComparer.Ordinal),
+             UnresolvedSubjectSources = document.UnresolvedSubjectSources.ToList(),
++            UnresolvedSectionSources = document.UnresolvedSectionSources.ToList(),
+             Source = document.Source,
+             Activities = MapActivitiesToDtos(document.Activities),
+             ExtensionData = document.ExtensionData is not null
+@@ -405,7 +409,9 @@
+         public Dictionary<string, Dictionary<string, DayScheduleProjection>>? Timetables { get; set; }
+         public List<string>? UnresolvedTeacherKeys { get; set; }
+         public Dictionary<string, TimetableSubjectMeta>? SubjectMetaBySource { get; set; }
++        public Dictionary<string, TimetableSectionMeta>? SectionMetaBySource { get; set; }
+         public List<string>? UnresolvedSubjectSources { get; set; }
++        public List<string>? UnresolvedSectionSources { get; set; }
+         public TimetableSourceMetadata? Source { get; set; }
+         public List<TimetableActivityDto>? Activities { get; set; }
+ 
+--- baseline/dotnet/src/Pencil2.Application/Timetable/TimetableMetadata.cs
++++ dotnet/src/Pencil2.Application/Timetable/TimetableMetadata.cs
+@@ -59,6 +59,19 @@
+ {
+     public string SourceName { get; init; } = string.Empty;
+     public string? SubjectCode { get; init; }
++    public string MatchStatus { get; init; } = "unmatched";
++    public string? SuggestedCode { get; init; }
++    public int LessonCount { get; init; }
++    public IReadOnlyList<string> TeacherKeys { get; init; } = [];
++
++    [JsonExtensionData]
++    public Dictionary<string, JsonElement>? ExtensionData { get; set; }
++}
++
++public sealed record TimetableSectionMeta
++{
++    public string SourceName { get; init; } = string.Empty;
++    public string? SectionCode { get; init; }
+     public string MatchStatus { get; init; } = "unmatched";
+     public string? SuggestedCode { get; init; }
+     public int LessonCount { get; init; }
+--- baseline/dotnet/src/Pencil2.Domain/Lookups/FetSectionMapping.cs
++++ dotnet/src/Pencil2.Domain/Lookups/FetSectionMapping.cs
+@@ -0,0 +1,18 @@
++using Pencil2.Domain.Common;
++
++namespace Pencil2.Domain.Lookups;
++
++/// <summary>
++/// Confirmed annual FET section mapping scoped by school year and education cycle.
++/// Links source FET class names to canonical institution section codes without renaming canonical sections.
++/// </summary>
++public sealed class FetSectionMapping : AuditableEntity
++{
++    public string SchoolYear { get; set; } = string.Empty;
++
++    public string CycleCode { get; set; } = string.Empty;
++
++    public string SourceName { get; set; } = string.Empty;
++
++    public string SectionCode { get; set; } = string.Empty;
++}
+--- baseline/dotnet/src/Pencil2.Infrastructure/Data/ClosedYearBackstop.cs
++++ dotnet/src/Pencil2.Infrastructure/Data/ClosedYearBackstop.cs
+@@ -2,17 +2,22 @@
+ using Microsoft.EntityFrameworkCore.ChangeTracking;
+ using Pencil2.Application.Auth;
+ using Pencil2.Application.Calendar;
++using Pencil2.Application.Students;
+ using Pencil2.Domain.Calendar;
+ using Pencil2.Domain.Common;
+ using Pencil2.Domain.Importing;
++using Pencil2.Domain.Lookups;
++using Pencil2.Domain.Students;
++using Pencil2.Infrastructure.Audit;
+ 
+ namespace Pencil2.Infrastructure.Data;
+ 
+ /// <summary>
+-/// SaveChanges backstop refusing writes to closed school years (D-SA2, Task 9).
++/// SaveChanges backstop refusing ordinary writes outside the current school year
++/// and writes to closed current years.
+ /// Runs inside the <see cref="Pencil2DbContext"/> save overrides, before timestamps are
+ /// stamped, so service-guard bypasses (direct repository writes, Visual Studio refactors
+-/// that drop a guard call) still fail closed with <c>YEAR_CLOSED</c>. This is a
++/// that drop a guard call) still fail closed. This is a
+ /// defense-in-depth backstop, not a security boundary: in-process callers can construct
+ /// a context without a snapshot accessor and skip the check.
+ /// </summary>
+@@ -28,9 +33,8 @@
+ /// carries a <c>SchoolYear</c> property.</item>
+ /// <item>Restore: swaps the database file on disk (<c>EncryptedBackupService</c>) and
+ /// never goes through <c>SaveChanges</c>.</item>
+-/// <item>The Electron database importer: stages rows with direct ADO.NET
+-/// (<c>SqliteImportTarget</c>), never through <c>SaveChanges</c>; its writes are
+-/// covered by <c>BulkWriteAllowlistTests</c> instead.</item>
++/// <item>The Electron database importer uses direct ADO.NET and does not pass
++/// through this backstop; its authorization must be enforced at its own boundary.</item>
+ /// <item>Import-attempt metadata (<c>import_batches</c>): a batch records which
+ /// school year a request touched, including an attempt that the academic guard
+ /// refused. It carries no academic data, and the corresponding data writes are
+@@ -41,7 +45,7 @@
+ {
+     /// <summary>
+     /// Year-scoped entity types the backstop never inspects. Every other entity with a
+-    /// <c>SchoolYear</c> property is refused when that year is closed.
++    /// <c>SchoolYear</c> property, and indirect rule rows, are checked.
+     /// </summary>
+     public static IReadOnlySet<Type> AllowlistedEntityTypes { get; } = new HashSet<Type>
+     {
+@@ -50,11 +54,12 @@
+     };
+ 
+     /// <summary>
+-    /// Throws <c>YEAR_CLOSED</c> when the pending save writes a closed school year.
++    /// Throws when the pending save writes an unauthorized school year.
+     /// A missing accessor means the backstop is not installed (tests, design-time) and
+     /// skips the check; an installed accessor returning no snapshot fails closed.
+     /// </summary>
+-    public static void ThrowIfBlocked(DbContext context, Func<ISchoolYearCalendarSnapshot?>? snapshotAccessor)
++    public static void ThrowIfBlocked(
++        DbContext context, Func<ISchoolYearCalendarSnapshot?>? snapshotAccessor, TimeProvider? clock = null)
+     {
+         ArgumentNullException.ThrowIfNull(context);
+         if (snapshotAccessor is null)
+@@ -70,12 +75,20 @@
+                 continue;
+             }
+ 
++            if (ConfirmedCorrection.Current is { } correction
++                && entry.Entity is not AuditLogEntry
++                && !IsConfirmedEffect(context, entry, correction))
++            {
++                throw new BusinessRuleException(
++                    "يتجاوز التعديل نطاق التصحيح المؤكد.", AcademicWriteGuardErrorCodes.NonCurrentYear);
++            }
++
+             if (AllowlistedEntityTypes.Contains(entry.Entity.GetType()))
+             {
+                 continue;
+             }
+ 
+-            if (entry.Metadata.FindProperty("SchoolYear") is null)
++            if (entry.Metadata.FindProperty("SchoolYear") is null && !IsRuleRow(entry))
+             {
+                 continue;
+             }
+@@ -98,19 +111,130 @@
+ 
+         foreach (EntityEntry entry in scoped)
+         {
+-            if (snapshot.IsClosed(ReadYear(entry, current: true)))
++            foreach (string year in EntryYears(context, entry))
++            {
++                RequireCurrentYear(year, snapshot, clock ?? TimeProvider.System, entry);
++            }
++        }
++    }
++
++    private static bool IsRuleRow(EntityEntry entry) =>
++        entry.Entity is CoefficientRule or ExamCountRule or SubjectWeightRule;
++
++    private static IEnumerable<string> EntryYears(DbContext context, EntityEntry entry)
++    {
++        yield return IsRuleRow(entry) ? RuleYear(context, entry, current: true) : ReadYear(entry, current: true);
++        if (entry.State == EntityState.Modified)
++        {
++            yield return IsRuleRow(entry) ? RuleYear(context, entry, current: false) : ReadYear(entry, current: false);
++        }
++    }
++
++    private static string RuleYear(DbContext context, EntityEntry entry, bool current)
++    {
++        PropertyEntry property = entry.Property("RuleSetId");
++        object? id = current ? property.CurrentValue : property.OriginalValue;
++        EntityEntry<RuleSet>? tracked = context.ChangeTracker.Entries<RuleSet>()
++            .FirstOrDefault(candidate => Equals(candidate.Property(nameof(RuleSet.Id)).CurrentValue, id));
++        if (tracked is not null)
++        {
++            return current ? tracked.Entity.SchoolYear : (string?)tracked.Property(nameof(RuleSet.SchoolYear)).OriginalValue ?? string.Empty;
++        }
++
++        return id is int ruleSetId
++            ? context.Set<RuleSet>().IgnoreQueryFilters().AsNoTracking()
++                .Where(set => set.Id == ruleSetId).Select(set => set.SchoolYear).SingleOrDefault() ?? string.Empty
++            : string.Empty;
++    }
++
++    private static bool IsConfirmedEffect(DbContext context, EntityEntry entry, ConfirmedCorrection correction)
++    {
++        correction.RequireValid();
++        CorrectionOperation operation = correction.Operation;
++        if (operation.Name != StudentCommandService.CorrectStudentOperation
++            || operation.Capability != Capability.StudentsWrite
++            || operation.Target.EntityType != nameof(Student))
++        {
++            return false;
++        }
++
++        if (entry.Entity is Student student && entry.State == EntityState.Modified)
++        {
++            return student.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) == operation.Target.EntityId
++                && student.SchoolYear == operation.SchoolYear && student.CycleCode == operation.CycleCode
++                && Equals(entry.Property(nameof(Student.SchoolYear)).OriginalValue, student.SchoolYear)
++                && Equals(entry.Property(nameof(Student.CycleCode)).OriginalValue, student.CycleCode)
++                && (string.IsNullOrWhiteSpace(student.Section) ? null : student.Section.Trim()) == operation.Target.RelatedSection;
++        }
++
++        if (entry.Entity is Section section && operation.Target.RelatedSection is string sectionCode)
++        {
++            return section.SectionCode == sectionCode && section.SchoolYear == operation.SchoolYear
++                && section.CycleCode == operation.CycleCode
++                && (entry.State == EntityState.Added || IsRestore(entry, nameof(Section.IsActive)));
++        }
++
++        if (entry.Entity is EducationLevel level && operation.Target.RelatedSection is string requestedSection)
++        {
++            bool isRelated = context.ChangeTracker.Entries<Section>().Any(candidate =>
++                candidate.State == EntityState.Added && candidate.Entity.SectionCode == requestedSection
++                && candidate.Entity.SchoolYear == operation.SchoolYear
++                && candidate.Entity.CycleCode == operation.CycleCode
++                && candidate.Entity.LevelCode == level.LevelCode);
++            return isRelated && level.CycleCode == operation.CycleCode
++                && (entry.State == EntityState.Added || IsRestore(entry));
++        }
++
++        return false;
++    }
++
++    private static bool IsRestore(EntityEntry entry, string? additionalProperty = null) =>
++        entry.State == EntityState.Modified
++        && entry.Property("DeletedAt").OriginalValue is not null
++        && entry.Property("DeletedAt").CurrentValue is null
++        && (additionalProperty is null || Equals(entry.Property(additionalProperty).CurrentValue, true))
++        && entry.Properties.Where(property => property.IsModified).All(property =>
++            property.Metadata.Name == "DeletedAt" || property.Metadata.Name == "UpdatedAt"
++            || property.Metadata.Name == additionalProperty);
++
++    private static void RequireCurrentYear(
++        string year, ISchoolYearCalendarSnapshot snapshot, TimeProvider clock, EntityEntry entry)
++    {
++        try
++        {
++            year = SchoolYearCalendar.ValidateSchoolYear(year);
++        }
++        catch (ArgumentException)
++        {
++            throw new BusinessRuleException(
++                AcademicWriteGuard.DefaultYearRequiredReason, AcademicWriteGuardErrorCodes.InvalidSchoolYear);
++        }
++
++        string currentYear = SchoolYearCalendar.FromTimeProvider(clock);
++        if (year != currentYear)
++        {
++            if (string.CompareOrdinal(year, currentYear) < 0
++                && ConfirmedCorrection.Current is { } correction
++                && IsConfirmedEffect(entry.Context, entry, correction))
++            {
++                return;
++            }
++
++            if (snapshot.IsClosed(year))
+             {
+                 throw new BusinessRuleException(
+-                    AcademicWriteGuard.DefaultYearClosedReason,
+-                    AcademicWriteGuardErrorCodes.YearClosed);
+-            }
+-
+-            if (entry.State == EntityState.Modified && snapshot.IsClosed(ReadYear(entry, current: false)))
+-            {
+-                throw new BusinessRuleException(
+-                    AcademicWriteGuard.DefaultYearClosedReason,
+-                    AcademicWriteGuardErrorCodes.YearClosed);
+-            }
++                    AcademicWriteGuard.DefaultYearClosedReason, AcademicWriteGuardErrorCodes.YearClosed);
++            }
++
++            throw new BusinessRuleException(
++                "لا يسمح بتعديل سنة غير السنة الدراسية الحالية دون تصحيح مصرح به.",
++                AcademicWriteGuardErrorCodes.NonCurrentYear);
++        }
++
++        if (snapshot.IsClosed(year))
++        {
++            throw new BusinessRuleException(
++                AcademicWriteGuard.DefaultYearClosedReason, AcademicWriteGuardErrorCodes.YearClosed);
+         }
+     }
+ 
+--- baseline/dotnet/src/Pencil2.Infrastructure/Data/Lookups/FetSectionMappingEntityConfiguration.cs
++++ dotnet/src/Pencil2.Infrastructure/Data/Lookups/FetSectionMappingEntityConfiguration.cs
+@@ -0,0 +1,26 @@
++using Microsoft.EntityFrameworkCore;
++using Microsoft.EntityFrameworkCore.Metadata.Builders;
++using Pencil2.Domain.Lookups;
++
++namespace Pencil2.Infrastructure.Data.Lookups;
++
++public sealed class FetSectionMappingEntityConfiguration : IEntityTypeConfiguration<FetSectionMapping>
++{
++    public void Configure(EntityTypeBuilder<FetSectionMapping> builder)
++    {
++        builder.ToTable("fet_section_mappings");
++        builder.HasKey(e => e.Id);
++        builder.Property(e => e.Id).HasColumnName("id").ValueGeneratedOnAdd();
++        builder.Property(e => e.SchoolYear).HasColumnName("school_year").IsRequired();
++        builder.Property(e => e.CycleCode).HasColumnName("cycle_code").IsRequired();
++        builder.Property(e => e.SourceName).HasColumnName("source_name").IsRequired();
++        builder.Property(e => e.SectionCode).HasColumnName("section_code").IsRequired();
++        builder.Property(e => e.CreatedAt).HasColumnName("created_at").IsRequired();
++        builder.Property(e => e.UpdatedAt).HasColumnName("updated_at").IsRequired();
++        builder.Property(e => e.DeletedAt).HasColumnName("deleted_at");
++
++        builder.HasIndex(e => new { e.SchoolYear, e.CycleCode, e.SourceName })
++            .IsUnique()
++            .HasFilter("deleted_at IS NULL");
++    }
++}
+--- baseline/dotnet/src/Pencil2.Infrastructure/Data/Pencil2DbContext.cs
++++ dotnet/src/Pencil2.Infrastructure/Data/Pencil2DbContext.cs
+@@ -57,14 +57,14 @@
+ 
+     public override int SaveChanges()
+     {
+-        ClosedYearBackstop.ThrowIfBlocked(this, _snapshotAccessor);
++        ClosedYearBackstop.ThrowIfBlocked(this, _snapshotAccessor, _clock);
+         StampTimestamps();
+         return base.SaveChanges();
+     }
+ 
+     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+     {
+-        ClosedYearBackstop.ThrowIfBlocked(this, _snapshotAccessor);
++        ClosedYearBackstop.ThrowIfBlocked(this, _snapshotAccessor, _clock);
+         StampTimestamps();
+         return base.SaveChangesAsync(cancellationToken);
+     }
+--- baseline/dotnet/src/Pencil2.Infrastructure/Data/StageRules/EfReferenceDataService.cs
++++ dotnet/src/Pencil2.Infrastructure/Data/StageRules/EfReferenceDataService.cs
+@@ -45,12 +45,14 @@
+     private readonly AmbientDbScope _db;
+     private readonly IActorProvider _actor;
+     private readonly ICurrentUser _currentUser;
++    private readonly IAcademicWriteGuard? _guard;
+ 
+     public EfReferenceDataService(
+         IDbContextFactory<Pencil2DbContext> factory,
+         IActorProvider actor,
+         ICurrentUser currentUser,
+-        AmbientDbScope? ambient = null)
++        AmbientDbScope? ambient = null,
++        IAcademicWriteGuard? guard = null)
+     {
+         ArgumentNullException.ThrowIfNull(factory);
+         ArgumentNullException.ThrowIfNull(actor);
+@@ -58,6 +60,22 @@
+         _db = ambient ?? new AmbientDbScope(factory);
+         _actor = actor;
+         _currentUser = currentUser;
++        _guard = guard;
++    }
++
++    private void RequireRuleWrite(string year, string? cycle)
++    {
++        if (_guard is null)
++        {
++            throw new BusinessRuleException(
++                AcademicWriteGuard.DefaultYearClosedReason, AcademicWriteGuardErrorCodes.YearClosed);
++        }
++
++        string actorCycle = _guard.Require(AcademicWriteIntent.ForYear(Capability.RuleEdit, year));
++        if (!string.IsNullOrWhiteSpace(cycle) && !string.Equals(actorCycle, cycle.Trim(), StringComparison.Ordinal))
++        {
++            throw new AuthorizationException(AuthorizationErrorCodes.Forbidden, string.Empty);
++        }
+     }
+ 
+     private bool CanEditRules
+@@ -515,6 +533,7 @@
+         {
+             return Forbidden();
+         }
++        RequireRuleWrite(schoolYear, edit.CycleCode);
+ 
+         string cycle = (edit.CycleCode ?? string.Empty).Trim();
+         string level = NormalizeRuleCode(edit.LevelCode);
+@@ -608,6 +627,7 @@
+         {
+             return Forbidden();
+         }
++        RequireRuleWrite(schoolYear, edit.CycleCode);
+ 
+         string cycle = (edit.CycleCode ?? string.Empty).Trim();
+         string level = NormalizeRuleCode(edit.LevelCode);
+@@ -697,6 +717,7 @@
+         {
+             return Forbidden();
+         }
++        RequireRuleWrite(schoolYear, edit.CycleCode);
+ 
+         string cycle = (edit.CycleCode ?? string.Empty).Trim();
+         string subject = NormalizeSubject(edit.SubjectCode);
+@@ -787,6 +808,7 @@
+         {
+             return Forbidden();
+         }
++        RequireRuleWrite(schoolYear, cycleCode);
+ 
+         if (string.IsNullOrWhiteSpace(reason))
+         {
+@@ -851,6 +873,7 @@
+         {
+             return Forbidden();
+         }
++        RequireRuleWrite(schoolYear, cycleCode);
+ 
+         if (string.IsNullOrWhiteSpace(reason))
+         {
+@@ -913,6 +936,7 @@
+         {
+             return Forbidden();
+         }
++        RequireRuleWrite(schoolYear, cycleCode);
+ 
+         if (string.IsNullOrWhiteSpace(reason))
+         {
+@@ -975,6 +999,7 @@
+         {
+             return Forbidden();
+         }
++        RequireRuleWrite(schoolYear, cycleCode);
+ 
+         if (string.IsNullOrWhiteSpace(reason))
+         {
+@@ -1034,6 +1059,7 @@
+         {
+             return Forbidden();
+         }
++        RequireRuleWrite(schoolYear, cycleCode);
+ 
+         if (string.IsNullOrWhiteSpace(reason))
+         {
+--- baseline/dotnet/src/Pencil2.Infrastructure/Migrations/20261104120000_0021_FetSectionMappings.Designer.cs
++++ dotnet/src/Pencil2.Infrastructure/Migrations/20261104120000_0021_FetSectionMappings.Designer.cs
+@@ -0,0 +1,25 @@
++// <auto-generated />
++using System;
++using Microsoft.EntityFrameworkCore;
++using Microsoft.EntityFrameworkCore.Infrastructure;
++using Microsoft.EntityFrameworkCore.Migrations;
++using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
++using Pencil2.Infrastructure.Data;
++
++#nullable disable
++
++namespace Pencil2.Infrastructure.Migrations
++{
++    [DbContext(typeof(Pencil2DbContext))]
++    [Migration("20261104120000_0021_FetSectionMappings")]
++    partial class _0021_FetSectionMappings
++    {
++        /// <inheritdoc />
++        protected override void BuildTargetModel(ModelBuilder modelBuilder)
++        {
++#pragma warning disable 612, 618
++            modelBuilder.HasAnnotation("ProductVersion", "10.0.12");
++#pragma warning restore 612, 618
++        }
++    }
++}
+--- baseline/dotnet/src/Pencil2.Infrastructure/Migrations/20261104120000_0021_FetSectionMappings.cs
++++ dotnet/src/Pencil2.Infrastructure/Migrations/20261104120000_0021_FetSectionMappings.cs
+@@ -0,0 +1,48 @@
++using System;
++using Microsoft.EntityFrameworkCore.Migrations;
++
++#nullable disable
++
++namespace Pencil2.Infrastructure.Migrations
++{
++    /// <inheritdoc />
++    public partial class _0021_FetSectionMappings : Migration
++    {
++        /// <inheritdoc />
++        protected override void Up(MigrationBuilder migrationBuilder)
++        {
++            migrationBuilder.CreateTable(
++                name: "fet_section_mappings",
++                columns: table => new
++                {
++                    id = table.Column<int>(type: "INTEGER", nullable: false)
++                        .Annotation("Sqlite:Autoincrement", true),
++                    school_year = table.Column<string>(type: "TEXT", nullable: false),
++                    cycle_code = table.Column<string>(type: "TEXT", nullable: false),
++                    source_name = table.Column<string>(type: "TEXT", nullable: false),
++                    section_code = table.Column<string>(type: "TEXT", nullable: false),
++                    created_at = table.Column<string>(type: "TEXT", nullable: false),
++                    updated_at = table.Column<string>(type: "TEXT", nullable: false),
++                    deleted_at = table.Column<string>(type: "TEXT", nullable: true)
++                },
++                constraints: table =>
++                {
++                    table.PrimaryKey("PK_fet_section_mappings", x => x.id);
++                });
++
++            migrationBuilder.CreateIndex(
++                name: "IX_fet_section_mappings_school_year_cycle_code_source_name",
++                table: "fet_section_mappings",
++                columns: new[] { "school_year", "cycle_code", "source_name" },
++                unique: true,
++                filter: "deleted_at IS NULL");
++        }
++
++        /// <inheritdoc />
++        protected override void Down(MigrationBuilder migrationBuilder)
++        {
++            migrationBuilder.DropTable(
++                name: "fet_section_mappings");
++        }
++    }
++}
+--- baseline/dotnet/src/Pencil2.Infrastructure/Repositories/EfFetSectionMappingStore.cs
++++ dotnet/src/Pencil2.Infrastructure/Repositories/EfFetSectionMappingStore.cs
+@@ -0,0 +1,150 @@
++using System.Data;
++using System.Data.Common;
++using System.Globalization;
++using Microsoft.EntityFrameworkCore;
++using Microsoft.EntityFrameworkCore.Storage;
++using Pencil2.Application.ImportCenter.Fet;
++using Pencil2.Domain.Lookups;
++using Pencil2.Infrastructure.Data;
++
++namespace Pencil2.Infrastructure.Repositories;
++
++/// <summary>
++/// EF / SQLite implementation of <see cref="IFetSectionMappingStore"/> backed by <c>fet_section_mappings</c>.
++/// Safely executes within ambient unit of work transactions.
++/// </summary>
++public sealed class EfFetSectionMappingStore : IFetSectionMappingStore
++{
++    private readonly AmbientDbScope _db;
++
++    public EfFetSectionMappingStore(
++        IDbContextFactory<Pencil2DbContext> factory,
++        AmbientDbScope? ambient = null)
++    {
++        ArgumentNullException.ThrowIfNull(factory);
++        _db = ambient ?? new AmbientDbScope(factory);
++    }
++
++    public async Task<IReadOnlyList<FetSectionMapping>> ListByYearAndCycleAsync(
++        string schoolYear,
++        string cycleCode,
++        CancellationToken ct = default)
++    {
++        string year = (schoolYear ?? string.Empty).Trim();
++        string cycle = (cycleCode ?? string.Empty).Trim();
++
++        await using DbContextLease lease = _db.Lease();
++        Pencil2DbContext db = lease.Context;
++
++        DbConnection conn = db.Database.GetDbConnection();
++        if (conn.State != ConnectionState.Open)
++        {
++            await conn.OpenAsync(ct).ConfigureAwait(false);
++        }
++
++        if (!await TableExistsAsync(conn, db.Database.CurrentTransaction?.GetDbTransaction(), "fet_section_mappings", ct).ConfigureAwait(false))
++        {
++            return [];
++        }
++
++        await using DbCommand cmd = conn.CreateCommand();
++        cmd.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
++        cmd.CommandText = """
++            SELECT id, school_year, cycle_code, source_name, section_code, created_at, updated_at
++            FROM fet_section_mappings
++            WHERE school_year = $year AND cycle_code = $cycle AND deleted_at IS NULL
++            ORDER BY source_name;
++            """;
++        AddParam(cmd, "$year", year);
++        AddParam(cmd, "$cycle", cycle);
++
++        var list = new List<FetSectionMapping>();
++        await using DbDataReader reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
++        while (await reader.ReadAsync(ct).ConfigureAwait(false))
++        {
++            list.Add(new FetSectionMapping
++            {
++                Id = reader.GetInt32(0),
++                SchoolYear = reader.GetString(1),
++                CycleCode = reader.GetString(2),
++                SourceName = reader.GetString(3),
++                SectionCode = reader.GetString(4),
++                CreatedAt = DateTime.TryParse(reader.GetString(5), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTime c) ? c : DateTime.UtcNow,
++                UpdatedAt = DateTime.TryParse(reader.GetString(6), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTime u) ? u : DateTime.UtcNow,
++            });
++        }
++
++        return list;
++    }
++
++    public async Task UpsertAsync(
++        string schoolYear,
++        string cycleCode,
++        string sourceName,
++        string sectionCode,
++        CancellationToken ct = default)
++    {
++        string year = (schoolYear ?? string.Empty).Trim();
++        string cycle = (cycleCode ?? string.Empty).Trim();
++        string source = (sourceName ?? string.Empty).Trim();
++        string code = (sectionCode ?? string.Empty).Trim();
++
++        if (string.IsNullOrEmpty(year) || string.IsNullOrEmpty(cycle) || string.IsNullOrEmpty(source) || string.IsNullOrEmpty(code))
++        {
++            return;
++        }
++
++        await using DbContextLease lease = _db.Lease();
++        Pencil2DbContext db = lease.Context;
++
++        DbConnection conn = db.Database.GetDbConnection();
++        if (conn.State != ConnectionState.Open)
++        {
++            await conn.OpenAsync(ct).ConfigureAwait(false);
++        }
++
++        DbTransaction? tx = db.Database.CurrentTransaction?.GetDbTransaction();
++        if (!await TableExistsAsync(conn, tx, "fet_section_mappings", ct).ConfigureAwait(false))
++        {
++            return;
++        }
++
++        string nowUtc = db.UtcNow.ToString("O", CultureInfo.InvariantCulture);
++
++        await using DbCommand cmd = conn.CreateCommand();
++        cmd.Transaction = tx;
++        cmd.CommandText = """
++            INSERT INTO fet_section_mappings (school_year, cycle_code, source_name, section_code, created_at, updated_at, deleted_at)
++            VALUES ($year, $cycle, $source, $code, $now, $now, NULL)
++            ON CONFLICT(school_year, cycle_code, source_name) DO UPDATE SET
++                section_code = excluded.section_code,
++                updated_at = excluded.updated_at,
++                deleted_at = NULL;
++            """;
++        AddParam(cmd, "$year", year);
++        AddParam(cmd, "$cycle", cycle);
++        AddParam(cmd, "$source", source);
++        AddParam(cmd, "$code", code);
++        AddParam(cmd, "$now", nowUtc);
++
++        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
++    }
++
++    private static async Task<bool> TableExistsAsync(DbConnection conn, DbTransaction? tx, string tableName, CancellationToken ct)
++    {
++        await using DbCommand checkCmd = conn.CreateCommand();
++        checkCmd.Transaction = tx;
++        checkCmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = $tbl;";
++        AddParam(checkCmd, "$tbl", tableName);
++        object? result = await checkCmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
++        return Convert.ToInt64(result, CultureInfo.InvariantCulture) > 0;
++    }
++
++    private static void AddParam(DbCommand cmd, string name, object value)
++    {
++        DbParameter p = cmd.CreateParameter();
++        p.ParameterName = name;
++        p.Value = value;
++        cmd.Parameters.Add(p);
++    }
++}
+--- baseline/dotnet/src/Pencil2.Infrastructure/Repositories/EfSectionStore.cs
++++ dotnet/src/Pencil2.Infrastructure/Repositories/EfSectionStore.cs
+@@ -0,0 +1,54 @@
++using Microsoft.EntityFrameworkCore;
++using Pencil2.Application.ImportCenter.Fet;
++using Pencil2.Domain.Lookups;
++using Pencil2.Infrastructure.Data;
++
++namespace Pencil2.Infrastructure.Repositories;
++
++/// <summary>
++/// EF Core implementation of <see cref="ISectionStore"/> backed by <c>sections</c> and <c>section_aliases</c>.
++/// </summary>
++public sealed class EfSectionStore : ISectionStore
++{
++    private readonly AmbientDbScope _db;
++
++    public EfSectionStore(
++        IDbContextFactory<Pencil2DbContext> factory,
++        AmbientDbScope? ambient = null)
++    {
++        ArgumentNullException.ThrowIfNull(factory);
++        _db = ambient ?? new AmbientDbScope(factory);
++    }
++
++    public async Task<IReadOnlyList<Section>> ListActiveByYearAndCycleAsync(
++        string schoolYear,
++        string cycleCode,
++        CancellationToken ct = default)
++    {
++        string year = (schoolYear ?? string.Empty).Trim();
++        string cycle = (cycleCode ?? string.Empty).Trim();
++
++        await using DbContextLease lease = _db.Lease();
++        return await lease.Context.Sections
++            .AsNoTracking()
++            .Where(s => s.SchoolYear == year && s.CycleCode == cycle && s.IsActive && s.DeletedAt == null)
++            .OrderBy(s => s.SectionCode)
++            .ToListAsync(ct)
++            .ConfigureAwait(false);
++    }
++
++    public async Task<IReadOnlyList<SectionAlias>> ListAliasesByCycleAsync(
++        string cycleCode,
++        CancellationToken ct = default)
++    {
++        string cycle = (cycleCode ?? string.Empty).Trim();
++
++        await using DbContextLease lease = _db.Lease();
++        return await lease.Context.SectionAliases
++            .AsNoTracking()
++            .Where(a => a.CycleCode == cycle && a.DeletedAt == null)
++            .OrderBy(a => a.NormalizedAlias)
++            .ToListAsync(ct)
++            .ConfigureAwait(false);
++    }
++}

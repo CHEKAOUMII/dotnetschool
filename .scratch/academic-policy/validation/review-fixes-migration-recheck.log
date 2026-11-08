@@ -1,0 +1,5 @@
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+Results File: D:\Projects\dotnetschool\.scratch\academic-policy\validation\review-fixes-tests\review-fixes-migration-recheck.trx
+
+Passed!  - Failed:     0, Passed:     1, Skipped:     0, Total:     1, Duration: 10 s - Pencil2.Infrastructure.Tests.dll (net10.0)

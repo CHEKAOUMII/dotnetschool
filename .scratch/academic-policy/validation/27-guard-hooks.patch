@@ -1,0 +1,101 @@
+diff --git a/dotnet/src/Pencil2.Application/Auth/AcademicWriteGuard.cs b/dotnet/src/Pencil2.Application/Auth/AcademicWriteGuard.cs
+--- a/dotnet/src/Pencil2.Application/Auth/AcademicWriteGuard.cs
++++ b/dotnet/src/Pencil2.Application/Auth/AcademicWriteGuard.cs
+@@ -375,6 +375,44 @@ public sealed class AcademicWriteGuard : IAcademicWriteGuard
+                 return AcademicWriteDecision.Allowed;
+             }
+ 
++            if (string.CompareOrdinal(year, currentYear) < 0
++                && intent.Operation == Pencil2.Application.Teachers.AffiliationCorrection.Operation
++                && intent.Capability == Capability.TeachersWrite
++                && intent.TeacherId is int affTeacherId
++                && intent.CycleCode is string affCycleCode
++                && !string.IsNullOrWhiteSpace(intent.TargetDigest)
++                && ConfirmedCorrection.Current is { } affCorrection
++                && affCorrection.Operation.Name == intent.Operation
++                && affCorrection.Operation.Capability == intent.Capability
++                && affCorrection.Operation.SchoolYear == year
++                && affCorrection.ActorId == actor.UserId
++                && affCorrection.Operation.CycleCode == actor.CycleCode
++                && affCorrection.Operation.Target.EntityType == "TeacherCycleAffiliation"
++                && affCorrection.Operation.Target.EntityId == string.Concat(
++                    affTeacherId.ToString(System.Globalization.CultureInfo.InvariantCulture), ":", affCycleCode)
++                && affCorrection.Operation.Target.InputDigest == intent.TargetDigest
++                && affCorrection.Matches(affCorrection.Operation))
++            {
++                return AcademicWriteDecision.Allowed;
++            }
++
++            if (string.CompareOrdinal(year, currentYear) < 0
++                && intent.Operation == Pencil2.Application.Teachers.AssignmentCorrection.Operation
++                && intent.Capability == Capability.TeachersWrite
++                && intent.AssignmentId is int assignId
++                && !string.IsNullOrWhiteSpace(intent.TargetDigest)
++                && ConfirmedCorrection.Current is { } assignCorrection
++                && assignCorrection.Operation.Name == intent.Operation
++                && assignCorrection.Operation.Capability == intent.Capability
++                && assignCorrection.Operation.SchoolYear == year
++                && assignCorrection.ActorId == actor.UserId
++                && assignCorrection.Operation.CycleCode == actor.CycleCode
++                && assignCorrection.Operation.Target.EntityType == "TeacherTeachingAssignment"
++                && assignCorrection.Operation.Target.EntityId == assignId.ToString(System.Globalization.CultureInfo.InvariantCulture)
++                && assignCorrection.Operation.Target.InputDigest == intent.TargetDigest
++                && assignCorrection.Matches(assignCorrection.Operation))
++            {
++                return AcademicWriteDecision.Allowed;
++            }
++
+             if (snapshot.IsClosed(year))
+             {
+                 return AcademicWriteDecision.Refused(AcademicWriteGuardErrorCodes.YearClosed, DefaultYearClosedReason);
+diff --git a/dotnet/src/Pencil2.Infrastructure/Data/ClosedYearBackstop.cs b/dotnet/src/Pencil2.Infrastructure/Data/ClosedYearBackstop.cs
+--- a/dotnet/src/Pencil2.Infrastructure/Data/ClosedYearBackstop.cs
++++ b/dotnet/src/Pencil2.Infrastructure/Data/ClosedYearBackstop.cs
+@@ -87,6 +87,8 @@ public static class ClosedYearBackstop
+                     || correction.Operation.Name == RulePackageCorrection.Operation
+                     || FetMappingCorrection.IsMappingOperation(correction.Operation.Name)
+                     || correction.Operation.Name == GradeCorrection.Operation
+-                    || correction.Operation.Name == AbsenceCorrection.Operation)
++                    || correction.Operation.Name == AbsenceCorrection.Operation
++                    || correction.Operation.Name == Pencil2.Application.Teachers.AffiliationCorrection.Operation
++                    || correction.Operation.Name == Pencil2.Application.Teachers.AssignmentCorrection.Operation)
+                 && !IsConfirmedEffect(context, entry, correction))
+             {
+                 throw new BusinessRuleException(
+@@ -193,6 +195,16 @@ public static class ClosedYearBackstop
+             return FetMappingCorrectionPlan.IsConfirmed(context, entry, correction);
+         }
+ 
++        if (operation.Name == Pencil2.Application.Teachers.AffiliationCorrection.Operation)
++        {
++            return AffiliationCorrectionPlan.IsConfirmed(context, entry, correction);
++        }
++
++        if (operation.Name == Pencil2.Application.Teachers.AssignmentCorrection.Operation)
++        {
++            return AssignmentCorrectionPlan.IsConfirmed(context, entry, correction);
++        }
++
+         if (operation.Name != StudentCommandService.CorrectStudentOperation
+             || operation.Capability != Capability.StudentsWrite
+             || operation.Target.EntityType != nameof(Student))
+diff --git a/dotnet/src/Pencil2.Infrastructure/Data/ServiceCollectionExtensions.cs b/dotnet/src/Pencil2.Infrastructure/Data/ServiceCollectionExtensions.cs
+--- a/dotnet/src/Pencil2.Infrastructure/Data/ServiceCollectionExtensions.cs
++++ b/dotnet/src/Pencil2.Infrastructure/Data/ServiceCollectionExtensions.cs
+@@ -93,6 +93,8 @@ public static class Pencil2ServiceCollectionExtensions
+         services.AddTransient<Pencil2.Application.Profile.IProfileRepository, EfProfileRepository>();
++        services.AddTransient<Pencil2.Application.Teachers.IAffiliationCorrectionStore, Pencil2.Infrastructure.Repositories.EfAffiliationCorrectionStore>();
++        services.AddTransient<Pencil2.Application.Teachers.IAssignmentCorrectionStore, Pencil2.Infrastructure.Repositories.EfAssignmentCorrectionStore>();
+         services.AddTransient<ISettingsStore, EfSettingsStore>();
+         services.AddTransient<ISchoolIdentityStore, EfSchoolIdentityStore>();
+         services.AddTransient<ISchoolYearCalendarRepository, EfSchoolYearCalendarRepository>();
+diff --git a/dotnet/src/Pencil2.App/Services/AppHostFactory.cs b/dotnet/src/Pencil2.App/Services/AppHostFactory.cs
+--- a/dotnet/src/Pencil2.App/Services/AppHostFactory.cs
++++ b/dotnet/src/Pencil2.App/Services/AppHostFactory.cs
+@@ -165,6 +165,7 @@ public static class AppHostFactory
+         services.AddPencil2Application();
+         services.AddTeacherCorrections();
++        services.AddTeacherRelationshipCorrections();
+         services.AddGradeCorrections();
+     }
+ 

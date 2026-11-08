@@ -1,0 +1,9 @@
+  Pencil2.Domain -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Domain\bin\Debug\net10.0\Pencil2.Domain.dll
+  Pencil2.Domain.Tests -> D:\Projects\dotnetschool\dotnet\tests\Pencil2.Domain.Tests\bin\Debug\net10.0-windows\Pencil2.Domain.Tests.dll
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Domain.Tests\bin\Debug\net10.0-windows\Pencil2.Domain.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+No test matches the given testcase filter `FullyQualifiedName~GradeAssessmentBackfillTests|FullyQualifiedName~BulkWriteAllowlistTests|FullyQualifiedName~DailyReportServiceTests|FullyQualifiedName~CompensationSessionAuditRetainsKnownCycleAndNullForUnknownCycle|FullyQualifiedName~GoldenManifestTests|...` in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Domain.Tests\bin\Debug\net10.0-windows\Pencil2.Domain.Tests.dll
+Results File: D:\Projects\dotnetschool\.scratch\egm-review-remediation-2026-11-08\validation\targeted-results\cheka_LEGION052025_2026-11-08_17_39_18_net10.0.trx
+
+D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Staff\DailyReportService.cs(310,76): error CA1859: Change type of parameter 'records' from 'System.Collections.Generic.IReadOnlyList<Pencil2.Domain.Teachers.StaffAttendanceRecord>' to 'System.Collections.Generic.List<Pencil2.Domain.Teachers.StaffAttendanceRecord>' for improved performance (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1859) [D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Pencil2.Application.csproj]
+  Pencil2.UI -> D:\Projects\dotnetschool\dotnet\src\Pencil2.UI\bin\Debug\net10.0-windows\Pencil2.UI.dll

@@ -34,34 +34,38 @@
                        AutomationProperties.Name="ترقيم صفحات سجل الحضور والغياب" />
     </ui:PageScaffold.Footer>
 
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <Grid>
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
-        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
       </Grid.RowDefinitions>
 
       <!-- Month-scoped stat cards (PQ-A1) + year total -->
       <UniformGrid Grid.Row="0" Columns="3" Margin="0,0,0,12">
         <ui:StatCard Glyph="{x:Static ui:Icons.Warning}"
                      Value="{Binding AbsencesThisMonth}"
-                     Label="غياب هذا الشهر"
+                     Label="{Binding AbsencesStatLabel}"
+                     Hint="{Binding AbsencesStatHint}"
                      Severity="Danger"
                      Margin="0,0,8,0"
-                     AutomationProperties.Name="{Binding AbsencesThisMonth, StringFormat=غياب هذا الشهر: {0}}" />
+                     AutomationProperties.Name="{Binding AbsencesStatLabel}" />
         <ui:StatCard Glyph="{x:Static ui:Icons.Calendar}"
                      Value="{Binding LatesThisMonth}"
-                     Label="تأخر هذا الشهر"
+                     Label="{Binding LatesStatLabel}"
+                     Hint="{Binding LatesStatHint}"
                      Severity="Warning"
                      Margin="0,0,8,0"
-                     AutomationProperties.Name="{Binding LatesThisMonth, StringFormat=تأخر هذا الشهر: {0}}" />
+                     AutomationProperties.Name="{Binding LatesStatLabel}" />
         <ui:StatCard Glyph="{x:Static ui:Icons.Document}"
                      Value="{Binding YearTotal}"
-                     Label="إجمالي هذه السنة"
+                     Label="{Binding YearTotalStatLabel}"
+                     Hint="{Binding YearTotalStatHint}"
                      Severity="Primary"
-                     AutomationProperties.Name="{Binding YearTotal, StringFormat=إجمالي هذه السنة: {0}}" />
+                     AutomationProperties.Name="{Binding YearTotalStatLabel}" />
       </UniformGrid>
 
       <!-- No-timetable banner: the legacy fallback keeps every date and shows no sections -->
@@ -183,6 +187,61 @@
             </ui:FormField>
           </Grid>
 
+          <!-- Manual no-timetable explicit acknowledgement -->
+          <Border Margin="0,0,0,8"
+                  Padding="8"
+                  Background="{DynamicResource Pencil.WarningSoft}"
+                  CornerRadius="4"
+                  Visibility="{Binding ShowNoTimetableAck, Converter={StaticResource Ui.BoolToVisibility}}">
+            <CheckBox IsChecked="{Binding AcknowledgeNoTimetable}"
+                      FlowDirection="RightToLeft"
+                      AutomationProperties.Name="{Binding NoTimetableAckText}">
+              <TextBlock Text="{Binding NoTimetableAckText}" TextWrapping="Wrap" />
+            </CheckBox>
+          </Border>
+
+          <!-- Absence Impact Preview Panel -->
+          <StackPanel Visibility="{Binding ShowImpactPanel, Converter={StaticResource Ui.BoolToVisibility}}"
+                      Margin="0,4,0,8">
+            <TextBlock Text="{Binding ImpactCalendarNotice}" TextWrapping="Wrap"
+                       Style="{StaticResource Ui.Text.Caption}" Margin="0,0,0,8" />
+            <ProgressBar IsIndeterminate="True"
+                         Height="4"
+                         Margin="0,0,0,8"
+                         Visibility="{Binding IsImpactLoading, Converter={StaticResource Ui.BoolToVisibility}}" />
+
+            <ui:InfoBar Severity="Info"
+                        Message="{Binding ImpactNotice}"
+                        Margin="0,0,0,8"
+                        Visibility="{Binding HasImpactNotice, Converter={StaticResource Ui.BoolToVisibility}}"
+                        AutomationProperties.LiveSetting="Polite" />
+
+            <StackPanel Visibility="{Binding HasImpactRows, Converter={StaticResource Ui.BoolToVisibility}}">
+              <Border Style="{StaticResource Ui.Card}" Background="{DynamicResource Pencil.WarningSoft}" Padding="8" Margin="0,0,0,8">
+                <StackPanel>
+                  <TextBlock Text="{Binding ImpactSummary}" TextWrapping="Wrap" Style="{StaticResource Ui.Text.BodyStrong}" Margin="0,0,0,4" />
+                  <TextBlock Text="{Binding ImpactSections, StringFormat=الأقسام المتأثرة: {0}}" Style="{StaticResource Ui.Text.Caption}" />
+                </StackPanel>
+              </Border>
+              <DataGrid Style="{StaticResource Ui.DataGrid.Comfortable}"
+                        ItemsSource="{Binding ImpactRows}"
+                        AutoGenerateColumns="False"
+                        CanUserAddRows="False"
+                        IsReadOnly="True"
+                        CanUserSortColumns="False"
+                        MaxHeight="160"
+                        AutomationProperties.Name="جدول الحصص الضائعة المتأثرة بالغياب">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="التاريخ" Binding="{Binding DateText}" Width="100" />
+                  <DataGridTextColumn Header="اليوم" Binding="{Binding DayName}" Width="80" />
+                  <DataGridTextColumn Header="التوقيت" Binding="{Binding Time}" Width="110" />
+                  <DataGridTextColumn Header="القسم" Binding="{Binding Section}" Width="100" />
+                  <DataGridTextColumn Header="المادة" Binding="{Binding Subject}" Width="*" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </StackPanel>
+          </StackPanel>
+
           <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
             <Button Style="{StaticResource Ui.Button.Primary}"
                     Command="{Binding SaveCommand}"
@@ -219,7 +278,7 @@
                         AutomationProperties.Name="تصفية السجل حسب النوع" />
             </ui:FormField>
 
-            <ui:FormField Label="التاريخ" Width="160" Margin="0,0,12,0">
+            <ui:FormField Label="التاريخ" Width="160" Margin="0,0,12,0" Error="{Binding FilterDateError}">
               <TextBox Text="{Binding FilterDate, UpdateSourceTrigger=PropertyChanged}"
                        FlowDirection="LeftToRight"
                        ui:Placeholder.Text="YYYY-MM-DD"
@@ -254,7 +313,7 @@
       </Border>
 
       <!-- Registry -->
-      <Border Grid.Row="4" Style="{StaticResource Ui.Card}">
+      <Border Grid.Row="4" Style="{StaticResource Ui.Card}" MinHeight="200" MaxHeight="420">
         <Grid>
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -416,5 +475,6 @@
         </Grid>
       </Border>
     </Grid>
+    </ScrollViewer>
   </ui:PageScaffold>
 </UserControl>

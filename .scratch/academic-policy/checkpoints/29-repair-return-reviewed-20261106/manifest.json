@@ -1,0 +1,54 @@
+[
+  {
+    "Path": "dotnet/src\\Pencil2.Infrastructure\\Repositories\\EfStudentFileCorrectionStore.cs",
+    "Sha256": "9F847F1E9F9907A666B238C9A983B0E270BAA4D6B072DB046F522C8EEC593F8B"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Infrastructure\\Data\\StudentFileCorrectionPlan.cs",
+    "Sha256": "B8933CBE4E7749D55ECD97896A86819299ED276735FA904C29B4929E59A71942"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\Data\\StudentFileCorrectionIntegrationTests.cs",
+    "Sha256": "33B73A3BE8C7179E6E0E5188DB5BAA584D7CD96BAD8E54D649759F212F5CB02E"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.Application.Tests\\Students\\StudentFileCorrectionTests.cs",
+    "Sha256": "83CC8478BBB7F00F3858BF8F6B7D183D36A8A440C6F22B72E3EACBC9291AC3A3"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Application\\Students\\StudentFileCorrection.cs",
+    "Sha256": "90582511689D06AF87EE46D0BDFE508CC299799BBB26D8B2A51A154DD14DA913"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Application\\Students\\StudentCommands.cs",
+    "Sha256": "630C2456B9D74A34BB333C09CF416E2A99633E346E45373BB5064C7885A8507F"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Students\\StudentFilesViewModel.cs",
+    "Sha256": "34D9579DA675C364355813B826DE714BFE7BAEBC39D95344B8D6A22E14F2C577"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Students\\StudentFileCorrectionEditorViewModel.cs",
+    "Sha256": "BC2AB4F018CC89195FB82FBC1514A37130F61D232540B45CAC19F102E9A55030"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Students\\Views\\StudentFilesView.xaml.cs",
+    "Sha256": "AD777A43EBAF2B9D11CEAE2607D1374489A1130523F1E98D36C1C85AE1BDA82E"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Students\\Views\\StudentFilesView.xaml",
+    "Sha256": "F8B30441443C969130CCB4294E61547F2AE6A8113BEF39ADF4B6DF2DE347E5A9"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Students\\Views\\StudentFileCorrectionEditorView.xaml.cs",
+    "Sha256": "104725A090C5F995BFB85013DEC90302927A0BF071D8341B843BD78B679498CA"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Students\\Views\\StudentFileCorrectionEditorView.xaml",
+    "Sha256": "0B121569C455DD8740A292CEDE66095D6F5F0F356FA86E7FEC5C940CBA3B5CCA"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Services\\StudentFileCorrectionComposition.cs",
+    "Sha256": "62820043F216BC155A55FD1EE807837225BF065B06A79B0DF33813C231C44CA1"
+  }
+]

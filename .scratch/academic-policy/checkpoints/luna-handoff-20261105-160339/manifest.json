@@ -1,0 +1,594 @@
+[
+  {
+    "path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\Issuance\\CalculationIssuanceMigrationAndStorageTests.cs",
+    "sha256": "899FB92F7240D318BAB4266FC23FA0D796E37E6104E87EAD431BC9D375D1A36C"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\Importer\\AbsenceCycleImportTests.cs",
+    "sha256": "73965E09072B7CE59BFA00F3921D4BACD937892DBF1B23530308B0508BDFF15B"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\Data\\GradeCorrectionIntegrationTests.cs",
+    "sha256": "B33D8879E3661C2E728EA6372B254C576CE99C84F0F8CB4A896AF54E2080CABF"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\Data\\ClosedYearBackstopTests.cs",
+    "sha256": "6061331BE7CD8C37C99901E31E7C9137C625DD4B7490B91842DC656250797F5A"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\Data\\AbsenceStudentResolverQueryCountTests.cs",
+    "sha256": "BEF7228703A42F4D2B012FB685FF6E6566B856F9EE1BD65FE7B30D04B7FEB250"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\Data\\AbsenceServiceAtomicityTests.cs",
+    "sha256": "B2DF093C13146D7CB3FB2ACA533E2C311D60E3CE6A0F87F25E576AEDFF3506F1"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\Data\\AbsencePersistenceTests.cs",
+    "sha256": "B3806C71C6C1D8C3BA0D3BD91BAC249F714D93C8969D96ECFC6614E565F8EA0E"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\Data\\AbsenceDaysMigrationTests.cs",
+    "sha256": "86B3FBCE03B7CC812BA1E21C3F2210B4E222C8132EA055DF5AF42DD20B7450E6"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\Data\\AbsenceCycleBackfillMigrationTests.cs",
+    "sha256": "EA4CF5A74E4AF98FAE26D6D7A540D663AFEB49AB7601F8382CBA3CF02D73A6C3"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Repositories\\EfGradeCorrectionStore.cs",
+    "sha256": "2DBFF63B1413004D7DBEC6427A0A88D4FAEA72614D6C3C265AEADE2D55352939"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Repositories\\EfFetSectionMappingStore.cs",
+    "sha256": "3AD19E7DECE07DA22DCBE27B608EA577537D5814EBDE026469023A8661F4496A"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Repositories\\EfCalculationIssuanceStore.cs",
+    "sha256": "DD5AE6F24291FA1805AB78A142CB0D280C8587E317056C9B65DDC1C7902CA712"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Repositories\\EfAbsenceRepository.cs",
+    "sha256": "DB101C6B9EB2A6C8A676A9AFEC095E9330556D61E7886BA11A49CEE44FB78448"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\ImportCenter\\MassarAbsenceReaderTests.cs",
+    "sha256": "30034BBAFC0755CB01E3894E4CD887F42955A911AF0A1B9DC848DA8CAD59FE22"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Domain\\Profile\\StudentProfileData.cs",
+    "sha256": "3B30D489A743F2623BA0281DA66E0FE577EEF0EC9F2E095CAE7F9347972B0A73"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\Auth\\AcademicWriteGuardTests.cs",
+    "sha256": "8FD84ADD4D63B8D7EDFDD71AFBDA67E4C3FA01E6CC1E509A7C8E5577BDF5F5D0"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Domain\\Lookups\\FetSectionMapping.cs",
+    "sha256": "27FBEB7EFF2D25E2597C6D4EE78AEADC2C49419229252D25CEC157BCA3B5DC1A"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\StudentProfileDataConfiguration.cs",
+    "sha256": "B843DC445440AD811E8BB491A17947259044BDAC028893DD3951CE477CAECCD4"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\Absences\\CorrespondenceServiceClosedYearTests.cs",
+    "sha256": "5362F0DC07D8028244F26BDCC967B0612D898C82074DF4324355E92408C3941D"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\Absences\\AbsenceValidationTests.cs",
+    "sha256": "4716AB21941527F34E8D0E88AA63E53C134226CA0D9E35A6CC6C735FBAB73B37"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\Absences\\AbsenceServiceClosedYearTests.cs",
+    "sha256": "6901ECCEEA8C8382A5596CDB0DBF4322D2D10661F2B673E46F543C564AC8C21D"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\Absences\\AbsenceServiceAuthorizationTests.cs",
+    "sha256": "D6461866F237A9871B5B5F591D0D0E3416F003F9560048DA220BB8999A9652BD"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Migrations\\Pencil2DbContextModelSnapshot.cs",
+    "sha256": "880D6A1E114B15F23473E078B3381BF0B1F8E83FE173D42DC93C4A0FC13500E3"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Migrations\\20261105120000_0023_CalculationIssuances.Designer.cs",
+    "sha256": "6F753232F9BD13EB3D0A0BB52552514316BC33A0B2F6CCF2EEFC8E8DBAD763D1"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\Pencil2DbContextFactory.cs",
+    "sha256": "D0D70189C695253D3F8779EA214E207F76E75730663A94F9446625CCA0CCC230"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\Pencil2DbContext.Modules.cs",
+    "sha256": "EBA426A97478B0E873DFF5D1EA47E378ADB6E4EF5DC220936BC342023CA68FA1"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\Pencil2DbContext.cs",
+    "sha256": "73E2DA5DBD0712B6AEB6D20CCC59D4FA0DD1697704AEE5BC7D3914ACD83ED100"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Migrations\\20261105120000_0023_CalculationIssuances.cs",
+    "sha256": "8CDB9D88DC9670930DE006198E753FBC5C731495D701528E2667079AAA04E53B"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Migrations\\20261104120000_0021_FetSectionMappings.Designer.cs",
+    "sha256": "3903C04E9FE2BDB8BFA0913DAF691632579B11773F64B22A9AA94567708A4AB1"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Migrations\\20261104120000_0021_FetSectionMappings.cs",
+    "sha256": "BE97844BFE4773E88290179459CEC45C9FCE71BA168AFEEE307B66B45C2475E6"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Migrations\\20261101010000_0016_AbsenceCycleBackfill.Designer.cs",
+    "sha256": "BDB8366B6DF7963FF259BCF80AB23C628E16B52CC2F4ABE74747E8399F7D1E31"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Migrations\\20261101010000_0016_AbsenceCycleBackfill.cs",
+    "sha256": "8CB3732364223A201FF7F2EF3C9D366F3CB443288A1C69C5B84842D788356C08"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Migrations\\20261030224635_0014_StudentProfile.Designer.cs",
+    "sha256": "89DAD6ED30F1CAF247ACD05E2B7EF8A4ADCBB9C4CFD28F3038660F19DF1FF656"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Migrations\\20261030224635_0014_StudentProfile.cs",
+    "sha256": "DBBBB6938578E039A576A6A65566818915875857BF3850927AE06871BD303352"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Migrations\\20261027120000_0012_AbsenceDaysAndClassSessionStatus.Designer.cs",
+    "sha256": "B840C230B73B27E85BD4F8FEBBC5099581F9E6C8E7D38FBF40FBC831BCE67C84"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Migrations\\20261027120000_0012_AbsenceDaysAndClassSessionStatus.cs",
+    "sha256": "CC5BCA9C8048936DB6CBDEB5F4FA5DFF2643906D4E141D2D019A7631DAE56015"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\ImportCenter\\ImportCenterFetMappingTests.cs",
+    "sha256": "1930827062062EE03F0489E65FC4CC793DD542BAB7708F02517D3DA38D777ACA"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\StudentProfile\\StudentProfileViewTests.cs",
+    "sha256": "81267141DD0E98E67B4F7C54B5D67D6FE050697ADB309EF07DABB5CB9A812837"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\StudentProfile\\StudentProfileViewModelTests.cs",
+    "sha256": "13B3B1303813D34EE20002A20B28CE20C37F02630BBC50C748141EE2988CD1EF"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\StudentProfile\\StudentProfilePrintServiceTests.cs",
+    "sha256": "DD01C37A313EC57B75034AFE6BC97E88B0FFDE607A02BE21A66A3DA067FF3024"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\StudentProfile\\StudentProfilePrintCoordinatorTests.cs",
+    "sha256": "C12FC2596FD2C24E5D434D959ABB99EF914065758A94C8EB2E13369E7439C92B"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\StudentProfile\\StudentProfileIssuanceHistoryTests.cs",
+    "sha256": "9875ABF3A0E7D074AC8AD96C7B232AAFD0C665D7F51321E4C4D22C031AF0C41B"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\StudentProfile\\ProfileTabViewModelTests.cs",
+    "sha256": "0CB7D13071C8EBB3836823758C0FEE86E257AB94269E60BC34D6E1243E3A48CD"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\StudentProfile\\ProfileSnapshotPolicyTests.cs",
+    "sha256": "723B06EB0ECA8E0E4A9F505D72059834DA4D3F4E9C7E665F2E5E0E6A0BD30B6C"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\StudentProfile\\ProfilePreviewSessionTests.cs",
+    "sha256": "5659221ECF653A484B36983B363C20F25B8605949D5F4E2ECA3522457B5B99AA"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\Lookups\\FetSectionMappingEntityConfiguration.cs",
+    "sha256": "0084ED3FD30F46A54B1AC9B6EB5D36277F6E22954602D2D36CFA505C3E94F164"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Domain\\Issuance\\CalculationIssuanceRecord.cs",
+    "sha256": "8BC86FB84BA66EE26F6CD90C128800CF4C636FB95005A6F6B79DD4F08811FD9A"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\Issuance\\CalculationIssuanceGuard.cs",
+    "sha256": "9BDC25BDB385450E4A888981F10CCC5ED5A402484F2EB25D2C670E49792F427D"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\Issuance\\CalculationIssuanceConfiguration.cs",
+    "sha256": "9AF3B0E252F580191B246D219C9AF8E02F8031BB334AB01C01E6C5B46BA53818"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\Grades\\GradesSheetsViewModelTests.cs",
+    "sha256": "B55F10482F944632E5C65E3DA0CF9DD4AD44532AF2A8977D51E0C4BB6C3B560A"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\Grades\\GradesSheetsViewModelClosedYearTests.cs",
+    "sha256": "7B7E86DF30E8161CD0EF545787F5490F2536A6E7AE2213E488C100FE96AF3CFD"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\Grades\\GradeCorrectionUiTests.cs",
+    "sha256": "9461536ECAA6E9357156CA3BD24A8AB02CE239E06A3035AC22DC13246D9CB3F3"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\ImportCenter\\Readers\\MassarAbsenceReader.cs",
+    "sha256": "4911DF0D4DBF896C63A7991D87CFA9D659CECE04373CF7EDB7E7010B8B8DC782"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\ImportCenter\\Readers\\MassarAbsenceLayout.cs",
+    "sha256": "E844A12F012A645BAD070E1B7458656742F5C69EA7D294967A71648988081A42"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\GradeCorrectionPlan.cs",
+    "sha256": "DE5DFE23318C1030D942AB97949240FA13E14C27BAFE1970019100C666189EC5"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\FetMappingCorrectionPlan.cs",
+    "sha256": "D8D666F9405849999519A8CCEFD4DC41187860A7E50A6740AB9B2692E31D1F8E"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\EfUnitOfWork.cs",
+    "sha256": "F53B3935B39675DA9893351EB2F69A852EFDB26962555CFAC9A0CBBBEDAA1E11"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\EfFetMappingCorrectionPlanScope.cs",
+    "sha256": "43F0550290554F2AA0B3DA6D98FE86A0272E13F0C692B587D980035B47B6E1EB"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\ClosedYearBackstop.cs",
+    "sha256": "33A5E1E7EB51C103F50C32C5E5836AEA5AC71766DC047E890D2379186CD892D9"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\Absences\\AbsenceDayBackfill.cs",
+    "sha256": "6D2BF966093A330AE61DDF5A83F25406C2931196F1554ECA335CAAAB28D0CC7F"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\AbsenceEntityConfiguration.cs",
+    "sha256": "7A2BE8BCF0AD8C1BB8BB0C09FFECFC228EE81C1F7EF018ED835E2FD003243707"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\AbsenceDayEntityConfiguration.cs",
+    "sha256": "9F1BE56B3DC83B5C31B10DA91FE8FF2FA67D35A48D23A69739C1AB85C98CCF80"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Domain\\Absences\\SchoolHolidayRow.cs",
+    "sha256": "5478552B2ED3CF6FBFF33F869D129880E0D5E1096A7B9C1FDA58DD8808AE481E"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Domain\\Absences\\MonthlyAbsenceWrite.cs",
+    "sha256": "4A6DFAC5DB5BC73495E97F26F3D542F1B68A1808CE03F814C05061DC052C4CD2"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Domain\\Absences\\CorrespondenceLetter.cs",
+    "sha256": "CE5CBDE030FC7C521959538AAFB090ADEAD6C095F928E3B6667F3939C230C652"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Domain\\Absences\\ClassSessionStatus.cs",
+    "sha256": "C8FEC96BBAEBB9F49772C84898159F6CC8E48996BAA5FF09A9564636E4A5F594"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Domain\\Absences\\AbsenceType.cs",
+    "sha256": "53C9E8D1D16C37DE28A442CFB956443CC8C6E1241D746C90C87BB9D96159D8EB"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Domain\\Absences\\AbsenceRanges.cs",
+    "sha256": "0B1EE1365321FB837EE91CE48B5E9CA4827E489C733EA7DA90BE630CBC4F8772"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Domain\\Absences\\AbsenceMonth.cs",
+    "sha256": "2D2AAE2E20270C4743BCE8CABF3CED224D38C0681A8C6DA2975245CC7AFC4C0B"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Domain\\Absences\\AbsenceDay.cs",
+    "sha256": "188D0FC5C0E7CAC09B4B7C201674C7CE14FBC1DEF49BE082C29AF4095D3F824C"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Domain\\Absences\\AbsenceAnalytics.cs",
+    "sha256": "B67EF26EB49C256E5BFF51F683E0F1AD6BA3909CF62786B77D679FCE4798145C"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Domain\\Absences\\Absence.cs",
+    "sha256": "6084D4C3CDA65861E656FE9B5FDA48E28AE9EED94DE7888F65F82A70E3B81A0C"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\Absences\\IHolidayProvider.cs",
+    "sha256": "B7AA3931A8E88580C8FA8AE6DEF681E1B38EEAD7705D88EF4B2C6AF76C36E082"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\Absences\\ICorrespondenceRepository.cs",
+    "sha256": "8EB4EAF9905CD2AC1503809B56766FBDCE27AA8E713947DE493BCB19C59EE944"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\Absences\\IAbsenceRepository.cs",
+    "sha256": "BE013C76B0C2122D19396EEE9111124A6D8965E00744F91B6170B95DAB91A13C"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\Absences\\CorrespondenceService.cs",
+    "sha256": "D76B55FD433DF2584A575D8C04604ED0C70A32756DB5DA0E41721F6FC623AE5D"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\Absences\\AbsenceService.cs",
+    "sha256": "BFEC140A00639B446849E4604220F36306198AD89C1563754E5AE1917AE9251F"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\Absences\\AbsenceDtos.cs",
+    "sha256": "1088D11013123DCD2B1FBB5BA629808E5ED195ACDBB1A2C5522A8BB848C7CC40"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\Profile\\StudentProfileQueryTests.cs",
+    "sha256": "C9757E7EAE3ECF2A1E15EF5B51C848C10EE8EF2BE8D9252F4463748F5046805C"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\ImportCenter\\FetSectionMappingMigrationTests.cs",
+    "sha256": "1BE6AA34A737BCF90872389439E1816BAB7345C87E1E81BC0F4A68EDB50B5216"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\ImportCenter\\FetSectionMappingIntegrationTests.cs",
+    "sha256": "A12EAF3CA49C51738F577F1BAFFCE1F8D50EAE2365C6BE8C1499C73AADFB6F22"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\ImportCenter\\FetMappingCorrectionIntegrationTests.cs",
+    "sha256": "4C47050F4DDC2187F72FB7948178E110C6AFE5E29B372D24E82C60C69502BC68"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\Absences\\DailyAbsencesViewModelTests.cs",
+    "sha256": "1C83CDF1759C9008D3060E88F8E1A27CD7AE91569058276953A631C7554C8175"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\Absences\\DailyAbsencesViewModelClosedYearTests.cs",
+    "sha256": "2538BF70D76349A5F7FD20F48247FD1979E1D6EC3C4E355F5E4371ABBB9F9E8E"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\Absences\\AbsenceViewModelTests.cs",
+    "sha256": "76EEAE08D497040C405B27A12D8DCA4171933C22F2BED47C96C50160E3838FDD"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\Auth\\AcademicWriteGuard.cs",
+    "sha256": "69D97D1A0A5F262D036F31268F6EAA1DCA07DC26AC6CABD91CC71460B03DE40F"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\Services\\AppHostFactoryTests.cs",
+    "sha256": "7E11195B00606F0A582B9D625F43B327703D1A8B7189382B530A4721A27096E6"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\ImportCenter\\Fet\\IFetSectionMappingStore.cs",
+    "sha256": "CB409D206F4C13D48FF820C93D6AC4060969F7BF13CB6B4B803BF14D685F25BB"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\ImportCenter\\Fet\\IFetMappingCorrectionPlanScope.cs",
+    "sha256": "8C5F02377C167E081EF650B4C74E48A311E2F8DF7F5774D62C9676369BD89412"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\ImportCenter\\Fet\\FetTeacherMappingService.cs",
+    "sha256": "65027FDFB7C41EC13A28948B2A63937D5958B21A64BB49F558173C7C94872004"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\ImportCenter\\Fet\\FetSubjectMappingService.cs",
+    "sha256": "9910455EE7D68555383BFA4FF611C02149A5F13E55E7B4CB2263DC9610E84806"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\ImportCenter\\Fet\\FetSectionMappingService.cs",
+    "sha256": "028E6315C5A290E4759D22C32C64E24F80222BE2E98869E9EC4088F33D324431"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\ImportCenter\\Fet\\FetMappingReadData.cs",
+    "sha256": "6C71037526E09DCF4AED9A06DE8A6464D74E3056EA09FD15688C12A84A107625"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\ImportCenter\\Fet\\FetMappingCorrection.cs",
+    "sha256": "B2DFC88B043A7D8437B58FAD182BDD4A1E550F9F65DE00530E89838359C9C116"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\Profile\\StudentProfileQuery.cs",
+    "sha256": "C798F460021BA6F58754BBBA69FD9B91B7B8B576A482A404C9EA737241027405"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Absences\\Views\\DailyAbsencesView.xaml.cs",
+    "sha256": "E89BE6BAF08A834A408AB1AB1B93BFE0A59370631009031263AC1987FEA356BE"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Absences\\Views\\DailyAbsencesView.xaml",
+    "sha256": "63C837D4543F45EE1BA67D7173B660812ABF132AEFE07085975EB03507561DBC"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Absences\\Views\\AbsenceWeeklyView.xaml.cs",
+    "sha256": "0238EA68933B7C2861DB8034EA428223F46405E8286144051DD15D51C868FFD3"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Absences\\Views\\AbsenceWeeklyView.xaml",
+    "sha256": "D220683BB82BDBADBB389E0AA1335AC83AC1540E20B300CE26B20C3DC9FAB396"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Absences\\Views\\AbsencesView.xaml.cs",
+    "sha256": "67072AB242AB05545CEC188FF499F076BD250DF858DEC32AACA1E71A83D17468"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Absences\\Views\\AbsencesView.xaml",
+    "sha256": "CB1947E056C3AE38F72DF0E58B537FD33AF42F9BE6BF4AE39A6D15D47358BE1F"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Absences\\Views\\AbsenceAnalyticsView.xaml.cs",
+    "sha256": "F80ED4F676F795DDF3A8F0229170334E905FE7CA0106572DF7BE00D05E30A674"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Absences\\Views\\AbsenceAnalyticsView.xaml",
+    "sha256": "734034D7B1A3825DD4F19DD36448E0A41FBB32B5CA0D69F877565A6FBC803D93"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Absences\\DailyAbsencesViewModel.cs",
+    "sha256": "05AC2772BB035B765559A11E12C152E736D3F96D804900EA860B8D8902CD71A6"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Absences\\AbsenceWeeklyViewModel.cs",
+    "sha256": "90698A91DCFC125378800A1922E26E0715EE01D2F099AB49314B8C714CFDD5E0"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Absences\\AbsencesViewModel.cs",
+    "sha256": "368FDEA7EC359F5291045484341DDC89CD7625ECC7AA2628851C0488FBB97C75"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Absences\\AbsenceAnalyticsViewModel.cs",
+    "sha256": "18892A31006395F01507F96AB5D3F7A7F41DBB386CA51BCD06EAEB9F2C422DAC"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\ImportCenter\\Absences\\AbsencesValidator.cs",
+    "sha256": "9C8C75F1CCC73710E39BC8D12F411EF8E9EA6136B8E8D4B19C494DF488547CD5"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\ImportCenter\\Absences\\AbsencesCommitter.cs",
+    "sha256": "AB33AADB3D4CC7393D67E037E0411559D70F7029323AB817B75D953C755EFD73"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\ImportCenter\\Absences\\AbsenceDiff.cs",
+    "sha256": "9DB230A71A3A380BC4DA9A1115E877E92F1CDD419E49EE938381EA3DD31A8223"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\ImportCenter\\AbsencesCommitterTests.cs",
+    "sha256": "C2E0A9413F91509087FE449F5144439D44B43505D9D03A114DFF31A6216706CE"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\ImportCenter\\AbsencesValidatorClosedYearTests.cs",
+    "sha256": "E89C03B2223B4BDCAD607BD6684345FC2F8363FD3A4F2311EB2E495842A3ED5D"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\Issuance\\IssuanceEntitlement.cs",
+    "sha256": "18818D6D10A056664693D1EACB809BAFAF53C0E0BFBD3C5D275205E06BA82E1E"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\Issuance\\ICalculationIssuanceStore.cs",
+    "sha256": "E53AACD0C6BAAB3DB9960939DECC16214DE0438F48556A43BDD8928CCD54A787"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\Issuance\\AcademicGradingSnapshot.cs",
+    "sha256": "37E3DE3D4B2383B72B80A67D6CA7D962D7A7F9A1CEAF875C0E955B2DEC795A35"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\Grades\\GradeCorrection.cs",
+    "sha256": "C9CDD802202E8C51CAE4BB0D125835AF9A894D8DE3FD459593E8645D305F0EA1"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Grades\\GradesSheetsViewModel.Correction.cs",
+    "sha256": "DA12B86093382577C5F670DE343E8CE41AA9A98D08B9DC561DE71EC0EBCE414C"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Grades\\GradesViewModels.cs",
+    "sha256": "BDB842AFE63AF9E85913356AD66B99022364CEC567ABE9766848E55399CD6AA4"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Grades\\Views\\GradesSheetsView.xaml.cs",
+    "sha256": "9CC839BC95880E00FADB64CC48218048ECD113B4578156F02998C85B497D85C1"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Grades\\Views\\GradesSheetsView.xaml",
+    "sha256": "135EAA530B6C0354338AD7A13DFCFD07B145774CBB176216916CFA9BEE5C64DE"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\ImportCenter\\Fet\\FetTeacherMappingServiceTests.cs",
+    "sha256": "3FE97CE6351F5823DA70828ACBDDDCC1E0824AB71FFA18388C79E00365798014"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\ImportCenter\\Fet\\FetSubjectMappingServiceTests.cs",
+    "sha256": "480A42D37A3FF261F1D9D2BC2959D136033DE2CA16D2C5E260565B60AF5FFEB3"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\ImportCenter\\Fet\\FetSectionMappingServiceTests.cs",
+    "sha256": "36C6FFE215B91EF106E01E4965996F2E607D8FA8DFF10B351C852FECCB9C98BF"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\ImportCenter\\AbsencesValidatorTests.cs",
+    "sha256": "277D817816A22DB27C8CD303DCB9696539C37B8C2A4B0ED7C2A11EC95761F90B"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\ImportCenter\\AbsenceBatchItem.cs",
+    "sha256": "9CE3D95D4FE4D2A87B065CFD655F2F12F2A8B0061A1C25EA86B925C1A423AFE5"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\StudentProfileIssuanceHistoryViewModel.cs",
+    "sha256": "A5AF0E198E121C99F8DD728ECCD408F8EBABAFD5F51D750251E3E266039CA8C3"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\IssuanceFreeze.cs",
+    "sha256": "5AC909711DB1AB1D353AD252355260C87C95B4F7AB562F335AC6149505FC303A"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\IProfilePrinterAdapter.cs",
+    "sha256": "FF52E3D5847DC9496CD9292CD7EB29B07C81D9B2E314445747014B9290EF0C81"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\Views\\StudentProfileView.xaml.cs",
+    "sha256": "78BB06BEF6D03B28BA13D292004D4478732BD3616926BF06FACC8FEAAC3F7C5F"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\Views\\StudentProfileView.xaml",
+    "sha256": "B012A834A561D68C431016AD073290AC798C11939F5B7DBE639FDFFB09D2DD78"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\Views\\StudentProfileIssuanceHistoryDialog.xaml.cs",
+    "sha256": "DE54305123D3AC6891B85498D325664A897ADD3B96A0F536427522F249B64B03"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\Views\\StudentProfileIssuanceHistoryDialog.xaml",
+    "sha256": "D3A6D39E6F958EC6A193D366E7587F54E0F2D4E6247B7DEBEA42A554EC3B06F3"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\Views\\ProfileConverters.cs",
+    "sha256": "94CE766405029182BDC2B48D3FBDA3EEC4D66F74C3D2526F09C8BD6DBE2C0E82"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Services\\ReferenceDataComposition.cs",
+    "sha256": "68571F7A39F4278657BE22FB81D2C5C9490D7952358264BA1C3CBAB3FEC0CF05"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Services\\GradeCorrectionComposition.cs",
+    "sha256": "097A68F9B5B45BB23A461E0B67740023C5CF2AE96EB3792E6AC68D8C3329ABC5"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Services\\AppHostFactory.cs",
+    "sha256": "1DC9A1B8EE5891A4FFB749A197BA49D6DD2F8CC25999E7C281789DE1AB5FFA4C"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Services\\AppComposition.cs",
+    "sha256": "BDED1F43E7BE66146C597A6777045DB6C09EEF0EDE3C3615F2E57E46DB6F2728"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\ImportCenter\\ImportCenterViewModel.AbsencesBatch.cs",
+    "sha256": "1F585407A4A621A4CDF32BF8E5A45931735600C0373D873B660811B48693D80D"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\StudentProfileViewModel.cs",
+    "sha256": "B49C73B54B8810E59896C1587B19A82C3E0986E3D6F916BFBC94CB20F34EE14D"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\StudentProfilePrintService.cs",
+    "sha256": "A7470B7A89BEDED54FFA29D76CE967C5047F3BB8F376227213ED32A8A5E28309"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\StudentProfilePrintCoordinator.cs",
+    "sha256": "FFFB0B5CE611DBD50352BF7D2827BE67A47C51EBD5FC8FF013BD4A78D4554961"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\Tabs\\FollowupTabViewModel.cs",
+    "sha256": "F9EE83E46DB9EABFF55BD216F1B6B74E8E918A77E668776A34CBF5BEC6AB9611"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\Tabs\\EconomicTabViewModel.cs",
+    "sha256": "6F1392E7AC466E1E814FCF7009444DAF158005A7D57FBFA0F389F429C3B7709D"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\Tabs\\GuidanceTabViewModel.cs",
+    "sha256": "06971D64A8DACA7C56BDE417C141CD8221482EA545FA76BE0D75250259D1EE11"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\Tabs\\HealthTabViewModel.cs",
+    "sha256": "3B9B1EBFE64654B76552167ACCCC7EE84FB3B0BAD77C6A3CFF985EDE67ECA4F9"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\Tabs\\SocialTabViewModel.cs",
+    "sha256": "FDC848861E03C5B6150375446EB696A56E7809745B8E41D1B32B1CD6511A086B"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\Tabs\\RiskTabViewModel.cs",
+    "sha256": "7941A333D78A8B7A06689FC97E5FF91EAC93D24F0E8DC3AF6C8026ECBC1C25B8"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\StudentProfile\\Tabs\\ProfileTabViewModel.cs",
+    "sha256": "93192BDFF4684814717FBF7617CF025FB38EF431E043D4D85F9F129E8751437C"
+  }
+]

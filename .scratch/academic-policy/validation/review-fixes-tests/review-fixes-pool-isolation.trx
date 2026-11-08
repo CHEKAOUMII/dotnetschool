@@ -1,0 +1,58 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="95083039-1f8c-4234-b3b1-571d4c7dd290" name="cheka@LEGION052025 2026-11-06 18:33:44" runUser="LEGION052025\cheka" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-11-06T18:33:44.2548136+00:00" queuing="2026-11-06T18:33:44.2548140+00:00" start="2026-11-06T18:33:39.3992103+00:00" finish="2026-11-06T18:33:50.3710980+00:00" />
+  <TestSettings name="default" id="b9ebf02c-cf83-482f-a5f1-6f43a2f56443">
+    <Deployment runDeploymentRoot="cheka_LEGION052025_2026-11-06_18_33_44" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="c33e68e8-0893-4fdf-8406-537fc7dab6ed" testId="a073d7fe-8f15-2b3d-6d53-ef581af4d764" testName="Pencil2.Infrastructure.Tests.Repositories.TimetableRepositoryRaceTests.ConcurrentCreateTranslatesUniqueViolationAndPreservesWinner" computerName="LEGION052025" duration="00:00:03.6215767" startTime="2026-11-06T18:33:40.5830493+00:00" endTime="2026-11-06T18:33:44.2145177+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c33e68e8-0893-4fdf-8406-537fc7dab6ed" />
+    <UnitTestResult executionId="c4e60686-1297-4e54-aa97-3d97b989cd40" testId="9cbc6f62-3595-dc7b-734f-8ceca815d85c" testName="Pencil2.Infrastructure.Tests.Repositories.TimetableRepositoryRaceTests.StaleTrackedWriteTranslatesConflictAndPreservesWinner" computerName="LEGION052025" duration="00:00:00.7605655" startTime="2026-11-06T18:33:44.9231609+00:00" endTime="2026-11-06T18:33:45.6769966+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c4e60686-1297-4e54-aa97-3d97b989cd40" />
+    <UnitTestResult executionId="f7e653f3-e5c4-422a-b5d8-03761f0f61ad" testId="27618768-5105-cc47-d4aa-958ca6b1d1c8" testName="Pencil2.Infrastructure.Tests.Repositories.TimetableRepositoryRaceTests.RecreatedRowRejectsOldGenerationEvenAtSameRevision" computerName="LEGION052025" duration="00:00:00.7012328" startTime="2026-11-06T18:33:44.2371604+00:00" endTime="2026-11-06T18:33:44.9163862+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="f7e653f3-e5c4-422a-b5d8-03761f0f61ad" />
+    <UnitTestResult executionId="e81a5637-ee8a-450c-8173-3cb16fc125a3" testId="ccb847b4-a8f4-5558-6662-2ee7d5475b84" testName="Pencil2.Infrastructure.Tests.Repositories.TimetableRepositoryRaceTests.StaleTrackedDeleteTranslatesConflictAndPreservesUpdatedRow" computerName="LEGION052025" duration="00:00:00.6180349" startTime="2026-11-06T18:33:45.6773163+00:00" endTime="2026-11-06T18:33:46.2952471+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e81a5637-ee8a-450c-8173-3cb16fc125a3" />
+    <UnitTestResult executionId="3de4b9d9-b151-45b2-90fb-021e09b445eb" testId="b5caa932-d25a-f45d-2f1b-37a532b0c0eb" testName="Pencil2.Infrastructure.Tests.Data.GradeAssessmentMigrationTests.PreviousDatabaseMigratesToGradeAssessmentsAndKeepsLegacyRows" computerName="LEGION052025" duration="00:00:09.6955183" startTime="2026-11-06T18:33:40.5849680+00:00" endTime="2026-11-06T18:33:50.2848588+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="3de4b9d9-b151-45b2-90fb-021e09b445eb" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Repositories.TimetableRepositoryRaceTests.StaleTrackedDeleteTranslatesConflictAndPreservesUpdatedRow" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="ccb847b4-a8f4-5558-6662-2ee7d5475b84">
+      <Execution id="e81a5637-ee8a-450c-8173-3cb16fc125a3" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Repositories.TimetableRepositoryRaceTests" name="StaleTrackedDeleteTranslatesConflictAndPreservesUpdatedRow" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Repositories.TimetableRepositoryRaceTests.RecreatedRowRejectsOldGenerationEvenAtSameRevision" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="27618768-5105-cc47-d4aa-958ca6b1d1c8">
+      <Execution id="f7e653f3-e5c4-422a-b5d8-03761f0f61ad" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Repositories.TimetableRepositoryRaceTests" name="RecreatedRowRejectsOldGenerationEvenAtSameRevision" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeAssessmentMigrationTests.PreviousDatabaseMigratesToGradeAssessmentsAndKeepsLegacyRows" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="b5caa932-d25a-f45d-2f1b-37a532b0c0eb">
+      <Execution id="3de4b9d9-b151-45b2-90fb-021e09b445eb" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeAssessmentMigrationTests" name="PreviousDatabaseMigratesToGradeAssessmentsAndKeepsLegacyRows" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Repositories.TimetableRepositoryRaceTests.ConcurrentCreateTranslatesUniqueViolationAndPreservesWinner" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="a073d7fe-8f15-2b3d-6d53-ef581af4d764">
+      <Execution id="c33e68e8-0893-4fdf-8406-537fc7dab6ed" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Repositories.TimetableRepositoryRaceTests" name="ConcurrentCreateTranslatesUniqueViolationAndPreservesWinner" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Repositories.TimetableRepositoryRaceTests.StaleTrackedWriteTranslatesConflictAndPreservesWinner" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="9cbc6f62-3595-dc7b-734f-8ceca815d85c">
+      <Execution id="c4e60686-1297-4e54-aa97-3d97b989cd40" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Repositories.TimetableRepositoryRaceTests" name="StaleTrackedWriteTranslatesConflictAndPreservesWinner" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="a073d7fe-8f15-2b3d-6d53-ef581af4d764" executionId="c33e68e8-0893-4fdf-8406-537fc7dab6ed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="9cbc6f62-3595-dc7b-734f-8ceca815d85c" executionId="c4e60686-1297-4e54-aa97-3d97b989cd40" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="27618768-5105-cc47-d4aa-958ca6b1d1c8" executionId="f7e653f3-e5c4-422a-b5d8-03761f0f61ad" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="ccb847b4-a8f4-5558-6662-2ee7d5475b84" executionId="e81a5637-ee8a-450c-8173-3cb16fc125a3" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="b5caa932-d25a-f45d-2f1b-37a532b0c0eb" executionId="3de4b9d9-b151-45b2-90fb-021e09b445eb" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Completed">
+    <Counters total="5" executed="5" passed="5" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.14)&#xD;
+[xUnit.net 00:00:00.28]   Discovering: Pencil2.Infrastructure.Tests&#xD;
+[xUnit.net 00:00:00.50]   Discovered:  Pencil2.Infrastructure.Tests&#xD;
+[xUnit.net 00:00:00.54]   Starting:    Pencil2.Infrastructure.Tests&#xD;
+[xUnit.net 00:00:10.28]   Finished:    Pencil2.Infrastructure.Tests&#xD;
+</StdOut>
+    </Output>
+  </ResultSummary>
+</TestRun>

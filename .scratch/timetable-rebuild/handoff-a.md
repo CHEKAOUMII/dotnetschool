@@ -1,0 +1,7 @@
+# Assignment A handoff — incomplete
+
+The original three compiler errors in `FetTimetableCommitter.cs` are addressed by encoding the typed document and mapping source metadata and import rows to activities. This is provisional: activity IDs are random on reimport, source spans/tags and canonical teacher identities need further work, and the mapping has not passed review. Do not treat it as complete.
+
+`dotnet build Pencil2.sln -c Release --no-restore` compiled Application but failed on concurrent App IDE0008 and output integration test CA1707 errors. `dotnet test tests/Pencil2.Application.Tests/Pencil2.Application.Tests.csproj -c Release --no-restore --filter FullyQualifiedName~FetTimetableCommitterTests` failed 2 of 4: random activity IDs break deterministic reimport; an existing test expects version 3 while the new codec writes version 4. Resolve the first defect and evaluate the second assertion against the approved version evolution without weakening coverage.
+
+The grade-sync factory contract, remaining codec/identity/metadata, validation, authorization, atomic concurrency, safe first creation, workspace save and cross-cycle repairs remain outstanding. No new regression tests or ticket comments were added. Clean-code and test-guard review remains incomplete. B must implement and register the factory only after A defines its contract; App errors belong to B and exporter integration test errors to C.

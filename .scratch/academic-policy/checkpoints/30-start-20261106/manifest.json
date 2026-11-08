@@ -1,0 +1,186 @@
+[
+  {
+    "Path": "dotnet/src\\Pencil2.Infrastructure\\Repositories\\EfGradeStore.cs",
+    "Sha256": "92AE3C5CE312634C4DC6A1C1413B7D634D68C63E1357DCD7F36BC8F284C5CD45"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Infrastructure\\Repositories\\EfGradeCorrectionStore.cs",
+    "Sha256": "2DBFF63B1413004D7DBEC6427A0A88D4FAEA72614D6C3C265AEADE2D55352939"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Application\\Grading\\MassarSubjectAliases.cs",
+    "Sha256": "240A93216118214705F3A98530A680DBFB314EB8EE7FF76A7D280D3A824318B6"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Application\\Grading\\LegacyAssessmentSuffix.cs",
+    "Sha256": "CADBD3D7B97744A2184BB2F60077BA5656BD9FBB6539BE10D54A31633C55246F"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\Data\\GradeCorrectionIntegrationTests.cs",
+    "Sha256": "B33D8879E3661C2E728EA6372B254C576CE99C84F0F8CB4A896AF54E2080CABF"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.Domain.Tests\\Grading\\ValueNormalizationTests.cs",
+    "Sha256": "73D4F1FB977C8DB303B9D27ADC0B0CEE8DB8FC7C87F7BA4852F556D946F647D3"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.Domain.Tests\\Grading\\GradeBandsTests.cs",
+    "Sha256": "AB2D8C6D0853975C4E8E386B3B4702B04DAE4627E77E19CA57A168B0355ED0CC"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.Domain.Tests\\Grading\\ArabicTextTests.cs",
+    "Sha256": "3485C0DFE5EEB51EBC61BCC371C6B3D415228AF8744C58CB3BCB1D2D8178BEB1"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Application\\Grades\\SubjectAveraging.cs",
+    "Sha256": "9B9A455C0110DD71B24D634638607BF2F8249F96C49E856F5042819544D0FFD1"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Application\\Grades\\StudentAverages.cs",
+    "Sha256": "A81BB0D7FE73E130D08DDE3F69BDE895B07F36876EA626BFF3FB02B246F54EF9"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Application\\Grades\\GradeTeacherReassignment.cs",
+    "Sha256": "E04711A6E1F603D3C91EC658C773804863257E060EA58D01CEA7338805D53021"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Application\\Grades\\GradeStore.cs",
+    "Sha256": "3EC59FF17376EC415005421B929E4326AF716E7C0B40378B25F92F2CCF80E335"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Application\\Grades\\GradeCorrection.cs",
+    "Sha256": "C9CDD802202E8C51CAE4BB0D125835AF9A894D8DE3FD459593E8645D305F0EA1"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Application\\Grades\\ExportGates.cs",
+    "Sha256": "AA8A725461029CDE2A79D1A473FA93CAC1C8433959702EB471BDDB9003CCF4C7"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.Application.Tests\\Grading\\MassarSubjectAliasesTests.cs",
+    "Sha256": "EDD0F8D40B55C3E83B719B962740E525A8DF9EB8936925EEA663A3192B6D5DE3"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.Application.Tests\\Grading\\LegacyAssessmentSuffixTests.cs",
+    "Sha256": "6C1E5EA9211211AD3CCC342ABC7663FDDC9ED797041CAA4587979F1F2BD1019D"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.Application.Tests\\Grades\\SubjectAveragingSuffixTests.cs",
+    "Sha256": "47B5E7F1CA6786AF5830B481276B874638156E0CC9EA9D259A8185C226A48673"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.Application.Tests\\Grades\\RoundingHelpersAgreeTests.cs",
+    "Sha256": "9CE4E4F29296E87F80EC3493F4E22F937A2F8D22BD3474801CE45E1538BD5CB7"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.Application.Tests\\Grades\\GradeServiceTests.cs",
+    "Sha256": "9DE6FE631ADF5E2E67BBD0D32876409030DD714234D89F3CB7538762B19E91E9"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.Application.Tests\\Grades\\GradeServiceClosedYearTests.cs",
+    "Sha256": "68BCB4419BBFED1E56378CF9BF189C30875E8D3A6AE11495C29DF01FE161B075"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Grades\\Views\\GradesSheetsView.xaml.cs",
+    "Sha256": "9CC839BC95880E00FADB64CC48218048ECD113B4578156F02998C85B497D85C1"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Grades\\Views\\GradesSheetsView.xaml",
+    "Sha256": "135EAA530B6C0354338AD7A13DFCFD07B145774CBB176216916CFA9BEE5C64DE"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Grades\\Views\\GradesResultsView.xaml.cs",
+    "Sha256": "3CFA3C3EBC15D71BC4CAA52B056A3CB2B02F6BBA5295F02E802EC9DEE120E8C0"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Grades\\Views\\GradesResultsView.xaml",
+    "Sha256": "F8F817E94931E4410E77BFE1D8FACDA96609633CA6E6BD1615AC12D6197079F0"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Grades\\GradesViewModels.cs",
+    "Sha256": "BDB842AFE63AF9E85913356AD66B99022364CEC567ABE9766848E55399CD6AA4"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Grades\\GradesSheetsViewModel.Correction.cs",
+    "Sha256": "DA12B86093382577C5F670DE343E8CE41AA9A98D08B9DC561DE71EC0EBCE414C"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Application\\ImportCenter\\GradeImportUndoService.cs",
+    "Sha256": "4AA442375E94B057C772EB6963DDA9768A76D3F1B1C2F48A95C6841E7C2CF88B"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Domain\\Grading\\SubjectCatalog.cs",
+    "Sha256": "24E8D14AD5C2122D0BC296361F79AF4FFDBD33B055563355AF1B333B62C0FD2A"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Domain\\Grading\\StageThresholds.cs",
+    "Sha256": "4E4820329233CF53E98669DFDEF1928DA7B0F863E76F21701749D8B7C12DB918"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Domain\\Grading\\StageRuleErrorCodes.cs",
+    "Sha256": "E19A72B362301101E655C38E06704018CD81EB2C5F76C3DB61321D028C4F9826"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Domain\\Grading\\StageRuleEntities.cs",
+    "Sha256": "529D996FDA51B627BA0758FD73B6BE28CE3375F3577E2163E19B03D784CD6219"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Domain\\Grading\\RuleSource.cs",
+    "Sha256": "D488AD100CAA936E9BDF37AD5BC7A4ABF285096C4B549EED717FD5861E62F14B"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Domain\\Grading\\GradeValues.cs",
+    "Sha256": "A1713F43FFF2756321A3E21B2F3F508FBB998F57C2D00885DF945BEBAA6261A5"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Domain\\Grading\\GradeImportEntities.cs",
+    "Sha256": "2E06BD8D728F02B54DF93CF6DFB8C0CF193FE888E0B57BD2C9FB39CEB4B63AA5"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Domain\\Grading\\GradeBands.cs",
+    "Sha256": "040A82B758D906116B90BA15D4DB4BBE41CB6F3CECCDCAB6D019C2C71D307F2B"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Domain\\Grading\\CycleCodes.cs",
+    "Sha256": "6FA050D1AD2BDC10B95C4EF5BFB93E147A8392A623B67ED6E64A5E1619C31493"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Domain\\Grading\\ArabicText.cs",
+    "Sha256": "9398E82C60EE6EEC0A14F9587BCF821EEDCE47F5FCE2AB745A6B5C3961CCB624"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Infrastructure\\Data\\GradeCorrectionPlan.cs",
+    "Sha256": "DE5DFE23318C1030D942AB97949240FA13E14C27BAFE1970019100C666189EC5"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Infrastructure\\Data\\Grades\\GradeAssessmentBackfill.cs",
+    "Sha256": "05E8D4EDDF6F79CD23254B08433E2404998FD055163C94EF1EE81ED0F51D9A90"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.App.Tests\\Grades\\GradesSheetsViewModelTests.cs",
+    "Sha256": "B55F10482F944632E5C65E3DA0CF9DD4AD44532AF2A8977D51E0C4BB6C3B560A"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.App.Tests\\Grades\\GradesSheetsViewModelClosedYearTests.cs",
+    "Sha256": "7B7E86DF30E8161CD0EF545787F5490F2536A6E7AE2213E488C100FE96AF3CFD"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.App.Tests\\Grades\\GradesResultsViewModelTests.cs",
+    "Sha256": "7CBDE2AB85B654C11A034C4235421B7463B79C1D2F3FE4BDD60D5B0A3776DF77"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.App.Tests\\Grades\\GradeCorrectionUiTests.cs",
+    "Sha256": "9461536ECAA6E9357156CA3BD24A8AB02CE239E06A3035AC22DC13246D9CB3F3"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Services\\GradeCorrectionComposition.cs",
+    "Sha256": "097A68F9B5B45BB23A461E0B67740023C5CF2AE96EB3792E6AC68D8C3329ABC5"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.Application.Tests\\ImportCenter\\GradeImportUndoServiceClosedYearTests.cs",
+    "Sha256": "0EC2BB45FD1185F63F832447BA0D32EE13ACD7253E2362C69C0A025C8C08824B"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.Application.Tests\\ImportCenter\\GradeImportUndoServiceTests.cs",
+    "Sha256": "45B7400BCD97BBA912A18B974EB80A423BBEA6864DD4C2BA8DCF13E0E1D9E493"
+  }
+]

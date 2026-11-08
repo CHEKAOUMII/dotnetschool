@@ -7,6 +7,7 @@ using Pencil2.App.Services;
 using Pencil2.App.Settings;
 using Pencil2.App.Tests.TestDoubles;
 using Pencil2.Application.Auth;
+using Pencil2.Application.Data;
 using Pencil2.Application.ImportCenter;
 using Pencil2.Application.ImportCenter.NotesCc;
 using Pencil2.Application.SettingsMin;
@@ -257,6 +258,97 @@ public sealed class ImportCenterBatchTests : IDisposable
     }
 
     [Fact]
+    public async Task CancellingActiveCommitRollsBackActiveFileAndStopsLaterFilesWhilePreservingCommitted()
+    {
+        using TestHost host = await CreateSignedInHostWithStudentAsync();
+        await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2026/2027");
+
+        string first = CreateFile("first.xlsx");
+        string second = CreateFile("second.xlsx");
+        string third = CreateFile("third.xlsx");
+        var probe = new FakeIdentityProbe(new Dictionary<string, NotesCcIdentity>
+        {
+            [first] = Identity("1APIC-1", "0019", "2AC", "2026/2027", "17"),
+            [second] = Identity("1APIC-2", "0019", "2AC", "2026/2027", "17"),
+            [third] = Identity("1APIC-3", "0019", "2AC", "2026/2027", "17"),
+        });
+
+        var secondFileStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSecondFile = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        IStudentRepository students = host.Services.GetRequiredService<IStudentRepository>();
+
+        var committer = new RecordingGradesCommitter
+        {
+            OnCommitting = async (fileName, ct) =>
+            {
+                await students.InsertAsync(new Student
+                {
+                    Code = "BATCH-" + fileName,
+                    FullName = "Synthetic import " + fileName,
+                    SchoolYear = "2026/2027",
+                    CycleCode = CycleCodes.Collegial,
+                    Level = "1",
+                    SchoolName = "Synthetic School",
+                }, ct);
+                if (fileName == "second.xlsx")
+                {
+                    secondFileStarted.TrySetResult();
+                    await releaseSecondFile.Task.WaitAsync(TimeSpan.FromSeconds(15), ct);
+                }
+            },
+        };
+
+        var pipeline = CreatePipeline(
+            host,
+            path => Metadata(
+                year: "2026/2027",
+                yearId: "17",
+                section: path == third ? "1APIC-3" : path == second ? "1APIC-2" : "1APIC-1"),
+            committer,
+            host.Services.GetRequiredService<IUnitOfWork>());
+
+        ImportCenterViewModel vm = CreateVm(
+            host, pipeline, probe,
+            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")),
+            new FakeDestinationSwitcher(result: true));
+
+        await vm.ActivateAsync();
+        vm.SelectedCard = vm.Cards.Single(card => card.Kind == ImportKind.Grades);
+        await vm.LoadFilesAsync([first, second, third]);
+        vm.ChangesConfirmed = true;
+
+        Task commitTask = ((IAsyncRelayCommand)vm.CommitAllCommand).ExecuteAsync(null);
+
+        await secondFileStarted.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        vm.CancelBatchCommand.Execute(null);
+        await commitTask.WaitAsync(TimeSpan.FromSeconds(15));
+
+        IReadOnlyList<Student> saved = await students.ListByYearAsync("2026/2027", CycleCodes.Collegial);
+        Assert.Equal(["BATCH-first.xlsx"], saved.Where(row => row.Code.StartsWith("BATCH-", StringComparison.Ordinal))
+            .Select(row => row.Code));
+        Assert.Equal(1, vm.BatchCommittedCount);
+        Assert.Equal(2, vm.BatchReadyCount);
+        Assert.Equal(BatchFileStatus.Committed, vm.BatchFiles.Single(file => file.Path == first).Status);
+        Assert.Equal(BatchFileStatus.Ready, vm.BatchFiles.Single(file => file.Path == second).Status);
+        Assert.Equal(BatchFileStatus.Ready, vm.BatchFiles.Single(file => file.Path == third).Status);
+
+        Assert.Contains("1", vm.BatchNotice);
+        Assert.False(vm.IsBatchRunning);
+        Assert.False(vm.ChangesConfirmed);
+
+        releaseSecondFile.SetResult();
+        vm.ChangesConfirmed = true;
+        await ((IAsyncRelayCommand)vm.CommitAllCommand).ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(15));
+
+        saved = await students.ListByYearAsync("2026/2027", CycleCodes.Collegial);
+        Assert.Equal(["BATCH-first.xlsx", "BATCH-second.xlsx", "BATCH-third.xlsx"],
+            saved.Where(row => row.Code.StartsWith("BATCH-", StringComparison.Ordinal))
+                .Select(row => row.Code).Order(StringComparer.Ordinal));
+        Assert.Equal(3, vm.BatchCommittedCount);
+        Assert.Equal(0, vm.BatchReadyCount);
+    }
+
+    [Fact]
     public async Task CancellingTheProbeLeavesTheBatchStoppedWithoutStartingPreviews()
     {
         using TestHost host = await CreateSignedInHostWithStudentAsync();
@@ -350,7 +442,8 @@ public sealed class ImportCenterBatchTests : IDisposable
     private static ImportPipeline CreatePipeline(
         TestHost host,
         Func<string, IReadOnlyDictionary<string, string?>> metadata,
-        RecordingGradesCommitter? committer = null)
+        RecordingGradesCommitter? committer = null,
+        IUnitOfWork? unitOfWork = null)
     {
         ILocalizer localizer = host.Services.GetRequiredService<ILocalizer>();
         return new ImportPipeline(
@@ -358,7 +451,8 @@ public sealed class ImportCenterBatchTests : IDisposable
             [new DiffGradesValidator()],
             [committer ?? new RecordingGradesCommitter()],
             host.Services.GetRequiredService<IActorProvider>(),
-            localizer.GetString);
+            localizer.GetString,
+            unitOfWork: unitOfWork);
     }
 
     private static ImportCenterViewModel CreateVm(
@@ -481,24 +575,31 @@ public sealed class ImportCenterBatchTests : IDisposable
     {
         public List<(string FileName, bool ChangesConfirmed)> Calls { get; } = [];
         public Action<string>? AfterCommit { get; set; }
+        public Func<string, CancellationToken, Task>? OnCommitting { get; set; }
 
         public ImportKind Kind => ImportKind.Grades;
 
-        public Task<ImportCommitResult> CommitAsync(
+        public async Task<ImportCommitResult> CommitAsync(
             IReadOnlyList<ImportRow> validRows,
             ImportReviewReport review,
             ImportContext context,
             CancellationToken ct = default)
         {
             Calls.Add((review.FileName, context.ChangesConfirmed));
+            if (OnCommitting is not null)
+            {
+                await OnCommitting(review.FileName, ct);
+            }
+
+            ct.ThrowIfCancellationRequested();
             AfterCommit?.Invoke(review.FileName);
-            return Task.FromResult(new ImportCommitResult(
+            return new ImportCommitResult(
                 ImportKind.Grades,
                 review.FileName,
                 validRows.Count,
                 0,
                 Array.Empty<RowReject>(),
-                ImportSaveState.FullySaved));
+                ImportSaveState.FullySaved);
         }
     }
 

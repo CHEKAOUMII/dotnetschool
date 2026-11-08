@@ -1,0 +1,70 @@
+Baseline snapshot mismatches: 0
+Baseline entries: 1124
+Delta: {'Changed': 61, 'Added': 2, 'Missing': 0}
+Changed/added paths:
+Changed docs/dotnet-migration/decisions.md
+Changed docs/dotnet-migration/import-destination-context-plan.md
+Changed docs/dotnet-migration/school-architecture-plan.md
+Changed dotnet/src/Pencil2.App/Absences/AbsenceAnalyticsViewModel.cs
+Changed dotnet/src/Pencil2.App/Absences/AbsencesViewModel.cs
+Changed dotnet/src/Pencil2.App/Absences/Views/AbsenceAnalyticsView.xaml
+Changed dotnet/src/Pencil2.App/Absences/Views/AbsencesView.xaml
+Changed dotnet/src/Pencil2.App/Common/PrintPreviewService.cs
+Changed dotnet/src/Pencil2.App/Correspondence/CorrespondenceViewModel.cs
+Changed dotnet/src/Pencil2.App/Correspondence/Views/CorrespondenceView.xaml
+Changed dotnet/src/Pencil2.App/Exams/ExamsScheduleViewModel.cs
+Changed dotnet/src/Pencil2.App/Exams/Views/ExamsScheduleView.xaml
+Changed dotnet/src/Pencil2.App/Grades/GradesViewModels.cs
+Changed dotnet/src/Pencil2.App/Grades/Views/GradesResultsView.xaml
+Changed dotnet/src/Pencil2.App/Grades/Views/GradesSheetsView.xaml
+Changed dotnet/src/Pencil2.App/ImportCenter/BatchGroupItem.cs
+Changed dotnet/src/Pencil2.App/ImportCenter/ImportCenterViewModel.AbsencesBatch.cs
+Changed dotnet/src/Pencil2.App/ImportCenter/ImportCenterViewModel.Batch.cs
+Changed dotnet/src/Pencil2.App/ImportCenter/ImportCenterViewModel.cs
+Changed dotnet/src/Pencil2.App/ImportCenter/Views/ImportCenterView.xaml
+Changed dotnet/src/Pencil2.App/Navigation/Navigation.cs
+Changed dotnet/src/Pencil2.App/Reports/ReportsViewModel.cs
+Changed dotnet/src/Pencil2.App/Reports/Views/ReportsView.xaml
+Changed dotnet/src/Pencil2.App/Resources/Strings.fr.resx
+Changed dotnet/src/Pencil2.App/Resources/Strings.resx
+Changed dotnet/src/Pencil2.App/Services/AppComposition.cs
+Changed dotnet/src/Pencil2.App/Services/Session.cs
+Changed dotnet/src/Pencil2.App/Settings/SchoolIdentityViewModel.cs
+Changed dotnet/src/Pencil2.App/Settings/Views/SchoolIdentityView.xaml
+Changed dotnet/src/Pencil2.App/Shell/ShellViewModel.cs
+Changed dotnet/src/Pencil2.App/Staff/CompensationViewModel.cs
+Changed dotnet/src/Pencil2.App/Staff/PerformanceViewModel.cs
+Changed dotnet/src/Pencil2.App/Startup/StartupCoordinator.cs
+Changed dotnet/src/Pencil2.App/StudentProfile/StudentProfileViewModel.cs
+Changed dotnet/src/Pencil2.App/Students/StudentEditorViewModel.cs
+Changed dotnet/src/Pencil2.App/Students/StudentFilesViewModel.cs
+Changed dotnet/src/Pencil2.App/Students/StudentMovementsViewModel.cs
+Changed dotnet/src/Pencil2.App/Students/StudentsListViewModel.cs
+Changed dotnet/src/Pencil2.App/Students/StudentsStatusViewModel.cs
+Changed dotnet/src/Pencil2.App/Students/Views/StudentEditorView.xaml
+Changed dotnet/src/Pencil2.App/Students/Views/StudentFilesView.xaml
+Changed dotnet/src/Pencil2.App/Students/Views/StudentMovementsView.xaml
+Changed dotnet/src/Pencil2.App/Students/Views/StudentsStatusView.xaml
+Changed dotnet/src/Pencil2.App/Teachers/TeachersViewModel.cs
+Changed dotnet/src/Pencil2.Application/Calendar/ISchoolYearCalendarSnapshot.cs
+Changed dotnet/src/Pencil2.Application/ImportCenter/ImportPipeline.cs
+Changed dotnet/src/Pencil2.Application/ImportCenter/ImportStageStore.cs
+Changed dotnet/src/Pencil2.Domain/Calendar/SchoolYearCalendar.cs
+Changed dotnet/tests/Pencil2.App.Tests/Absences/AbsenceViewModelTests.cs
+Changed dotnet/tests/Pencil2.App.Tests/AppSessionTests.cs
+Changed dotnet/tests/Pencil2.App.Tests/Common/PrintPreviewServiceTests.cs
+Changed dotnet/tests/Pencil2.App.Tests/Grades/GradesResultsViewModelTests.cs
+Changed dotnet/tests/Pencil2.App.Tests/Grades/GradesSheetsViewModelTests.cs
+Changed dotnet/tests/Pencil2.App.Tests/ImportCenter/ImportCenterBatchTests.cs
+Changed dotnet/tests/Pencil2.App.Tests/ImportCenter/ImportCenterViewModelTests.cs
+Added dotnet/tests/Pencil2.App.Tests/Navigation/NavigationContextRefreshTests.cs
+Changed dotnet/tests/Pencil2.App.Tests/Settings/SchoolIdentityViewModelTests.cs
+Changed dotnet/tests/Pencil2.App.Tests/ShellViewModelTests.cs
+Changed dotnet/tests/Pencil2.App.Tests/Students/StudentEditorValidationTests.cs
+Changed dotnet/tests/Pencil2.App.Tests/Students/StudentsStatusViewModelTests.cs
+Added dotnet/tests/Pencil2.Application.Tests/Calendar/SchoolYearCalendarSnapshotTests.cs
+Changed dotnet/tests/Pencil2.Application.Tests/ImportCenter/ImportStageTokenTests.cs
+Changed dotnet/tests/Pencil2.Domain.Tests/Calendar/SchoolYearStateEvaluatorTests.cs
+TRX counters: {"Domain": {"outcome": "Completed", "total": "85", "executed": "85", "passed": "85", "failed": "0", "error": "0", "timeout": "0", "aborted": "0", "inconclusive": "0", "passedButRunAborted": "0", "notRunnable": "0", "notExecuted": "0", "disconnected": "0", "warning": "0", "completed": "0", "inProgress": "0", "pending": "0"}, "Application": {"outcome": "Completed", "total": "1650", "executed": "1650", "passed": "1650", "failed": "0", "error": "0", "timeout": "0", "aborted": "0", "inconclusive": "0", "passedButRunAborted": "0", "notRunnable": "0", "notExecuted": "0", "disconnected": "0", "warning": "0", "completed": "0", "inProgress": "0", "pending": "0"}, "Infrastructure": {"outcome": "Completed", "total": "683", "executed": "683", "passed": "683", "failed": "0", "error": "0", "timeout": "0", "aborted": "0", "inconclusive": "0", "passedButRunAborted": "0", "notRunnable": "0", "notExecuted": "0", "disconnected": "0", "warning": "0", "completed": "0", "inProgress": "0", "pending": "0"}, "App": {"outcome": "Completed", "total": "846", "executed": "846", "passed": "846", "failed": "0", "error": "0", "timeout": "0", "aborted": "0", "inconclusive": "0", "passedButRunAborted": "0", "notRunnable": "0", "notExecuted": "0", "disconnected": "0", "warning": "0", "completed": "0", "inProgress": "0", "pending": "0"}}
+git diff --check exit: 0
+Broken local documentation links: 0

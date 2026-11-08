@@ -1,0 +1,80 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="8db438fb-f5ee-402f-b046-d13758fb7d95" name="cheka@LEGION052025 2026-11-03 22:59:52" runUser="LEGION052025\cheka" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-11-03T22:59:52.7162979+00:00" queuing="2026-11-03T22:59:52.7162983+00:00" start="2026-11-03T22:59:49.6670722+00:00" finish="2026-11-03T22:59:52.7217678+00:00" />
+  <TestSettings name="default" id="3262b75e-30a7-4638-829d-9b8473e95a6d">
+    <Deployment runDeploymentRoot="cheka_LEGION052025_2026-11-03_22_59_52" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="ed80c547-c319-4e55-a914-f4753aa83e72" testId="718fb52f-7cef-7b88-d290-03d71525dd04" testName="Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.ContextChangeDuringPreviewPreventsLateTokenFromBeingCommitted" computerName="LEGION052025" duration="00:00:00.0108158" startTime="2026-11-03T22:59:52.6024637+00:00" endTime="2026-11-03T22:59:52.6027111+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ed80c547-c319-4e55-a914-f4753aa83e72">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Null() Failure: Value is not null&#xD;
+Expected: null&#xD;
+Actual:   ImportCommitResult { Kind = MassarStudents, FileName = students.csv, CommittedRows = 2, SkippedRows = 0, Rejects = Pencil2.Application.ImportCenter.RowReject[], SaveState = FullySaved, BatchId =  }</Message>
+          <StackTrace>   at Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.ContextChangeDuringPreviewPreventsLateTokenFromBeingCommitted() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\ImportCenter\ImportStageTokenTests.cs:line 506&#xD;
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="392e695f-52f5-480c-9dc8-1d52da74117f" testId="ea97490c-9914-029b-868b-86de32441f41" testName="Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.ContextChangeDuringCancelledCommitPreventsRetryOfOldToken" computerName="LEGION052025" duration="00:00:00.2448368" startTime="2026-11-03T22:59:52.3111002+00:00" endTime="2026-11-03T22:59:52.5792033+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="392e695f-52f5-480c-9dc8-1d52da74117f">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Null() Failure: Value is not null&#xD;
+Expected: null&#xD;
+Actual:   ImportCommitResult { Kind = MassarStudents, FileName = students.csv, CommittedRows = 2, SkippedRows = 0, Rejects = Pencil2.Application.ImportCenter.RowReject[], SaveState = FullySaved, BatchId =  }</Message>
+          <StackTrace>   at Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.ContextChangeDuringCancelledCommitPreventsRetryOfOldToken() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\ImportCenter\ImportStageTokenTests.cs:line 485&#xD;
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.ContextChangeDuringCancelledCommitPreventsRetryOfOldToken" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="ea97490c-9914-029b-868b-86de32441f41">
+      <Execution id="392e695f-52f5-480c-9dc8-1d52da74117f" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests" name="ContextChangeDuringCancelledCommitPreventsRetryOfOldToken" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.ContextChangeDuringPreviewPreventsLateTokenFromBeingCommitted" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="718fb52f-7cef-7b88-d290-03d71525dd04">
+      <Execution id="ed80c547-c319-4e55-a914-f4753aa83e72" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests" name="ContextChangeDuringPreviewPreventsLateTokenFromBeingCommitted" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="718fb52f-7cef-7b88-d290-03d71525dd04" executionId="ed80c547-c319-4e55-a914-f4753aa83e72" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="ea97490c-9914-029b-868b-86de32441f41" executionId="392e695f-52f5-480c-9dc8-1d52da74117f" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Failed">
+    <Counters total="2" executed="2" passed="0" failed="2" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.14)&#xD;
+[xUnit.net 00:00:00.58]   Discovering: Pencil2.Application.Tests&#xD;
+[xUnit.net 00:00:00.94]   Discovered:  Pencil2.Application.Tests&#xD;
+[xUnit.net 00:00:00.97]   Starting:    Pencil2.Application.Tests&#xD;
+[xUnit.net 00:00:01.27]       Assert.Null() Failure: Value is not null&#xD;
+[xUnit.net 00:00:01.27]       Expected: null&#xD;
+[xUnit.net 00:00:01.27]       Actual:   ImportCommitResult { Kind = MassarStudents, FileName = students.csv, CommittedRows = 2, SkippedRows = 0, Rejects = Pencil2.Application.ImportCenter.RowReject[], SaveState = FullySaved, BatchId =  }&#xD;
+[xUnit.net 00:00:01.27]       Stack Trace:&#xD;
+[xUnit.net 00:00:01.27]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\ImportCenter\ImportStageTokenTests.cs(485,0): at Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.ContextChangeDuringCancelledCommitPreventsRetryOfOldToken()&#xD;
+[xUnit.net 00:00:01.28]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:01.29]       Assert.Null() Failure: Value is not null&#xD;
+[xUnit.net 00:00:01.29]       Expected: null&#xD;
+[xUnit.net 00:00:01.29]       Actual:   ImportCommitResult { Kind = MassarStudents, FileName = students.csv, CommittedRows = 2, SkippedRows = 0, Rejects = Pencil2.Application.ImportCenter.RowReject[], SaveState = FullySaved, BatchId =  }&#xD;
+[xUnit.net 00:00:01.29]       Stack Trace:&#xD;
+[xUnit.net 00:00:01.29]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\ImportCenter\ImportStageTokenTests.cs(506,0): at Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.ContextChangeDuringPreviewPreventsLateTokenFromBeingCommitted()&#xD;
+[xUnit.net 00:00:01.29]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:01.30]   Finished:    Pencil2.Application.Tests&#xD;
+</StdOut>
+    </Output>
+    <RunInfos>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-11-03T22:59:52.5832651+00:00">
+        <Text>[xUnit.net 00:00:01.27]     Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.ContextChangeDuringCancelledCommitPreventsRetryOfOldToken [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-11-03T22:59:52.6032107+00:00">
+        <Text>[xUnit.net 00:00:01.29]     Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.ContextChangeDuringPreviewPreventsLateTokenFromBeingCommitted [FAIL]</Text>
+      </RunInfo>
+    </RunInfos>
+  </ResultSummary>
+</TestRun>

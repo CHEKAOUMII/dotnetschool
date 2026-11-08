@@ -9,6 +9,20 @@
 
   <UserControl.Resources>
     <views:DurationVisibilityConverter x:Key="DurationToVis" />
+    <DataTemplate x:Key="RosterColumnHeadings">
+      <Grid Background="{DynamicResource Pencil.SurfaceAlt}" TextBlock.FontWeight="Bold">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="2*" />
+        </Grid.ColumnDefinitions>
+        <Border Grid.Column="0" Style="{DynamicResource Ui.RosterCell}">
+          <TextBlock Text="المادة" />
+        </Border>
+        <Border Grid.Column="1" Style="{DynamicResource Ui.RosterCell}">
+          <TextBlock Text="الأستاذ" />
+        </Border>
+      </Grid>
+    </DataTemplate>
   </UserControl.Resources>
 
   <ui:PageScaffold Title="الشبكات الزمنية"
@@ -131,6 +145,14 @@
                       </WrapPanel>
                     </Border>
 
+                    <CheckBox Content="التحقق من فراغ القاعة"
+                              IsChecked="{Binding StrictRooms, Mode=TwoWay}"
+                              IsEnabled="{Binding CanMutate}"
+                              VerticalAlignment="Center" Margin="4,0,12,0"
+                              ToolTip="عند التفعيل، يُمنع نقل أو إضافة حصة إذا كانت القاعة مشغولة خلال أي جزء من مدتها، بما في ذلك حصص الأسلاك الأخرى. عند الإلغاء، يظهر تنبيه فقط." />
+                    <TextBlock Text="اسحب إلى خانة فارغة: الأخضر متاح، والأحمر غير متاح."
+                               VerticalAlignment="Center" TextWrapping="Wrap" Margin="4,0,12,0" />
+
                     <!-- History Group -->
                     <Border Background="{DynamicResource Pencil.SurfaceAlt}" CornerRadius="4" Padding="4" Margin="0,0,8,0">
                       <WrapPanel>
@@ -152,7 +174,16 @@
               </Border>
 
               <!-- Row 2: Move Banner (Visible ONLY during Move operations) -->
-              <Border Grid.Row="2" Visibility="{Binding TeacherTab.IsMoving, Converter={StaticResource Ui.BoolToVisibility}}"
+              <Border Grid.Row="2" Visibility="{Binding TeacherTab.HasDragRejection, Converter={StaticResource Ui.BoolToVisibility}}"
+                      Background="{DynamicResource Pencil.DangerSoft}"
+                      BorderBrush="{DynamicResource Pencil.Danger}" BorderThickness="1"
+                      CornerRadius="{DynamicResource Pencil.RadiusSm}" Padding="12,8" Margin="0,0,0,8">
+                <TextBlock Text="{Binding TeacherTab.DragRejectionMessage}"
+                           Foreground="{DynamicResource Pencil.TextMain}" TextWrapping="Wrap" MaxHeight="56"
+                           TextTrimming="CharacterEllipsis" ToolTip="{Binding TeacherTab.DragRejectionMessage}"
+                           AutomationProperties.LiveSetting="Polite" />
+              </Border>
+              <Border Grid.Row="2" Visibility="{Binding TeacherTab.ShowMoveBanner, Converter={StaticResource Ui.BoolToVisibility}}"
                       Background="{DynamicResource Pencil.PrimaryMist}"
                       BorderBrush="{DynamicResource Pencil.Primary}"
                       BorderThickness="1"
@@ -169,7 +200,22 @@
                     <TextBlock Text="وضع النقل مفعل: انقر على خانة الوجهة في الجدول لتحديد الموضع الجديد."
                                FontWeight="Bold" Foreground="{DynamicResource Pencil.PrimaryDark}" />
                     <TextBlock Text="{Binding TeacherTab.MoveStatusMessage}"
-                               Foreground="{DynamicResource Pencil.TextMain}" TextWrapping="Wrap" />
+                               Foreground="{DynamicResource Pencil.TextMain}" TextWrapping="Wrap"
+                               MaxHeight="56" TextTrimming="CharacterEllipsis"
+                               ToolTip="{Binding TeacherTab.MoveStatusMessage}" />
+                    <Expander Header="تنبيهات النقل"
+                              Visibility="{Binding TeacherTab.MovePreview.WarningReasons.Count, Converter={StaticResource DurationToVis}}">
+                      <ScrollViewer MaxHeight="100" VerticalScrollBarVisibility="Auto"
+                                    HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl ItemsSource="{Binding TeacherTab.MovePreview.WarningReasons}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,4" />
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </ScrollViewer>
+                    </Expander>
                   </StackPanel>
                 </DockPanel>
               </Border>
@@ -204,7 +250,6 @@
 
                         <!-- Timetable mutation options -->
                         <WrapPanel Margin="0,0,0,8">
-                          <CheckBox Content="منع تعارضات القاعات" IsChecked="{Binding StrictRooms, Mode=TwoWay}" IsEnabled="{Binding CanMutate}" Margin="0,0,12,0" />
                           <!-- School rules options (Admin only) -->
                           <WrapPanel IsEnabled="{Binding CanEditSchoolRules}">
                             <TextBlock Text="الحد اليومي لحصص القسم:" VerticalAlignment="Center" Margin="0,0,4,0" />
@@ -247,34 +292,20 @@
                                          IsInteractive="True" ClearRequested="OnClearSelected"
                                          Margin="0,0,0,12" />
 
-              <!-- Row 5: Assigned Classes / Groups Summary Card (Phase D.6) -->
               <Border Grid.Row="5" Background="{DynamicResource Pencil.Surface}"
                       BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="1"
-                      CornerRadius="{DynamicResource Pencil.RadiusSm}" Padding="12">
+                      AutomationProperties.Name="لائحة الأقسام المسندة للأستاذ">
                 <StackPanel>
-                  <TextBlock Text="الأقسام والمجموعات المسندة للأستاذ"
-                             FontWeight="Bold" FontSize="{DynamicResource Pencil.FontSize.Body}"
-                             Foreground="{DynamicResource Pencil.TextMain}" Margin="0,0,0,8" />
-                  <ItemsControl ItemsSource="{Binding TeacherAssignedSummaries}">
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate DataType="{x:Type local:TeacherAssignmentSummaryItem}">
-                        <Border BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="0,0,0,1" Padding="4,4">
-                          <Grid>
-                            <Grid.ColumnDefinitions>
-                              <ColumnDefinition Width="180" />
-                              <ColumnDefinition Width="180" />
-                              <ColumnDefinition Width="140" />
-                              <ColumnDefinition Width="120" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="{Binding ClassGroup}" FontWeight="SemiBold" FlowDirection="LeftToRight" HorizontalAlignment="Right" />
-                            <TextBlock Grid.Column="1" Text="{Binding Subject}" Foreground="{DynamicResource Pencil.TextMain}" />
-                            <TextBlock Grid.Column="2" Text="{Binding Room, StringFormat='{}القاعة: {0}'}" Foreground="{DynamicResource Pencil.TextMuted}" FlowDirection="LeftToRight" HorizontalAlignment="Right" />
-                            <TextBlock Grid.Column="3" Text="{Binding WeeklyHours, StringFormat='{}{0} ساعة / أسبوع'}" FontWeight="Bold" Foreground="{DynamicResource Pencil.Primary}" />
-                          </Grid>
-                        </Border>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
+                  <Border BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="0,0,0,1"
+                          Background="{DynamicResource Pencil.SurfaceAlt}" Padding="8,8">
+                    <TextBlock Text="{x:Static local:TimetableAssignmentRoster.TeacherHeading}"
+                               FontWeight="Bold" TextAlignment="Center"
+                               FontSize="{DynamicResource Pencil.FontSize.Body}"
+                               Foreground="{DynamicResource Pencil.TextMain}" />
+                  </Border>
+                  <TextBlock Text="{Binding TeacherAssignedClassesText}" FlowDirection="LeftToRight"
+                             TextAlignment="Center" TextWrapping="Wrap" Padding="12,8"
+                             Foreground="{DynamicResource Pencil.TextMain}" />
                 </StackPanel>
               </Border>
             </Grid>
@@ -359,33 +390,44 @@
               <!-- Row 2: Main Shared Timetable Grid (Phase B) -->
               <views:WeeklyTimetableGrid Grid.Row="2" GridModel="{Binding ClassGridModel}" Margin="0,0,0,12" />
 
-              <!-- Row 3: Structured Subject-Teacher-Room Assignment Table (Phase D.6) -->
               <Border Grid.Row="3" Background="{DynamicResource Pencil.Surface}"
                       BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="1"
-                      CornerRadius="{DynamicResource Pencil.RadiusSm}" Padding="12">
+                      AutomationProperties.Name="لائحة الأساتذة حسب المواد">
                 <StackPanel>
-                  <TextBlock Text="توزيع المواد والأساتذة والقاعات للقسم"
+                  <TextBlock Text="{x:Static local:TimetableAssignmentRoster.ClassHeading}"
                              FontWeight="Bold" FontSize="{DynamicResource Pencil.FontSize.Body}"
-                             Foreground="{DynamicResource Pencil.TextMain}" Margin="0,0,0,8" />
-                  <ItemsControl ItemsSource="{Binding ClassAssignmentsSummary}">
+                             Foreground="{DynamicResource Pencil.TextMain}" TextAlignment="Center" Padding="8,8" />
+                  <UniformGrid Columns="3">
+                    <ContentControl ContentTemplate="{StaticResource RosterColumnHeadings}" />
+                    <ContentControl ContentTemplate="{StaticResource RosterColumnHeadings}" />
+                    <ContentControl ContentTemplate="{StaticResource RosterColumnHeadings}" />
+                  </UniformGrid>
+                  <ItemsControl ItemsSource="{Binding ClassTeacherRosterRows}">
                     <ItemsControl.ItemTemplate>
-                      <DataTemplate DataType="{x:Type local:ClassAssignmentSummaryItem}">
-                        <Border BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="0,0,0,1" Padding="4,4">
-                          <Grid>
-                            <Grid.ColumnDefinitions>
-                              <ColumnDefinition Width="180" />
-                              <ColumnDefinition Width="180" />
-                              <ColumnDefinition Width="140" />
-                              <ColumnDefinition Width="120" />
-                              <ColumnDefinition Width="100" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="{Binding Subject}" FontWeight="Bold" />
-                            <TextBlock Grid.Column="1" Text="{Binding Teacher}" Foreground="{DynamicResource Pencil.TextMain}" />
-                            <TextBlock Grid.Column="2" Text="{Binding Room, StringFormat='{}القاعة: {0}'}" Foreground="{DynamicResource Pencil.TextMuted}" FlowDirection="LeftToRight" HorizontalAlignment="Right" />
-                            <TextBlock Grid.Column="3" Text="{Binding Group, StringFormat='{}الفوج: {0}'}" Foreground="{DynamicResource Pencil.Info}" />
-                            <TextBlock Grid.Column="4" Text="{Binding WeeklyHours, StringFormat='{}{0} س / أسبوع'}" FontWeight="Bold" Foreground="{DynamicResource Pencil.Primary}" />
-                          </Grid>
-                        </Border>
+                      <DataTemplate>
+                        <ItemsControl ItemsSource="{Binding}">
+                          <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                              <UniformGrid Columns="3" />
+                            </ItemsPanelTemplate>
+                          </ItemsControl.ItemsPanel>
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type local:SubjectTeacherAssignment}">
+                              <Grid>
+                                <Grid.ColumnDefinitions>
+                                  <ColumnDefinition Width="*" />
+                                  <ColumnDefinition Width="2*" />
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Style="{DynamicResource Ui.RosterCell}">
+                                  <TextBlock Text="{Binding Subject}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                </Border>
+                                <Border Grid.Column="1" Style="{DynamicResource Ui.RosterCell}">
+                                  <TextBlock Text="{Binding Teacher}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                </Border>
+                              </Grid>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>

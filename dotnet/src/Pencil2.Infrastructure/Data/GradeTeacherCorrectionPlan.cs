@@ -14,7 +14,7 @@ using Pencil2.Infrastructure.Audit;
 
 namespace Pencil2.Infrastructure.Data;
 
-internal sealed class GradeTeacherCorrectionPlan : IDisposable
+internal sealed class GradeTeacherCorrectionPlan : IDisposable, ICorrectionPlan
 {
     private static readonly AsyncLocal<GradeTeacherCorrectionPlan?> Ambient = new();
 
@@ -267,7 +267,7 @@ internal sealed class GradeTeacherCorrectionPlan : IDisposable
             BaselineOf(frozenAffiliation),
             assignmentBaselines);
 
-        context.GradeTeacherCorrectionPlans.Add(plan);
+        context.CorrectionPlans.Add(plan);
         return plan;
     }
 
@@ -567,7 +567,7 @@ internal sealed class GradeTeacherCorrectionPlan : IDisposable
         }
     }
 
-    internal void RequireFinalCommit()
+    public void RequireFinalCommit()
     {
         RequireManagerAndDestination();
         confirmation.RequireValid();
@@ -747,7 +747,7 @@ internal sealed class GradeTeacherCorrectionPlan : IDisposable
         // savepoint rollback.
         if (!completed)
         {
-            context.GradeTeacherCorrectionPlans.Remove(this);
+            context.CorrectionPlans.Remove(this);
         }
     }
 }

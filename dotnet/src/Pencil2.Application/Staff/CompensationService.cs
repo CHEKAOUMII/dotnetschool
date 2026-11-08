@@ -66,7 +66,7 @@ public sealed class CompensationService : ICompensationService
     /// range (lates never seed), resolve the teacher identity (teacher_id first),
     /// read the weekly timetable and emit one row per matching lesson of the
     /// absence's weekday — all of them when <see cref="CompensationOptions.
-    /// HonorAbsencePeriod"/> is false (legacy default, PF-C1), only the absent
+    /// HonorAbsencePeriod"/> is false (explicit legacy mode, PF-C1), only the absent
     /// half-day's lessons when true. Lessons without a section are skipped
     /// (<c>if (!sectionName) continue</c>); a teacher with no timetable lessons
     /// produces nothing. The insert is idempotent (unique legacy key +
@@ -75,7 +75,7 @@ public sealed class CompensationService : ICompensationService
     public async Task<CompensationSeedOutcome> SeedFromAttendanceAsync(
         DateOnly from, DateOnly through, CancellationToken ct = default)
     {
-        string year = await RequireSchoolYearAsync(ct).ConfigureAwait(false);
+        string year = await _schoolYears.RequireActiveAsync(ct).ConfigureAwait(false);
         string cycle = _guard.Require(AcademicWriteIntent.ForYear(Capability.StaffWrite, year));
 
         // Legacy filters the year's attendance to type==='absence' within the range.
@@ -126,7 +126,7 @@ public sealed class CompensationService : ICompensationService
                     TeacherId = teacherId,
                     TeacherName = teacherName,
                     Section = section,
-                    PeriodSlot = lesson.SlotKey,
+                    PeriodSlot = StaffSessionIdentity.SlotKey(lesson),
                     PeriodTime = TimetableSlots.SlotLabel(lesson.SlotKey, lesson.Period),
                     Subject = SubjectOf(lesson, absence),
                     SchoolYear = year,
@@ -177,7 +177,7 @@ public sealed class CompensationService : ICompensationService
     public async Task<CompensationStats> GetStatsAsync(
         DateOnly from, DateOnly through, CancellationToken ct = default)
     {
-        string year = await RequireSchoolYearAsync(ct).ConfigureAwait(false);
+        string year = await _schoolYears.RequireActiveAsync(ct).ConfigureAwait(false);
         return await _repo.GetStatsAsync(year, from, through, ct).ConfigureAwait(false);
     }
 
@@ -186,7 +186,7 @@ public sealed class CompensationService : ICompensationService
     public async Task<IReadOnlyList<CompensationTopItem>> TopPendingTeachersAsync(
         DateOnly from, DateOnly through, CancellationToken ct = default)
     {
-        string year = await RequireSchoolYearAsync(ct).ConfigureAwait(false);
+        string year = await _schoolYears.RequireActiveAsync(ct).ConfigureAwait(false);
         return await _repo.TopPendingTeachersAsync(year, from, through, TopCount, ct).ConfigureAwait(false);
     }
 
@@ -195,7 +195,7 @@ public sealed class CompensationService : ICompensationService
     public async Task<IReadOnlyList<CompensationTopItem>> TopPendingSectionsAsync(
         DateOnly from, DateOnly through, CancellationToken ct = default)
     {
-        string year = await RequireSchoolYearAsync(ct).ConfigureAwait(false);
+        string year = await _schoolYears.RequireActiveAsync(ct).ConfigureAwait(false);
         return await _repo.TopPendingSectionsAsync(year, from, through, TopCount, ct).ConfigureAwait(false);
     }
 
@@ -203,7 +203,7 @@ public sealed class CompensationService : ICompensationService
     public async Task<CompensationFilterOptions> GetFilterOptionsAsync(
         DateOnly from, DateOnly through, CancellationToken ct = default)
     {
-        string year = await RequireSchoolYearAsync(ct).ConfigureAwait(false);
+        string year = await _schoolYears.RequireActiveAsync(ct).ConfigureAwait(false);
         return new CompensationFilterOptions(
             await _repo.GetDistinctValuesAsync(year, CompensationDistinctField.Section, ct).ConfigureAwait(false),
             await _repo.GetDistinctValuesAsync(year, CompensationDistinctField.Subject, ct).ConfigureAwait(false),
@@ -250,15 +250,4 @@ public sealed class CompensationService : ICompensationService
             : absence.Subject ?? string.Empty;
 
     private DateOnly Today() => DateOnly.FromDateTime(_clock.GetLocalNow().DateTime);
-
-    private async Task<string> RequireSchoolYearAsync(CancellationToken ct)
-    {
-        string? year = await _schoolYears.GetActiveAsync(ct).ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(year))
-        {
-            throw new BusinessRuleException("الموسم الدراسي مطلوب");
-        }
-
-        return year.Trim();
-    }
 }

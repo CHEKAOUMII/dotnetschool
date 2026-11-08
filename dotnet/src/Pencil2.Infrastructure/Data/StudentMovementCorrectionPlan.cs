@@ -16,7 +16,7 @@ internal enum StudentMovementCorrectionPhase
     Completed,
 }
 
-internal sealed class StudentMovementCorrectionPlan : IDisposable
+internal sealed class StudentMovementCorrectionPlan : IDisposable, ICorrectionPlan
 {
     private static readonly AsyncLocal<StudentMovementCorrectionPlan?> Ambient = new();
 
@@ -301,7 +301,7 @@ internal sealed class StudentMovementCorrectionPlan : IDisposable
             savedTargetMovementState,
             savedStudentState);
 
-        context.StudentMovementCorrectionPlans.Add(plan);
+        context.CorrectionPlans.Add(plan);
         return plan;
     }
 
@@ -837,7 +837,7 @@ internal sealed class StudentMovementCorrectionPlan : IDisposable
         }
     }
 
-    internal void RequireFinalCommit()
+    public void RequireFinalCommit()
     {
         confirmation.RequireValid();
 
@@ -917,7 +917,7 @@ internal sealed class StudentMovementCorrectionPlan : IDisposable
 
         if (!completed)
         {
-            context.StudentMovementCorrectionPlans.Remove(this);
+            context.CorrectionPlans.Remove(this);
         }
     }
 }

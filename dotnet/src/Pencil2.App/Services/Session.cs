@@ -51,7 +51,6 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
     public AppSession(
         SessionContext session,
         Func<long, Task<IReadOnlyList<string>>> loadCycleAccess,
-        Func<ISchoolIdentityStore>? identityStoreFactory = null,
         Func<IStudentRepository>? studentRepoFactory = null,
         TimeProvider? clock = null,
         ISchoolCalendar? calendar = null)
@@ -59,7 +58,6 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
         _session = session;
         _session.Changed += NotifyContextChanged;
         _loadCycleAccess = loadCycleAccess;
-        _ = identityStoreFactory;
         _studentRepoFactory = studentRepoFactory;
         _clock = clock ?? TimeProvider.System;
         _calendar = calendar;
@@ -158,6 +156,9 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
         ((ISchoolYearProvider)this).SetActiveAsync(schoolYear, ct);
 
     Task<string?> ISchoolYearProvider.GetActiveAsync(CancellationToken ct) =>
+        Task.FromResult(ActiveSchoolYear);
+
+    Task<string?> Pencil2.Application.Staff.ISchoolYearProvider.GetActiveAsync(CancellationToken ct) =>
         Task.FromResult(ActiveSchoolYear);
 
     async Task ISchoolYearProvider.SetActiveAsync(string schoolYear, CancellationToken ct)

@@ -70,6 +70,12 @@ public sealed class StaffAttendanceServiceClosedYearTests
             return Task.FromResult(new StaffAttendanceBatchOutcome(records.Count, savedDates, []));
         }
 
+        public Task<StaffAttendanceRecord?> FindByIdAsync(int id, CancellationToken ct = default)
+        {
+            StaffAttendanceRecord? record = Records.FirstOrDefault(r => r.Id == id && !r.DeletedAt.HasValue);
+            return Task.FromResult(record);
+        }
+
         public Task UpdateAsync(StaffAttendanceRecord record, CancellationToken ct = default)
         {
             Updated.Add(record);
@@ -147,8 +153,8 @@ public sealed class StaffAttendanceServiceClosedYearTests
         return (service, attendance);
     }
 
-    private static StaffAttendanceSaveRequest Absence(DateOnly from, DateOnly? to = null, int? id = null) =>
-        new(id, 7, "الحسني", "رياضيات", AttendanceType.Absence, AbsencePeriod.Morning, from, to, "رخصة", null, null, null);
+    private static StaffAttendanceSaveRequest Absence(DateOnly from, DateOnly? to = null, int? id = null, bool acknowledgeNoTimetable = false) =>
+        new(id, 7, "الحسني", "رياضيات", AttendanceType.Absence, AbsencePeriod.Morning, from, to, "رخصة", null, null, null, acknowledgeNoTimetable);
 
     [Fact]
     public async Task SaveAsyncRefusesClosedYear()
@@ -170,7 +176,7 @@ public sealed class StaffAttendanceServiceClosedYearTests
         var reader = new FakeTimetableReader { HasData = false };
         var (service, _) = CreateService(ActiveYear, repo, reader);
 
-        StaffAttendanceSaveOutcome outcome = await service.SaveAsync(Absence(Monday, Monday));
+        StaffAttendanceSaveOutcome outcome = await service.SaveAsync(Absence(Monday, Monday, acknowledgeNoTimetable: true));
 
         Assert.Equal(1, outcome.Saved);
         StaffAttendanceRecord record = Assert.Single(repo.Records);
@@ -193,9 +199,19 @@ public sealed class StaffAttendanceServiceClosedYearTests
     public async Task UpdateAsyncAcceptsActiveYear()
     {
         var repo = new FakeAttendanceRepository();
-        var (service, _) = CreateService(ActiveYear, repo);
+        repo.Seed(new StaffAttendanceRecord
+        {
+            Id = 5,
+            SchoolYear = ActiveYear,
+            TeacherId = 7,
+            TeacherName = "الحسني",
+            AttendanceDate = Monday,
+            Type = AttendanceType.Absence,
+            AbsencePeriod = AbsencePeriod.Morning,
+        });
+        var (service, _) = CreateService(ActiveYear, repo, new FakeTimetableReader { HasData = false });
 
-        await service.UpdateAsync(Absence(Monday, Monday, id: 5));
+        await service.UpdateAsync(Absence(Monday, Monday, id: 5) with { AcknowledgeNoTimetable = true });
 
         StaffAttendanceRecord record = Assert.Single(repo.Updated);
         Assert.Equal(5, record.Id);

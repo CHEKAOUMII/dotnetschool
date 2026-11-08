@@ -1,0 +1,384 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="25e2d0d2-67f0-4af0-8d8c-274e8e80916c" name="cheka@LEGION052025 2026-11-06 01:40:57" runUser="LEGION052025\cheka" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-11-06T01:40:57.8031331+00:00" queuing="2026-11-06T01:40:57.8031334+00:00" start="2026-11-06T01:40:53.6863524+00:00" finish="2026-11-06T01:40:57.8999808+00:00" />
+  <TestSettings name="default" id="c6fbfb6d-ab95-497d-8b34-7ba47e548390">
+    <Deployment runDeploymentRoot="cheka_LEGION052025_2026-11-06_01_40_57" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="1f5a1323-5d8d-4eb5-9a74-b3ff9660ab75" testId="2bbf3eb6-be3e-f685-b7af-abfbadb7f4c9" testName="Pencil2.Application.Tests.Profile.ProfileCorrectionTests.ValidateRefusesNonPositiveStudentId(studentId: -1)" computerName="LEGION052025" duration="00:00:00.0004127" startTime="2026-11-06T01:40:57.8043803+00:00" endTime="2026-11-06T01:40:57.8044691+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="1f5a1323-5d8d-4eb5-9a74-b3ff9660ab75" />
+    <UnitTestResult executionId="ba50e0fc-87bd-4679-a038-4d1da3629322" testId="c566990c-cba0-639e-9599-a32b32e79c8a" testName="Pencil2.Application.Tests.Students.StudentFileCorrectionTests.ValidateEnforcesAllContractInvariants" computerName="LEGION052025" duration="00:00:00.0021104" startTime="2026-11-06T01:40:57.7895714+00:00" endTime="2026-11-06T01:40:57.7902700+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ba50e0fc-87bd-4679-a038-4d1da3629322" />
+    <UnitTestResult executionId="08e6d2d0-8639-4c5b-8797-d686ea7bb203" testId="db3a4611-6432-5659-2da6-485f01b319ba" testName="Pencil2.Application.Tests.Teachers.AffiliationCorrectionTests.FingerprintIncludesMappedIdAndFullStateIdentity" computerName="LEGION052025" duration="00:00:00.0046463" startTime="2026-11-06T01:40:57.7962012+00:00" endTime="2026-11-06T01:40:57.8017724+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="08e6d2d0-8639-4c5b-8797-d686ea7bb203" />
+    <UnitTestResult executionId="6a582351-cf5d-47c7-82dc-c7f4d04392ef" testId="6ae3b0b5-0382-450e-3524-018e9e3ed863" testName="Pencil2.Application.Tests.Profile.ProfileCorrectionTests.ValidateRefusesNonPositiveStudentId(studentId: 0)" computerName="LEGION052025" duration="00:00:00.0002509" startTime="2026-11-06T01:40:57.8046325+00:00" endTime="2026-11-06T01:40:57.8047211+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="6a582351-cf5d-47c7-82dc-c7f4d04392ef" />
+    <UnitTestResult executionId="ba6b6b6a-944d-4e24-bae2-e5d1fe3e688c" testId="6808424a-ef79-bafb-cdd5-d42e49661ecb" testName="Pencil2.Application.Tests.Teachers.AssignmentCorrectionTests.ValidateRejectsInvalidInputs(id: 55, year: &quot;2025/2026&quot;, srcCycle: &quot;collegial&quot;, targetCycle: &quot;qualifiant&quot;, hash: &quot;&quot;, confidence: &quot;confirmed&quot;, reason: &quot;Reason&quot;)" computerName="LEGION052025" duration="00:00:00.0000342" startTime="2026-11-06T01:40:57.7783381+00:00" endTime="2026-11-06T01:40:57.7784454+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ba6b6b6a-944d-4e24-bae2-e5d1fe3e688c" />
+    <UnitTestResult executionId="7e7f59ba-8209-40c5-b8a4-de2e3b6e73ff" testId="7ccc7434-78b2-5fdc-cd6b-45118fea0480" testName="Pencil2.Application.Tests.Teachers.AffiliationCorrectionTests.FingerprintAbsentReturnsExpectedRepresentation" computerName="LEGION052025" duration="00:00:00.0027026" startTime="2026-11-06T01:40:57.8021195+00:00" endTime="2026-11-06T01:40:57.8022273+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="7e7f59ba-8209-40c5-b8a4-de2e3b6e73ff">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Equal() Failure: Strings differ&#xD;
+           ↓ (pos 0)&#xD;
+Expected: "BDAF70AD75D8766B148B6EA00D2E15F3F797AB735"···&#xD;
+Actual:   "CC2A68A35AB3F77745C5CA7CFDA9001D4F8AF89A5"···&#xD;
+           ↑ (pos 0)</Message>
+          <StackTrace>   at Pencil2.Application.Tests.Teachers.AffiliationCorrectionTests.FingerprintAbsentReturnsExpectedRepresentation() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Teachers\AffiliationCorrectionTests.cs:line 120&#xD;
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="24ae0ca2-172f-4abf-8cec-6c63a68fb977" testId="2ad04d9e-1e3c-df5f-ccef-89f515ea03b0" testName="Pencil2.Application.Tests.Students.StudentFileCorrectionTests.FingerprintCoversAllNineMappedScalars" computerName="LEGION052025" duration="00:00:00.0049467" startTime="2026-11-06T01:40:57.8098645+00:00" endTime="2026-11-06T01:40:57.8103476+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="24ae0ca2-172f-4abf-8cec-6c63a68fb977" />
+    <UnitTestResult executionId="d151ba3f-b220-494a-881f-4aeb1114032c" testId="89c93882-baa7-0b3c-2db9-4e199028b2d5" testName="Pencil2.Application.Tests.Students.StudentFileCorrectionTests.CorrectHistoricalStudentFileAsyncRefusesCurrentAndFutureYears" computerName="LEGION052025" duration="00:00:00.1811462" startTime="2026-11-06T01:40:57.5531395+00:00" endTime="2026-11-06T01:40:57.7467251+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="d151ba3f-b220-494a-881f-4aeb1114032c" />
+    <UnitTestResult executionId="73b4fbff-637f-462e-9fa1-174b0b634f3e" testId="fd5c5e70-a8e5-7184-d905-15104283b42d" testName="Pencil2.Application.Tests.Students.StudentFileCorrectionTests.FingerprintAbsentGeneratesConsistentStateHash" computerName="LEGION052025" duration="00:00:00.0106201" startTime="2026-11-06T01:40:57.7549641+00:00" endTime="2026-11-06T01:40:57.7550971+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="73b4fbff-637f-462e-9fa1-174b0b634f3e" />
+    <UnitTestResult executionId="177974b7-9c4a-479d-8422-6dc02f001828" testId="937679d4-fbe7-94c5-0b0b-50fe2d33b5b3" testName="Pencil2.Application.Tests.Profile.ProfileCorrectionTests.ValidateRefusesBlankStudentCode(studentCode: &quot;&quot;)" computerName="LEGION052025" duration="00:00:00.0004123" startTime="2026-11-06T01:40:57.8089383+00:00" endTime="2026-11-06T01:40:57.8090162+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="177974b7-9c4a-479d-8422-6dc02f001828" />
+    <UnitTestResult executionId="2988493b-a8b1-49c0-8bad-6fbca33f64b7" testId="62b1145a-05f9-544f-1023-7e20ebd279af" testName="Pencil2.Application.Tests.Profile.ProfileCorrectionTests.ValidateWithClockRefusesCurrentAndFutureYears" computerName="LEGION052025" duration="00:00:00.0013266" startTime="2026-11-06T01:40:57.8049682+00:00" endTime="2026-11-06T01:40:57.8050509+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="2988493b-a8b1-49c0-8bad-6fbca33f64b7" />
+    <UnitTestResult executionId="4f193745-7aaa-4d60-8e2c-085c100d4822" testId="6ef44342-a483-88f1-b9e1-b60f8a0e778f" testName="Pencil2.Application.Tests.Teachers.AffiliationCorrectionTests.ValidateRejectsInvalidInputs(teacherId: 1, year: &quot;2025/2026&quot;, cycle: &quot;collegial&quot;, hash: &quot;HASH&quot;, reason: &quot;&quot;, shouldExist: True)" computerName="LEGION052025" duration="00:00:00.0010116" startTime="2026-11-06T01:40:57.7524856+00:00" endTime="2026-11-06T01:40:57.7661312+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="4f193745-7aaa-4d60-8e2c-085c100d4822">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.ThrowsAny() Failure: No exception was thrown&#xD;
+Expected: typeof(System.Exception)</Message>
+          <StackTrace>   at Pencil2.Application.Tests.Teachers.AffiliationCorrectionTests.ValidateRejectsInvalidInputs(Int32 teacherId, String year, String cycle, String hash, String reason, Boolean shouldExist) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Teachers\AffiliationCorrectionTests.cs:line 135&#xD;
+   at InvokeStub_AffiliationCorrectionTests.ValidateRejectsInvalidInputs(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithManyArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="b233f8c7-14c7-46b6-9e14-8367abb222e1" testId="a7e83d70-d87d-5270-c2c5-83cbb6bb14c3" testName="Pencil2.Application.Tests.Teachers.AssignmentCorrectionTests.ValidateRejectsInvalidInputs(id: 55, year: &quot;2025/2026&quot;, srcCycle: &quot;collegial&quot;, targetCycle: &quot;qualifiant&quot;, hash: &quot;HASH&quot;, confidence: &quot;invalid_confidence&quot;, reason: &quot;Reason&quot;)" computerName="LEGION052025" duration="00:00:00.0000307" startTime="2026-11-06T01:40:57.7869046+00:00" endTime="2026-11-06T01:40:57.7870130+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b233f8c7-14c7-46b6-9e14-8367abb222e1" />
+    <UnitTestResult executionId="119dc432-dbc2-4c5a-bc14-2cb0889d8786" testId="7a1226ee-fe7c-be66-1135-bfbf96353a88" testName="Pencil2.Application.Tests.Profile.ProfileCorrectionTests.ForBuildsExpectedOperationAndHashOfHashesDigestWithoutRawJson" computerName="LEGION052025" duration="00:00:00.2078784" startTime="2026-11-06T01:40:57.5554529+00:00" endTime="2026-11-06T01:40:57.7896699+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="119dc432-dbc2-4c5a-bc14-2cb0889d8786" />
+    <UnitTestResult executionId="12e909f3-f1de-49da-8c76-4af8223a9fe2" testId="716206d6-bbaa-b7a6-9393-004430e5a142" testName="Pencil2.Application.Tests.Teachers.AffiliationCorrectionTests.ValidateRejectsInvalidInputs(teacherId: 1, year: &quot;2025/2026&quot;, cycle: &quot;&quot;, hash: &quot;HASH&quot;, reason: &quot;Reason&quot;, shouldExist: True)" computerName="LEGION052025" duration="00:00:00.1767865" startTime="2026-11-06T01:40:57.5554969+00:00" endTime="2026-11-06T01:40:57.7273467+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="12e909f3-f1de-49da-8c76-4af8223a9fe2" />
+    <UnitTestResult executionId="e856ca39-a1c2-4e66-8d0b-857f38e7f92c" testId="4369f89b-b224-6d0a-76bf-d1bd42d646d9" testName="Pencil2.Application.Tests.Teachers.AffiliationCorrectionTests.ValidateRejectsInvalidInputs(teacherId: 1, year: &quot;2025/2026&quot;, cycle: &quot;collegial&quot;, hash: &quot;&quot;, reason: &quot;Reason&quot;, shouldExist: True)" computerName="LEGION052025" duration="00:00:00.0000304" startTime="2026-11-06T01:40:57.7776792+00:00" endTime="2026-11-06T01:40:57.7777860+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e856ca39-a1c2-4e66-8d0b-857f38e7f92c" />
+    <UnitTestResult executionId="dd971fff-b9ba-469c-84fa-dd3183e56a89" testId="b8bdb8ee-8852-01ab-0a40-74c8931859a8" testName="Pencil2.Application.Tests.Teachers.AffiliationCorrectionTests.ValidateRejectsInvalidInputs(teacherId: 0, year: &quot;2025/2026&quot;, cycle: &quot;collegial&quot;, hash: &quot;HASH&quot;, reason: &quot;Reason&quot;, shouldExist: True)" computerName="LEGION052025" duration="00:00:00.0000170" startTime="2026-11-06T01:40:57.7771417+00:00" endTime="2026-11-06T01:40:57.7772888+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="dd971fff-b9ba-469c-84fa-dd3183e56a89" />
+    <UnitTestResult executionId="d0f35039-dafe-4321-837e-6444a3d8d0a7" testId="64c3598c-e811-82fe-3175-3704af011cd4" testName="Pencil2.Application.Tests.Profile.ProfileCorrectionTests.FingerprintCoversAllMappedScalarsAndExactDataJsonBytes" computerName="LEGION052025" duration="00:00:00.0131022" startTime="2026-11-06T01:40:57.7983530+00:00" endTime="2026-11-06T01:40:57.8041001+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="d0f35039-dafe-4321-837e-6444a3d8d0a7" />
+    <UnitTestResult executionId="75639ad2-c12b-4965-8dc1-d04c213140ac" testId="59b19df6-a6de-e9af-1318-c373eab21aa9" testName="Pencil2.Application.Tests.Teachers.AssignmentCorrectionTests.ValidateRejectsInvalidInputs(id: 55, year: &quot;2025/2026&quot;, srcCycle: &quot;&quot;, targetCycle: &quot;qualifiant&quot;, hash: &quot;HASH&quot;, confidence: &quot;confirmed&quot;, reason: &quot;Reason&quot;)" computerName="LEGION052025" duration="00:00:00.0000270" startTime="2026-11-06T01:40:57.7875339+00:00" endTime="2026-11-06T01:40:57.7876139+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="75639ad2-c12b-4965-8dc1-d04c213140ac" />
+    <UnitTestResult executionId="848e93b1-41f3-484a-b3e5-3164a0473677" testId="123f6bbc-dd61-0e70-23dc-d1aa553b07b4" testName="Pencil2.Application.Tests.Teachers.AssignmentCorrectionTests.ValidateRejectsInvalidInputs(id: 0, year: &quot;2025/2026&quot;, srcCycle: &quot;collegial&quot;, targetCycle: &quot;qualifiant&quot;, hash: &quot;HASH&quot;, confidence: &quot;confirmed&quot;, reason: &quot;Reason&quot;)" computerName="LEGION052025" duration="00:00:00.0000212" startTime="2026-11-06T01:40:57.7786347+00:00" endTime="2026-11-06T01:40:57.7787298+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="848e93b1-41f3-484a-b3e5-3164a0473677" />
+    <UnitTestResult executionId="e63965d1-aea4-490d-b49e-49e26e195fa8" testId="0be3c61b-9372-6543-fa3e-442356e21a99" testName="Pencil2.Application.Tests.Profile.ProfileCorrectionTests.ValidateRefusesNonAllowlistedTabKey(tabKey: &quot;risk&quot;)" computerName="LEGION052025" duration="00:00:00.0003927" startTime="2026-11-06T01:40:57.7976562+00:00" endTime="2026-11-06T01:40:57.7977991+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e63965d1-aea4-490d-b49e-49e26e195fa8" />
+    <UnitTestResult executionId="b9436b81-b7a5-4f4a-b86a-a152563d9064" testId="26673b31-6bf4-1d04-6d0e-529c0fc34871" testName="Pencil2.Application.Tests.Students.StudentFileCorrectionTests.CorrectHistoricalStudentFileAsyncValidatesHistoricalYearAndRoutesThroughGuard" computerName="LEGION052025" duration="00:00:00.0122940" startTime="2026-11-06T01:40:57.8096630+00:00" endTime="2026-11-06T01:40:57.8097103+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b9436b81-b7a5-4f4a-b86a-a152563d9064" />
+    <UnitTestResult executionId="02379215-cc4d-46cf-a5a9-eee7dad18dfd" testId="58c6bdb6-2c9d-4f1c-6294-d97265ab389b" testName="Pencil2.Application.Tests.Teachers.AffiliationCorrectionTests.ValidateRejectsInvalidInputs(teacherId: 1, year: &quot;invalid_year&quot;, cycle: &quot;collegial&quot;, hash: &quot;HASH&quot;, reason: &quot;Reason&quot;, shouldExist: True)" computerName="LEGION052025" duration="00:00:00.0000972" startTime="2026-11-06T01:40:57.7678750+00:00" endTime="2026-11-06T01:40:57.7679969+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="02379215-cc4d-46cf-a5a9-eee7dad18dfd" />
+    <UnitTestResult executionId="24b8282a-0841-4418-a8c5-5d0d3a4f6314" testId="f12d9c9e-2cc6-ada0-6f41-05751f66f313" testName="Pencil2.Application.Tests.Students.StudentFileCorrectionTests.ForBuildsExpectedOperationAndInputDigest" computerName="LEGION052025" duration="00:00:00.0145461" startTime="2026-11-06T01:40:57.7555081+00:00" endTime="2026-11-06T01:40:57.7892928+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="24b8282a-0841-4418-a8c5-5d0d3a4f6314" />
+    <UnitTestResult executionId="ad4de887-3e88-4d40-8686-ceb081a83e13" testId="7541b99b-cf0b-68dd-682b-5e2878d38859" testName="Pencil2.Application.Tests.Teachers.AssignmentCorrectionTests.ForBuildsExpectedOperationAndInputDigest" computerName="LEGION052025" duration="00:00:00.0047203" startTime="2026-11-06T01:40:57.7901898+00:00" endTime="2026-11-06T01:40:57.7920678+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ad4de887-3e88-4d40-8686-ceb081a83e13">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Equal() Failure: Strings differ&#xD;
+           ↓ (pos 0)&#xD;
+Expected: "8741C924B1A9A723BF9827FDAFE2071471353DF59"···&#xD;
+Actual:   "08ACCA211C3DD7F3D152BE6CE896DF3092D9B2CAF"···&#xD;
+           ↑ (pos 0)</Message>
+          <StackTrace>   at Pencil2.Application.Tests.Teachers.AssignmentCorrectionTests.ForBuildsExpectedOperationAndInputDigest() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Teachers\AssignmentCorrectionTests.cs:line 48&#xD;
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="e8e19143-188c-4aa3-ab1d-a2273c5d9da1" testId="af17f6bd-e9e9-7f8d-4f05-3a742a75f476" testName="Pencil2.Application.Tests.Teachers.AffiliationCorrectionTests.ForBuildsExpectedOperationAndInputDigest" computerName="LEGION052025" duration="00:00:00.0160694" startTime="2026-11-06T01:40:57.7780541+00:00" endTime="2026-11-06T01:40:57.7938116+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e8e19143-188c-4aa3-ab1d-a2273c5d9da1">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Equal() Failure: Strings differ&#xD;
+           ↓ (pos 0)&#xD;
+Expected: "38FC514A17CFA7BD62BB4300D6674E0208E30CA0C"···&#xD;
+Actual:   "0E2ABF3E613DF01149EE56DF3AD0309A59EA96D74"···&#xD;
+           ↑ (pos 0)</Message>
+          <StackTrace>   at Pencil2.Application.Tests.Teachers.AffiliationCorrectionTests.ForBuildsExpectedOperationAndInputDigest() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Teachers\AffiliationCorrectionTests.cs:line 53&#xD;
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="70b7e341-9409-4f4b-9493-a6814e9ccb3f" testId="d4e80e16-7417-5d03-6c4c-4a53fafc142a" testName="Pencil2.Application.Tests.Teachers.AssignmentCorrectionTests.ValidateRejectsInvalidInputs(id: 55, year: &quot;2025/2026&quot;, srcCycle: &quot;collegial&quot;, targetCycle: &quot;&quot;, hash: &quot;HASH&quot;, confidence: &quot;confirmed&quot;, reason: &quot;Reason&quot;)" computerName="LEGION052025" duration="00:00:00.0000268" startTime="2026-11-06T01:40:57.7872709+00:00" endTime="2026-11-06T01:40:57.7873715+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="70b7e341-9409-4f4b-9493-a6814e9ccb3f" />
+    <UnitTestResult executionId="9c6ba54e-046f-44b6-8f15-fe931b2ed3f4" testId="9ce0c19a-0a71-e860-a7d2-654bfc16a399" testName="Pencil2.Application.Tests.Profile.ProfileCorrectionTests.ValidateRefusesNonAllowlistedTabKey(tabKey: &quot;unknown_tab&quot;)" computerName="LEGION052025" duration="00:00:00.0002546" startTime="2026-11-06T01:40:57.7980076+00:00" endTime="2026-11-06T01:40:57.7981023+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="9c6ba54e-046f-44b6-8f15-fe931b2ed3f4" />
+    <UnitTestResult executionId="6c67e2c2-5a72-4250-824e-6d90ae5bed6d" testId="38611477-efda-20c6-fd58-365ff18e36f3" testName="Pencil2.Application.Tests.Profile.ProfileCorrectionTests.ValidateRefusesUnsanitizedOrInvalidProposedJson" computerName="LEGION052025" duration="00:00:00.0004839" startTime="2026-11-06T01:40:57.8085629+00:00" endTime="2026-11-06T01:40:57.8086728+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="6c67e2c2-5a72-4250-824e-6d90ae5bed6d" />
+    <UnitTestResult executionId="83076260-fc61-49a0-a484-3cd2bc02993a" testId="563d7ea0-9209-1193-f7d5-e1d82290b4d4" testName="Pencil2.Application.Tests.Profile.ProfileCorrectionTests.ValidateRefusesBlankStudentCode(studentCode: &quot; &quot;)" computerName="LEGION052025" duration="00:00:00.0002262" startTime="2026-11-06T01:40:57.8091780+00:00" endTime="2026-11-06T01:40:57.8092570+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="83076260-fc61-49a0-a484-3cd2bc02993a" />
+    <UnitTestResult executionId="35fb303f-d02d-4afb-81c3-6371560f070d" testId="57767795-6f65-f8b8-0da9-cb74c9223fe6" testName="Pencil2.Application.Tests.Teachers.AssignmentCorrectionTests.FingerprintBindsAllMappedScalars" computerName="LEGION052025" duration="00:00:00.0105495" startTime="2026-11-06T01:40:57.7891788+00:00" endTime="2026-11-06T01:40:57.7899705+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="35fb303f-d02d-4afb-81c3-6371560f070d" />
+    <UnitTestResult executionId="39f98d0b-61a2-4fc4-ad98-b5fe5722f978" testId="6290431b-c4ac-bd62-b4cb-1a399ab7e8c6" testName="Pencil2.Application.Tests.Profile.ProfileCorrectionTests.ValidateSucceedsOnCanonicallySanitizedRequest" computerName="LEGION052025" duration="00:00:00.0072114" startTime="2026-11-06T01:40:57.7898885+00:00" endTime="2026-11-06T01:40:57.7962993+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="39f98d0b-61a2-4fc4-ad98-b5fe5722f978" />
+    <UnitTestResult executionId="f914321b-e316-4138-9db2-a9ec0ea474a6" testId="5b69c643-6e0e-bb05-1465-b3b41bc82b1d" testName="Pencil2.Application.Tests.Teachers.AssignmentCorrectionTests.ValidateRejectsInvalidInputs(id: 55, year: &quot;invalid&quot;, srcCycle: &quot;collegial&quot;, targetCycle: &quot;qualifiant&quot;, hash: &quot;HASH&quot;, confidence: &quot;confirmed&quot;, reason: &quot;Reason&quot;)" computerName="LEGION052025" duration="00:00:00.0005026" startTime="2026-11-06T01:40:57.7679049+00:00" endTime="2026-11-06T01:40:57.7781481+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="f914321b-e316-4138-9db2-a9ec0ea474a6" />
+    <UnitTestResult executionId="869a6738-4dee-430d-af7b-584e04414fd9" testId="ed145b94-1e42-d360-736c-573c15e92035" testName="Pencil2.Application.Tests.Teachers.AssignmentCorrectionTests.ValidateRejectsInvalidInputs(id: 55, year: &quot;2025/2026&quot;, srcCycle: &quot;collegial&quot;, targetCycle: &quot;qualifiant&quot;, hash: &quot;HASH&quot;, confidence: &quot;confirmed&quot;, reason: &quot;&quot;)" computerName="LEGION052025" duration="00:00:00.1794678" startTime="2026-11-06T01:40:57.5553649+00:00" endTime="2026-11-06T01:40:57.7566140+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="869a6738-4dee-430d-af7b-584e04414fd9">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.ThrowsAny() Failure: No exception was thrown&#xD;
+Expected: typeof(System.Exception)</Message>
+          <StackTrace>   at Pencil2.Application.Tests.Teachers.AssignmentCorrectionTests.ValidateRejectsInvalidInputs(Int32 id, String year, String srcCycle, String targetCycle, String hash, String confidence, String reason) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Teachers\AssignmentCorrectionTests.cs:line 111&#xD;
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithManyArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="8f5d57f7-4f1b-4594-ab8d-45b5b57ea97e" testId="af47d8af-c8b9-f0d0-c17a-cb58c4210caa" testName="Pencil2.Application.Tests.Profile.ProfileCorrectionTests.TabAndFieldLabelsMapToExpectedArabicStrings" computerName="LEGION052025" duration="00:00:00.0013634" startTime="2026-11-06T01:40:57.8052789+00:00" endTime="2026-11-06T01:40:57.8053647+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="8f5d57f7-4f1b-4594-ab8d-45b5b57ea97e">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Equal() Failure: Strings differ&#xD;
+             ↓ (pos 2)&#xD;
+Expected: "الحالة العائلية العامة"&#xD;
+Actual:   "الوضع الأسري"&#xD;
+             ↑ (pos 2)</Message>
+          <StackTrace>   at Pencil2.Application.Tests.Profile.ProfileCorrectionTests.TabAndFieldLabelsMapToExpectedArabicStrings() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Profile\ProfileCorrectionTests.cs:line 227&#xD;
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="09fa3773-f4d6-4485-bb63-685d16046462" testId="90eae982-7bd2-c631-e91e-ae5ab8d67c06" testName="Pencil2.Application.Tests.Students.StudentFileCorrectionTests.CorrectHistoricalStudentFileAsyncRefusesCycleMismatchAndMissingCapabilities" computerName="LEGION052025" duration="00:00:00.0370459" startTime="2026-11-06T01:40:57.7904643+00:00" endTime="2026-11-06T01:40:57.8094567+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="09fa3773-f4d6-4485-bb63-685d16046462" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Pencil2.Application.Tests.Teachers.AssignmentCorrectionTests.ValidateRejectsInvalidInputs(id: 0, year: &quot;2025/2026&quot;, srcCycle: &quot;collegial&quot;, targetCycle: &quot;qualifiant&quot;, hash: &quot;HASH&quot;, confidence: &quot;confirmed&quot;, reason: &quot;Reason&quot;)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="123f6bbc-dd61-0e70-23dc-d1aa553b07b4">
+      <Execution id="848e93b1-41f3-484a-b3e5-3164a0473677" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Teachers.AssignmentCorrectionTests" name="ValidateRejectsInvalidInputs" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Teachers.AssignmentCorrectionTests.FingerprintBindsAllMappedScalars" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="57767795-6f65-f8b8-0da9-cb74c9223fe6">
+      <Execution id="35fb303f-d02d-4afb-81c3-6371560f070d" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Teachers.AssignmentCorrectionTests" name="FingerprintBindsAllMappedScalars" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Teachers.AffiliationCorrectionTests.FingerprintIncludesMappedIdAndFullStateIdentity" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="db3a4611-6432-5659-2da6-485f01b319ba">
+      <Execution id="08e6d2d0-8639-4c5b-8797-d686ea7bb203" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Teachers.AffiliationCorrectionTests" name="FingerprintIncludesMappedIdAndFullStateIdentity" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Profile.ProfileCorrectionTests.FingerprintCoversAllMappedScalarsAndExactDataJsonBytes" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="64c3598c-e811-82fe-3175-3704af011cd4">
+      <Execution id="d0f35039-dafe-4321-837e-6444a3d8d0a7" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Profile.ProfileCorrectionTests" name="FingerprintCoversAllMappedScalarsAndExactDataJsonBytes" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Students.StudentFileCorrectionTests.CorrectHistoricalStudentFileAsyncRefusesCurrentAndFutureYears" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="89c93882-baa7-0b3c-2db9-4e199028b2d5">
+      <Execution id="d151ba3f-b220-494a-881f-4aeb1114032c" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Students.StudentFileCorrectionTests" name="CorrectHistoricalStudentFileAsyncRefusesCurrentAndFutureYears" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Profile.ProfileCorrectionTests.ForBuildsExpectedOperationAndHashOfHashesDigestWithoutRawJson" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="7a1226ee-fe7c-be66-1135-bfbf96353a88">
+      <Execution id="119dc432-dbc2-4c5a-bc14-2cb0889d8786" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Profile.ProfileCorrectionTests" name="ForBuildsExpectedOperationAndHashOfHashesDigestWithoutRawJson" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Profile.ProfileCorrectionTests.ValidateRefusesBlankStudentCode(studentCode: &quot; &quot;)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="563d7ea0-9209-1193-f7d5-e1d82290b4d4">
+      <Execution id="83076260-fc61-49a0-a484-3cd2bc02993a" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Profile.ProfileCorrectionTests" name="ValidateRefusesBlankStudentCode" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Teachers.AssignmentCorrectionTests.ValidateRejectsInvalidInputs(id: 55, year: &quot;invalid&quot;, srcCycle: &quot;collegial&quot;, targetCycle: &quot;qualifiant&quot;, hash: &quot;HASH&quot;, confidence: &quot;confirmed&quot;, reason: &quot;Reason&quot;)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="5b69c643-6e0e-bb05-1465-b3b41bc82b1d">
+      <Execution id="f914321b-e316-4138-9db2-a9ec0ea474a6" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Teachers.AssignmentCorrectionTests" name="ValidateRejectsInvalidInputs" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Profile.ProfileCorrectionTests.ValidateSucceedsOnCanonicallySanitizedRequest" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="6290431b-c4ac-bd62-b4cb-1a399ab7e8c6">
+      <Execution id="39f98d0b-61a2-4fc4-ad98-b5fe5722f978" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Profile.ProfileCorrectionTests" name="ValidateSucceedsOnCanonicallySanitizedRequest" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Profile.ProfileCorrectionTests.ValidateRefusesNonAllowlistedTabKey(tabKey: &quot;risk&quot;)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="0be3c61b-9372-6543-fa3e-442356e21a99">
+      <Execution id="e63965d1-aea4-490d-b49e-49e26e195fa8" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Profile.ProfileCorrectionTests" name="ValidateRefusesNonAllowlistedTabKey" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Profile.ProfileCorrectionTests.ValidateWithClockRefusesCurrentAndFutureYears" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="62b1145a-05f9-544f-1023-7e20ebd279af">
+      <Execution id="2988493b-a8b1-49c0-8bad-6fbca33f64b7" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Profile.ProfileCorrectionTests" name="ValidateWithClockRefusesCurrentAndFutureYears" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Profile.ProfileCorrectionTests.ValidateRefusesNonPositiveStudentId(studentId: 0)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="6ae3b0b5-0382-450e-3524-018e9e3ed863">
+      <Execution id="6a582351-cf5d-47c7-82dc-c7f4d04392ef" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Profile.ProfileCorrectionTests" name="ValidateRefusesNonPositiveStudentId" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Teachers.AffiliationCorrectionTests.ValidateRejectsInvalidInputs(teacherId: 1, year: &quot;2025/2026&quot;, cycle: &quot;collegial&quot;, hash: &quot;&quot;, reason: &quot;Reason&quot;, shouldExist: True)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="4369f89b-b224-6d0a-76bf-d1bd42d646d9">
+      <Execution id="e856ca39-a1c2-4e66-8d0b-857f38e7f92c" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Teachers.AffiliationCorrectionTests" name="ValidateRejectsInvalidInputs" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Teachers.AssignmentCorrectionTests.ValidateRejectsInvalidInputs(id: 55, year: &quot;2025/2026&quot;, srcCycle: &quot;collegial&quot;, targetCycle: &quot;qualifiant&quot;, hash: &quot;&quot;, confidence: &quot;confirmed&quot;, reason: &quot;Reason&quot;)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="6808424a-ef79-bafb-cdd5-d42e49661ecb">
+      <Execution id="ba6b6b6a-944d-4e24-bae2-e5d1fe3e688c" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Teachers.AssignmentCorrectionTests" name="ValidateRejectsInvalidInputs" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Teachers.AssignmentCorrectionTests.ForBuildsExpectedOperationAndInputDigest" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="7541b99b-cf0b-68dd-682b-5e2878d38859">
+      <Execution id="ad4de887-3e88-4d40-8686-ceb081a83e13" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Teachers.AssignmentCorrectionTests" name="ForBuildsExpectedOperationAndInputDigest" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Teachers.AffiliationCorrectionTests.ValidateRejectsInvalidInputs(teacherId: 1, year: &quot;2025/2026&quot;, cycle: &quot;&quot;, hash: &quot;HASH&quot;, reason: &quot;Reason&quot;, shouldExist: True)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="716206d6-bbaa-b7a6-9393-004430e5a142">
+      <Execution id="12e909f3-f1de-49da-8c76-4af8223a9fe2" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Teachers.AffiliationCorrectionTests" name="ValidateRejectsInvalidInputs" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Profile.ProfileCorrectionTests.ValidateRefusesUnsanitizedOrInvalidProposedJson" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="38611477-efda-20c6-fd58-365ff18e36f3">
+      <Execution id="6c67e2c2-5a72-4250-824e-6d90ae5bed6d" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Profile.ProfileCorrectionTests" name="ValidateRefusesUnsanitizedOrInvalidProposedJson" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Students.StudentFileCorrectionTests.FingerprintCoversAllNineMappedScalars" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="2ad04d9e-1e3c-df5f-ccef-89f515ea03b0">
+      <Execution id="24ae0ca2-172f-4abf-8cec-6c63a68fb977" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Students.StudentFileCorrectionTests" name="FingerprintCoversAllNineMappedScalars" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Teachers.AffiliationCorrectionTests.ForBuildsExpectedOperationAndInputDigest" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="af17f6bd-e9e9-7f8d-4f05-3a742a75f476">
+      <Execution id="e8e19143-188c-4aa3-ab1d-a2273c5d9da1" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Teachers.AffiliationCorrectionTests" name="ForBuildsExpectedOperationAndInputDigest" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Profile.ProfileCorrectionTests.TabAndFieldLabelsMapToExpectedArabicStrings" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="af47d8af-c8b9-f0d0-c17a-cb58c4210caa">
+      <Execution id="8f5d57f7-4f1b-4594-ab8d-45b5b57ea97e" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Profile.ProfileCorrectionTests" name="TabAndFieldLabelsMapToExpectedArabicStrings" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Profile.ProfileCorrectionTests.ValidateRefusesBlankStudentCode(studentCode: &quot;&quot;)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="937679d4-fbe7-94c5-0b0b-50fe2d33b5b3">
+      <Execution id="177974b7-9c4a-479d-8422-6dc02f001828" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Profile.ProfileCorrectionTests" name="ValidateRefusesBlankStudentCode" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Teachers.AffiliationCorrectionTests.ValidateRejectsInvalidInputs(teacherId: 0, year: &quot;2025/2026&quot;, cycle: &quot;collegial&quot;, hash: &quot;HASH&quot;, reason: &quot;Reason&quot;, shouldExist: True)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="b8bdb8ee-8852-01ab-0a40-74c8931859a8">
+      <Execution id="dd971fff-b9ba-469c-84fa-dd3183e56a89" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Teachers.AffiliationCorrectionTests" name="ValidateRejectsInvalidInputs" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Students.StudentFileCorrectionTests.ValidateEnforcesAllContractInvariants" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="c566990c-cba0-639e-9599-a32b32e79c8a">
+      <Execution id="ba50e0fc-87bd-4679-a038-4d1da3629322" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Students.StudentFileCorrectionTests" name="ValidateEnforcesAllContractInvariants" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Students.StudentFileCorrectionTests.CorrectHistoricalStudentFileAsyncRefusesCycleMismatchAndMissingCapabilities" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="90eae982-7bd2-c631-e91e-ae5ab8d67c06">
+      <Execution id="09fa3773-f4d6-4485-bb63-685d16046462" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Students.StudentFileCorrectionTests" name="CorrectHistoricalStudentFileAsyncRefusesCycleMismatchAndMissingCapabilities" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Teachers.AssignmentCorrectionTests.ValidateRejectsInvalidInputs(id: 55, year: &quot;2025/2026&quot;, srcCycle: &quot;collegial&quot;, targetCycle: &quot;&quot;, hash: &quot;HASH&quot;, confidence: &quot;confirmed&quot;, reason: &quot;Reason&quot;)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="d4e80e16-7417-5d03-6c4c-4a53fafc142a">
+      <Execution id="70b7e341-9409-4f4b-9493-a6814e9ccb3f" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Teachers.AssignmentCorrectionTests" name="ValidateRejectsInvalidInputs" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Students.StudentFileCorrectionTests.CorrectHistoricalStudentFileAsyncValidatesHistoricalYearAndRoutesThroughGuard" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="26673b31-6bf4-1d04-6d0e-529c0fc34871">
+      <Execution id="b9436b81-b7a5-4f4a-b86a-a152563d9064" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Students.StudentFileCorrectionTests" name="CorrectHistoricalStudentFileAsyncValidatesHistoricalYearAndRoutesThroughGuard" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Students.StudentFileCorrectionTests.ForBuildsExpectedOperationAndInputDigest" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="f12d9c9e-2cc6-ada0-6f41-05751f66f313">
+      <Execution id="24b8282a-0841-4418-a8c5-5d0d3a4f6314" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Students.StudentFileCorrectionTests" name="ForBuildsExpectedOperationAndInputDigest" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Teachers.AffiliationCorrectionTests.ValidateRejectsInvalidInputs(teacherId: 1, year: &quot;invalid_year&quot;, cycle: &quot;collegial&quot;, hash: &quot;HASH&quot;, reason: &quot;Reason&quot;, shouldExist: True)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="58c6bdb6-2c9d-4f1c-6294-d97265ab389b">
+      <Execution id="02379215-cc4d-46cf-a5a9-eee7dad18dfd" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Teachers.AffiliationCorrectionTests" name="ValidateRejectsInvalidInputs" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Teachers.AssignmentCorrectionTests.ValidateRejectsInvalidInputs(id: 55, year: &quot;2025/2026&quot;, srcCycle: &quot;&quot;, targetCycle: &quot;qualifiant&quot;, hash: &quot;HASH&quot;, confidence: &quot;confirmed&quot;, reason: &quot;Reason&quot;)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="59b19df6-a6de-e9af-1318-c373eab21aa9">
+      <Execution id="75639ad2-c12b-4965-8dc1-d04c213140ac" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Teachers.AssignmentCorrectionTests" name="ValidateRejectsInvalidInputs" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Profile.ProfileCorrectionTests.ValidateRefusesNonAllowlistedTabKey(tabKey: &quot;unknown_tab&quot;)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="9ce0c19a-0a71-e860-a7d2-654bfc16a399">
+      <Execution id="9c6ba54e-046f-44b6-8f15-fe931b2ed3f4" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Profile.ProfileCorrectionTests" name="ValidateRefusesNonAllowlistedTabKey" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Students.StudentFileCorrectionTests.FingerprintAbsentGeneratesConsistentStateHash" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="fd5c5e70-a8e5-7184-d905-15104283b42d">
+      <Execution id="73b4fbff-637f-462e-9fa1-174b0b634f3e" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Students.StudentFileCorrectionTests" name="FingerprintAbsentGeneratesConsistentStateHash" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Teachers.AffiliationCorrectionTests.ValidateRejectsInvalidInputs(teacherId: 1, year: &quot;2025/2026&quot;, cycle: &quot;collegial&quot;, hash: &quot;HASH&quot;, reason: &quot;&quot;, shouldExist: True)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="6ef44342-a483-88f1-b9e1-b60f8a0e778f">
+      <Execution id="4f193745-7aaa-4d60-8e2c-085c100d4822" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Teachers.AffiliationCorrectionTests" name="ValidateRejectsInvalidInputs" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Teachers.AssignmentCorrectionTests.ValidateRejectsInvalidInputs(id: 55, year: &quot;2025/2026&quot;, srcCycle: &quot;collegial&quot;, targetCycle: &quot;qualifiant&quot;, hash: &quot;HASH&quot;, confidence: &quot;confirmed&quot;, reason: &quot;&quot;)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="ed145b94-1e42-d360-736c-573c15e92035">
+      <Execution id="869a6738-4dee-430d-af7b-584e04414fd9" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Teachers.AssignmentCorrectionTests" name="ValidateRejectsInvalidInputs" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Teachers.AffiliationCorrectionTests.FingerprintAbsentReturnsExpectedRepresentation" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="7ccc7434-78b2-5fdc-cd6b-45118fea0480">
+      <Execution id="7e7f59ba-8209-40c5-b8a4-de2e3b6e73ff" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Teachers.AffiliationCorrectionTests" name="FingerprintAbsentReturnsExpectedRepresentation" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Profile.ProfileCorrectionTests.ValidateRefusesNonPositiveStudentId(studentId: -1)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="2bbf3eb6-be3e-f685-b7af-abfbadb7f4c9">
+      <Execution id="1f5a1323-5d8d-4eb5-9a74-b3ff9660ab75" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Profile.ProfileCorrectionTests" name="ValidateRefusesNonPositiveStudentId" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Teachers.AssignmentCorrectionTests.ValidateRejectsInvalidInputs(id: 55, year: &quot;2025/2026&quot;, srcCycle: &quot;collegial&quot;, targetCycle: &quot;qualifiant&quot;, hash: &quot;HASH&quot;, confidence: &quot;invalid_confidence&quot;, reason: &quot;Reason&quot;)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="a7e83d70-d87d-5270-c2c5-83cbb6bb14c3">
+      <Execution id="b233f8c7-14c7-46b6-9e14-8367abb222e1" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Teachers.AssignmentCorrectionTests" name="ValidateRejectsInvalidInputs" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="2bbf3eb6-be3e-f685-b7af-abfbadb7f4c9" executionId="1f5a1323-5d8d-4eb5-9a74-b3ff9660ab75" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="c566990c-cba0-639e-9599-a32b32e79c8a" executionId="ba50e0fc-87bd-4679-a038-4d1da3629322" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="db3a4611-6432-5659-2da6-485f01b319ba" executionId="08e6d2d0-8639-4c5b-8797-d686ea7bb203" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="6ae3b0b5-0382-450e-3524-018e9e3ed863" executionId="6a582351-cf5d-47c7-82dc-c7f4d04392ef" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="6808424a-ef79-bafb-cdd5-d42e49661ecb" executionId="ba6b6b6a-944d-4e24-bae2-e5d1fe3e688c" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="7ccc7434-78b2-5fdc-cd6b-45118fea0480" executionId="7e7f59ba-8209-40c5-b8a4-de2e3b6e73ff" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="2ad04d9e-1e3c-df5f-ccef-89f515ea03b0" executionId="24ae0ca2-172f-4abf-8cec-6c63a68fb977" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="89c93882-baa7-0b3c-2db9-4e199028b2d5" executionId="d151ba3f-b220-494a-881f-4aeb1114032c" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="fd5c5e70-a8e5-7184-d905-15104283b42d" executionId="73b4fbff-637f-462e-9fa1-174b0b634f3e" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="937679d4-fbe7-94c5-0b0b-50fe2d33b5b3" executionId="177974b7-9c4a-479d-8422-6dc02f001828" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="62b1145a-05f9-544f-1023-7e20ebd279af" executionId="2988493b-a8b1-49c0-8bad-6fbca33f64b7" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="6ef44342-a483-88f1-b9e1-b60f8a0e778f" executionId="4f193745-7aaa-4d60-8e2c-085c100d4822" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="a7e83d70-d87d-5270-c2c5-83cbb6bb14c3" executionId="b233f8c7-14c7-46b6-9e14-8367abb222e1" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="7a1226ee-fe7c-be66-1135-bfbf96353a88" executionId="119dc432-dbc2-4c5a-bc14-2cb0889d8786" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="716206d6-bbaa-b7a6-9393-004430e5a142" executionId="12e909f3-f1de-49da-8c76-4af8223a9fe2" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="4369f89b-b224-6d0a-76bf-d1bd42d646d9" executionId="e856ca39-a1c2-4e66-8d0b-857f38e7f92c" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="b8bdb8ee-8852-01ab-0a40-74c8931859a8" executionId="dd971fff-b9ba-469c-84fa-dd3183e56a89" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="64c3598c-e811-82fe-3175-3704af011cd4" executionId="d0f35039-dafe-4321-837e-6444a3d8d0a7" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="59b19df6-a6de-e9af-1318-c373eab21aa9" executionId="75639ad2-c12b-4965-8dc1-d04c213140ac" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="123f6bbc-dd61-0e70-23dc-d1aa553b07b4" executionId="848e93b1-41f3-484a-b3e5-3164a0473677" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="0be3c61b-9372-6543-fa3e-442356e21a99" executionId="e63965d1-aea4-490d-b49e-49e26e195fa8" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="26673b31-6bf4-1d04-6d0e-529c0fc34871" executionId="b9436b81-b7a5-4f4a-b86a-a152563d9064" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="58c6bdb6-2c9d-4f1c-6294-d97265ab389b" executionId="02379215-cc4d-46cf-a5a9-eee7dad18dfd" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="f12d9c9e-2cc6-ada0-6f41-05751f66f313" executionId="24b8282a-0841-4418-a8c5-5d0d3a4f6314" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="7541b99b-cf0b-68dd-682b-5e2878d38859" executionId="ad4de887-3e88-4d40-8686-ceb081a83e13" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="af17f6bd-e9e9-7f8d-4f05-3a742a75f476" executionId="e8e19143-188c-4aa3-ab1d-a2273c5d9da1" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="d4e80e16-7417-5d03-6c4c-4a53fafc142a" executionId="70b7e341-9409-4f4b-9493-a6814e9ccb3f" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="9ce0c19a-0a71-e860-a7d2-654bfc16a399" executionId="9c6ba54e-046f-44b6-8f15-fe931b2ed3f4" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="38611477-efda-20c6-fd58-365ff18e36f3" executionId="6c67e2c2-5a72-4250-824e-6d90ae5bed6d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="563d7ea0-9209-1193-f7d5-e1d82290b4d4" executionId="83076260-fc61-49a0-a484-3cd2bc02993a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="57767795-6f65-f8b8-0da9-cb74c9223fe6" executionId="35fb303f-d02d-4afb-81c3-6371560f070d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="6290431b-c4ac-bd62-b4cb-1a399ab7e8c6" executionId="39f98d0b-61a2-4fc4-ad98-b5fe5722f978" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="5b69c643-6e0e-bb05-1465-b3b41bc82b1d" executionId="f914321b-e316-4138-9db2-a9ec0ea474a6" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="ed145b94-1e42-d360-736c-573c15e92035" executionId="869a6738-4dee-430d-af7b-584e04414fd9" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="af47d8af-c8b9-f0d0-c17a-cb58c4210caa" executionId="8f5d57f7-4f1b-4594-ab8d-45b5b57ea97e" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="90eae982-7bd2-c631-e91e-ae5ab8d67c06" executionId="09fa3773-f4d6-4485-bb63-685d16046462" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Failed">
+    <Counters total="36" executed="36" passed="30" failed="6" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.14)&#xD;
+[xUnit.net 00:00:00.81]   Discovering: Pencil2.Application.Tests&#xD;
+[xUnit.net 00:00:01.38]   Discovered:  Pencil2.Application.Tests&#xD;
+[xUnit.net 00:00:01.44]   Starting:    Pencil2.Application.Tests&#xD;
+[xUnit.net 00:00:01.71]       Assert.ThrowsAny() Failure: No exception was thrown&#xD;
+[xUnit.net 00:00:01.71]       Expected: typeof(System.Exception)&#xD;
+[xUnit.net 00:00:01.71]       Stack Trace:&#xD;
+[xUnit.net 00:00:01.71]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Teachers\AssignmentCorrectionTests.cs(111,0): at Pencil2.Application.Tests.Teachers.AssignmentCorrectionTests.ValidateRejectsInvalidInputs(Int32 id, String year, String srcCycle, String targetCycle, String hash, String confidence, String reason)&#xD;
+[xUnit.net 00:00:01.71]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+[xUnit.net 00:00:01.71]            at System.Reflection.MethodBaseInvoker.InvokeWithManyArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:01.71]       Assert.ThrowsAny() Failure: No exception was thrown&#xD;
+[xUnit.net 00:00:01.71]       Expected: typeof(System.Exception)&#xD;
+[xUnit.net 00:00:01.71]       Stack Trace:&#xD;
+[xUnit.net 00:00:01.71]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Teachers\AffiliationCorrectionTests.cs(135,0): at Pencil2.Application.Tests.Teachers.AffiliationCorrectionTests.ValidateRejectsInvalidInputs(Int32 teacherId, String year, String cycle, String hash, String reason, Boolean shouldExist)&#xD;
+[xUnit.net 00:00:01.71]            at InvokeStub_AffiliationCorrectionTests.ValidateRejectsInvalidInputs(Object, Span`1)&#xD;
+[xUnit.net 00:00:01.71]            at System.Reflection.MethodBaseInvoker.InvokeWithManyArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:01.74]       Assert.Equal() Failure: Strings differ&#xD;
+[xUnit.net 00:00:01.74]                  ↓ (pos 0)&#xD;
+[xUnit.net 00:00:01.74]       Expected: "8741C924B1A9A723BF9827FDAFE2071471353DF59"···&#xD;
+[xUnit.net 00:00:01.74]       Actual:   "08ACCA211C3DD7F3D152BE6CE896DF3092D9B2CAF"···&#xD;
+[xUnit.net 00:00:01.74]                  ↑ (pos 0)&#xD;
+[xUnit.net 00:00:01.74]       Stack Trace:&#xD;
+[xUnit.net 00:00:01.74]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Teachers\AssignmentCorrectionTests.cs(48,0): at Pencil2.Application.Tests.Teachers.AssignmentCorrectionTests.ForBuildsExpectedOperationAndInputDigest()&#xD;
+[xUnit.net 00:00:01.74]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+[xUnit.net 00:00:01.74]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)&#xD;
+[xUnit.net 00:00:01.74]       Assert.Equal() Failure: Strings differ&#xD;
+[xUnit.net 00:00:01.74]                  ↓ (pos 0)&#xD;
+[xUnit.net 00:00:01.74]       Expected: "38FC514A17CFA7BD62BB4300D6674E0208E30CA0C"···&#xD;
+[xUnit.net 00:00:01.74]       Actual:   "0E2ABF3E613DF01149EE56DF3AD0309A59EA96D74"···&#xD;
+[xUnit.net 00:00:01.74]                  ↑ (pos 0)&#xD;
+[xUnit.net 00:00:01.74]       Stack Trace:&#xD;
+[xUnit.net 00:00:01.74]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Teachers\AffiliationCorrectionTests.cs(53,0): at Pencil2.Application.Tests.Teachers.AffiliationCorrectionTests.ForBuildsExpectedOperationAndInputDigest()&#xD;
+[xUnit.net 00:00:01.74]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+[xUnit.net 00:00:01.74]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)&#xD;
+[xUnit.net 00:00:01.75]       Assert.Equal() Failure: Strings differ&#xD;
+[xUnit.net 00:00:01.75]                  ↓ (pos 0)&#xD;
+[xUnit.net 00:00:01.75]       Expected: "BDAF70AD75D8766B148B6EA00D2E15F3F797AB735"···&#xD;
+[xUnit.net 00:00:01.75]       Actual:   "CC2A68A35AB3F77745C5CA7CFDA9001D4F8AF89A5"···&#xD;
+[xUnit.net 00:00:01.75]                  ↑ (pos 0)&#xD;
+[xUnit.net 00:00:01.75]       Stack Trace:&#xD;
+[xUnit.net 00:00:01.75]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Teachers\AffiliationCorrectionTests.cs(120,0): at Pencil2.Application.Tests.Teachers.AffiliationCorrectionTests.FingerprintAbsentReturnsExpectedRepresentation()&#xD;
+[xUnit.net 00:00:01.75]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+[xUnit.net 00:00:01.75]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)&#xD;
+[xUnit.net 00:00:01.75]       Assert.Equal() Failure: Strings differ&#xD;
+[xUnit.net 00:00:01.75]                    ↓ (pos 2)&#xD;
+[xUnit.net 00:00:01.75]       Expected: "الحالة العائلية العامة"&#xD;
+[xUnit.net 00:00:01.75]       Actual:   "الوضع الأسري"&#xD;
+[xUnit.net 00:00:01.75]                    ↑ (pos 2)&#xD;
+[xUnit.net 00:00:01.75]       Stack Trace:&#xD;
+[xUnit.net 00:00:01.75]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Profile\ProfileCorrectionTests.cs(227,0): at Pencil2.Application.Tests.Profile.ProfileCorrectionTests.TabAndFieldLabelsMapToExpectedArabicStrings()&#xD;
+[xUnit.net 00:00:01.75]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+[xUnit.net 00:00:01.75]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)&#xD;
+[xUnit.net 00:00:01.76]   Finished:    Pencil2.Application.Tests&#xD;
+</StdOut>
+    </Output>
+    <RunInfos>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-11-06T01:40:57.7612071+00:00">
+        <Text>[xUnit.net 00:00:01.71]     Pencil2.Application.Tests.Teachers.AssignmentCorrectionTests.ValidateRejectsInvalidInputs(id: 55, year: "2025/2026", srcCycle: "collegial", targetCycle: "qualifiant", hash: "HASH", confidence: "confirmed", reason: "") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-11-06T01:40:57.7666102+00:00">
+        <Text>[xUnit.net 00:00:01.71]     Pencil2.Application.Tests.Teachers.AffiliationCorrectionTests.ValidateRejectsInvalidInputs(teacherId: 1, year: "2025/2026", cycle: "collegial", hash: "HASH", reason: "", shouldExist: True) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-11-06T01:40:57.8140269+00:00">
+        <Text>[xUnit.net 00:00:01.74]     Pencil2.Application.Tests.Teachers.AssignmentCorrectionTests.ForBuildsExpectedOperationAndInputDigest [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-11-06T01:40:57.8141485+00:00">
+        <Text>[xUnit.net 00:00:01.74]     Pencil2.Application.Tests.Teachers.AffiliationCorrectionTests.ForBuildsExpectedOperationAndInputDigest [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-11-06T01:40:57.8146324+00:00">
+        <Text>[xUnit.net 00:00:01.75]     Pencil2.Application.Tests.Teachers.AffiliationCorrectionTests.FingerprintAbsentReturnsExpectedRepresentation [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-11-06T01:40:57.8147142+00:00">
+        <Text>[xUnit.net 00:00:01.75]     Pencil2.Application.Tests.Profile.ProfileCorrectionTests.TabAndFieldLabelsMapToExpectedArabicStrings [FAIL]</Text>
+      </RunInfo>
+    </RunInfos>
+  </ResultSummary>
+</TestRun>

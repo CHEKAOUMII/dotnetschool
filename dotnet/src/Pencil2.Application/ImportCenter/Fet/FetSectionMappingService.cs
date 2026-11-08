@@ -396,7 +396,9 @@ public sealed class FetSectionMappingService
         }
 
         var sourceNames = document.Activities.SelectMany(activity => activity.StudentGroups)
-            .Select(ExtractSourceClassName).ToHashSet(StringComparer.Ordinal);
+            .Select(ExtractSourceClassName)
+            .Concat(document.SectionMetaBySource.Keys.Select(FetSectionNames.ExtractBaseClassName))
+            .ToHashSet(StringComparer.Ordinal);
         if (mappings.Any(mapping => !sourceNames.Contains(mapping.SourceName.Trim())))
         {
             throw new InvalidOperationException("A reviewed FET source no longer exists in the timetable.");
@@ -487,7 +489,9 @@ public sealed class FetSectionMappingService
         }
 
         var sourceNames = document.Activities.SelectMany(activity => activity.StudentGroups)
-            .Select(ExtractSourceClassName).ToHashSet(StringComparer.Ordinal);
+            .Select(ExtractSourceClassName)
+            .Concat(document.SectionMetaBySource.Keys.Select(FetSectionNames.ExtractBaseClassName))
+            .ToHashSet(StringComparer.Ordinal);
         if (mappings.Any(mapping => !sourceNames.Contains(mapping.SourceName.Trim())))
         {
             throw new InvalidOperationException("A reviewed FET source no longer exists in the timetable.");
@@ -659,6 +663,35 @@ public sealed class FetSectionMappingService
                 CandidateSectionCodes = [code],
             };
         }
+
+        // Clean up or resolve any stale subgroup entries in SectionMetaBySource
+        // (where FetSectionNames.ExtractBaseClassName(src) != src and the base class exists)
+        List<string> staleSubgroupKeys = metaDict.Keys
+            .Where(src => !string.Equals(FetSectionNames.ExtractBaseClassName(src), src, StringComparison.Ordinal))
+            .ToList();
+
+        foreach (string key in staleSubgroupKeys)
+        {
+            string baseClass = FetSectionNames.ExtractBaseClassName(key);
+            if (metaDict.ContainsKey(baseClass))
+            {
+                metaDict.Remove(key);
+            }
+            else
+            {
+                TimetableSectionMeta oldMeta = metaDict[key];
+                metaDict.Remove(key);
+                metaDict[baseClass] = new TimetableSectionMeta
+                {
+                    SourceName = baseClass,
+                    SectionCode = oldMeta.SectionCode,
+                    MatchStatus = oldMeta.MatchStatus,
+                    SuggestedCode = oldMeta.SuggestedCode,
+                    CandidateSectionCodes = oldMeta.CandidateSectionCodes,
+                };
+            }
+        }
+
         document.SectionMetaBySource = metaDict;
 
         // 4. Update activities student groups & classes while preserving OriginalLabel and Subgroup
@@ -670,10 +703,12 @@ public sealed class FetSectionMappingService
 
             foreach (StudentGroupReference group in activity.StudentGroups)
             {
+                StudentGroupReference reparsed = StudentGroupReference.Parse(group.OriginalLabel ?? group.ClassName);
                 string sourceClass = ExtractSourceClassName(group);
                 if (mappingDict.TryGetValue(sourceClass, out string? canonicalCode) && !string.IsNullOrWhiteSpace(canonicalCode))
                 {
-                    updatedGroups.Add(new StudentGroupReference(canonicalCode, group.Subgroup, group.OriginalLabel));
+                    string? subgroup = group.Subgroup ?? reparsed.Subgroup;
+                    updatedGroups.Add(new StudentGroupReference(canonicalCode, subgroup, group.OriginalLabel));
                     modified = true;
                 }
                 else
@@ -751,7 +786,11 @@ public sealed class FetSectionMappingService
 
             foreach (StudentGroupReference group in activity.StudentGroups)
             {
-                string sourceName = ExtractSourceClassName(group);
+                StudentGroupReference reparsed = StudentGroupReference.Parse(group.OriginalLabel ?? group.ClassName);
+                string sourceName = !string.IsNullOrWhiteSpace(reparsed.ClassName)
+                    ? reparsed.ClassName
+                    : ExtractSourceClassName(group);
+
                 if (string.IsNullOrWhiteSpace(sourceName))
                 {
                     continue;
@@ -769,17 +808,20 @@ public sealed class FetSectionMappingService
                 {
                     stats.Teachers.Add(teacherName);
                 }
-                if (!string.IsNullOrWhiteSpace(group.Subgroup))
+
+                string? subgroup = group.Subgroup ?? reparsed.Subgroup;
+                if (!string.IsNullOrWhiteSpace(subgroup))
                 {
-                    stats.Subgroups.Add(group.Subgroup!);
+                    stats.Subgroups.Add(subgroup);
                 }
             }
         }
 
         // Also ensure any keys already in SectionMetaBySource are represented
-        foreach (string sourceName in document.SectionMetaBySource.Keys)
+        foreach (string rawSource in document.SectionMetaBySource.Keys)
         {
-            if (!statsBySource.ContainsKey(sourceName))
+            string sourceName = FetSectionNames.ExtractBaseClassName(rawSource);
+            if (!string.IsNullOrWhiteSpace(sourceName) && !statsBySource.ContainsKey(sourceName))
             {
                 statsBySource[sourceName] = (0, new HashSet<string>(StringComparer.Ordinal), new HashSet<string>(StringComparer.Ordinal));
             }
@@ -794,7 +836,13 @@ public sealed class FetSectionMappingService
         foreach ((string sourceName, var stats) in statsBySource)
         {
             // Check existing metadata
-            document.SectionMetaBySource.TryGetValue(sourceName, out TimetableSectionMeta? meta);
+            if (!document.SectionMetaBySource.TryGetValue(sourceName, out TimetableSectionMeta? meta))
+            {
+                meta = document.SectionMetaBySource
+                    .Where(kvp => string.Equals(FetSectionNames.ExtractBaseClassName(kvp.Key), sourceName, StringComparison.Ordinal))
+                    .Select(kvp => kvp.Value)
+                    .FirstOrDefault();
+            }
 
             FetSectionResolution resolution = FetSectionResolver.Resolve(
                 sourceName,

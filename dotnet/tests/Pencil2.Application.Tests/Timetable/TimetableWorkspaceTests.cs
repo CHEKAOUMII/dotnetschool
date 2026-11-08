@@ -489,6 +489,51 @@ public sealed class TimetableWorkspaceTests
         Assert.Equal("T-Report", report.ResourceLabel);
     }
 
+    [Theory]
+    [InlineData(ViolationSeverity.Warning)]
+    [InlineData(ViolationSeverity.Blocking)]
+    public void MovePreviewMatchesFullValidationWithAliasesGroupsAndUnrelatedPendingWarnings(ViolationSeverity gapSeverity)
+    {
+        TimetableActivity Lesson(string id, string key, int teacherId, string students, string room, string day, string slot) =>
+            new(id, key, MathSubject, students, RoomIdentity.Create(room), TimetableSpan.Create(day, DayPeriod.Morning, slot),
+                teacher: new TeacherIdentity(key, teacherId, key));
+        var source = Lesson("source", "T1", 1, "C1:G1", "R1", TimetableDays.Monday, "H2");
+        var baseline = new TimetableDocument
+        {
+            Activities = [source,
+                Lesson("alias", "T1-alias", 1, "C2", "R2", TimetableDays.Monday, "H4"),
+                new TimetableActivity("case-alias", "t1", MathSubject, "C2-alias", RoomIdentity.Create("R3"),
+                    TimetableSpan.Create(TimetableDays.Wednesday, DayPeriod.Morning, "H4")),
+                Lesson("whole-class", "T2", 2, "C1", "R2", TimetableDays.Tuesday, "H1"),
+                Lesson("parallel-group", "T3", 3, "C1:G2", "R3", TimetableDays.Tuesday, "H3"),
+                Lesson("room-start", "T4", 4, "C3", "R1", TimetableDays.Wednesday, "H1"),
+                Lesson("gap-filler", "T4", 4, "C3", "R2", TimetableDays.Wednesday, "H2"),
+                Lesson("room-end", "T4", 4, "C3", "R1", TimetableDays.Wednesday, "H3")],
+        };
+        var policy = new TimetableValidationPolicy(internalGapSeverity: gapSeverity);
+        var workspace = new TimetableWorkspace(_validator, Year, Cycle);
+        workspace.Initialize(baseline, 1, "generation", policy);
+        Assert.True(workspace.AddLesson(Lesson("pending", "T5", 5, "C4", "R1", TimetableDays.Wednesday, "H1")).Success);
+
+        foreach (string day in TimetableDays.StandardDays)
+        {
+            foreach (DayPeriod period in new[] { DayPeriod.Morning, DayPeriod.Afternoon })
+            {
+                foreach (string slot in new[] { "H1", "H2", "H3", "H4" })
+                {
+                    var candidate = workspace.DraftDocument.Clone();
+                    candidate.Activities = candidate.Activities.Select(activity => activity.Id == source.Id
+                        ? source.WithSpan(TimetableSpan.Create(day, period, slot)) : activity).ToArray();
+                    var expected = _validator.Validate(candidate, baseline, policy: policy);
+                    var preview = workspace.PreviewMove(source, day, period, slot);
+                    Assert.Equal(expected.IsValid, preview.IsAllowed);
+                    Assert.Equal(expected.Violations.Select(v => (v.Fingerprint, v.Severity, v.IsBaseline, v.IsWorsened)).OrderBy(v => v.Fingerprint),
+                        preview.Violations.Select(v => (v.Fingerprint, v.Severity, v.IsBaseline, v.IsWorsened)).OrderBy(v => v.Fingerprint));
+                }
+            }
+        }
+    }
+
     private sealed class FakeTimetableSaveService : ITimetableSaveService
     {
         public TimetableSaveResult ResultToReturn { get; set; } = TimetableSaveResult.Saved(1, "gen-1");

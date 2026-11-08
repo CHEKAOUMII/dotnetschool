@@ -1,0 +1,194 @@
+[
+  {
+    "path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\ImportCenter\\PprTeachersCommitTests.cs",
+    "sha256": "4D3D80F91F607FBEF1786063216DDBF06E6E42B82337DF5AF1AD4E058EBFC114"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\Data\\TeachersStaffMigrationTests.cs",
+    "sha256": "AEBF662F577AB8C0C0571C4072EB39D87676B320935D7387C4D77DDA027A589D"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Repositories\\EfAssignmentReviewRepository.cs",
+    "sha256": "287DBFE6577354EB6021B7584DD3CC6C9A12A22C07DED698B4E4E9C9791100C7"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Migrations\\20261025204804_0008_AssignmentReview.Designer.cs",
+    "sha256": "81A7A638DE9378303242AA7A9E2DCB2AD84BDF18A622CD0E969AB6A382A9FCA7"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Migrations\\20261025204804_0008_AssignmentReview.cs",
+    "sha256": "4DA02BA32AC03F622B35DC5E4195CBB90ED81B0975F29E33AE3BE0424A867231"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Migrations\\20261025012000_0003_TeachersStaff.Designer.cs",
+    "sha256": "BEDF478B2068768AC441170F6BF73AD263169853086315D889382482C4A67914"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Migrations\\20261025012000_0003_TeachersStaff.cs",
+    "sha256": "2C5803276C74AAEE83D20A029CF9ECBF3D1BBA1B6D61E0BC7ACBFAA0E261CF4B"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\ImportCenter\\Fixtures\\fet-mini_teachers.xml",
+    "sha256": "92975B97E464EAF3AF17BFFA5E3AF0E5ACC7155825749954F21FD4DFC71540F0"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Domain\\Teachers\\TimetableDataRow.cs",
+    "sha256": "46A156DE2389CA509A2C93EBFDC025331A256F6BC4F8BE511AD4E5DDF0B92284"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Domain\\Teachers\\Teacher.cs",
+    "sha256": "D31F4A5DEB6B3108E1AD82CB85A68A4A478096AC5127A0FD61951FB6A4492FB0"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Domain\\Teachers\\StaffRecords.cs",
+    "sha256": "B3CEFFDACEC618EA91E66073A7F0DA7EBDA125C86C3D2CCDC0DB326D347AA237"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Domain\\Teachers\\StaffOperations.cs",
+    "sha256": "9B63E6F5C0C09DE9ABB6FFD0D4C6AE2FB0D7950C6768FC15AA4956025212E2AB"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Domain\\Teachers\\SmallDomains.cs",
+    "sha256": "D165DADAACD28B2C274A1F1E70CD7FEB041F0C63633C6A4702AB3DBE946B82D5"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\Teachers\\TeachersViewModelListTests.cs",
+    "sha256": "FBE39F5CACE6CA4993B265BF93A9ECBA2D764F4E0B5CE7FFB640E1ED4756E2D5"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\Teachers\\TeacherDetailEditTests.cs",
+    "sha256": "A588E45DCFD7A74CAA81A8E91AAD1F8B135AC0026132B8F79716D0882498AE26"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\Teachers\\TeacherServiceClosedYearTests.cs",
+    "sha256": "90B997B38139D2AAFA4974F336605ADFD087D3888D4698EC9986F255AE948A14"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\Teachers\\TeachersClockTests.cs",
+    "sha256": "DA05592B72D78ECD1D8BB1A9F31DDEFA6811CE4F2CAE5084FAE93F86E2AFE483"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\Teachers\\TeacherNameKeyTests.cs",
+    "sha256": "0A1BAD9363452CEEE8C887D8DB25B80FDE099E4B7C7EAFA1E713296C91BE3945"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\Teachers\\TeacherListQueryTests.cs",
+    "sha256": "94FEB4E51F8FBB2F6C6D22E5017474B326D9549AE5AED20DE678563D603E3543"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\Teachers\\TeacherCodeTests.cs",
+    "sha256": "67F982AB194F782FD4F5EA5ED9277CA4EF6A72B32E4872C4A437F3B70CF09336"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\Teachers\\StaffRecordsServiceClosedYearTests.cs",
+    "sha256": "4140D8AF4EA5953C316843C386FC52BD058A2A47FA518EE09EF34A375F3B1ADF"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\Teachers\\AssignmentReviewServiceTests.cs",
+    "sha256": "4A1214C67F0A9BE9305FEADBF411C7698633C7A3ACCFFE1907FA081B652732BC"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.App.Tests\\Teachers\\TeacherCorrectionUiTests.cs",
+    "sha256": "23A36EF3D6F0A60B9451E7ACB8C60E4EC40B8057B72AFE35DEF7D7046702A194"
+  },
+  {
+    "path": "dotnet/tests\\Pencil2.Application.Tests\\ImportCenter\\Ppr\\PprTeachersValidatorTests.cs",
+    "sha256": "C92CAC74F7E8E3CF33D74ABFC5EC3648484B87D0A81DA8452451621599EAF028"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\Teachers\\TeacherService.cs",
+    "sha256": "145DD561C16021933A9AD959FDF07C69EF707B9E14ED986513B96586CC4DF517"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\Teachers\\TeacherNameKey.cs",
+    "sha256": "4534094805A34C7D586795CBED68F3B132925CDFEB89901648A4E65F840FE973"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\Teachers\\TeacherCorrection.cs",
+    "sha256": "AFB39F707D1D235127254E1D71CCC4801727DE74AC3AFE50573384FD79242D8F"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\Teachers\\TeacherCode.cs",
+    "sha256": "A3D080B3B70A92A8A473723ABE2342ED48F3EF0D152A55FC77ACBFBE419A5BD1"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\Teachers\\StaffService.cs",
+    "sha256": "3734F544442D994B42C0B9B2433E4F8E9979E2CF956668E139499521C75C5118"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\Teachers\\ITeacherImportStore.cs",
+    "sha256": "78A33F9CA978AEEFFA4070EC2C6CCCC898058EA7274405483D6E154E1324A3EA"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\Teachers\\AssignmentReview.cs",
+    "sha256": "2EA7B8D70376ECD1C884843144B78B544E3E7B346628657EF7285DEAFC3EAE06"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\Teachers\\AffiliationService.cs",
+    "sha256": "39B84B34D7B836BF8EEAB2E344DB78E2D22C1BF9F66C82ECF0101CE900ED80F7"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\ImportCenter\\Ppr\\PprTeachersValidator.cs",
+    "sha256": "852AAE4F2A717278CFA36FEAACF18512BAD02368E86FFC69702ED8300EAF2F1B"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\ImportCenter\\Ppr\\PprTeachersCommitter.cs",
+    "sha256": "48BFC905AAB5912CA2FD17ACDAD23B6A5D7CA7B36CBA558BA150ABB12A3FE882"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\Timetable\\GradeReassignmentReviewService.cs",
+    "sha256": "DF018177B328B50B565933694486BD2419CAFD49D54A4BA96D0485E37E0B0FC9"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\Timetable\\TimetableCandidateTeachersProvider.cs",
+    "sha256": "78F39135794DDF76D5CF7626B59A9F5B535506BB8084882706C2C39E506E1D66"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Teachers\\TeacherFormValidation.cs",
+    "sha256": "C5E2A9B7D38873D0F17D3718AEAA36475A696522FCC9274D2EA9AE5E58437AC5"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Teachers\\TeacherEditorViewModel.cs",
+    "sha256": "290E73227E71E883611BEE86826872DD3E4BD4AB89C6A6BF37E5AEC92B572282"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Teachers\\TeacherDetailViewModel.cs",
+    "sha256": "C7F60AEACFD8DCBEECCF96CB1D52FAFCE6F1262FE5BC79E2D2A9C2DCE164AD90"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Teachers\\TeacherStaffDialogs.cs",
+    "sha256": "84213B3360F5CAE9B673674049DE1A5FDA4347B0CF5264DFB3440AD1F794F483"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Teachers\\TeacherListPrintService.cs",
+    "sha256": "C4E892616E04873D960E0BC8D85FB2BAE64D4CC36888966B469F2B3B0EAB7BE5"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Teachers\\TeachersViewModel.cs",
+    "sha256": "1BAEE4C2AFB22AA2F9AC97F2C1123989C497F63D58B0DE4AC2CE130F3634479D"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Teachers\\Views\\TeachersView.xaml.cs",
+    "sha256": "36417EA440B5526DE3FD703062E7AABA1923050EA69C35082442B0F0EA95E0C5"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Teachers\\Views\\TeachersView.xaml",
+    "sha256": "5A5E45E01A4A1E5F450EF9327268982257A9B7B163C408BF00BB1732436C3EBB"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Teachers\\Views\\TeacherEditorView.xaml.cs",
+    "sha256": "E4624323165E799BB5053AF2B796DAF936FB4134134C099342A5F87D01120C03"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Teachers\\Views\\TeacherEditorView.xaml",
+    "sha256": "786564370EC7D027AF53FE47E289A5AF577ED519C822B7AF4E20E49171449D48"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Teachers\\Views\\TeacherDetailView.xaml.cs",
+    "sha256": "59602B5CA19EE8D89A5977BFA35EEE5DD36542D561946EF7C085F6A02FAD5523"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Teachers\\Views\\TeacherDetailView.xaml",
+    "sha256": "3E4EB3E8A1312199BAEF2481062DC5E9FE21DE15F15C18131C4AF1CA24823C78"
+  }
+]

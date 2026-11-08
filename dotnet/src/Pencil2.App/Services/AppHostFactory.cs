@@ -1,4 +1,4 @@
-// F2: Generic Host + Serilog + global exception handlers.
+﻿// F2: Generic Host + Serilog + global exception handlers.
 // The WPF entry point (Program.cs / App.xaml, out of this package's scope)
 // calls AppHostFactory.Create() and AttachGlobalHandlers().
 using Microsoft.Extensions.Configuration;
@@ -107,9 +107,7 @@ public static class AppHostFactory
         services.AddSingleton(options);
         services.AddSingleton<ILocalizer, ResxLocalizer>();
         services.AddSingleton<IMessageService, WpfMessageService>();
-        services.AddSingleton<IPrintService, NotConfiguredPrintService>();
         services.AddSingleton<IShortcutService, ShortcutService>();
-        services.AddSingleton<IFilterManager, FilterManager>();
         services.AddSingleton<ICommandErrorSink, CommandErrorSink>();
         // Task 9 / D-RF8: the process-wide database gate and its relaunch hook.
         services.AddSingleton<DatabaseLifecycle>();
@@ -162,13 +160,7 @@ public static class AppHostFactory
             new EfUnitOfWork(provider.GetRequiredService<AmbientDbScope>()),
             provider.GetRequiredService<DatabaseLifecycle>()));
         services.AddPencil2Application();
-        services.AddTeacherCorrections();
-        services.AddGradeCorrections();
-        services.AddGradeTeacherCorrections();
-        services.AddStudentFileCorrections();
-        services.AddProfileCorrections();
-        services.AddTeacherRelationshipCorrections();
-        services.AddStudentMovementCorrections();
+        services.AddCorrectionStores();
     }
 
     /// <summary>

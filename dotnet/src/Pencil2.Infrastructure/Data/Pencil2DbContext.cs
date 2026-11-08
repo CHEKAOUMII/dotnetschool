@@ -1,4 +1,4 @@
-// F7: application DbContext (partial — each module package adds its DbSets +
+﻿// F7: application DbContext (partial — each module package adds its DbSets +
 // entity configurations in its own partial file and extends ConfigureModuleEntities).
 // - All DateTime mapped to ISO-8601 UTC TEXT via ConfigureConventions.
 // - Global soft-delete filters via ModelBuilderExtensions.
@@ -21,13 +21,56 @@ public partial class Pencil2DbContext : DbContext
     private readonly Func<ISchoolYearCalendarSnapshot?>? _snapshotAccessor;
     internal HashSet<AuditableEntity> RuleCloneRows { get; } = new();
     internal HashSet<ConfirmedCorrection> ConfirmedWrites { get; } = new();
-    internal List<FetMappingCorrectionPlan> FetMappingCorrectionPlans { get; } = new();
-    internal List<ProfileCorrectionPlan> ProfileCorrectionPlans { get; } = new();
-    internal List<AffiliationCorrectionPlan> AffiliationCorrectionPlans { get; } = new();
-    internal List<AssignmentCorrectionPlan> AssignmentCorrectionPlans { get; } = new();
-    internal List<StudentFileCorrectionPlan> StudentFileCorrectionPlans { get; } = new();
-    internal List<GradeTeacherCorrectionPlan> GradeTeacherCorrectionPlans { get; } = new();
-    internal List<StudentMovementCorrectionPlan> StudentMovementCorrectionPlans { get; } = new();
+    internal List<ICorrectionPlan> CorrectionPlans { get; } = new();
+    internal PlanSublist<ProfileCorrectionPlan> ProfileCorrectionPlans => new(CorrectionPlans);
+    internal PlanSublist<AffiliationCorrectionPlan> AffiliationCorrectionPlans => new(CorrectionPlans);
+    internal PlanSublist<AssignmentCorrectionPlan> AssignmentCorrectionPlans => new(CorrectionPlans);
+    internal PlanSublist<StudentFileCorrectionPlan> StudentFileCorrectionPlans => new(CorrectionPlans);
+    internal PlanSublist<GradeTeacherCorrectionPlan> GradeTeacherCorrectionPlans => new(CorrectionPlans);
+    internal PlanSublist<StudentMovementCorrectionPlan> StudentMovementCorrectionPlans => new(CorrectionPlans);
+    internal PlanSublist<FetMappingCorrectionPlan> FetMappingCorrectionPlans => new(CorrectionPlans);
+
+    internal sealed class PlanSublist<T> : IEnumerable<T> where T : class, ICorrectionPlan
+    {
+        private readonly List<ICorrectionPlan> _plans;
+        public PlanSublist(List<ICorrectionPlan> plans)
+        {
+            _plans = plans;
+        }
+
+        public T[] ToArray()
+        {
+            return _plans.OfType<T>().ToArray();
+        }
+
+        public void Clear()
+        {
+            _plans.RemoveAll(p => p is T);
+        }
+
+        public void AddRange(IEnumerable<T> items)
+        {
+            foreach (T item in items)
+            {
+                _plans.Add(item);
+            }
+        }
+
+        public IEnumerator<T> GetEnumerator()
+        {
+            return _plans.OfType<T>().GetEnumerator();
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator()
+        {
+            return GetEnumerator();
+        }
+    }
+
+
+
+
+
 
     public Pencil2DbContext(
         DbContextOptions<Pencil2DbContext> options,
@@ -106,37 +149,7 @@ public partial class Pencil2DbContext : DbContext
 
     internal void RequireValidCorrections()
     {
-        foreach (FetMappingCorrectionPlan plan in FetMappingCorrectionPlans)
-        {
-            plan.RequireFinalCommit();
-        }
-
-        foreach (ProfileCorrectionPlan plan in ProfileCorrectionPlans)
-        {
-            plan.RequireFinalCommit();
-        }
-
-        foreach (AffiliationCorrectionPlan plan in AffiliationCorrectionPlans)
-        {
-            plan.RequireFinalCommit();
-        }
-
-        foreach (AssignmentCorrectionPlan plan in AssignmentCorrectionPlans)
-        {
-            plan.RequireFinalCommit();
-        }
-
-        foreach (StudentFileCorrectionPlan plan in StudentFileCorrectionPlans)
-        {
-            plan.RequireFinalCommit();
-        }
-
-        foreach (GradeTeacherCorrectionPlan plan in GradeTeacherCorrectionPlans)
-        {
-            plan.RequireFinalCommit();
-        }
-
-        foreach (StudentMovementCorrectionPlan plan in StudentMovementCorrectionPlans)
+        foreach (ICorrectionPlan plan in CorrectionPlans)
         {
             plan.RequireFinalCommit();
         }

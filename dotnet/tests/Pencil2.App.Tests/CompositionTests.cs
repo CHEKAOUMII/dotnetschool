@@ -70,7 +70,7 @@ public sealed class CompositionTests
     {
         Type[] sessionParameters = ConstructorParameterTypes(typeof(AppSession));
         Assert.Contains(typeof(Func<IStudentRepository>), sessionParameters);
-        Assert.Contains(typeof(Func<ISchoolIdentityStore>), sessionParameters);
+        Assert.DoesNotContain(typeof(Func<ISchoolIdentityStore>), sessionParameters);
         Assert.DoesNotContain(typeof(IStudentRepository), sessionParameters);
         Assert.DoesNotContain(typeof(ISchoolIdentityStore), sessionParameters);
 

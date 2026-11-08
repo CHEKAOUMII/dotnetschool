@@ -1,0 +1,848 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="495cd497-ba5d-4820-8496-382a4d8b31b5" name="cheka@LEGION052025 2026-11-06 11:27:36" runUser="LEGION052025\cheka" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-11-06T11:27:36.4849617+00:00" queuing="2026-11-06T11:27:36.4849621+00:00" start="2026-11-06T11:27:26.0559232+00:00" finish="2026-11-06T11:30:39.8977299+00:00" />
+  <TestSettings name="default" id="5a8dc66d-e9a2-46d1-aae9-92cf1857360e">
+    <Deployment runDeploymentRoot="cheka_LEGION052025_2026-11-06_11_27_36" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="de3153d1-9a8e-4e85-988d-2ff19ef30c9d" testId="ca8d13cb-8fb4-0a20-2d60-e5185ff08a6b" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: &quot;UPDATE grades SET massar_student_id = 1 WHERE id =&quot;···)" computerName="LEGION052025" duration="00:00:09.0868202" startTime="2026-11-06T11:27:27.3439858+00:00" endTime="2026-11-06T11:27:36.4410686+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="de3153d1-9a8e-4e85-988d-2ff19ef30c9d" />
+    <UnitTestResult executionId="8a1661cc-c362-44e9-85b5-3eb0801efbae" testId="c724d060-8d3f-d3ae-f87b-f12fdf531618" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: &quot;UPDATE grades SET semester = '2' WHERE id = {GRADE&quot;···)" computerName="LEGION052025" duration="00:00:05.1075633" startTime="2026-11-06T11:28:05.6191516+00:00" endTime="2026-11-06T11:28:10.7264132+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="8a1661cc-c362-44e9-85b5-3eb0801efbae" />
+    <UnitTestResult executionId="11f64e1d-2840-469f-827a-751740e954ea" testId="7a74b898-019e-f802-6977-78c2c518b55b" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: &quot;UPDATE grades SET section = 'B' WHERE id = {GRADE_&quot;···)" computerName="LEGION052025" duration="00:00:04.7273999" startTime="2026-11-06T11:27:55.8392801+00:00" endTime="2026-11-06T11:28:00.5662270+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="11f64e1d-2840-469f-827a-751740e954ea" />
+    <UnitTestResult executionId="1e32da55-965d-4baa-809b-5f86bac6e3dd" testId="b2f2e663-30cc-654e-f284-f507d2bab87f" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: &quot;UPDATE grades SET created_at = '2024-01-01 00:00:0&quot;···)" computerName="LEGION052025" duration="00:00:04.7145463" startTime="2026-11-06T11:27:46.3019590+00:00" endTime="2026-11-06T11:27:51.0046687+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="1e32da55-965d-4baa-809b-5f86bac6e3dd">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Throws() Failure: Exception type was not an exact match&#xD;
+Expected: typeof(System.InvalidOperationException)&#xD;
+Actual:   typeof(System.FormatException)&#xD;
+---- System.FormatException : String '2024-01-01 00:00:00' was not recognized as a valid DateTime.</Message>
+          <StackTrace>   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionMutationFailsAtFinalCommitAsync(ImportBatchTestDatabase database, String hostileSql) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 577&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(String hostileSql) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 618&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(String hostileSql) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 625&#xD;
+--- End of stack trace from previous location ---&#xD;
+----- Inner Stack Trace -----&#xD;
+   at lambda_method1560(Closure, String)&#xD;
+   at lambda_method1775(Closure, QueryContext, DbDataReader, ResultContext, SingleQueryResultCoordinator)&#xD;
+   at Microsoft.EntityFrameworkCore.Query.Internal.SingleQueryingEnumerable`1.Enumerator.MoveNext()&#xD;
+   at System.Linq.Enumerable.TryGetSingle[TSource](IEnumerable`1 source, Boolean&amp; found)&#xD;
+   at lambda_method1773(Closure, QueryContext)&#xD;
+   at Microsoft.EntityFrameworkCore.Query.Internal.QueryCompiler.ExecuteCore[TResult](Expression query, Boolean async, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.Query.Internal.QueryCompiler.Execute[TResult](Expression query)&#xD;
+   at Microsoft.EntityFrameworkCore.Query.Internal.EntityQueryProvider.Execute[TResult](Expression expression)&#xD;
+   at Pencil2.Infrastructure.Data.GradeTeacherCorrectionPlan.RequireFinalCommit() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\GradeTeacherCorrectionPlan.cs:line 589&#xD;
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.RequireValidCorrections() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 134&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 37&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 37&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 37&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__1&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 581&#xD;
+--- End of stack trace from previous location ---&#xD;
+   at Pencil2.Application.Auth.ConfirmedCorrection.&lt;&gt;c__DisplayClass21_0.&lt;&lt;ExecuteAsync&gt;b__0&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs:line 163&#xD;
+--- End of stack trace from previous location ---&#xD;
+   at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync[T](Func`2 action, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs:line 146&#xD;
+   at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync(Func`2 action, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs:line 161&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__0&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 579&#xD;
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="38013890-13b5-4e79-ab82-c2400cf5a9ce" testId="1ea53a64-cb4c-6e1d-5bc3-9780507e5999" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionSiblingSameCountMutationsFailAtFinalCommit(hostileSql: &quot;UPDATE grades SET grade = 0 WHERE student_code = '&quot;···)" computerName="LEGION052025" duration="00:00:04.4915706" startTime="2026-11-06T11:29:06.9961848+00:00" endTime="2026-11-06T11:29:11.4877681+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="38013890-13b5-4e79-ab82-c2400cf5a9ce" />
+    <UnitTestResult executionId="b02a65a8-6a07-4943-ac2a-01f38e4ee527" testId="906a8051-2b0d-0c93-74e7-12ac5c754c4e" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: &quot;UPDATE grades SET subject_code = 'FR' WHERE id = {&quot;···)" computerName="LEGION052025" duration="00:00:04.8984935" startTime="2026-11-06T11:28:39.3201338+00:00" endTime="2026-11-06T11:28:44.2146623+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b02a65a8-6a07-4943-ac2a-01f38e4ee527" />
+    <UnitTestResult executionId="3e332659-a17b-4059-ad2b-63e23249107b" testId="d11f5bec-c8de-5460-a4f5-e7ea712213cf" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.DirectStoreRefusesCurrentFutureAndMalformedYears" computerName="LEGION052025" duration="00:00:04.6631630" startTime="2026-11-06T11:30:30.8290861+00:00" endTime="2026-11-06T11:30:35.4942699+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="3e332659-a17b-4059-ad2b-63e23249107b" />
+    <UnitTestResult executionId="247a2d2f-5584-4002-a6ad-de9cd2c8b78b" testId="049a3342-494a-33ac-f658-727896c70ddd" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.ReusingConsumedConfirmationFails" computerName="LEGION052025" duration="00:00:04.9528863" startTime="2026-11-06T11:30:06.9281247+00:00" endTime="2026-11-06T11:30:11.8777159+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="247a2d2f-5584-4002-a6ad-de9cd2c8b78b" />
+    <UnitTestResult executionId="05bfa1fb-8e82-4801-896f-aa7d5fb69624" testId="426627c9-0a85-bd83-ec69-6319b69a293d" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionSiblingSameCountMutationsFailAtFinalCommit(hostileSql: &quot;UPDATE grades SET student_code = 'S200' WHERE stud&quot;···)" computerName="LEGION052025" duration="00:00:04.4671229" startTime="2026-11-06T11:29:11.4882255+00:00" endTime="2026-11-06T11:29:15.9550213+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="05bfa1fb-8e82-4801-896f-aa7d5fb69624" />
+    <UnitTestResult executionId="a1411917-24a6-410d-b82a-9f079585829c" testId="f27951d2-3cb0-97bf-caa2-d25b4d6caa3a" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.OuterUnitRollbackDiscardsCorrectionAndRetryWithNewConfirmationSucceeds" computerName="LEGION052025" duration="00:00:05.8468067" startTime="2026-11-06T11:29:25.5327130+00:00" endTime="2026-11-06T11:29:31.3791969+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="a1411917-24a6-410d-b82a-9f079585829c" />
+    <UnitTestResult executionId="1e341116-7d8f-467b-b8c7-f3834bf59778" testId="c2e50129-1491-ae5e-44d3-c58bcab1c141" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.AdvancingClockStampsLegitimateTimestampsWithoutFailing" computerName="LEGION052025" duration="00:00:05.1099334" startTime="2026-11-06T11:29:20.4223076+00:00" endTime="2026-11-06T11:29:25.5320866+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="1e341116-7d8f-467b-b8c7-f3834bf59778" />
+    <UnitTestResult executionId="e54ff0c2-7b00-440c-8c1a-e6e47d040a95" testId="e06b7eb5-6499-ebca-6597-91bece211595" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.NestedSavepointFailurePreservesOuterCallerWork" computerName="LEGION052025" duration="00:00:05.4955739" startTime="2026-11-06T11:30:25.3332194+00:00" endTime="2026-11-06T11:30:30.8286838+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e54ff0c2-7b00-440c-8c1a-e6e47d040a95" />
+    <UnitTestResult executionId="b1c9572b-1bd6-4e89-af4f-7fca5df82991" testId="4330748e-25f3-79c5-2367-87c6397db039" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionAuditTamperingFailsAtFinalCommit" computerName="LEGION052025" duration="00:00:04.4548121" startTime="2026-11-06T11:29:58.0344810+00:00" endTime="2026-11-06T11:30:02.4889293+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b1c9572b-1bd6-4e89-af4f-7fca5df82991" />
+    <UnitTestResult executionId="226a5eb3-abf3-4212-a25a-49bc506e6e55" testId="d1f1ce1d-159d-46d1-19e4-274ff4d1b1be" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.AuditFailureOrMissingEvidenceRollsBackGrade" computerName="LEGION052025" duration="00:00:04.7946282" startTime="2026-11-06T11:30:20.5384038+00:00" endTime="2026-11-06T11:30:25.3328068+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="226a5eb3-abf3-4212-a25a-49bc506e6e55" />
+    <UnitTestResult executionId="d0027cea-a0de-4896-9599-41ef657040d6" testId="9496eda7-3497-f025-0fc5-6c6e19699c68" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: &quot;UPDATE grades SET student_code = 'EVIL' WHERE id =&quot;···)" computerName="LEGION052025" duration="00:00:05.4152550" startTime="2026-11-06T11:28:20.2081349+00:00" endTime="2026-11-06T11:28:25.6197176+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="d0027cea-a0de-4896-9599-41ef657040d6" />
+    <UnitTestResult executionId="183cdcb8-42b8-4201-87d9-0ff8b826996d" testId="a2f2f9f7-0226-91bb-df91-3684611a60b6" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: &quot;UPDATE grades SET assessment = 'EXAM_9' WHERE id =&quot;···)" computerName="LEGION052025" duration="00:00:04.7521153" startTime="2026-11-06T11:28:10.7271568+00:00" endTime="2026-11-06T11:28:15.4788098+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="183cdcb8-42b8-4201-87d9-0ff8b826996d" />
+    <UnitTestResult executionId="a43a6db7-83c2-49c1-9eac-3f70a48084cd" testId="57e3e7a3-e530-1f1b-bfc9-645c3fea4170" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.DirtyCurrentTargetIsRefusedWithoutOverwriting" computerName="LEGION052025" duration="00:00:04.3546964" startTime="2026-11-06T11:28:44.2170276+00:00" endTime="2026-11-06T11:28:48.5701780+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="a43a6db7-83c2-49c1-9eac-3f70a48084cd" />
+    <UnitTestResult executionId="b2d0f529-a5df-4f7c-9a89-733b34329aac" testId="4a7f7aae-e875-c589-09f3-7c2586f2b302" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: &quot;UPDATE grades SET source_file_name = 'evil.xlsx' W&quot;···)" computerName="LEGION052025" duration="00:00:05.4428903" startTime="2026-11-06T11:27:36.4673192+00:00" endTime="2026-11-06T11:27:41.8859335+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b2d0f529-a5df-4f7c-9a89-733b34329aac" />
+    <UnitTestResult executionId="e89bcbc9-d38d-436f-9036-7aae167602d9" testId="db236cae-3474-bde4-6ea7-7681b49ce26d" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.UnconfirmedPlanAndRoleDriftAreRefused" computerName="LEGION052025" duration="00:00:04.0349234" startTime="2026-11-06T11:29:44.0688015+00:00" endTime="2026-11-06T11:29:48.1038455+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e89bcbc9-d38d-436f-9036-7aae167602d9" />
+    <UnitTestResult executionId="75bab6a6-0d83-4788-bc95-89b718e2c3b5" testId="dab522d1-6ad7-d12b-023e-e2d51a4f04e1" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionSiblingSameCountMutationsFailAtFinalCommit(hostileSql: &quot;UPDATE grades SET section = 'Z' WHERE student_code&quot;···)" computerName="LEGION052025" duration="00:00:04.4664986" startTime="2026-11-06T11:29:15.9554581+00:00" endTime="2026-11-06T11:29:20.4218586+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="75bab6a6-0d83-4788-bc95-89b718e2c3b5" />
+    <UnitTestResult executionId="99bba222-42d0-448d-ad61-7a2ca2fba1c8" testId="b78e3455-829d-e51c-2178-b7a8c4105a8c" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.StaleSnapshotAndConcurrentChangesAreRefused" computerName="LEGION052025" duration="00:00:04.7698026" startTime="2026-11-06T11:28:58.0025625+00:00" endTime="2026-11-06T11:29:02.7721588+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="99bba222-42d0-448d-ad61-7a2ca2fba1c8" />
+    <UnitTestResult executionId="629d4a13-12e4-44f5-aeab-25a512c2d28d" testId="01f3efff-d536-e252-4047-c52ef22efa2f" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionAuditTimeMutationFailsAtFinalCommit" computerName="LEGION052025" duration="00:00:04.3881963" startTime="2026-11-06T11:29:48.1043038+00:00" endTime="2026-11-06T11:29:52.4935953+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="629d4a13-12e4-44f5-aeab-25a512c2d28d">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Throws() Failure: Exception type was not an exact match&#xD;
+Expected: typeof(System.InvalidOperationException)&#xD;
+Actual:   typeof(System.FormatException)&#xD;
+---- System.FormatException : String '2024-01-01 00:00:00' was not recognized as a valid DateTime.</Message>
+          <StackTrace>   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionMutationFailsAtFinalCommitAsync(ImportBatchTestDatabase database, String hostileSql) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 577&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionAuditTimeMutationFailsAtFinalCommit() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 653&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionAuditTimeMutationFailsAtFinalCommit() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 656&#xD;
+--- End of stack trace from previous location ---&#xD;
+----- Inner Stack Trace -----&#xD;
+   at lambda_method1653(Closure, String)&#xD;
+   at lambda_method1813(Closure, QueryContext, DbDataReader, ResultContext, SingleQueryResultCoordinator)&#xD;
+   at Microsoft.EntityFrameworkCore.Query.Internal.SingleQueryingEnumerable`1.Enumerator.MoveNext()&#xD;
+   at System.Linq.Enumerable.TryGetSingle[TSource](IEnumerable`1 source, Boolean&amp; found)&#xD;
+   at lambda_method1811(Closure, QueryContext)&#xD;
+   at Microsoft.EntityFrameworkCore.Query.Internal.QueryCompiler.ExecuteCore[TResult](Expression query, Boolean async, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.Query.Internal.QueryCompiler.Execute[TResult](Expression query)&#xD;
+   at Microsoft.EntityFrameworkCore.Query.Internal.EntityQueryProvider.Execute[TResult](Expression expression)&#xD;
+   at System.Linq.Queryable.SingleOrDefault[TSource](IQueryable`1 source, Expression`1 predicate)&#xD;
+   at Pencil2.Infrastructure.Data.GradeTeacherCorrectionPlan.RequireFinalCommit() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\GradeTeacherCorrectionPlan.cs:line 596&#xD;
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.RequireValidCorrections() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 134&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 37&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 37&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 37&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__1&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 581&#xD;
+--- End of stack trace from previous location ---&#xD;
+   at Pencil2.Application.Auth.ConfirmedCorrection.&lt;&gt;c__DisplayClass21_0.&lt;&lt;ExecuteAsync&gt;b__0&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs:line 163&#xD;
+--- End of stack trace from previous location ---&#xD;
+   at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync[T](Func`2 action, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs:line 146&#xD;
+   at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync(Func`2 action, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs:line 161&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__0&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 579&#xD;
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="fa583876-3dcd-4b35-8308-da356a51e859" testId="6b20f7c1-30b0-92e0-0abc-45ee6e26a37c" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionExtraAuditFailsAtFinalCommit" computerName="LEGION052025" duration="00:00:04.4297213" startTime="2026-11-06T11:30:02.4895010+00:00" endTime="2026-11-06T11:30:06.9250086+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="fa583876-3dcd-4b35-8308-da356a51e859">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Throws() Failure: Exception type was not an exact match&#xD;
+Expected: typeof(System.InvalidOperationException)&#xD;
+Actual:   typeof(System.FormatException)&#xD;
+---- System.FormatException : String '2026-11-06 01:00:00' was not recognized as a valid DateTime.</Message>
+          <StackTrace>   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionMutationFailsAtFinalCommitAsync(ImportBatchTestDatabase database, String hostileSql) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 577&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionExtraAuditFailsAtFinalCommit() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 663&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionExtraAuditFailsAtFinalCommit() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 666&#xD;
+--- End of stack trace from previous location ---&#xD;
+----- Inner Stack Trace -----&#xD;
+   at lambda_method1653(Closure, String)&#xD;
+   at lambda_method1651(Closure, QueryContext, DbDataReader, ResultContext, SingleQueryResultCoordinator)&#xD;
+   at Microsoft.EntityFrameworkCore.Query.Internal.SingleQueryingEnumerable`1.AsyncEnumerator.MoveNextAsync()&#xD;
+   at Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync[TSource](IQueryable`1 source, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync[TSource](IQueryable`1 source, CancellationToken cancellationToken)&#xD;
+   at Pencil2.Infrastructure.Data.GradeTeacherCorrectionPlan.VerifyAuditSetAsync(CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\GradeTeacherCorrectionPlan.cs:line 432&#xD;
+   at Pencil2.Infrastructure.Data.GradeTeacherCorrectionPlan.RequireFinalCommit() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\GradeTeacherCorrectionPlan.cs:line 606&#xD;
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.RequireValidCorrections() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 134&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 37&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 37&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 37&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__1&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 581&#xD;
+--- End of stack trace from previous location ---&#xD;
+   at Pencil2.Application.Auth.ConfirmedCorrection.&lt;&gt;c__DisplayClass21_0.&lt;&lt;ExecuteAsync&gt;b__0&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs:line 163&#xD;
+--- End of stack trace from previous location ---&#xD;
+   at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync[T](Func`2 action, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs:line 146&#xD;
+   at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync(Func`2 action, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs:line 161&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__0&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 579&#xD;
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="825fdc3e-01f0-4375-a912-32128705c3a4" testId="61e4764e-8292-be6f-2e78-5f01b4619355" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: &quot;UPDATE grades SET source_sha256 = 'evilhash' WHERE&quot;···)" computerName="LEGION052025" duration="00:00:05.0520227" startTime="2026-11-06T11:28:00.5668510+00:00" endTime="2026-11-06T11:28:05.6185278+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="825fdc3e-01f0-4375-a912-32128705c3a4" />
+    <UnitTestResult executionId="826b5833-f069-453d-a01b-33c3574893e1" testId="3374ee1b-4df9-2758-bcd8-8ad7227da2c5" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionAffiliationIdentityRetargetFailsAtFinalCommit" computerName="LEGION052025" duration="00:00:04.2775264" startTime="2026-11-06T11:30:35.4947358+00:00" endTime="2026-11-06T11:30:39.7892144+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="826b5833-f069-453d-a01b-33c3574893e1">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Throws() Failure: Exception type was not an exact match&#xD;
+Expected: typeof(System.InvalidOperationException)&#xD;
+Actual:   typeof(Microsoft.Data.Sqlite.SqliteException)&#xD;
+---- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'FOREIGN KEY constraint failed'.</Message>
+          <StackTrace>   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionMutationFailsAtFinalCommitAsync(ImportBatchTestDatabase database, String hostileSql) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 577&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionAffiliationIdentityRetargetFailsAtFinalCommit() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 673&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionAffiliationIdentityRetargetFailsAtFinalCommit() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 676&#xD;
+--- End of stack trace from previous location ---&#xD;
+----- Inner Stack Trace -----&#xD;
+   at Microsoft.Data.Sqlite.SqliteException.ThrowExceptionForRC(Int32 rc, sqlite3 db)&#xD;
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()&#xD;
+   at System.Data.Common.DbCommand.ExecuteNonQueryAsync(CancellationToken cancellationToken)&#xD;
+--- End of stack trace from previous location ---&#xD;
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteNonQueryAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteNonQueryAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteNonQueryAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.ExecuteSqlRawAsync(DatabaseFacade databaseFacade, String sql, IEnumerable`1 parameters, CancellationToken cancellationToken)&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__2&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 586&#xD;
+--- End of stack trace from previous location ---&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__2&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 590&#xD;
+--- End of stack trace from previous location ---&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 35&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 37&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 37&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 37&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__1&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 581&#xD;
+--- End of stack trace from previous location ---&#xD;
+   at Pencil2.Application.Auth.ConfirmedCorrection.&lt;&gt;c__DisplayClass21_0.&lt;&lt;ExecuteAsync&gt;b__0&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs:line 163&#xD;
+--- End of stack trace from previous location ---&#xD;
+   at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync[T](Func`2 action, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs:line 146&#xD;
+   at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync(Func`2 action, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs:line 161&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__0&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 579&#xD;
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="c9bc7638-3c34-4e61-9f17-1b6bf0c4e9d5" testId="b52af81c-0b8c-2481-a1be-65afc0ed6ad3" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.NestedSavepointFailurePreservesOuterCallerWorkAndAllowsRetry" computerName="LEGION052025" duration="00:00:04.3815334" startTime="2026-11-06T11:29:39.6872536+00:00" endTime="2026-11-06T11:29:44.0684556+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c9bc7638-3c34-4e61-9f17-1b6bf0c4e9d5" />
+    <UnitTestResult executionId="45fab0df-266f-41bf-9bcf-93b31c4678bf" testId="c417d517-7c32-a5e3-ef14-beeaca49c7d0" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: &quot;UPDATE grades SET deleted_at = '2026-11-06 01:00:0&quot;···)" computerName="LEGION052025" duration="00:00:04.3616406" startTime="2026-11-06T11:27:41.8883417+00:00" endTime="2026-11-06T11:27:46.2894600+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="45fab0df-266f-41bf-9bcf-93b31c4678bf">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Throws() Failure: Exception type was not an exact match&#xD;
+Expected: typeof(System.InvalidOperationException)&#xD;
+Actual:   typeof(System.FormatException)&#xD;
+---- System.FormatException : String '2026-11-06 01:00:00' was not recognized as a valid DateTime.</Message>
+          <StackTrace>   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionMutationFailsAtFinalCommitAsync(ImportBatchTestDatabase database, String hostileSql) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 577&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(String hostileSql) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 618&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(String hostileSql) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 625&#xD;
+--- End of stack trace from previous location ---&#xD;
+----- Inner Stack Trace -----&#xD;
+   at lambda_method1789(Closure, String)&#xD;
+   at lambda_method1775(Closure, QueryContext, DbDataReader, ResultContext, SingleQueryResultCoordinator)&#xD;
+   at Microsoft.EntityFrameworkCore.Query.Internal.SingleQueryingEnumerable`1.Enumerator.MoveNext()&#xD;
+   at System.Linq.Enumerable.TryGetSingle[TSource](IEnumerable`1 source, Boolean&amp; found)&#xD;
+   at lambda_method1773(Closure, QueryContext)&#xD;
+   at Microsoft.EntityFrameworkCore.Query.Internal.QueryCompiler.ExecuteCore[TResult](Expression query, Boolean async, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.Query.Internal.QueryCompiler.Execute[TResult](Expression query)&#xD;
+   at Microsoft.EntityFrameworkCore.Query.Internal.EntityQueryProvider.Execute[TResult](Expression expression)&#xD;
+   at Pencil2.Infrastructure.Data.GradeTeacherCorrectionPlan.RequireFinalCommit() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\GradeTeacherCorrectionPlan.cs:line 589&#xD;
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.RequireValidCorrections() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 134&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 37&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 37&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 37&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__1&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 581&#xD;
+--- End of stack trace from previous location ---&#xD;
+   at Pencil2.Application.Auth.ConfirmedCorrection.&lt;&gt;c__DisplayClass21_0.&lt;&lt;ExecuteAsync&gt;b__0&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs:line 163&#xD;
+--- End of stack trace from previous location ---&#xD;
+   at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync[T](Func`2 action, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs:line 146&#xD;
+   at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync(Func`2 action, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs:line 161&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__0&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 579&#xD;
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="e80a7623-67e9-4125-af74-cec68d07e878" testId="457fe368-a4d5-d88a-3445-1c3d5daa1829" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: &quot;UPDATE grades SET grade = 19.5 WHERE id = {GRADE_I&quot;···)" computerName="LEGION052025" duration="00:00:04.8336842" startTime="2026-11-06T11:27:51.0088384+00:00" endTime="2026-11-06T11:27:55.8385387+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e80a7623-67e9-4125-af74-cec68d07e878" />
+    <UnitTestResult executionId="2ff69877-b6ce-492c-b197-1c4583f0fda5" testId="14b480ec-bcba-7f56-c156-b6252d965343" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.TargetAffiliationDriftOrInactivationIsRefused" computerName="LEGION052025" duration="00:00:04.6705422" startTime="2026-11-06T11:28:48.5708151+00:00" endTime="2026-11-06T11:28:53.2409841+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="2ff69877-b6ce-492c-b197-1c4583f0fda5" />
+    <UnitTestResult executionId="d069d654-0fe6-443d-85e5-1c56163f455d" testId="3b895e90-0b0c-85d2-3780-05f362cc459a" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: &quot;UPDATE grades SET import_batch_id = 99 WHERE id = &quot;···)" computerName="LEGION052025" duration="00:00:04.2649630" startTime="2026-11-06T11:28:35.0530055+00:00" endTime="2026-11-06T11:28:39.3158905+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="d069d654-0fe6-443d-85e5-1c56163f455d">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Throws() Failure: Exception type was not an exact match&#xD;
+Expected: typeof(System.InvalidOperationException)&#xD;
+Actual:   typeof(Microsoft.Data.Sqlite.SqliteException)&#xD;
+---- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'FOREIGN KEY constraint failed'.</Message>
+          <StackTrace>   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionMutationFailsAtFinalCommitAsync(ImportBatchTestDatabase database, String hostileSql) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 577&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(String hostileSql) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 618&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(String hostileSql) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 625&#xD;
+--- End of stack trace from previous location ---&#xD;
+----- Inner Stack Trace -----&#xD;
+   at Microsoft.Data.Sqlite.SqliteException.ThrowExceptionForRC(Int32 rc, sqlite3 db)&#xD;
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()&#xD;
+   at System.Data.Common.DbCommand.ExecuteNonQueryAsync(CancellationToken cancellationToken)&#xD;
+--- End of stack trace from previous location ---&#xD;
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteNonQueryAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteNonQueryAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteNonQueryAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.ExecuteSqlRawAsync(DatabaseFacade databaseFacade, String sql, IEnumerable`1 parameters, CancellationToken cancellationToken)&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__2&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 586&#xD;
+--- End of stack trace from previous location ---&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__2&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 590&#xD;
+--- End of stack trace from previous location ---&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 35&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 37&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 37&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 37&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__1&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 581&#xD;
+--- End of stack trace from previous location ---&#xD;
+   at Pencil2.Application.Auth.ConfirmedCorrection.&lt;&gt;c__DisplayClass21_0.&lt;&lt;ExecuteAsync&gt;b__0&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs:line 163&#xD;
+--- End of stack trace from previous location ---&#xD;
+   at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync[T](Func`2 action, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs:line 146&#xD;
+   at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync(Func`2 action, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs:line 161&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__0&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 579&#xD;
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="066276cb-cc1c-474b-824e-ca238b2b81f6" testId="f1d0061c-9efe-ac2c-14d4-734a90ee1212" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: &quot;UPDATE grades SET absence = 'justified' WHERE id =&quot;···)" computerName="LEGION052025" duration="00:00:05.1712493" startTime="2026-11-06T11:28:25.6206053+00:00" endTime="2026-11-06T11:28:30.7912119+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="066276cb-cc1c-474b-824e-ca238b2b81f6" />
+    <UnitTestResult executionId="7ab83b21-2650-455e-abc9-f4f42dbc5ae6" testId="2dc8294b-f2a5-519d-004d-4143e5bd5777" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: &quot;UPDATE grades SET updated_at = '2026-11-06 05:00:0&quot;···)" computerName="LEGION052025" duration="00:00:04.2572558" startTime="2026-11-06T11:28:30.7916266+00:00" endTime="2026-11-06T11:28:35.0498328+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="7ab83b21-2650-455e-abc9-f4f42dbc5ae6">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Throws() Failure: Exception type was not an exact match&#xD;
+Expected: typeof(System.InvalidOperationException)&#xD;
+Actual:   typeof(System.FormatException)&#xD;
+---- System.FormatException : String '2026-11-06 05:00:00' was not recognized as a valid DateTime.</Message>
+          <StackTrace>   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionMutationFailsAtFinalCommitAsync(ImportBatchTestDatabase database, String hostileSql) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 577&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(String hostileSql) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 618&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(String hostileSql) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 625&#xD;
+--- End of stack trace from previous location ---&#xD;
+----- Inner Stack Trace -----&#xD;
+   at lambda_method1561(Closure, String)&#xD;
+   at lambda_method1775(Closure, QueryContext, DbDataReader, ResultContext, SingleQueryResultCoordinator)&#xD;
+   at Microsoft.EntityFrameworkCore.Query.Internal.SingleQueryingEnumerable`1.Enumerator.MoveNext()&#xD;
+   at System.Linq.Enumerable.TryGetSingle[TSource](IEnumerable`1 source, Boolean&amp; found)&#xD;
+   at lambda_method1773(Closure, QueryContext)&#xD;
+   at Microsoft.EntityFrameworkCore.Query.Internal.QueryCompiler.ExecuteCore[TResult](Expression query, Boolean async, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.Query.Internal.QueryCompiler.Execute[TResult](Expression query)&#xD;
+   at Microsoft.EntityFrameworkCore.Query.Internal.EntityQueryProvider.Execute[TResult](Expression expression)&#xD;
+   at Pencil2.Infrastructure.Data.GradeTeacherCorrectionPlan.RequireFinalCommit() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\GradeTeacherCorrectionPlan.cs:line 589&#xD;
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.RequireValidCorrections() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 134&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 36&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 37&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 37&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 37&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__1&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 581&#xD;
+--- End of stack trace from previous location ---&#xD;
+   at Pencil2.Application.Auth.ConfirmedCorrection.&lt;&gt;c__DisplayClass21_0.&lt;&lt;ExecuteAsync&gt;b__0&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs:line 163&#xD;
+--- End of stack trace from previous location ---&#xD;
+   at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync[T](Func`2 action, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs:line 146&#xD;
+   at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync(Func`2 action, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs:line 161&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__0&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 579&#xD;
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="c20b53da-aa5e-4321-8867-26897352cfdc" testId="29c75f19-52fa-3b99-9256-e5fb8db50695" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionStudentMutationFailsAtFinalCommit" computerName="LEGION052025" duration="00:00:04.3494575" startTime="2026-11-06T11:30:16.1885974+00:00" endTime="2026-11-06T11:30:20.5379139+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c20b53da-aa5e-4321-8867-26897352cfdc" />
+    <UnitTestResult executionId="94375c2a-e56b-460a-8b73-b154e9b455c5" testId="75504441-f968-97d6-941d-d4f6e046f1ea" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.ForgedTrackerOriginalsAreRefusedAndRolledBack" computerName="LEGION052025" duration="00:00:04.3102558" startTime="2026-11-06T11:30:11.8780729+00:00" endTime="2026-11-06T11:30:16.1882305+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="94375c2a-e56b-460a-8b73-b154e9b455c5" />
+    <UnitTestResult executionId="29c9ffe4-5652-4800-aef7-9fd5fc2a73fe" testId="0ba39c17-23fd-cba4-2b1f-2652ceab3403" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.TargetTeacherDriftOrInactivationIsRefused" computerName="LEGION052025" duration="00:00:05.5398648" startTime="2026-11-06T11:29:52.4975985+00:00" endTime="2026-11-06T11:29:58.0338186+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="29c9ffe4-5652-4800-aef7-9fd5fc2a73fe" />
+    <UnitTestResult executionId="3abf9191-2739-4fb1-a3e3-f49bf2bb5dce" testId="fb261f6e-3a61-a9a8-15f6-edb8876cd8f0" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: &quot;UPDATE grades SET subject = 'Other' WHERE id = {GR&quot;···)" computerName="LEGION052025" duration="00:00:04.7227328" startTime="2026-11-06T11:28:15.4798476+00:00" endTime="2026-11-06T11:28:20.2041561+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="3abf9191-2739-4fb1-a3e3-f49bf2bb5dce">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Throws() Failure: Exception type was not an exact match&#xD;
+Expected: typeof(System.InvalidOperationException)&#xD;
+Actual:   typeof(Microsoft.Data.Sqlite.SqliteException)&#xD;
+---- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'FOREIGN KEY constraint failed'.</Message>
+          <StackTrace>   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionMutationFailsAtFinalCommitAsync(ImportBatchTestDatabase database, String hostileSql) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 577&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(String hostileSql) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 618&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(String hostileSql) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 625&#xD;
+--- End of stack trace from previous location ---&#xD;
+----- Inner Stack Trace -----&#xD;
+   at Microsoft.Data.Sqlite.SqliteException.ThrowExceptionForRC(Int32 rc, sqlite3 db)&#xD;
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()&#xD;
+   at System.Data.Common.DbCommand.ExecuteNonQueryAsync(CancellationToken cancellationToken)&#xD;
+--- End of stack trace from previous location ---&#xD;
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteNonQueryAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteNonQueryAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteNonQueryAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.ExecuteSqlRawAsync(DatabaseFacade databaseFacade, String sql, IEnumerable`1 parameters, CancellationToken cancellationToken)&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__2&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 586&#xD;
+--- End of stack trace from previous location ---&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__2&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 590&#xD;
+--- End of stack trace from previous location ---&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 35&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 37&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 37&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 37&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__1&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 581&#xD;
+--- End of stack trace from previous location ---&#xD;
+   at Pencil2.Application.Auth.ConfirmedCorrection.&lt;&gt;c__DisplayClass21_0.&lt;&lt;ExecuteAsync&gt;b__0&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs:line 163&#xD;
+--- End of stack trace from previous location ---&#xD;
+   at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync[T](Func`2 action, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs:line 146&#xD;
+   at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync(Func`2 action, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs:line 161&#xD;
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__0&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 579&#xD;
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="8b4004bc-b88c-473c-b278-0481dfac7dce" testId="86dbf643-d328-26a7-58f8-3322e76f87ee" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.HostileExtraAuditIsDetectedAndRolledBack" computerName="LEGION052025" duration="00:00:03.8268769" startTime="2026-11-06T11:29:31.3796549+00:00" endTime="2026-11-06T11:29:35.2063110+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="8b4004bc-b88c-473c-b278-0481dfac7dce" />
+    <UnitTestResult executionId="31a9449a-c696-4c44-bc2a-b0ae43a1c9a2" testId="ba8e9797-d531-3f31-e90f-3209d1ea3100" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.GuardedCorrectionUpdatesOnlyTeacherAndLegitimateUpdatedAt" computerName="LEGION052025" duration="00:00:04.7608434" startTime="2026-11-06T11:28:53.2416576+00:00" endTime="2026-11-06T11:28:58.0020929+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="31a9449a-c696-4c44-bc2a-b0ae43a1c9a2" />
+    <UnitTestResult executionId="5335d5ef-aef5-4f79-ac22-b684e8120020" testId="cca4405f-8127-83f2-15a1-f9d41cfc631a" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionAssignmentMutationFailsAtFinalCommit" computerName="LEGION052025" duration="00:00:04.2233520" startTime="2026-11-06T11:29:02.7725478+00:00" endTime="2026-11-06T11:29:06.9957472+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="5335d5ef-aef5-4f79-ac22-b684e8120020" />
+    <UnitTestResult executionId="e1b8e3a5-6eb1-4265-87f8-6d07f217e68a" testId="cefd39d6-9ebc-97fd-b93f-364b77022909" testName="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetTeacherMutationFailsAtFinalCommit" computerName="LEGION052025" duration="00:00:04.4801282" startTime="2026-11-06T11:29:35.2066842+00:00" endTime="2026-11-06T11:29:39.6866818+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e1b8e3a5-6eb1-4265-87f8-6d07f217e68a" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.TargetAffiliationDriftOrInactivationIsRefused" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="14b480ec-bcba-7f56-c156-b6252d965343">
+      <Execution id="2ff69877-b6ce-492c-b197-1c4583f0fda5" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="TargetAffiliationDriftOrInactivationIsRefused" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.NestedSavepointFailurePreservesOuterCallerWork" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="e06b7eb5-6499-ebca-6597-91bece211595">
+      <Execution id="e54ff0c2-7b00-440c-8c1a-e6e47d040a95" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="NestedSavepointFailurePreservesOuterCallerWork" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: &quot;UPDATE grades SET deleted_at = '2026-11-06 01:00:0&quot;···)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="c417d517-7c32-a5e3-ef14-beeaca49c7d0">
+      <Execution id="45fab0df-266f-41bf-9bcf-93b31c4678bf" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: &quot;UPDATE grades SET massar_student_id = 1 WHERE id =&quot;···)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="ca8d13cb-8fb4-0a20-2d60-e5185ff08a6b">
+      <Execution id="de3153d1-9a8e-4e85-988d-2ff19ef30c9d" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetTeacherMutationFailsAtFinalCommit" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="cefd39d6-9ebc-97fd-b93f-364b77022909">
+      <Execution id="e1b8e3a5-6eb1-4265-87f8-6d07f217e68a" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="PostCompletionTargetTeacherMutationFailsAtFinalCommit" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.AuditFailureOrMissingEvidenceRollsBackGrade" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="d1f1ce1d-159d-46d1-19e4-274ff4d1b1be">
+      <Execution id="226a5eb3-abf3-4212-a25a-49bc506e6e55" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="AuditFailureOrMissingEvidenceRollsBackGrade" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: &quot;UPDATE grades SET subject = 'Other' WHERE id = {GR&quot;···)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="fb261f6e-3a61-a9a8-15f6-edb8876cd8f0">
+      <Execution id="3abf9191-2739-4fb1-a3e3-f49bf2bb5dce" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: &quot;UPDATE grades SET source_file_name = 'evil.xlsx' W&quot;···)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="4a7f7aae-e875-c589-09f3-7c2586f2b302">
+      <Execution id="b2d0f529-a5df-4f7c-9a89-733b34329aac" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: &quot;UPDATE grades SET import_batch_id = 99 WHERE id = &quot;···)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="3b895e90-0b0c-85d2-3780-05f362cc459a">
+      <Execution id="d069d654-0fe6-443d-85e5-1c56163f455d" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: &quot;UPDATE grades SET updated_at = '2026-11-06 05:00:0&quot;···)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="2dc8294b-f2a5-519d-004d-4143e5bd5777">
+      <Execution id="7ab83b21-2650-455e-abc9-f4f42dbc5ae6" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionSiblingSameCountMutationsFailAtFinalCommit(hostileSql: &quot;UPDATE grades SET section = 'Z' WHERE student_code&quot;···)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="dab522d1-6ad7-d12b-023e-e2d51a4f04e1">
+      <Execution id="75bab6a6-0d83-4788-bc95-89b718e2c3b5" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="PostCompletionSiblingSameCountMutationsFailAtFinalCommit" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionStudentMutationFailsAtFinalCommit" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="29c75f19-52fa-3b99-9256-e5fb8db50695">
+      <Execution id="c20b53da-aa5e-4321-8867-26897352cfdc" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="PostCompletionStudentMutationFailsAtFinalCommit" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionAffiliationIdentityRetargetFailsAtFinalCommit" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="3374ee1b-4df9-2758-bcd8-8ad7227da2c5">
+      <Execution id="826b5833-f069-453d-a01b-33c3574893e1" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="PostCompletionAffiliationIdentityRetargetFailsAtFinalCommit" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: &quot;UPDATE grades SET semester = '2' WHERE id = {GRADE&quot;···)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="c724d060-8d3f-d3ae-f87b-f12fdf531618">
+      <Execution id="8a1661cc-c362-44e9-85b5-3eb0801efbae" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.NestedSavepointFailurePreservesOuterCallerWorkAndAllowsRetry" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="b52af81c-0b8c-2481-a1be-65afc0ed6ad3">
+      <Execution id="c9bc7638-3c34-4e61-9f17-1b6bf0c4e9d5" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="NestedSavepointFailurePreservesOuterCallerWorkAndAllowsRetry" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: &quot;UPDATE grades SET student_code = 'EVIL' WHERE id =&quot;···)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="9496eda7-3497-f025-0fc5-6c6e19699c68">
+      <Execution id="d0027cea-a0de-4896-9599-41ef657040d6" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.DirtyCurrentTargetIsRefusedWithoutOverwriting" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="57e3e7a3-e530-1f1b-bfc9-645c3fea4170">
+      <Execution id="a43a6db7-83c2-49c1-9eac-3f70a48084cd" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="DirtyCurrentTargetIsRefusedWithoutOverwriting" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.AdvancingClockStampsLegitimateTimestampsWithoutFailing" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="c2e50129-1491-ae5e-44d3-c58bcab1c141">
+      <Execution id="1e341116-7d8f-467b-b8c7-f3834bf59778" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="AdvancingClockStampsLegitimateTimestampsWithoutFailing" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.GuardedCorrectionUpdatesOnlyTeacherAndLegitimateUpdatedAt" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="ba8e9797-d531-3f31-e90f-3209d1ea3100">
+      <Execution id="31a9449a-c696-4c44-bc2a-b0ae43a1c9a2" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="GuardedCorrectionUpdatesOnlyTeacherAndLegitimateUpdatedAt" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: &quot;UPDATE grades SET assessment = 'EXAM_9' WHERE id =&quot;···)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="a2f2f9f7-0226-91bb-df91-3684611a60b6">
+      <Execution id="183cdcb8-42b8-4201-87d9-0ff8b826996d" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.OuterUnitRollbackDiscardsCorrectionAndRetryWithNewConfirmationSucceeds" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="f27951d2-3cb0-97bf-caa2-d25b4d6caa3a">
+      <Execution id="a1411917-24a6-410d-b82a-9f079585829c" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="OuterUnitRollbackDiscardsCorrectionAndRetryWithNewConfirmationSucceeds" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionExtraAuditFailsAtFinalCommit" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="6b20f7c1-30b0-92e0-0abc-45ee6e26a37c">
+      <Execution id="fa583876-3dcd-4b35-8308-da356a51e859" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="PostCompletionExtraAuditFailsAtFinalCommit" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionSiblingSameCountMutationsFailAtFinalCommit(hostileSql: &quot;UPDATE grades SET student_code = 'S200' WHERE stud&quot;···)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="426627c9-0a85-bd83-ec69-6319b69a293d">
+      <Execution id="05bfa1fb-8e82-4801-896f-aa7d5fb69624" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="PostCompletionSiblingSameCountMutationsFailAtFinalCommit" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: &quot;UPDATE grades SET section = 'B' WHERE id = {GRADE_&quot;···)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="7a74b898-019e-f802-6977-78c2c518b55b">
+      <Execution id="11f64e1d-2840-469f-827a-751740e954ea" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.StaleSnapshotAndConcurrentChangesAreRefused" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="b78e3455-829d-e51c-2178-b7a8c4105a8c">
+      <Execution id="99bba222-42d0-448d-ad61-7a2ca2fba1c8" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="StaleSnapshotAndConcurrentChangesAreRefused" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: &quot;UPDATE grades SET subject_code = 'FR' WHERE id = {&quot;···)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="906a8051-2b0d-0c93-74e7-12ac5c754c4e">
+      <Execution id="b02a65a8-6a07-4943-ac2a-01f38e4ee527" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.TargetTeacherDriftOrInactivationIsRefused" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="0ba39c17-23fd-cba4-2b1f-2652ceab3403">
+      <Execution id="29c9ffe4-5652-4800-aef7-9fd5fc2a73fe" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="TargetTeacherDriftOrInactivationIsRefused" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionAssignmentMutationFailsAtFinalCommit" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="cca4405f-8127-83f2-15a1-f9d41cfc631a">
+      <Execution id="5335d5ef-aef5-4f79-ac22-b684e8120020" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="PostCompletionAssignmentMutationFailsAtFinalCommit" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionAuditTimeMutationFailsAtFinalCommit" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="01f3efff-d536-e252-4047-c52ef22efa2f">
+      <Execution id="629d4a13-12e4-44f5-aeab-25a512c2d28d" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="PostCompletionAuditTimeMutationFailsAtFinalCommit" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.UnconfirmedPlanAndRoleDriftAreRefused" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="db236cae-3474-bde4-6ea7-7681b49ce26d">
+      <Execution id="e89bcbc9-d38d-436f-9036-7aae167602d9" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="UnconfirmedPlanAndRoleDriftAreRefused" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.ReusingConsumedConfirmationFails" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="049a3342-494a-33ac-f658-727896c70ddd">
+      <Execution id="247a2d2f-5584-4002-a6ad-de9cd2c8b78b" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="ReusingConsumedConfirmationFails" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: &quot;UPDATE grades SET grade = 19.5 WHERE id = {GRADE_I&quot;···)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="457fe368-a4d5-d88a-3445-1c3d5daa1829">
+      <Execution id="e80a7623-67e9-4125-af74-cec68d07e878" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: &quot;UPDATE grades SET absence = 'justified' WHERE id =&quot;···)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="f1d0061c-9efe-ac2c-14d4-734a90ee1212">
+      <Execution id="066276cb-cc1c-474b-824e-ca238b2b81f6" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.DirectStoreRefusesCurrentFutureAndMalformedYears" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="d11f5bec-c8de-5460-a4f5-e7ea712213cf">
+      <Execution id="3e332659-a17b-4059-ad2b-63e23249107b" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="DirectStoreRefusesCurrentFutureAndMalformedYears" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.ForgedTrackerOriginalsAreRefusedAndRolledBack" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="75504441-f968-97d6-941d-d4f6e046f1ea">
+      <Execution id="94375c2a-e56b-460a-8b73-b154e9b455c5" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="ForgedTrackerOriginalsAreRefusedAndRolledBack" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.HostileExtraAuditIsDetectedAndRolledBack" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="86dbf643-d328-26a7-58f8-3322e76f87ee">
+      <Execution id="8b4004bc-b88c-473c-b278-0481dfac7dce" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="HostileExtraAuditIsDetectedAndRolledBack" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: &quot;UPDATE grades SET created_at = '2024-01-01 00:00:0&quot;···)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="b2f2e663-30cc-654e-f284-f507d2bab87f">
+      <Execution id="1e32da55-965d-4baa-809b-5f86bac6e3dd" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionSiblingSameCountMutationsFailAtFinalCommit(hostileSql: &quot;UPDATE grades SET grade = 0 WHERE student_code = '&quot;···)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="1ea53a64-cb4c-6e1d-5bc3-9780507e5999">
+      <Execution id="38013890-13b5-4e79-ab82-c2400cf5a9ce" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="PostCompletionSiblingSameCountMutationsFailAtFinalCommit" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionAuditTamperingFailsAtFinalCommit" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="4330748e-25f3-79c5-2367-87c6397db039">
+      <Execution id="b1c9572b-1bd6-4e89-af4f-7fca5df82991" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="PostCompletionAuditTamperingFailsAtFinalCommit" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: &quot;UPDATE grades SET source_sha256 = 'evilhash' WHERE&quot;···)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="61e4764e-8292-be6f-2e78-5f01b4619355">
+      <Execution id="825fdc3e-01f0-4375-a912-32128705c3a4" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests" name="PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="ca8d13cb-8fb4-0a20-2d60-e5185ff08a6b" executionId="de3153d1-9a8e-4e85-988d-2ff19ef30c9d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="c724d060-8d3f-d3ae-f87b-f12fdf531618" executionId="8a1661cc-c362-44e9-85b5-3eb0801efbae" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="7a74b898-019e-f802-6977-78c2c518b55b" executionId="11f64e1d-2840-469f-827a-751740e954ea" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="b2f2e663-30cc-654e-f284-f507d2bab87f" executionId="1e32da55-965d-4baa-809b-5f86bac6e3dd" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1ea53a64-cb4c-6e1d-5bc3-9780507e5999" executionId="38013890-13b5-4e79-ab82-c2400cf5a9ce" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="906a8051-2b0d-0c93-74e7-12ac5c754c4e" executionId="b02a65a8-6a07-4943-ac2a-01f38e4ee527" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="d11f5bec-c8de-5460-a4f5-e7ea712213cf" executionId="3e332659-a17b-4059-ad2b-63e23249107b" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="049a3342-494a-33ac-f658-727896c70ddd" executionId="247a2d2f-5584-4002-a6ad-de9cd2c8b78b" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="426627c9-0a85-bd83-ec69-6319b69a293d" executionId="05bfa1fb-8e82-4801-896f-aa7d5fb69624" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="f27951d2-3cb0-97bf-caa2-d25b4d6caa3a" executionId="a1411917-24a6-410d-b82a-9f079585829c" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="c2e50129-1491-ae5e-44d3-c58bcab1c141" executionId="1e341116-7d8f-467b-b8c7-f3834bf59778" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="e06b7eb5-6499-ebca-6597-91bece211595" executionId="e54ff0c2-7b00-440c-8c1a-e6e47d040a95" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="4330748e-25f3-79c5-2367-87c6397db039" executionId="b1c9572b-1bd6-4e89-af4f-7fca5df82991" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="d1f1ce1d-159d-46d1-19e4-274ff4d1b1be" executionId="226a5eb3-abf3-4212-a25a-49bc506e6e55" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="9496eda7-3497-f025-0fc5-6c6e19699c68" executionId="d0027cea-a0de-4896-9599-41ef657040d6" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="a2f2f9f7-0226-91bb-df91-3684611a60b6" executionId="183cdcb8-42b8-4201-87d9-0ff8b826996d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="57e3e7a3-e530-1f1b-bfc9-645c3fea4170" executionId="a43a6db7-83c2-49c1-9eac-3f70a48084cd" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="4a7f7aae-e875-c589-09f3-7c2586f2b302" executionId="b2d0f529-a5df-4f7c-9a89-733b34329aac" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="db236cae-3474-bde4-6ea7-7681b49ce26d" executionId="e89bcbc9-d38d-436f-9036-7aae167602d9" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="dab522d1-6ad7-d12b-023e-e2d51a4f04e1" executionId="75bab6a6-0d83-4788-bc95-89b718e2c3b5" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="b78e3455-829d-e51c-2178-b7a8c4105a8c" executionId="99bba222-42d0-448d-ad61-7a2ca2fba1c8" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="01f3efff-d536-e252-4047-c52ef22efa2f" executionId="629d4a13-12e4-44f5-aeab-25a512c2d28d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="6b20f7c1-30b0-92e0-0abc-45ee6e26a37c" executionId="fa583876-3dcd-4b35-8308-da356a51e859" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="61e4764e-8292-be6f-2e78-5f01b4619355" executionId="825fdc3e-01f0-4375-a912-32128705c3a4" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="3374ee1b-4df9-2758-bcd8-8ad7227da2c5" executionId="826b5833-f069-453d-a01b-33c3574893e1" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="b52af81c-0b8c-2481-a1be-65afc0ed6ad3" executionId="c9bc7638-3c34-4e61-9f17-1b6bf0c4e9d5" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="c417d517-7c32-a5e3-ef14-beeaca49c7d0" executionId="45fab0df-266f-41bf-9bcf-93b31c4678bf" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="457fe368-a4d5-d88a-3445-1c3d5daa1829" executionId="e80a7623-67e9-4125-af74-cec68d07e878" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="14b480ec-bcba-7f56-c156-b6252d965343" executionId="2ff69877-b6ce-492c-b197-1c4583f0fda5" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="3b895e90-0b0c-85d2-3780-05f362cc459a" executionId="d069d654-0fe6-443d-85e5-1c56163f455d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="f1d0061c-9efe-ac2c-14d4-734a90ee1212" executionId="066276cb-cc1c-474b-824e-ca238b2b81f6" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="2dc8294b-f2a5-519d-004d-4143e5bd5777" executionId="7ab83b21-2650-455e-abc9-f4f42dbc5ae6" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="29c75f19-52fa-3b99-9256-e5fb8db50695" executionId="c20b53da-aa5e-4321-8867-26897352cfdc" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="75504441-f968-97d6-941d-d4f6e046f1ea" executionId="94375c2a-e56b-460a-8b73-b154e9b455c5" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="0ba39c17-23fd-cba4-2b1f-2652ceab3403" executionId="29c9ffe4-5652-4800-aef7-9fd5fc2a73fe" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="fb261f6e-3a61-a9a8-15f6-edb8876cd8f0" executionId="3abf9191-2739-4fb1-a3e3-f49bf2bb5dce" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="86dbf643-d328-26a7-58f8-3322e76f87ee" executionId="8b4004bc-b88c-473c-b278-0481dfac7dce" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="ba8e9797-d531-3f31-e90f-3209d1ea3100" executionId="31a9449a-c696-4c44-bc2a-b0ae43a1c9a2" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="cca4405f-8127-83f2-15a1-f9d41cfc631a" executionId="5335d5ef-aef5-4f79-ac22-b684e8120020" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="cefd39d6-9ebc-97fd-b93f-364b77022909" executionId="e1b8e3a5-6eb1-4265-87f8-6d07f217e68a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Failed">
+    <Counters total="40" executed="40" passed="32" failed="8" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.14)&#xD;
+[xUnit.net 00:00:00.30]   Discovering: Pencil2.Infrastructure.Tests&#xD;
+[xUnit.net 00:00:00.51]   Discovered:  Pencil2.Infrastructure.Tests&#xD;
+[xUnit.net 00:00:00.55]   Starting:    Pencil2.Infrastructure.Tests&#xD;
+[xUnit.net 00:00:19.53]       Assert.Throws() Failure: Exception type was not an exact match&#xD;
+[xUnit.net 00:00:19.53]       Expected: typeof(System.InvalidOperationException)&#xD;
+[xUnit.net 00:00:19.53]       Actual:   typeof(System.FormatException)&#xD;
+[xUnit.net 00:00:19.53]       ---- System.FormatException : String '2026-11-06 01:00:00' was not recognized as a valid DateTime.&#xD;
+[xUnit.net 00:00:19.53]       Stack Trace:&#xD;
+[xUnit.net 00:00:19.53]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(577,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionMutationFailsAtFinalCommitAsync(ImportBatchTestDatabase database, String hostileSql)&#xD;
+[xUnit.net 00:00:19.54]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(618,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(String hostileSql)&#xD;
+[xUnit.net 00:00:19.54]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(625,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(String hostileSql)&#xD;
+[xUnit.net 00:00:19.54]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:19.54]         ----- Inner Stack Trace -----&#xD;
+[xUnit.net 00:00:19.54]            at lambda_method1789(Closure, String)&#xD;
+[xUnit.net 00:00:19.54]            at lambda_method1775(Closure, QueryContext, DbDataReader, ResultContext, SingleQueryResultCoordinator)&#xD;
+[xUnit.net 00:00:19.54]            at Microsoft.EntityFrameworkCore.Query.Internal.SingleQueryingEnumerable`1.Enumerator.MoveNext()&#xD;
+[xUnit.net 00:00:19.54]            at System.Linq.Enumerable.TryGetSingle[TSource](IEnumerable`1 source, Boolean&amp; found)&#xD;
+[xUnit.net 00:00:19.54]            at lambda_method1773(Closure, QueryContext)&#xD;
+[xUnit.net 00:00:19.54]            at Microsoft.EntityFrameworkCore.Query.Internal.QueryCompiler.ExecuteCore[TResult](Expression query, Boolean async, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:19.54]            at Microsoft.EntityFrameworkCore.Query.Internal.QueryCompiler.Execute[TResult](Expression query)&#xD;
+[xUnit.net 00:00:19.54]            at Microsoft.EntityFrameworkCore.Query.Internal.EntityQueryProvider.Execute[TResult](Expression expression)&#xD;
+[xUnit.net 00:00:19.54]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\GradeTeacherCorrectionPlan.cs(589,0): at Pencil2.Infrastructure.Data.GradeTeacherCorrectionPlan.RequireFinalCommit()&#xD;
+[xUnit.net 00:00:19.54]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs(134,0): at Pencil2.Infrastructure.Data.Pencil2DbContext.RequireValidCorrections()&#xD;
+[xUnit.net 00:00:19.54]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(36,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:00:19.54]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(37,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:00:19.54]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(37,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:00:19.54]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(37,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:00:19.54]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(581,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__1&gt;d.MoveNext()&#xD;
+[xUnit.net 00:00:19.54]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:19.54]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs(163,0): at Pencil2.Application.Auth.ConfirmedCorrection.&lt;&gt;c__DisplayClass21_0.&lt;&lt;ExecuteAsync&gt;b__0&gt;d.MoveNext()&#xD;
+[xUnit.net 00:00:19.54]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:19.54]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs(146,0): at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync[T](Func`2 action, CancellationToken ct)&#xD;
+[xUnit.net 00:00:19.54]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs(161,0): at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync(Func`2 action, CancellationToken ct)&#xD;
+[xUnit.net 00:00:19.54]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(579,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__0&gt;d.MoveNext()&#xD;
+[xUnit.net 00:00:19.54]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:24.24]       Assert.Throws() Failure: Exception type was not an exact match&#xD;
+[xUnit.net 00:00:24.24]       Expected: typeof(System.InvalidOperationException)&#xD;
+[xUnit.net 00:00:24.24]       Actual:   typeof(System.FormatException)&#xD;
+[xUnit.net 00:00:24.24]       ---- System.FormatException : String '2024-01-01 00:00:00' was not recognized as a valid DateTime.&#xD;
+[xUnit.net 00:00:24.24]       Stack Trace:&#xD;
+[xUnit.net 00:00:24.24]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(577,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionMutationFailsAtFinalCommitAsync(ImportBatchTestDatabase database, String hostileSql)&#xD;
+[xUnit.net 00:00:24.24]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(618,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(String hostileSql)&#xD;
+[xUnit.net 00:00:24.24]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(625,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(String hostileSql)&#xD;
+[xUnit.net 00:00:24.24]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:24.24]         ----- Inner Stack Trace -----&#xD;
+[xUnit.net 00:00:24.24]            at lambda_method1560(Closure, String)&#xD;
+[xUnit.net 00:00:24.24]            at lambda_method1775(Closure, QueryContext, DbDataReader, ResultContext, SingleQueryResultCoordinator)&#xD;
+[xUnit.net 00:00:24.24]            at Microsoft.EntityFrameworkCore.Query.Internal.SingleQueryingEnumerable`1.Enumerator.MoveNext()&#xD;
+[xUnit.net 00:00:24.24]            at System.Linq.Enumerable.TryGetSingle[TSource](IEnumerable`1 source, Boolean&amp; found)&#xD;
+[xUnit.net 00:00:24.24]            at lambda_method1773(Closure, QueryContext)&#xD;
+[xUnit.net 00:00:24.24]            at Microsoft.EntityFrameworkCore.Query.Internal.QueryCompiler.ExecuteCore[TResult](Expression query, Boolean async, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:24.24]            at Microsoft.EntityFrameworkCore.Query.Internal.QueryCompiler.Execute[TResult](Expression query)&#xD;
+[xUnit.net 00:00:24.24]            at Microsoft.EntityFrameworkCore.Query.Internal.EntityQueryProvider.Execute[TResult](Expression expression)&#xD;
+[xUnit.net 00:00:24.24]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\GradeTeacherCorrectionPlan.cs(589,0): at Pencil2.Infrastructure.Data.GradeTeacherCorrectionPlan.RequireFinalCommit()&#xD;
+[xUnit.net 00:00:24.24]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs(134,0): at Pencil2.Infrastructure.Data.Pencil2DbContext.RequireValidCorrections()&#xD;
+[xUnit.net 00:00:24.24]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(36,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:00:24.24]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(37,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:00:24.24]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(37,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:00:24.25]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(37,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:00:24.25]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(581,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__1&gt;d.MoveNext()&#xD;
+[xUnit.net 00:00:24.25]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:24.25]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs(163,0): at Pencil2.Application.Auth.ConfirmedCorrection.&lt;&gt;c__DisplayClass21_0.&lt;&lt;ExecuteAsync&gt;b__0&gt;d.MoveNext()&#xD;
+[xUnit.net 00:00:24.25]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:24.25]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs(146,0): at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync[T](Func`2 action, CancellationToken ct)&#xD;
+[xUnit.net 00:00:24.25]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs(161,0): at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync(Func`2 action, CancellationToken ct)&#xD;
+[xUnit.net 00:00:24.25]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(579,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__0&gt;d.MoveNext()&#xD;
+[xUnit.net 00:00:24.25]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:53.44]       Assert.Throws() Failure: Exception type was not an exact match&#xD;
+[xUnit.net 00:00:53.44]       Expected: typeof(System.InvalidOperationException)&#xD;
+[xUnit.net 00:00:53.44]       Actual:   typeof(Microsoft.Data.Sqlite.SqliteException)&#xD;
+[xUnit.net 00:00:53.44]       ---- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'FOREIGN KEY constraint failed'.&#xD;
+[xUnit.net 00:00:53.44]       Stack Trace:&#xD;
+[xUnit.net 00:00:53.44]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(577,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionMutationFailsAtFinalCommitAsync(ImportBatchTestDatabase database, String hostileSql)&#xD;
+[xUnit.net 00:00:53.44]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(618,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(String hostileSql)&#xD;
+[xUnit.net 00:00:53.44]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(625,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(String hostileSql)&#xD;
+[xUnit.net 00:00:53.44]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:53.44]         ----- Inner Stack Trace -----&#xD;
+[xUnit.net 00:00:53.44]            at Microsoft.Data.Sqlite.SqliteException.ThrowExceptionForRC(Int32 rc, sqlite3 db)&#xD;
+[xUnit.net 00:00:53.44]            at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()&#xD;
+[xUnit.net 00:00:53.44]            at System.Data.Common.DbCommand.ExecuteNonQueryAsync(CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:53.44]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:53.44]            at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteNonQueryAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:53.44]            at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteNonQueryAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:53.44]            at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteNonQueryAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:53.44]            at Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.ExecuteSqlRawAsync(DatabaseFacade databaseFacade, String sql, IEnumerable`1 parameters, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:53.44]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(586,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__2&gt;d.MoveNext()&#xD;
+[xUnit.net 00:00:53.44]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:53.44]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(590,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__2&gt;d.MoveNext()&#xD;
+[xUnit.net 00:00:53.44]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:53.44]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(35,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:00:53.44]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(37,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:00:53.44]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(37,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:00:53.44]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(37,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:00:53.44]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(581,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__1&gt;d.MoveNext()&#xD;
+[xUnit.net 00:00:53.44]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:53.44]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs(163,0): at Pencil2.Application.Auth.ConfirmedCorrection.&lt;&gt;c__DisplayClass21_0.&lt;&lt;ExecuteAsync&gt;b__0&gt;d.MoveNext()&#xD;
+[xUnit.net 00:00:53.44]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:53.44]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs(146,0): at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync[T](Func`2 action, CancellationToken ct)&#xD;
+[xUnit.net 00:00:53.44]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs(161,0): at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync(Func`2 action, CancellationToken ct)&#xD;
+[xUnit.net 00:00:53.44]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(579,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__0&gt;d.MoveNext()&#xD;
+[xUnit.net 00:00:53.44]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:01:08.29]       Assert.Throws() Failure: Exception type was not an exact match&#xD;
+[xUnit.net 00:01:08.29]       Expected: typeof(System.InvalidOperationException)&#xD;
+[xUnit.net 00:01:08.29]       Actual:   typeof(System.FormatException)&#xD;
+[xUnit.net 00:01:08.29]       ---- System.FormatException : String '2026-11-06 05:00:00' was not recognized as a valid DateTime.&#xD;
+[xUnit.net 00:01:08.29]       Stack Trace:&#xD;
+[xUnit.net 00:01:08.29]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(577,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionMutationFailsAtFinalCommitAsync(ImportBatchTestDatabase database, String hostileSql)&#xD;
+[xUnit.net 00:01:08.29]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(618,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(String hostileSql)&#xD;
+[xUnit.net 00:01:08.29]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(625,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(String hostileSql)&#xD;
+[xUnit.net 00:01:08.29]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:01:08.29]         ----- Inner Stack Trace -----&#xD;
+[xUnit.net 00:01:08.29]            at lambda_method1561(Closure, String)&#xD;
+[xUnit.net 00:01:08.29]            at lambda_method1775(Closure, QueryContext, DbDataReader, ResultContext, SingleQueryResultCoordinator)&#xD;
+[xUnit.net 00:01:08.29]            at Microsoft.EntityFrameworkCore.Query.Internal.SingleQueryingEnumerable`1.Enumerator.MoveNext()&#xD;
+[xUnit.net 00:01:08.29]            at System.Linq.Enumerable.TryGetSingle[TSource](IEnumerable`1 source, Boolean&amp; found)&#xD;
+[xUnit.net 00:01:08.29]            at lambda_method1773(Closure, QueryContext)&#xD;
+[xUnit.net 00:01:08.29]            at Microsoft.EntityFrameworkCore.Query.Internal.QueryCompiler.ExecuteCore[TResult](Expression query, Boolean async, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:01:08.29]            at Microsoft.EntityFrameworkCore.Query.Internal.QueryCompiler.Execute[TResult](Expression query)&#xD;
+[xUnit.net 00:01:08.29]            at Microsoft.EntityFrameworkCore.Query.Internal.EntityQueryProvider.Execute[TResult](Expression expression)&#xD;
+[xUnit.net 00:01:08.29]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\GradeTeacherCorrectionPlan.cs(589,0): at Pencil2.Infrastructure.Data.GradeTeacherCorrectionPlan.RequireFinalCommit()&#xD;
+[xUnit.net 00:01:08.29]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs(134,0): at Pencil2.Infrastructure.Data.Pencil2DbContext.RequireValidCorrections()&#xD;
+[xUnit.net 00:01:08.29]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(36,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:01:08.29]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(37,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:01:08.29]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(37,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:01:08.29]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(37,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:01:08.29]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(581,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__1&gt;d.MoveNext()&#xD;
+[xUnit.net 00:01:08.29]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:01:08.29]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs(163,0): at Pencil2.Application.Auth.ConfirmedCorrection.&lt;&gt;c__DisplayClass21_0.&lt;&lt;ExecuteAsync&gt;b__0&gt;d.MoveNext()&#xD;
+[xUnit.net 00:01:08.29]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:01:08.29]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs(146,0): at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync[T](Func`2 action, CancellationToken ct)&#xD;
+[xUnit.net 00:01:08.29]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs(161,0): at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync(Func`2 action, CancellationToken ct)&#xD;
+[xUnit.net 00:01:08.29]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(579,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__0&gt;d.MoveNext()&#xD;
+[xUnit.net 00:01:08.29]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:01:12.55]       Assert.Throws() Failure: Exception type was not an exact match&#xD;
+[xUnit.net 00:01:12.55]       Expected: typeof(System.InvalidOperationException)&#xD;
+[xUnit.net 00:01:12.55]       Actual:   typeof(Microsoft.Data.Sqlite.SqliteException)&#xD;
+[xUnit.net 00:01:12.55]       ---- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'FOREIGN KEY constraint failed'.&#xD;
+[xUnit.net 00:01:12.55]       Stack Trace:&#xD;
+[xUnit.net 00:01:12.55]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(577,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionMutationFailsAtFinalCommitAsync(ImportBatchTestDatabase database, String hostileSql)&#xD;
+[xUnit.net 00:01:12.55]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(618,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(String hostileSql)&#xD;
+[xUnit.net 00:01:12.55]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(625,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(String hostileSql)&#xD;
+[xUnit.net 00:01:12.55]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:01:12.55]         ----- Inner Stack Trace -----&#xD;
+[xUnit.net 00:01:12.55]            at Microsoft.Data.Sqlite.SqliteException.ThrowExceptionForRC(Int32 rc, sqlite3 db)&#xD;
+[xUnit.net 00:01:12.55]            at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()&#xD;
+[xUnit.net 00:01:12.55]            at System.Data.Common.DbCommand.ExecuteNonQueryAsync(CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:01:12.55]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:01:12.55]            at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteNonQueryAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:01:12.55]            at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteNonQueryAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:01:12.55]            at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteNonQueryAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:01:12.55]            at Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.ExecuteSqlRawAsync(DatabaseFacade databaseFacade, String sql, IEnumerable`1 parameters, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:01:12.55]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(586,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__2&gt;d.MoveNext()&#xD;
+[xUnit.net 00:01:12.55]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:01:12.55]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(590,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__2&gt;d.MoveNext()&#xD;
+[xUnit.net 00:01:12.55]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:01:12.55]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(35,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:01:12.55]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(37,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:01:12.55]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(37,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:01:12.55]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(37,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:01:12.55]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(581,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__1&gt;d.MoveNext()&#xD;
+[xUnit.net 00:01:12.55]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:01:12.55]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs(163,0): at Pencil2.Application.Auth.ConfirmedCorrection.&lt;&gt;c__DisplayClass21_0.&lt;&lt;ExecuteAsync&gt;b__0&gt;d.MoveNext()&#xD;
+[xUnit.net 00:01:12.55]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:01:12.55]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs(146,0): at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync[T](Func`2 action, CancellationToken ct)&#xD;
+[xUnit.net 00:01:12.55]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs(161,0): at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync(Func`2 action, CancellationToken ct)&#xD;
+[xUnit.net 00:01:12.56]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(579,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__0&gt;d.MoveNext()&#xD;
+[xUnit.net 00:01:12.56]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:02:25.73]       Assert.Throws() Failure: Exception type was not an exact match&#xD;
+[xUnit.net 00:02:25.73]       Expected: typeof(System.InvalidOperationException)&#xD;
+[xUnit.net 00:02:25.73]       Actual:   typeof(System.FormatException)&#xD;
+[xUnit.net 00:02:25.73]       ---- System.FormatException : String '2024-01-01 00:00:00' was not recognized as a valid DateTime.&#xD;
+[xUnit.net 00:02:25.73]       Stack Trace:&#xD;
+[xUnit.net 00:02:25.73]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(577,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionMutationFailsAtFinalCommitAsync(ImportBatchTestDatabase database, String hostileSql)&#xD;
+[xUnit.net 00:02:25.73]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(653,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionAuditTimeMutationFailsAtFinalCommit()&#xD;
+[xUnit.net 00:02:25.73]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(656,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionAuditTimeMutationFailsAtFinalCommit()&#xD;
+[xUnit.net 00:02:25.73]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:02:25.73]         ----- Inner Stack Trace -----&#xD;
+[xUnit.net 00:02:25.73]            at lambda_method1653(Closure, String)&#xD;
+[xUnit.net 00:02:25.73]            at lambda_method1813(Closure, QueryContext, DbDataReader, ResultContext, SingleQueryResultCoordinator)&#xD;
+[xUnit.net 00:02:25.73]            at Microsoft.EntityFrameworkCore.Query.Internal.SingleQueryingEnumerable`1.Enumerator.MoveNext()&#xD;
+[xUnit.net 00:02:25.73]            at System.Linq.Enumerable.TryGetSingle[TSource](IEnumerable`1 source, Boolean&amp; found)&#xD;
+[xUnit.net 00:02:25.73]            at lambda_method1811(Closure, QueryContext)&#xD;
+[xUnit.net 00:02:25.73]            at Microsoft.EntityFrameworkCore.Query.Internal.QueryCompiler.ExecuteCore[TResult](Expression query, Boolean async, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:02:25.73]            at Microsoft.EntityFrameworkCore.Query.Internal.QueryCompiler.Execute[TResult](Expression query)&#xD;
+[xUnit.net 00:02:25.73]            at Microsoft.EntityFrameworkCore.Query.Internal.EntityQueryProvider.Execute[TResult](Expression expression)&#xD;
+[xUnit.net 00:02:25.73]            at System.Linq.Queryable.SingleOrDefault[TSource](IQueryable`1 source, Expression`1 predicate)&#xD;
+[xUnit.net 00:02:25.73]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\GradeTeacherCorrectionPlan.cs(596,0): at Pencil2.Infrastructure.Data.GradeTeacherCorrectionPlan.RequireFinalCommit()&#xD;
+[xUnit.net 00:02:25.73]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs(134,0): at Pencil2.Infrastructure.Data.Pencil2DbContext.RequireValidCorrections()&#xD;
+[xUnit.net 00:02:25.73]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(36,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:02:25.73]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(37,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:02:25.73]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(37,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:02:25.73]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(37,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:02:25.73]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(581,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__1&gt;d.MoveNext()&#xD;
+[xUnit.net 00:02:25.73]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:02:25.73]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs(163,0): at Pencil2.Application.Auth.ConfirmedCorrection.&lt;&gt;c__DisplayClass21_0.&lt;&lt;ExecuteAsync&gt;b__0&gt;d.MoveNext()&#xD;
+[xUnit.net 00:02:25.73]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:02:25.73]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs(146,0): at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync[T](Func`2 action, CancellationToken ct)&#xD;
+[xUnit.net 00:02:25.73]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs(161,0): at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync(Func`2 action, CancellationToken ct)&#xD;
+[xUnit.net 00:02:25.73]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(579,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__0&gt;d.MoveNext()&#xD;
+[xUnit.net 00:02:25.73]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:02:40.16]       Assert.Throws() Failure: Exception type was not an exact match&#xD;
+[xUnit.net 00:02:40.16]       Expected: typeof(System.InvalidOperationException)&#xD;
+[xUnit.net 00:02:40.16]       Actual:   typeof(System.FormatException)&#xD;
+[xUnit.net 00:02:40.16]       ---- System.FormatException : String '2026-11-06 01:00:00' was not recognized as a valid DateTime.&#xD;
+[xUnit.net 00:02:40.16]       Stack Trace:&#xD;
+[xUnit.net 00:02:40.16]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(577,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionMutationFailsAtFinalCommitAsync(ImportBatchTestDatabase database, String hostileSql)&#xD;
+[xUnit.net 00:02:40.16]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(663,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionExtraAuditFailsAtFinalCommit()&#xD;
+[xUnit.net 00:02:40.16]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(666,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionExtraAuditFailsAtFinalCommit()&#xD;
+[xUnit.net 00:02:40.16]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:02:40.16]         ----- Inner Stack Trace -----&#xD;
+[xUnit.net 00:02:40.16]            at lambda_method1653(Closure, String)&#xD;
+[xUnit.net 00:02:40.16]            at lambda_method1651(Closure, QueryContext, DbDataReader, ResultContext, SingleQueryResultCoordinator)&#xD;
+[xUnit.net 00:02:40.16]            at Microsoft.EntityFrameworkCore.Query.Internal.SingleQueryingEnumerable`1.AsyncEnumerator.MoveNextAsync()&#xD;
+[xUnit.net 00:02:40.16]            at Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync[TSource](IQueryable`1 source, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:02:40.16]            at Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync[TSource](IQueryable`1 source, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:02:40.16]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\GradeTeacherCorrectionPlan.cs(432,0): at Pencil2.Infrastructure.Data.GradeTeacherCorrectionPlan.VerifyAuditSetAsync(CancellationToken ct)&#xD;
+[xUnit.net 00:02:40.16]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\GradeTeacherCorrectionPlan.cs(606,0): at Pencil2.Infrastructure.Data.GradeTeacherCorrectionPlan.RequireFinalCommit()&#xD;
+[xUnit.net 00:02:40.16]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs(134,0): at Pencil2.Infrastructure.Data.Pencil2DbContext.RequireValidCorrections()&#xD;
+[xUnit.net 00:02:40.16]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(36,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:02:40.16]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(37,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:02:40.16]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(37,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:02:40.16]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(37,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:02:40.16]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(581,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__1&gt;d.MoveNext()&#xD;
+[xUnit.net 00:02:40.16]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:02:40.16]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs(163,0): at Pencil2.Application.Auth.ConfirmedCorrection.&lt;&gt;c__DisplayClass21_0.&lt;&lt;ExecuteAsync&gt;b__0&gt;d.MoveNext()&#xD;
+[xUnit.net 00:02:40.16]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:02:40.16]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs(146,0): at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync[T](Func`2 action, CancellationToken ct)&#xD;
+[xUnit.net 00:02:40.16]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs(161,0): at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync(Func`2 action, CancellationToken ct)&#xD;
+[xUnit.net 00:02:40.16]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(579,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__0&gt;d.MoveNext()&#xD;
+[xUnit.net 00:02:40.16]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:03:13.02]       Assert.Throws() Failure: Exception type was not an exact match&#xD;
+[xUnit.net 00:03:13.02]       Expected: typeof(System.InvalidOperationException)&#xD;
+[xUnit.net 00:03:13.02]       Actual:   typeof(Microsoft.Data.Sqlite.SqliteException)&#xD;
+[xUnit.net 00:03:13.02]       ---- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'FOREIGN KEY constraint failed'.&#xD;
+[xUnit.net 00:03:13.02]       Stack Trace:&#xD;
+[xUnit.net 00:03:13.02]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(577,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionMutationFailsAtFinalCommitAsync(ImportBatchTestDatabase database, String hostileSql)&#xD;
+[xUnit.net 00:03:13.02]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(673,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionAffiliationIdentityRetargetFailsAtFinalCommit()&#xD;
+[xUnit.net 00:03:13.02]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(676,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionAffiliationIdentityRetargetFailsAtFinalCommit()&#xD;
+[xUnit.net 00:03:13.02]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:03:13.02]         ----- Inner Stack Trace -----&#xD;
+[xUnit.net 00:03:13.02]            at Microsoft.Data.Sqlite.SqliteException.ThrowExceptionForRC(Int32 rc, sqlite3 db)&#xD;
+[xUnit.net 00:03:13.02]            at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()&#xD;
+[xUnit.net 00:03:13.02]            at System.Data.Common.DbCommand.ExecuteNonQueryAsync(CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:03:13.02]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:03:13.02]            at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteNonQueryAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:03:13.02]            at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteNonQueryAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:03:13.02]            at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteNonQueryAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:03:13.02]            at Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.ExecuteSqlRawAsync(DatabaseFacade databaseFacade, String sql, IEnumerable`1 parameters, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:03:13.02]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(586,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__2&gt;d.MoveNext()&#xD;
+[xUnit.net 00:03:13.02]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:03:13.02]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(590,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__2&gt;d.MoveNext()&#xD;
+[xUnit.net 00:03:13.02]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:03:13.02]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(35,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:03:13.02]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(37,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:03:13.02]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(37,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:03:13.02]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(37,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:03:13.02]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(581,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__1&gt;d.MoveNext()&#xD;
+[xUnit.net 00:03:13.02]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:03:13.02]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs(163,0): at Pencil2.Application.Auth.ConfirmedCorrection.&lt;&gt;c__DisplayClass21_0.&lt;&lt;ExecuteAsync&gt;b__0&gt;d.MoveNext()&#xD;
+[xUnit.net 00:03:13.02]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:03:13.02]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs(146,0): at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync[T](Func`2 action, CancellationToken ct)&#xD;
+[xUnit.net 00:03:13.02]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs(161,0): at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync(Func`2 action, CancellationToken ct)&#xD;
+[xUnit.net 00:03:13.02]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs(579,0): at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.&lt;&gt;c__DisplayClass19_0.&lt;&lt;PostCompletionMutationFailsAtFinalCommitAsync&gt;b__0&gt;d.MoveNext()&#xD;
+[xUnit.net 00:03:13.02]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:03:13.03]   Finished:    Pencil2.Infrastructure.Tests&#xD;
+</StdOut>
+    </Output>
+    <RunInfos>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-11-06T11:27:46.2941413+00:00">
+        <Text>[xUnit.net 00:00:19.53]     Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: "UPDATE grades SET deleted_at = '2026-11-06 01:00:0"···) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-11-06T11:27:51.0052862+00:00">
+        <Text>[xUnit.net 00:00:24.24]     Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: "UPDATE grades SET created_at = '2024-01-01 00:00:0"···) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-11-06T11:28:20.2045486+00:00">
+        <Text>[xUnit.net 00:00:53.44]     Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: "UPDATE grades SET subject = 'Other' WHERE id = {GR"···) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-11-06T11:28:35.0502578+00:00">
+        <Text>[xUnit.net 00:01:08.29]     Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: "UPDATE grades SET updated_at = '2026-11-06 05:00:0"···) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-11-06T11:28:39.3161911+00:00">
+        <Text>[xUnit.net 00:01:12.55]     Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: "UPDATE grades SET import_batch_id = 99 WHERE id = "···) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-11-06T11:29:52.4940353+00:00">
+        <Text>[xUnit.net 00:02:25.73]     Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionAuditTimeMutationFailsAtFinalCommit [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-11-06T11:30:06.9256122+00:00">
+        <Text>[xUnit.net 00:02:40.16]     Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionExtraAuditFailsAtFinalCommit [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-11-06T11:30:39.7897606+00:00">
+        <Text>[xUnit.net 00:03:13.02]     Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionAffiliationIdentityRetargetFailsAtFinalCommit [FAIL]</Text>
+      </RunInfo>
+    </RunInfos>
+  </ResultSummary>
+</TestRun>

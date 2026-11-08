@@ -1,0 +1,66 @@
+[
+  {
+    "Path": "dotnet/src\\Pencil2.Infrastructure\\Repositories\\EfStudentMovementCorrectionStore.cs",
+    "Sha256": "129F577DF28C2ACFF362E7251B82B1946DBE9095950E5DD278CCEABC98BB06ED"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.Infrastructure.Tests\\Data\\StudentMovementCorrectionIntegrationTests.cs",
+    "Sha256": "3E6D57F786BEF770D8599C261D4B367EEFC7EF4A6375B07B72CB6464A0111833"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.Application.Tests\\Students\\StudentMovementCorrectionTests.cs",
+    "Sha256": "868B782764BA2BA2995FAB19AFBABE60A0D6A6DB17B929DCCC5C404BEC5BDA8F"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Students\\Views\\StudentMovementsView.xaml.cs",
+    "Sha256": "87D705EA17FE52C1BF8062E6BB6A8EE0971F74525C647A790264FED7EAF056B2"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Students\\Views\\StudentMovementsView.xaml",
+    "Sha256": "CDBA842B32CFED919C376EF1B5DDA5DC27A628F1CB931E0FE95291C7866F05F8"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Students\\Views\\StudentMovementCorrectionEditorView.xaml.cs",
+    "Sha256": "7B50F3BFAD10A0EF0B19F15ADA89661E7A756F2EADC2D733FC54BA5A2F5B47BF"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Students\\Views\\StudentMovementCorrectionEditorView.xaml",
+    "Sha256": "C0147F995A2E9F75682D878CD36E79A962F77577F4BBF5BD1244EF3A1998339A"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Students\\StudentMovementsViewModel.cs",
+    "Sha256": "FF8695F9DF4E1B346F08CEFFFEB4506319300BD1E5EF264C6DF03597425A4290"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Students\\StudentMovementsViewModel.Correction.cs",
+    "Sha256": "E0CA054F9AB8CCFB027DB778AB5255BED44B695557D5CC452EAE2A42885F5050"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Students\\StudentMovementCorrectionEditorViewModel.cs",
+    "Sha256": "BC8849E5CB364D6918286F04C882A43BFD59E6FA9B1B3020E10466DD4D0E7525"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Application\\Students\\StudentMovementCorrection.cs",
+    "Sha256": "D77052827D2C3B0840A5968D27FBFEFB83E785F7FDFABBDF9B060FBD3C848FDA"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Infrastructure\\Data\\StudentMovementCorrectionPlan.cs",
+    "Sha256": "44C8443CDE4DB95A64DF6941846B6902E8496DBF5D667FA8AE23D68CEDD8D6B2"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Infrastructure\\Data\\StageRules\\RuleRevisionPublisher.cs",
+    "Sha256": "9BCA11AC8AB4CBE6B99F9514C80268E6F46CC412E14F96C9E172FDE58921311C"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Infrastructure\\Data\\Pencil2DbContext.cs",
+    "Sha256": "57EB54AC6D22E6180FCBD05E6E9373787436CB56C3956AB3652A60B3D7A56DE0"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.App.Tests\\Students\\StudentMovementsCorrectionUiTests.cs",
+    "Sha256": "AC2C383144D6FB374EAB1D288AA1A603557E97CA77308854AFE66E00F7DCD451"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Services\\StudentMovementCorrectionComposition.cs",
+    "Sha256": "DFBE5AC75E3D0ADECF8EA41D5D615845FE2D4A9B5B33BF97DBB906E8225D20A5"
+  }
+]

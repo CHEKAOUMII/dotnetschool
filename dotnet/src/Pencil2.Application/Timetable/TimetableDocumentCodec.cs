@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Pencil2.Domain.Grading;
 
 namespace Pencil2.Application.Timetable;
 
@@ -109,7 +110,7 @@ public static class TimetableDocumentCodec
             document.Activities = [];
         }
 
-        // Ensure Classes and Subjects catalogs are populated if initially empty
+        // Ensure Classes catalog is populated if initially empty
         if (document.Classes.Count == 0 && document.Activities.Count > 0)
         {
             document.Classes = document.Activities
@@ -119,13 +120,31 @@ public static class TimetableDocumentCodec
                 .ToList();
         }
 
-        if (document.Subjects.Count == 0 && document.Activities.Count > 0)
+        // Ensure Subjects contains the resolved SubjectNames (translating any raw.Subjects
+        // entry with a resolved SubjectCode to its canonical SubjectCatalog label, deduplicated and ordered)
+        var resolvedSubjects = new HashSet<string>(StringComparer.Ordinal);
+        if (raw.Subjects is { Count: > 0 })
         {
-            document.Subjects = document.Activities
-                .Select(a => a.Subject.SubjectName)
-                .Distinct(StringComparer.Ordinal)
-                .Order(StringComparer.Ordinal)
-                .ToList();
+            foreach (string rawSubject in raw.Subjects)
+            {
+                if (!string.IsNullOrWhiteSpace(rawSubject))
+                {
+                    resolvedSubjects.Add(document.ResolveSubject(rawSubject).SubjectName);
+                }
+            }
+        }
+
+        foreach (TimetableActivity activity in document.Activities)
+        {
+            if (!string.IsNullOrWhiteSpace(activity.Subject.SubjectName))
+            {
+                resolvedSubjects.Add(activity.Subject.SubjectName);
+            }
+        }
+
+        if (resolvedSubjects.Count > 0)
+        {
+            document.Subjects = resolvedSubjects.Order(StringComparer.Ordinal).ToList();
         }
 
         return document;
@@ -176,7 +195,10 @@ public static class TimetableDocumentCodec
 
             TimetableSpan span = TimetableSpan.Create(dto.Day, period, dto.StartSlot, dto.Duration);
 
-            SubjectIdentity subject = document.ResolveSubject(dto.Subject, dto.SubjectCode);
+            string subjectSource = !string.IsNullOrWhiteSpace(dto.SubjectSourceName)
+                ? dto.SubjectSourceName
+                : dto.Subject;
+            SubjectIdentity subject = document.ResolveSubject(subjectSource, dto.SubjectCode);
             TeacherIdentity teacher = document.ResolveTeacher(dto.TeacherKey);
             RoomIdentity room = RoomIdentity.Create(dto.Room);
 

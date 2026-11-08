@@ -48,6 +48,69 @@ public sealed class TimetablePrintDocumentBuilderTests
         });
     }
 
+    [Fact]
+    public void ClassFooterListsEachSubjectTeacherOnceAcrossRoomsAndSubgroups()
+    {
+        RunSta(() =>
+        {
+            var document = new TimetableDocument
+            {
+                Teachers =
+                [
+                    new TimetableTeacherMeta { Key = "T1", DisplayName = "أمل بيدان" },
+                    new TimetableTeacherMeta { Key = "T2", DisplayName = "محمد وردي" },
+                ],
+                Activities =
+                [
+                    Lesson("T1", "قسم:G1", "S-1", "إنجليزية"),
+                    Lesson("T1", "قسم:G2", "S-2", "إنجليزية"),
+                    Lesson("T2", "قسم", "S-3", "تربية إسلامية"),
+                    Lesson("T2", "قسم:G2", "S-4", "إنجليزية"),
+                    Lesson("T1", "آخر", "S-5", "فرنسية"),
+                ],
+            };
+            var request = new TimetablePrintRequest("2026/2027", "ثانوي", false,
+                TimetableOutputKind.Class, "قسم", document, []);
+
+            Table footer = TimetablePrintDocumentBuilder.BuildDocument(request).Blocks.OfType<Table>().Last();
+            TableRow[] rows = footer.RowGroups[0].Rows.Cast<TableRow>().ToArray();
+
+            string[] headings = ["المادة", "الأستاذ", "المادة", "الأستاذ", "المادة", "الأستاذ"];
+            string[] assignments = ["إنجليزية", "أمل بيدان", "إنجليزية", "محمد وردي", "تربية إسلامية", "محمد وردي"];
+            Assert.Equal(headings, rows[0].Cells.Cast<TableCell>().Select(CellText));
+            Assert.Equal(assignments, rows[1].Cells.Cast<TableCell>().Select(CellText));
+            Assert.Equal(2, rows.Length);
+        });
+    }
+
+    [Fact]
+    public void TeacherFooterListsDistinctWholeClassesFromJointLessonsAndSubgroups()
+    {
+        RunSta(() =>
+        {
+            var document = new TimetableDocument
+            {
+                Activities =
+                [
+                    Lesson("T1", "TCSF-4:G1 + TCLSH-4:G2", "S-1", "عربية"),
+                    Lesson("T1", "TCSF-4:G2", "S-2", "عربية"),
+                    Lesson("T1", "2BACSH-1", "S-3", "عربية"),
+                    Lesson("T2", "OTHER", "S-4", "عربية"),
+                ],
+            };
+            var request = new TimetablePrintRequest("2026/2027", "ثانوي", false,
+                TimetableOutputKind.Teacher, "T1", document, []);
+
+            Table footer = TimetablePrintDocumentBuilder.BuildDocument(request).Blocks.OfType<Table>().Last();
+            TableCell classes = footer.RowGroups[0].Rows[1].Cells[0];
+
+            Assert.Equal("2BACSH-1 + TCLSH-4 + TCSF-4", CellText(classes));
+            Assert.Equal(System.Windows.FlowDirection.LeftToRight, classes.FlowDirection);
+        });
+    }
+
+    private static string CellText(TableCell cell) => new TextRange(cell.ContentStart, cell.ContentEnd).Text.Trim();
+
     private static TimetableActivity Lesson(string teacher, string students, string room, string subject) =>
         new("id", teacher, new SubjectIdentity(null, subject), students, new RoomIdentity(room), new TimetableSpan("الاثنين", DayPeriod.Morning, "H1", 1));
 

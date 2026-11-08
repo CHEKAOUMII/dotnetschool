@@ -3,7 +3,9 @@
 // carries a canonical key it is never touched again. Collisions are left alone so
 // the legacy row keeps working through the legacy key; callers only log the counts.
 
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Pencil2.Application.Grades;
 using Pencil2.Application.Grading;
 using Pencil2.Domain.Grading;
@@ -19,7 +21,43 @@ public static class GradeAssessmentBackfill
     {
         ArgumentNullException.ThrowIfNull(db);
 
+        if (db.Database.CurrentTransaction is not { } outerTransaction)
+        {
+            await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+            GradeAssessmentBackfillResult result = await BackfillWithinTransactionAsync(db, ct).ConfigureAwait(false);
+            await transaction.CommitAsync(ct).ConfigureAwait(false);
+            return result;
+        }
+
+        string savepoint = "grade_backfill_" + Guid.NewGuid().ToString("N");
+        await outerTransaction.CreateSavepointAsync(savepoint, ct).ConfigureAwait(false);
+        try
+        {
+            GradeAssessmentBackfillResult result = await BackfillWithinTransactionAsync(db, ct).ConfigureAwait(false);
+            await outerTransaction.ReleaseSavepointAsync(savepoint, ct).ConfigureAwait(false);
+            return result;
+        }
+        catch (Exception failure)
+        {
+            try
+            {
+                await outerTransaction.RollbackToSavepointAsync(savepoint, CancellationToken.None).ConfigureAwait(false);
+                await outerTransaction.ReleaseSavepointAsync(savepoint, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception rollbackFailure)
+            {
+                throw new AggregateException("Grade backfill and rollback both failed.", failure, rollbackFailure);
+            }
+
+            throw;
+        }
+    }
+
+    private static async Task<GradeAssessmentBackfillResult> BackfillWithinTransactionAsync(
+        Pencil2DbContext db, CancellationToken ct)
+    {
         List<GradeRecord> candidates = await db.Grades
+            .AsNoTracking()
             .Where(g => g.SubjectCode == null)
             .ToListAsync(ct)
             .ConfigureAwait(false);
@@ -116,25 +154,38 @@ public static class GradeAssessmentBackfill
         }
 
         int resolved = 0;
-        foreach (Attempt attempt in attempts)
+        List<Attempt> toApply = attempts.Where(attempt => attempt.Code is not null && !collisions.Contains(attempt)).ToList();
+
+        if (toApply.Count > 0)
         {
-            if (attempt.Code is null || collisions.Contains(attempt))
+            await using DbCommand command = db.Database.GetDbConnection().CreateCommand();
+            command.Transaction = db.Database.CurrentTransaction!.GetDbTransaction();
+            command.CommandText = "UPDATE grades SET subject_code = $code, assessment = COALESCE($assessment, assessment) WHERE id = $id AND subject_code IS NULL AND deleted_at IS NULL;";
+
+            DbParameter subjectCode = command.CreateParameter();
+            subjectCode.ParameterName = "$code";
+            command.Parameters.Add(subjectCode);
+            DbParameter assessment = command.CreateParameter();
+            assessment.ParameterName = "$assessment";
+            command.Parameters.Add(assessment);
+            DbParameter gradeId = command.CreateParameter();
+            gradeId.ParameterName = "$id";
+            command.Parameters.Add(gradeId);
+
+            foreach (Attempt attempt in toApply)
             {
-                continue;
+                subjectCode.Value = attempt.Code!;
+                assessment.Value = (object?)attempt.Assessment ?? DBNull.Value;
+                gradeId.Value = attempt.Row.Id;
+                try
+                {
+                    resolved += await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                }
+                catch (DbException exception)
+                {
+                    throw new DbUpdateException("The legacy grade metadata could not be backfilled.", exception);
+                }
             }
-
-            attempt.Row.SubjectCode = attempt.Code;
-            if (attempt.Assessment is not null)
-            {
-                attempt.Row.Assessment = attempt.Assessment;
-            }
-
-            resolved++;
-        }
-
-        if (resolved > 0)
-        {
-            await db.SaveChangesAsync(ct).ConfigureAwait(false);
         }
 
         return new GradeAssessmentBackfillResult(

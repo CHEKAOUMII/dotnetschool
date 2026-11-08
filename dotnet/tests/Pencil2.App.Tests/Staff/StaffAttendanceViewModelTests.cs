@@ -101,6 +101,32 @@ public sealed class StaffAttendanceViewModelTests
             int? teacherId, string teacherName, DateOnly from, DateOnly through, AbsencePeriod period,
             CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<DateOnly>>([]);
+
+        public List<(int? TeacherId, string TeacherName, DateOnly From, DateOnly Through, AbsencePeriod Period)> PreviewImpactCalls { get; } = [];
+        public Func<int?, string, DateOnly, DateOnly, AbsencePeriod, CancellationToken, Task<StaffAbsenceImpact>>? PreviewImpactHandler { get; set; }
+
+        public Task<StaffAbsenceImpact> PreviewAbsenceImpactAsync(
+            int? teacherId, string teacherName, DateOnly from, DateOnly through, AbsencePeriod period,
+            CancellationToken ct = default)
+        {
+            PreviewImpactCalls.Add((teacherId, teacherName, from, through, period));
+            if (PreviewImpactHandler is not null)
+            {
+                return PreviewImpactHandler(teacherId, teacherName, from, through, period, ct);
+            }
+
+            if (!HasTimetable)
+            {
+                return Task.FromResult(StaffAbsenceImpact.Empty);
+            }
+
+            return Task.FromResult(new StaffAbsenceImpact(
+                HasTimetableData: true,
+                TeacherInTimetable: true,
+                AffectedDates: [from],
+                Sections: ["1AS"],
+                Sessions: [new StaffLostSession(from, "الأربعاء", "1AS", "p1", "08:30-09:30", "رياضيات")]));
+        }
     }
 
     private sealed class FakeUserPrompts : IUserPrompts
@@ -619,5 +645,391 @@ public sealed class StaffAttendanceViewModelTests
         Assert.Equal("كل المواد", vm.SubjectFilterOptions[0].Label);
         Assert.Equal("رياضيات", vm.SubjectFilterOptions[1].Code);
         Assert.Equal("فيزياء", vm.SubjectFilterOptions[2].Code);
+    }
+
+    [Fact]
+    public async Task TriggerImpactReloadPopulatesImpactPanelWhenAbsenceTeacherSelected()
+    {
+        FakeStaffAttendanceService service = new()
+        {
+            TeacherOptions = [Teacher(1, "أحمد العلمي")],
+        };
+        FakeTimeProvider time = new(Now);
+        StaffAttendanceViewModel vm = CreateViewModel(
+            service, new FakeUserPrompts(), new RecordingErrorSink(),
+            schoolYears: new FakeSchoolYearProvider(), timeProvider: time);
+        await vm.ActivateAsync();
+
+        vm.SelectedTeacher = service.TeacherOptions[0];
+        time.Advance(TimeSpan.FromMilliseconds(StaffAttendanceViewModel.DebounceMs + 50));
+        await vm.ImpactDebouncePending;
+
+        Assert.True(vm.ShowImpactPanel);
+        Assert.True(vm.HasImpactRows);
+        AbsenceImpactRow row = Assert.Single(vm.ImpactRows);
+        Assert.Equal("1AS", row.Section);
+        Assert.Equal("رياضيات", row.Subject);
+        Assert.Contains("1 حصة ضائعة", vm.ImpactSummary, StringComparison.Ordinal);
+        Assert.Equal("1AS", vm.ImpactSections);
+        Assert.False(vm.HasImpactNotice);
+        Assert.Contains("1 يوم تقويمي (1 يوم تدريس)", vm.DaysCountText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TriggerImpactReloadNoTimetableNoticeWhenTimetableMissing()
+    {
+        FakeStaffAttendanceService service = new()
+        {
+            HasTimetable = false,
+            TeacherOptions = [Teacher(1, "أحمد العلمي")],
+        };
+        FakeTimeProvider time = new(Now);
+        StaffAttendanceViewModel vm = CreateViewModel(
+            service, new FakeUserPrompts(), new RecordingErrorSink(),
+            schoolYears: new FakeSchoolYearProvider(), timeProvider: time);
+        await vm.ActivateAsync();
+
+        vm.SelectedTeacher = service.TeacherOptions[0];
+        time.Advance(TimeSpan.FromMilliseconds(StaffAttendanceViewModel.DebounceMs + 50));
+        await vm.ImpactDebouncePending;
+
+        Assert.True(vm.ShowImpactPanel);
+        Assert.False(vm.HasImpactRows);
+        Assert.True(vm.HasImpactNotice);
+        Assert.Equal("لا توجد بيانات لجدول الحصص للمؤسسة — لا يمكن احتساب الأثر تلقائياً", vm.ImpactNotice);
+        Assert.True(vm.ShowNoTimetableAck);
+    }
+
+    [Fact]
+    public async Task TriggerImpactReloadTeacherMismatchNoticeWhenTeacherNotInTimetable()
+    {
+        FakeStaffAttendanceService service = new()
+        {
+            TeacherOptions = [Teacher(1, "أحمد العلمي")],
+        };
+        service.PreviewImpactHandler = (_, _, _, _, _, _) => Task.FromResult(new StaffAbsenceImpact(
+            HasTimetableData: true,
+            TeacherInTimetable: false,
+            AffectedDates: [],
+            Sections: [],
+            Sessions: []));
+
+        FakeTimeProvider time = new(Now);
+        StaffAttendanceViewModel vm = CreateViewModel(
+            service, new FakeUserPrompts(), new RecordingErrorSink(),
+            schoolYears: new FakeSchoolYearProvider(), timeProvider: time);
+        await vm.ActivateAsync();
+
+        vm.SelectedTeacher = service.TeacherOptions[0];
+        time.Advance(TimeSpan.FromMilliseconds(StaffAttendanceViewModel.DebounceMs + 50));
+        await vm.ImpactDebouncePending;
+
+        Assert.True(vm.ShowImpactPanel);
+        Assert.False(vm.HasImpactRows);
+        Assert.True(vm.HasImpactNotice);
+        Assert.Equal("الأستاذ(ة) غير مدرج في جدول الحصص أو لا توجد حصص مسندة له", vm.ImpactNotice);
+    }
+
+    [Fact]
+    public async Task TriggerImpactReloadNoLessonsNoticeWhenNoLessonsInRange()
+    {
+        FakeStaffAttendanceService service = new()
+        {
+            TeacherOptions = [Teacher(1, "أحمد العلمي")],
+        };
+        service.PreviewImpactHandler = (_, _, _, _, _, _) => Task.FromResult(new StaffAbsenceImpact(
+            HasTimetableData: true,
+            TeacherInTimetable: true,
+            AffectedDates: [],
+            Sections: [],
+            Sessions: []));
+
+        FakeTimeProvider time = new(Now);
+        StaffAttendanceViewModel vm = CreateViewModel(
+            service, new FakeUserPrompts(), new RecordingErrorSink(),
+            schoolYears: new FakeSchoolYearProvider(), timeProvider: time);
+        await vm.ActivateAsync();
+
+        vm.SelectedTeacher = service.TeacherOptions[0];
+        time.Advance(TimeSpan.FromMilliseconds(StaffAttendanceViewModel.DebounceMs + 50));
+        await vm.ImpactDebouncePending;
+
+        Assert.True(vm.ShowImpactPanel);
+        Assert.False(vm.HasImpactRows);
+        Assert.True(vm.HasImpactNotice);
+        Assert.Equal("لا توجد حصص مجدولة للأستاذ(ة) خلال هذه الفترة", vm.ImpactNotice);
+    }
+
+    [Fact]
+    public async Task TriggerImpactReloadClearsImpactWhenSwitchingToLateOrReset()
+    {
+        FakeStaffAttendanceService service = new()
+        {
+            TeacherOptions = [Teacher(1, "أحمد العلمي")],
+        };
+        FakeTimeProvider time = new(Now);
+        StaffAttendanceViewModel vm = CreateViewModel(
+            service, new FakeUserPrompts(), new RecordingErrorSink(),
+            schoolYears: new FakeSchoolYearProvider(), timeProvider: time);
+        await vm.ActivateAsync();
+
+        vm.SelectedTeacher = service.TeacherOptions[0];
+        time.Advance(TimeSpan.FromMilliseconds(StaffAttendanceViewModel.DebounceMs + 50));
+        await vm.ImpactDebouncePending;
+
+        Assert.True(vm.HasImpactRows);
+
+        vm.TypeCode = AttendanceTypeCodes.Late;
+        Assert.False(vm.ShowImpactPanel);
+        Assert.Empty(vm.ImpactRows);
+        Assert.Empty(vm.ImpactSummary);
+        Assert.Empty(vm.ImpactNotice);
+        Assert.False(vm.IsImpactLoading);
+
+        vm.TypeCode = AttendanceTypeCodes.Absence;
+        vm.SelectedTeacher = service.TeacherOptions[0];
+        time.Advance(TimeSpan.FromMilliseconds(StaffAttendanceViewModel.DebounceMs + 50));
+        await vm.ImpactDebouncePending;
+        Assert.True(vm.HasImpactRows);
+
+        vm.ResetForm();
+        Assert.False(vm.ShowImpactPanel);
+        Assert.Empty(vm.ImpactRows);
+        Assert.Null(vm.SelectedTeacher);
+    }
+
+    [Fact]
+    public async Task TriggerImpactReloadStaleAsyncResultDoesNotOverwriteNewSelection()
+    {
+        FakeStaffAttendanceService service = new()
+        {
+            TeacherOptions = [Teacher(1, "أحمد العلمي"), Teacher(2, "فاطمة الزهراء")],
+        };
+        var slowTcs = new TaskCompletionSource<StaffAbsenceImpact>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.PreviewImpactHandler = (teacherId, _, _, _, _, _) =>
+        {
+            if (teacherId == 1)
+            {
+                firstStarted.SetResult();
+                return slowTcs.Task;
+            }
+
+            return Task.FromResult(new StaffAbsenceImpact(
+                HasTimetableData: true,
+                TeacherInTimetable: true,
+                AffectedDates: [new DateOnly(2025, 10, 15)],
+                Sections: ["3AS"],
+                Sessions: [new StaffLostSession(new DateOnly(2025, 10, 15), "الأربعاء", "3AS", "p2", "09:30-10:30", "فيزياء")]));
+        };
+
+        FakeTimeProvider time = new(Now);
+        StaffAttendanceViewModel vm = CreateViewModel(
+            service, new FakeUserPrompts(), new RecordingErrorSink(),
+            schoolYears: new FakeSchoolYearProvider(), timeProvider: time);
+        await vm.ActivateAsync();
+
+        // 1. Select Teacher 1 (slow)
+        vm.SelectedTeacher = service.TeacherOptions[0];
+        time.Advance(TimeSpan.FromMilliseconds(StaffAttendanceViewModel.DebounceMs + 50));
+
+        await firstStarted.Task;
+        Task stalePreview = vm.ImpactDebouncePending;
+
+        // 2. Switch to Teacher 2 before slow request finishes
+        vm.SelectedTeacher = service.TeacherOptions[1];
+        time.Advance(TimeSpan.FromMilliseconds(StaffAttendanceViewModel.DebounceMs + 50));
+        await vm.ImpactDebouncePending;
+
+        Assert.Equal("3AS", vm.ImpactSections);
+
+        // 3. Now slow request for Teacher 1 completes
+        slowTcs.SetResult(new StaffAbsenceImpact(
+            HasTimetableData: true,
+            TeacherInTimetable: true,
+            AffectedDates: [new DateOnly(2025, 10, 15)],
+            Sections: ["1AS"],
+            Sessions: [new StaffLostSession(new DateOnly(2025, 10, 15), "الأربعاء", "1AS", "p1", "08:30-09:30", "رياضيات")]));
+
+        await stalePreview;
+        Assert.Equal("3AS", vm.ImpactSections);
+    }
+
+    [Theory]
+    [InlineData(AttendanceTypeCodes.Absence)]
+    [InlineData(AttendanceTypeCodes.Late)]
+    public async Task ManualNoTimetableRequiresExplicitAcknowledgementAndPassesFlag(string typeCode)
+    {
+        FakeStaffAttendanceService service = new()
+        {
+            HasTimetable = false,
+            TeacherOptions = [Teacher(1, "أحمد العلمي")],
+        };
+        FakeUserPrompts prompts = new();
+        StaffAttendanceViewModel vm = CreateViewModel(
+            service, prompts, new RecordingErrorSink(), schoolYears: new FakeSchoolYearProvider());
+        await vm.ActivateAsync();
+
+        vm.SelectedTeacher = service.TeacherOptions[0];
+        vm.TypeCode = typeCode;
+        vm.ArrivalTime = "09:00";
+        vm.LateMinutesText = "30";
+        Assert.True(vm.ShowNoTimetableAck);
+        Assert.False(vm.AcknowledgeNoTimetable);
+
+        // Attempt save without acknowledgement
+        await ExecuteAsync(vm.SaveCommand);
+        Assert.Equal("يجب تأكيد الإقرار بالتسجيل اليدوي لعدم توفر جدول الحصص", vm.FormError);
+        Assert.Empty(service.SaveCalls);
+
+        // Explicit acknowledgement checked
+        vm.AcknowledgeNoTimetable = true;
+        await ExecuteAsync(vm.SaveCommand);
+
+        StaffAttendanceSaveRequest request = Assert.Single(service.SaveCalls);
+        Assert.True(request.AcknowledgeNoTimetable);
+        Assert.Null(vm.FormError);
+    }
+
+    [Fact]
+    public async Task ChangingTeacherClearsPreviouslyCompletedImpactBeforeTheNextResponse()
+    {
+        FakeStaffAttendanceService service = new()
+        {
+            TeacherOptions = [Teacher(1, "أحمد العلمي"), Teacher(2, "فاطمة الزهراء")],
+        };
+        FakeTimeProvider time = new(Now);
+        using StaffAttendanceViewModel vm = CreateViewModel(service, new FakeUserPrompts(),
+            new RecordingErrorSink(), schoolYears: new FakeSchoolYearProvider(), timeProvider: time);
+        await vm.ActivateAsync();
+        vm.SelectedTeacher = service.TeacherOptions[0];
+        time.Advance(TimeSpan.FromMilliseconds(StaffAttendanceViewModel.DebounceMs + 50));
+        await vm.ImpactDebouncePending;
+        Assert.True(vm.HasImpactRows);
+
+        vm.SelectedTeacher = service.TeacherOptions[1];
+
+        Assert.Empty(vm.ImpactRows);
+        Assert.Empty(vm.ImpactSummary);
+        Assert.True(vm.IsImpactLoading);
+        time.Advance(TimeSpan.FromMilliseconds(StaffAttendanceViewModel.DebounceMs + 50));
+        await vm.ImpactDebouncePending;
+        Assert.True(vm.HasImpactRows);
+    }
+
+    [Fact]
+    public async Task RefreshReloadsImpactForTheSelectedTeacher()
+    {
+        FakeStaffAttendanceService service = new() { TeacherOptions = [Teacher(1, "أحمد العلمي")] };
+        FakeTimeProvider time = new(Now);
+        using StaffAttendanceViewModel vm = CreateViewModel(service, new FakeUserPrompts(),
+            new RecordingErrorSink(), schoolYears: new FakeSchoolYearProvider(), timeProvider: time);
+        await vm.ActivateAsync();
+        vm.SelectedTeacher = service.TeacherOptions[0];
+        time.Advance(TimeSpan.FromMilliseconds(StaffAttendanceViewModel.DebounceMs + 50));
+        await vm.ImpactDebouncePending;
+
+        service.PreviewImpactHandler = (_, _, from, _, _, _) => Task.FromResult(new StaffAbsenceImpact(
+            true, true, [from], ["UPDATED"],
+            [new StaffLostSession(from, "الأربعاء", "UPDATED", "h1", "08:30-09:30", "رياضيات")]));
+        await vm.RefreshAsync();
+        Assert.Empty(vm.ImpactRows);
+        Assert.True(vm.IsImpactLoading);
+        time.Advance(TimeSpan.FromMilliseconds(StaffAttendanceViewModel.DebounceMs + 50));
+        await vm.ImpactDebouncePending;
+
+        Assert.Equal("UPDATED", vm.ImpactSections);
+        Assert.False(vm.IsImpactLoading);
+    }
+
+    [Fact]
+    public async Task ManualNoTimetableContextChangeResetsAcknowledgement()
+    {
+        FakeStaffAttendanceService service = new()
+        {
+            HasTimetable = false,
+            TeacherOptions = [Teacher(1, "أحمد العلمي"), Teacher(2, "فاطمة الزهراء")],
+        };
+        StaffAttendanceViewModel vm = CreateViewModel(
+            service, new FakeUserPrompts(), new RecordingErrorSink(), schoolYears: new FakeSchoolYearProvider());
+        await vm.ActivateAsync();
+
+        vm.SelectedTeacher = service.TeacherOptions[0];
+        vm.AcknowledgeNoTimetable = true;
+
+        vm.SelectedTeacher = service.TeacherOptions[1];
+        Assert.False(vm.AcknowledgeNoTimetable);
+
+        vm.AcknowledgeNoTimetable = true;
+        vm.FromDate = "2025-10-20";
+        Assert.False(vm.AcknowledgeNoTimetable);
+
+        vm.AcknowledgeNoTimetable = true;
+        vm.ToDate = "2025-10-22";
+        Assert.False(vm.AcknowledgeNoTimetable);
+
+        vm.AcknowledgeNoTimetable = true;
+        vm.SelectedPeriod = AbsencePeriod.Morning;
+        Assert.False(vm.AcknowledgeNoTimetable);
+
+        vm.AcknowledgeNoTimetable = true;
+        vm.TypeCode = AttendanceTypeCodes.Late;
+        Assert.False(vm.AcknowledgeNoTimetable);
+    }
+
+    [Fact]
+    public async Task InvalidFilterDateSetsFilterDateErrorAndAvoidsQueryingAllRecords()
+    {
+        FakeStaffAttendanceService service = new();
+        FakeTimeProvider time = new(Now);
+        StaffAttendanceViewModel vm = CreateViewModel(
+            service, new FakeUserPrompts(), new RecordingErrorSink(),
+            schoolYears: new FakeSchoolYearProvider(), timeProvider: time);
+        await vm.ActivateAsync();
+
+        int queryCountAfterActivate = service.QueryCalls.Count;
+
+        vm.FilterDate = "invalid-date-format";
+        time.Advance(TimeSpan.FromMilliseconds(StaffAttendanceViewModel.DebounceMs + 50));
+
+        Assert.True(vm.HasFilterDateError);
+        Assert.Equal("تاريخ التصفية غير صحيح (الصيغة: YYYY-MM-DD)", vm.FilterDateError);
+        Assert.Equal("تاريخ التصفية غير صحيح (الصيغة: YYYY-MM-DD)", vm.ErrorMessage);
+        Assert.Empty(vm.Rows);
+        Assert.Equal(0, vm.Total);
+        // Did NOT query all records silently:
+        Assert.Equal(queryCountAfterActivate, service.QueryCalls.Count);
+
+        // Clearing filters restores normal query
+        await ExecuteAsync(vm.ClearFiltersCommand);
+        Assert.False(vm.HasFilterDateError);
+        Assert.Null(vm.ErrorMessage);
+        Assert.True(service.QueryCalls.Count > queryCountAfterActivate);
+    }
+
+    [Fact]
+    public async Task StatCardsClarifiesRecordsAndHistoricalYear()
+    {
+        FakeStaffAttendanceService service = new()
+        {
+            Stats = new StaffAttendanceMonthStats(3, 2, 10),
+        };
+        FakeTimeProvider time = new(Now); // Now is 2025-10-15
+        StaffAttendanceViewModel vm = CreateViewModel(
+            service, new FakeUserPrompts(), new RecordingErrorSink(),
+            schoolYears: new FakeSchoolYearProvider(), timeProvider: time);
+        await vm.ActivateAsync();
+
+        Assert.Contains("سجلات غياب", vm.AbsencesStatLabel, StringComparison.Ordinal);
+        Assert.Contains("سجلات تأخر", vm.LatesStatLabel, StringComparison.Ordinal);
+        Assert.Equal("إجمالي سجلات السنة", vm.YearTotalStatLabel);
+        Assert.Equal("سجلات الشهر الحالي", vm.AbsencesStatHint);
+
+        // Switch to historical school year
+        vm.SchoolYear = "2020/2021";
+        Assert.False(vm.IsCurrentYearSelected);
+        Assert.Contains("سنة السجل: 2020/2021", vm.AbsencesStatHint, StringComparison.Ordinal);
+        Assert.Contains("سنة السجل: 2020/2021", vm.LatesStatHint, StringComparison.Ordinal);
+        Assert.Contains("2020/2021", vm.YearTotalStatHint, StringComparison.Ordinal);
     }
 }

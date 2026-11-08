@@ -1,0 +1,103 @@
+{
+  "engine": "permissions",
+  "reason": "D2 product decision: settings-defaults is reachable by principal, director and staff in the .NET port even though the legacy Electron defaults deny it. permissions.json stays byte-identical to the generator output; PermissionsParityTests applies these overrides.",
+  "canAccessPage": [
+    {
+      "role": "principal",
+      "page": "settings-defaults",
+      "output": true
+    },
+    {
+      "role": "director",
+      "page": "settings-defaults",
+      "output": true
+    },
+    {
+      "role": "staff",
+      "page": "settings-defaults",
+      "output": true
+    }
+  ],
+  "getAllowedPages": [
+    {
+      "role": "admin",
+      "add": "absence-daily",
+      "before": "absence-students"
+    },
+    {
+      "role": "developer",
+      "add": "absence-daily",
+      "before": "absence-students"
+    },
+    {
+      "role": "principal",
+      "add": "absence-daily",
+      "before": "absence-students"
+    },
+    {
+      "role": "director",
+      "add": "absence-daily",
+      "before": "absence-students"
+    },
+    {
+      "role": "staff",
+      "add": "absence-daily",
+      "before": "absence-students"
+    },
+    {
+      "role": "supervisor",
+      "add": "absence-daily",
+      "before": "absence-students"
+    },
+    {
+      "role": "external-guardian",
+      "add": "absence-daily",
+      "before": "absence-students"
+    },
+    {
+      "role": "internal-guardian",
+      "add": "absence-daily",
+      "before": "absence-students"
+    },
+    {
+      "role": "admin-assistant",
+      "add": "absence-daily",
+      "before": "absence-students"
+    },
+    {
+      "role": "educational-specialist",
+      "add": "absence-daily",
+      "before": "absence-students"
+    },
+    {
+      "role": "social-specialist",
+      "add": "absence-daily",
+      "before": "absence-students"
+    },
+    {
+      "role": "teacher",
+      "add": "absence-daily",
+      "before": "absence-students"
+    },
+    {
+      "role": "viewer",
+      "add": "absence-daily",
+      "before": "absence-students"
+    },
+    {
+      "role": "principal",
+      "add": "settings-defaults",
+      "before": "settings-sync"
+    },
+    {
+      "role": "director",
+      "add": "settings-defaults",
+      "before": "settings-sync"
+    },
+    {
+      "role": "staff",
+      "add": "settings-defaults",
+      "before": "settings-sync"
+    }
+  ]
+}

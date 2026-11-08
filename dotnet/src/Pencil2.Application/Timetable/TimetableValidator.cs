@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Pencil2.Application.Timetable;
 
 /// <summary>
@@ -9,6 +11,25 @@ public sealed class TimetableValidator : ITimetableValidator
 {
     private static readonly IReadOnlyList<DayPeriod> HalfDays = [DayPeriod.Morning, DayPeriod.Afternoon];
     private static readonly IReadOnlyList<string> HalfDaySlots = ["H1", "H2", "H3", "H4"];
+
+    private sealed class BaselineCacheSlot
+    {
+        public readonly object SyncRoot = new();
+        public OtherCycleOccupancy? OtherCycles;
+        public TimetableValidationPolicy? Policy;
+        public long Fingerprint;
+        public IReadOnlyList<TimetableViolation>? Violations;
+    }
+
+    private static readonly ConditionalWeakTable<TimetableDocument, BaselineCacheSlot> BaselineCache = new();
+
+    private sealed class TimetableDaySchedule
+    {
+        public required string Day { get; init; }
+        public required List<TimetableActivity> DayActivities { get; init; }
+        public required Dictionary<string, List<TimetableActivity>> ActivitiesByClass { get; init; }
+        public required List<StudentGroupReference> StudentTracks { get; init; }
+    }
 
     /// <summary>
     /// Validates a candidate timetable document against school policy, baseline snapshot, and other-cycle occupancy.
@@ -41,8 +62,7 @@ public sealed class TimetableValidator : ITimetableValidator
         IReadOnlyList<TimetableViolation> baselineViolations = [];
         if (baseline is not null)
         {
-            var (baseViolations, _) = ExecuteValidationRules(baseline, context.BaselineOtherCycles, policy);
-            baselineViolations = baseViolations;
+            baselineViolations = GetOrValidateBaseline(baseline, context.BaselineOtherCycles, policy);
         }
 
         // Step 3: Match candidate violations against baseline to determine IsBaseline and IsWorsened
@@ -50,6 +70,129 @@ public sealed class TimetableValidator : ITimetableValidator
         AddIncompleteAvailabilityFailures(candidate, context, diagnostics, correlatedViolations);
 
         return new TimetableValidationResult(correlatedViolations, diagnostics);
+    }
+
+    private static IReadOnlyList<TimetableViolation> GetOrValidateBaseline(
+        TimetableDocument baseline,
+        OtherCycleOccupancy otherCycles,
+        TimetableValidationPolicy policy)
+    {
+        long fingerprint = ComputeDocumentFingerprint(baseline);
+        var slot = BaselineCache.GetOrCreateValue(baseline);
+
+        lock (slot.SyncRoot)
+        {
+            if (slot.Violations is not null
+                && slot.Fingerprint == fingerprint
+                && ReferenceEquals(slot.OtherCycles, otherCycles)
+                && Equals(slot.Policy, policy))
+            {
+                return slot.Violations;
+            }
+
+            var (baseViolations, _) = ExecuteValidationRules(baseline, otherCycles, policy);
+            slot.Fingerprint = fingerprint;
+            slot.OtherCycles = otherCycles;
+            slot.Policy = policy;
+            slot.Violations = baseViolations;
+            return baseViolations;
+        }
+    }
+
+    private static long ComputeDocumentFingerprint(TimetableDocument doc)
+    {
+        unchecked
+        {
+            const ulong fnvOffsetBasis = 14695981039346656037UL;
+            const ulong fnvPrime = 1099511628211UL;
+
+            ulong hash = fnvOffsetBasis;
+
+            void HashInt(int val)
+            {
+                hash = (hash ^ (ulong)(uint)val) * fnvPrime;
+            }
+
+            void HashString(string? str)
+            {
+                if (str is null)
+                {
+                    hash = (hash ^ 0xFF) * fnvPrime;
+                    return;
+                }
+
+                for (int i = 0; i < str.Length; i++)
+                {
+                    hash = (hash ^ str[i]) * fnvPrime;
+                }
+            }
+
+            HashInt(doc.Version);
+            HashInt(doc.TeacherMetaByKey.Count);
+
+            ulong metaXor = 0;
+            foreach (var kvp in doc.TeacherMetaByKey)
+            {
+                ulong entryHash = fnvOffsetBasis;
+                for (int i = 0; i < kvp.Key.Length; i++)
+                {
+                    entryHash = (entryHash ^ kvp.Key[i]) * fnvPrime;
+                }
+
+                entryHash = (entryHash ^ (ulong)(uint)(kvp.Value.TeacherId ?? -1)) * fnvPrime;
+                string? status = kvp.Value.MatchStatus;
+                if (status is not null)
+                {
+                    for (int i = 0; i < status.Length; i++)
+                    {
+                        entryHash = (entryHash ^ status[i]) * fnvPrime;
+                    }
+                }
+
+                metaXor ^= entryHash;
+            }
+
+            hash = (hash ^ metaXor) * fnvPrime;
+            HashInt(doc.Teachers.Count);
+            foreach (TimetableTeacherMeta teacherMeta in doc.Teachers)
+            {
+                HashString(teacherMeta.Key);
+                HashInt(teacherMeta.TeacherId ?? -1);
+                HashString(teacherMeta.MatchStatus);
+            }
+
+            HashInt(doc.Activities.Count);
+
+            foreach (TimetableActivity a in doc.Activities)
+            {
+                HashString(a.Id);
+                HashString(a.TeacherKey);
+                HashInt(a.Teacher?.TeacherId ?? -1);
+                HashString(a.Subject?.SubjectCode);
+                HashString(a.Subject?.SubjectName);
+                HashString(a.StudentsLabel);
+                HashInt(a.StudentGroups.Count);
+                foreach (StudentGroupReference g in a.StudentGroups)
+                {
+                    HashString(g.ClassName);
+                    HashString(g.Subgroup);
+                }
+                HashString(a.Room?.NormalizedKey);
+                if (a.Span is not null)
+                {
+                    HashString(a.Span.Day);
+                    HashInt((int)a.Span.Period);
+                    HashString(a.Span.StartSlot);
+                    HashInt(a.Span.Duration);
+                }
+                else
+                {
+                    HashInt(-1);
+                }
+            }
+
+            return (long)hash;
+        }
     }
 
     private static void AddIncompleteAvailabilityFailures(
@@ -62,8 +205,19 @@ public sealed class TimetableValidator : ITimetableValidator
         {
             return;
         }
-        Dictionary<string, TimetableActivity> baseline = context.Baseline?.Activities.ToDictionary(a => a.Id, StringComparer.Ordinal)
-            ?? new Dictionary<string, TimetableActivity>(StringComparer.Ordinal);
+
+        Dictionary<string, TimetableActivity> baseline = new(StringComparer.Ordinal);
+        if (context.Baseline is not null)
+        {
+            foreach (TimetableActivity act in context.Baseline.Activities)
+            {
+                if (!string.IsNullOrWhiteSpace(act.Id))
+                {
+                    baseline.TryAdd(act.Id, act);
+                }
+            }
+        }
+
         foreach (TimetableActivity activity in candidate.Activities)
         {
             baseline.TryGetValue(activity.Id, out TimetableActivity? previous);
@@ -81,9 +235,16 @@ public sealed class TimetableValidator : ITimetableValidator
         }
     }
 
-    private static bool SamePlacement(TimetableSpan left, TimetableSpan right) =>
-        left.Day == right.Day && left.Period == right.Period
-        && left.StartSlot == right.StartSlot && left.Duration == right.Duration;
+    private static bool SamePlacement(TimetableSpan left, TimetableSpan right)
+    {
+        if (left is null || right is null)
+        {
+            return false;
+        }
+
+        return left.Day == right.Day && left.Period == right.Period
+            && left.StartSlot == right.StartSlot && left.Duration == right.Duration;
+    }
 
     private static (List<TimetableViolation> Violations, List<TimetableValidationDiagnostic> Diagnostics) ExecuteValidationRules(
         TimetableDocument document,
@@ -110,19 +271,22 @@ public sealed class TimetableValidator : ITimetableValidator
         // Rule 3: Cross-cycle collisions (Teacher and Room)
         ValidateCrossCycleCollisions(activities, document, otherCycles, policy, violations, diagnostics);
 
+        // Build pre-grouped day schedules once for secondary rules
+        var daySchedules = BuildDaySchedules(activities);
+
         // Rule 4: Maximum daily workload per class/group
-        ValidateDailyWorkload(activities, policy, violations);
+        ValidateDailyWorkload(daySchedules, policy, violations);
 
         // Rule 5: Internal half-day gaps (checked separately for Morning and Afternoon)
         if (policy.InternalGapSeverity != ViolationSeverity.Ignore)
         {
-            ValidateInternalGaps(activities, document, policy, violations);
+            ValidateInternalGaps(daySchedules, document, policy, violations);
         }
 
         // Rule 6: Duplicate subject on the same day for a class/group
         if (policy.DuplicateSubjectSeverity != ViolationSeverity.Ignore)
         {
-            ValidateDuplicateSubjects(activities, policy, violations);
+            ValidateDuplicateSubjects(daySchedules, policy, violations);
         }
 
         return (violations, diagnostics);
@@ -263,104 +427,140 @@ public sealed class TimetableValidator : ITimetableValidator
         TimetableValidationPolicy policy,
         List<TimetableViolation> violations)
     {
-        for (int i = 0; i < activities.Count; i++)
+        // Bucket activities with non-null spans by (Day, Period)
+        var buckets = new Dictionary<(string Day, DayPeriod Period), List<(int Index, TimetableActivity Activity)>>();
+        for (int idx = 0; idx < activities.Count; idx++)
         {
-            TimetableActivity a1 = activities[i];
-            if (a1.Span is null)
+            TimetableActivity a = activities[idx];
+            if (a.Span is null)
             {
                 continue;
             }
 
-            for (int j = i + 1; j < activities.Count; j++)
+            var key = (a.Span.Day, a.Span.Period);
+            if (!buckets.TryGetValue(key, out var bucket))
             {
-                TimetableActivity a2 = activities[j];
-                if (a2.Span is null)
-                {
-                    continue;
-                }
+                bucket = [];
+                buckets[key] = bucket;
+            }
+            bucket.Add((idx, a));
+        }
 
-                if (!a1.Span.Overlaps(a2.Span))
-                {
-                    continue;
-                }
+        var pairwiseViolations = new List<(int I, int J, int Order, TimetableViolation Violation)>();
+        int orderCounter = 0;
 
-                // Check proven joint activity exemption: if both activities share a confirmed external source activity ID, they are exempt
-                bool isJoint = a1.IsSameJointActivity(a2);
-
-                // Check Teacher Overlap
-                if (!isJoint && SharesTeacher(a1, a2, document))
+        foreach (var bucket in buckets.Values)
+        {
+            for (int bi = 0; bi < bucket.Count; bi++)
+            {
+                var (i, a1) = bucket[bi];
+                for (int bj = bi + 1; bj < bucket.Count; bj++)
                 {
-                    foreach (string slot in a1.Span.SlotKeys)
+                    var (j, a2) = bucket[bj];
+
+                    if (!a1.Span.Overlaps(a2.Span))
                     {
-                        if (a2.Span.SlotKeys.Contains(slot, StringComparer.OrdinalIgnoreCase))
+                        continue;
+                    }
+
+                    // Check proven joint activity exemption: if both activities share a confirmed external source activity ID, they are exempt
+                    bool isJoint = a1.IsSameJointActivity(a2);
+
+                    // Check Teacher Overlap
+                    if (!isJoint && SharesTeacher(a1, a2, document))
+                    {
+                        foreach (string slot in a1.Span.SlotKeys)
                         {
-                            TeacherIdentity t = a1.Teacher ?? document.ResolveTeacher(a1.TeacherKey);
-                            violations.Add(new TimetableViolation(
-                                TimetableViolationKind.TeacherOverlap,
-                                ViolationSeverity.Blocking,
-                                $"Teacher '{t.GetSafeDisplayName()}' has overlapping lessons at {a1.Span.Day} {a1.Span.Period} {slot}.",
-                                day: a1.Span.Day,
-                                period: a1.Span.Period,
-                                slotKey: slot,
-                                teacherKey: a1.TeacherKey,
-                                teacherId: t.TeacherId,
-                                activityId: a1.Id,
-                                conflictingActivityId: a2.Id,
-                                targetDescription: $"{a1.Subject.SubjectName} ({a1.StudentsLabel})",
-                                conflictingDescription: $"{a2.Subject.SubjectName} ({a2.StudentsLabel})"));
+                            if (a2.Span.SlotKeys.Contains(slot, StringComparer.OrdinalIgnoreCase))
+                            {
+                                TeacherIdentity t = a1.Teacher ?? document.ResolveTeacher(a1.TeacherKey);
+                                pairwiseViolations.Add((i, j, orderCounter++, new TimetableViolation(
+                                    TimetableViolationKind.TeacherOverlap,
+                                    ViolationSeverity.Blocking,
+                                    $"Teacher '{t.GetSafeDisplayName()}' has overlapping lessons at {a1.Span.Day} {a1.Span.Period} {slot}.",
+                                    day: a1.Span.Day,
+                                    period: a1.Span.Period,
+                                    slotKey: slot,
+                                    teacherKey: a1.TeacherKey,
+                                    teacherId: t.TeacherId,
+                                    activityId: a1.Id,
+                                    conflictingActivityId: a2.Id,
+                                    targetDescription: $"{a1.Subject.SubjectName} ({a1.StudentsLabel})",
+                                    conflictingDescription: $"{a2.Subject.SubjectName} ({a2.StudentsLabel})")));
+                            }
                         }
                     }
-                }
 
-                // Check Student Group / Class Overlap
-                if (!isJoint && a1.OverlapsStudentGroups(a2))
-                {
-                    StudentGroupReference? overlappingGroup = FindFirstOverlappingGroup(a1, a2);
-
-                    foreach (string slot in a1.Span.SlotKeys)
+                    // Check Student Group / Class Overlap
+                    if (!isJoint && a1.OverlapsStudentGroups(a2))
                     {
-                        if (a2.Span.SlotKeys.Contains(slot, StringComparer.OrdinalIgnoreCase))
+                        StudentGroupReference? overlappingGroup = FindFirstOverlappingGroup(a1, a2);
+
+                        foreach (string slot in a1.Span.SlotKeys)
                         {
-                            violations.Add(new TimetableViolation(
-                                TimetableViolationKind.StudentGroupOverlap,
-                                ViolationSeverity.Blocking,
-                                $"Student group '{overlappingGroup?.FormattedLabel ?? a1.StudentsLabel}' has overlapping lessons at {a1.Span.Day} {a1.Span.Period} {slot}.",
-                                day: a1.Span.Day,
-                                period: a1.Span.Period,
-                                slotKey: slot,
-                                className: overlappingGroup?.ClassName,
-                                subgroup: overlappingGroup?.Subgroup,
-                                activityId: a1.Id,
-                                conflictingActivityId: a2.Id,
-                                targetDescription: $"{a1.TeacherKey} - {a1.Subject.SubjectName}",
-                                conflictingDescription: $"{a2.TeacherKey} - {a2.Subject.SubjectName}"));
+                            if (a2.Span.SlotKeys.Contains(slot, StringComparer.OrdinalIgnoreCase))
+                            {
+                                pairwiseViolations.Add((i, j, orderCounter++, new TimetableViolation(
+                                    TimetableViolationKind.StudentGroupOverlap,
+                                    ViolationSeverity.Blocking,
+                                    $"Student group '{overlappingGroup?.FormattedLabel ?? a1.StudentsLabel}' has overlapping lessons at {a1.Span.Day} {a1.Span.Period} {slot}.",
+                                    day: a1.Span.Day,
+                                    period: a1.Span.Period,
+                                    slotKey: slot,
+                                    className: overlappingGroup?.ClassName,
+                                    subgroup: overlappingGroup?.Subgroup,
+                                    activityId: a1.Id,
+                                    conflictingActivityId: a2.Id,
+                                    targetDescription: $"{a1.TeacherKey} - {a1.Subject.SubjectName}",
+                                    conflictingDescription: $"{a2.TeacherKey} - {a2.Subject.SubjectName}")));
+                            }
                         }
                     }
-                }
 
-                // Check Room Overlap
-                if (!isJoint && !a1.Room.IsEmpty && a1.Room.Matches(a2.Room))
-                {
-                    foreach (string slot in a1.Span.SlotKeys)
+                    // Check Room Overlap
+                    if (!isJoint && !a1.Room.IsEmpty && a1.Room.Matches(a2.Room))
                     {
-                        if (a2.Span.SlotKeys.Contains(slot, StringComparer.OrdinalIgnoreCase))
+                        foreach (string slot in a1.Span.SlotKeys)
                         {
-                            violations.Add(new TimetableViolation(
-                                TimetableViolationKind.RoomOverlap,
-                                policy.RoomOverlapSeverity,
-                                $"Room '{a1.Room.OriginalLabel}' has overlapping bookings at {a1.Span.Day} {a1.Span.Period} {slot}.",
-                                day: a1.Span.Day,
-                                period: a1.Span.Period,
-                                slotKey: slot,
-                                room: a1.Room.NormalizedKey,
-                                activityId: a1.Id,
-                                conflictingActivityId: a2.Id,
-                                targetDescription: $"{a1.TeacherKey} ({a1.StudentsLabel})",
-                                conflictingDescription: $"{a2.TeacherKey} ({a2.StudentsLabel})"));
+                            if (a2.Span.SlotKeys.Contains(slot, StringComparer.OrdinalIgnoreCase))
+                            {
+                                pairwiseViolations.Add((i, j, orderCounter++, new TimetableViolation(
+                                    TimetableViolationKind.RoomOverlap,
+                                    policy.RoomOverlapSeverity,
+                                    $"Room '{a1.Room.OriginalLabel}' has overlapping bookings at {a1.Span.Day} {a1.Span.Period} {slot}.",
+                                    day: a1.Span.Day,
+                                    period: a1.Span.Period,
+                                    slotKey: slot,
+                                    room: a1.Room.NormalizedKey,
+                                    activityId: a1.Id,
+                                    conflictingActivityId: a2.Id,
+                                    targetDescription: $"{a1.TeacherKey} ({a1.StudentsLabel})",
+                                    conflictingDescription: $"{a2.TeacherKey} ({a2.StudentsLabel})")));
+                            }
                         }
                     }
                 }
             }
+        }
+
+        pairwiseViolations.Sort((x, y) =>
+        {
+            int cmpI = x.I.CompareTo(y.I);
+            if (cmpI != 0)
+            {
+                return cmpI;
+            }
+            int cmpJ = x.J.CompareTo(y.J);
+            if (cmpJ != 0)
+            {
+                return cmpJ;
+            }
+            return x.Order.CompareTo(y.Order);
+        });
+
+        foreach (var item in pairwiseViolations)
+        {
+            violations.Add(item.Violation);
         }
     }
 
@@ -482,36 +682,93 @@ public sealed class TimetableValidator : ITimetableValidator
         }
     }
 
+    private static List<TimetableDaySchedule> BuildDaySchedules(IReadOnlyList<TimetableActivity> activities)
+    {
+        var allStudentTracks = GetStudentTracks(activities);
+        var dayOrder = new List<string>();
+        var dayGroups = new Dictionary<string, List<TimetableActivity>>(StringComparer.Ordinal);
+
+        foreach (TimetableActivity act in activities)
+        {
+            if (act.Span is null)
+            {
+                continue;
+            }
+
+            string day = act.Span.Day;
+            if (!dayGroups.TryGetValue(day, out var list))
+            {
+                list = [];
+                dayGroups[day] = list;
+                dayOrder.Add(day);
+            }
+            list.Add(act);
+        }
+
+        var result = new List<TimetableDaySchedule>(dayOrder.Count);
+        foreach (string day in dayOrder)
+        {
+            var dayActivities = dayGroups[day];
+            var activitiesByClass = new Dictionary<string, List<TimetableActivity>>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (TimetableActivity act in dayActivities)
+            {
+                HashSet<string>? seenInActivity = null;
+                foreach (StudentGroupReference group in act.StudentGroups)
+                {
+                    if (string.IsNullOrWhiteSpace(group.ClassName))
+                    {
+                        continue;
+                    }
+
+                    seenInActivity ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    if (seenInActivity.Add(group.ClassName))
+                    {
+                        if (!activitiesByClass.TryGetValue(group.ClassName, out var classActs))
+                        {
+                            classActs = [];
+                            activitiesByClass[group.ClassName] = classActs;
+                        }
+                        classActs.Add(act);
+                    }
+                }
+            }
+
+            result.Add(new TimetableDaySchedule
+            {
+                Day = day,
+                DayActivities = dayActivities,
+                ActivitiesByClass = activitiesByClass,
+                StudentTracks = allStudentTracks,
+            });
+        }
+
+        return result;
+    }
+
     private static void ValidateDailyWorkload(
-        IReadOnlyList<TimetableActivity> activities,
+        IReadOnlyList<TimetableDaySchedule> daySchedules,
         TimetableValidationPolicy policy,
         List<TimetableViolation> violations)
     {
-        var days = activities
-            .Where(a => a.Span is not null)
-            .Select(a => a.Span.Day)
-            .Distinct(StringComparer.Ordinal);
-
-        foreach (string day in days)
+        foreach (TimetableDaySchedule daySchedule in daySchedules)
         {
-            var dayActivities = activities
-                .Where(a => a.Span is not null && string.Equals(a.Span.Day, day, StringComparison.Ordinal))
-                .ToList();
+            string day = daySchedule.Day;
 
-            // Collect all student tracks (class + subgroup)
-            var studentTracks = GetStudentTracks(dayActivities);
-
-            foreach (StudentGroupReference track in studentTracks)
+            foreach (StudentGroupReference track in daySchedule.StudentTracks)
             {
                 var occupiedSlots = new HashSet<(DayPeriod Period, string Slot)>();
 
-                foreach (TimetableActivity act in dayActivities)
+                if (daySchedule.ActivitiesByClass.TryGetValue(track.ClassName, out var classActs))
                 {
-                    if (act.StudentGroups.Any(g => g.Overlaps(track)))
+                    foreach (TimetableActivity act in classActs)
                     {
-                        foreach (string slot in act.Span.SlotKeys)
+                        if (act.StudentGroups.Any(g => g.Overlaps(track)))
                         {
-                            occupiedSlots.Add((act.Span.Period, slot.ToUpperInvariant()));
+                            foreach (string slot in act.Span.SlotKeys)
+                            {
+                                occupiedSlots.Add((act.Span.Period, slot.ToUpperInvariant()));
+                            }
                         }
                     }
                 }
@@ -532,37 +789,49 @@ public sealed class TimetableValidator : ITimetableValidator
     }
 
     private static void ValidateInternalGaps(
-        IReadOnlyList<TimetableActivity> activities,
+        IReadOnlyList<TimetableDaySchedule> daySchedules,
         TimetableDocument document,
         TimetableValidationPolicy policy,
         List<TimetableViolation> violations)
     {
-        var days = activities
-            .Where(a => a.Span is not null)
-            .Select(a => a.Span.Day)
-            .Distinct(StringComparer.Ordinal);
-
-        foreach (string day in days)
+        foreach (TimetableDaySchedule daySchedule in daySchedules)
         {
+            string day = daySchedule.Day;
+
             foreach (DayPeriod period in HalfDays)
             {
-                var halfDayActivities = activities
-                    .Where(a => a.Span is not null
-                        && string.Equals(a.Span.Day, day, StringComparison.Ordinal)
-                        && a.Span.Period == period)
+                var halfDayActivities = daySchedule.DayActivities
+                    .Where(a => a.Span.Period == period)
                     .ToList();
 
-                // 1. Check teacher internal gaps
-                var teachers = halfDayActivities
-                    .Select(a => a.TeacherKey)
-                    .Where(k => !string.IsNullOrWhiteSpace(k))
-                    .Distinct(StringComparer.OrdinalIgnoreCase);
-
-                foreach (string teacherKey in teachers)
+                if (halfDayActivities.Count == 0)
                 {
-                    var teacherActs = halfDayActivities
-                        .Where(a => string.Equals(a.TeacherKey, teacherKey, StringComparison.OrdinalIgnoreCase))
-                        .ToList();
+                    continue;
+                }
+
+                // 1. Check teacher internal gaps
+                var teacherBuckets = new Dictionary<string, List<TimetableActivity>>(StringComparer.OrdinalIgnoreCase);
+                var teacherOrder = new List<string>();
+
+                foreach (TimetableActivity act in halfDayActivities)
+                {
+                    if (string.IsNullOrWhiteSpace(act.TeacherKey))
+                    {
+                        continue;
+                    }
+
+                    if (!teacherBuckets.TryGetValue(act.TeacherKey, out var list))
+                    {
+                        list = [];
+                        teacherBuckets[act.TeacherKey] = list;
+                        teacherOrder.Add(act.TeacherKey);
+                    }
+                    list.Add(act);
+                }
+
+                foreach (string teacherKey in teacherOrder)
+                {
+                    var teacherActs = teacherBuckets[teacherKey];
 
                     bool[] occupancy = BuildHalfDayOccupancy(teacherActs);
                     if (TimetableMoveLogic.HasInternalGap(occupancy))
@@ -588,11 +857,39 @@ public sealed class TimetableValidator : ITimetableValidator
                 }
 
                 // 2. Check student group internal gaps
-                var studentTracks = GetStudentTracks(halfDayActivities);
+                var halfDayClassBuckets = new Dictionary<string, List<TimetableActivity>>(StringComparer.OrdinalIgnoreCase);
 
-                foreach (StudentGroupReference track in studentTracks)
+                foreach (TimetableActivity act in halfDayActivities)
                 {
-                    var trackActs = halfDayActivities
+                    HashSet<string>? seenClasses = null;
+                    foreach (StudentGroupReference group in act.StudentGroups)
+                    {
+                        if (string.IsNullOrWhiteSpace(group.ClassName))
+                        {
+                            continue;
+                        }
+
+                        seenClasses ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        if (seenClasses.Add(group.ClassName))
+                        {
+                            if (!halfDayClassBuckets.TryGetValue(group.ClassName, out var list))
+                            {
+                                list = [];
+                                halfDayClassBuckets[group.ClassName] = list;
+                            }
+                            list.Add(act);
+                        }
+                    }
+                }
+
+                foreach (StudentGroupReference track in daySchedule.StudentTracks)
+                {
+                    if (!halfDayClassBuckets.TryGetValue(track.ClassName, out var classActs))
+                    {
+                        continue;
+                    }
+
+                    var trackActs = classActs
                         .Where(a => a.StudentGroups.Any(g => g.Overlaps(track)))
                         .ToList();
 
@@ -622,26 +919,22 @@ public sealed class TimetableValidator : ITimetableValidator
     }
 
     private static void ValidateDuplicateSubjects(
-        IReadOnlyList<TimetableActivity> activities,
+        IReadOnlyList<TimetableDaySchedule> daySchedules,
         TimetableValidationPolicy policy,
         List<TimetableViolation> violations)
     {
-        var days = activities
-            .Where(a => a.Span is not null)
-            .Select(a => a.Span.Day)
-            .Distinct(StringComparer.Ordinal);
-
-        foreach (string day in days)
+        foreach (TimetableDaySchedule daySchedule in daySchedules)
         {
-            var dayActivities = activities
-                .Where(a => a.Span is not null && string.Equals(a.Span.Day, day, StringComparison.Ordinal))
-                .ToList();
+            string day = daySchedule.Day;
 
-            var studentTracks = GetStudentTracks(dayActivities);
-
-            foreach (StudentGroupReference track in studentTracks)
+            foreach (StudentGroupReference track in daySchedule.StudentTracks)
             {
-                var trackActs = dayActivities
+                if (!daySchedule.ActivitiesByClass.TryGetValue(track.ClassName, out var classActs))
+                {
+                    continue;
+                }
+
+                var trackActs = classActs
                     .Where(a => a.StudentGroups.Any(g => g.Overlaps(track)))
                     .ToList();
 
@@ -697,7 +990,7 @@ public sealed class TimetableValidator : ITimetableValidator
                     "H2" => 1,
                     "H3" => 2,
                     "H4" => 3,
-                    _ => -1
+                    _ => -1,
                 };
 
                 if (index is >= 0 and < 4)
@@ -751,23 +1044,36 @@ public sealed class TimetableValidator : ITimetableValidator
 
     private static List<StudentGroupReference> GetStudentTracks(IReadOnlyList<TimetableActivity> activities)
     {
-        var classes = activities
-            .SelectMany(a => a.StudentGroups.Select(g => g.ClassName))
-            .Where(c => !string.IsNullOrWhiteSpace(c))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        var classOrder = new List<string>();
+        var subgroupsByClass = new Dictionary<string, (List<string> Subgroups, HashSet<string> Seen)>(StringComparer.OrdinalIgnoreCase);
 
-        var tracks = new List<StudentGroupReference>();
-
-        foreach (string cls in classes)
+        foreach (TimetableActivity act in activities)
         {
-            var subgroups = activities
-                .SelectMany(a => a.StudentGroups)
-                .Where(g => string.Equals(g.ClassName, cls, StringComparison.OrdinalIgnoreCase) && !g.IsWholeClass)
-                .Select(g => g.Subgroup!)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
+            foreach (StudentGroupReference g in act.StudentGroups)
+            {
+                if (string.IsNullOrWhiteSpace(g.ClassName))
+                {
+                    continue;
+                }
 
+                if (!subgroupsByClass.TryGetValue(g.ClassName, out var entry))
+                {
+                    entry = ([], new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+                    subgroupsByClass[g.ClassName] = entry;
+                    classOrder.Add(g.ClassName);
+                }
+
+                if (!g.IsWholeClass && !string.IsNullOrWhiteSpace(g.Subgroup) && entry.Seen.Add(g.Subgroup))
+                {
+                    entry.Subgroups.Add(g.Subgroup);
+                }
+            }
+        }
+
+        var tracks = new List<StudentGroupReference>(classOrder.Count);
+        foreach (string cls in classOrder)
+        {
+            var subgroups = subgroupsByClass[cls].Subgroups;
             if (subgroups.Count == 0)
             {
                 tracks.Add(new StudentGroupReference(cls, null));

@@ -1,0 +1,134 @@
+using Pencil2.Application.Auth;
+using Pencil2.Application.Calendar;
+using Pencil2.Application.Profile;
+using Pencil2.Application.Tests.Auth;
+using Pencil2.Domain.Common;
+using Pencil2.Domain.Grading;
+using Pencil2.Domain.Profile;
+using Xunit;
+
+namespace Pencil2.Application.Tests.Profile;
+
+public sealed class OrientationServiceClosedYearTests
+{
+    private const string OpenYear = "2026/2027";
+    private const string ClosedYear = "2025/2026";
+    private const string PrimaryCycle = CycleCodes.Primary;
+
+    private sealed class FakeCalendarSnapshot(params string[] closedYears) : ISchoolYearCalendarSnapshot
+    {
+        private readonly HashSet<string> _closedYears = new(closedYears, StringComparer.Ordinal);
+
+        public bool IsClosed(string schoolYear) => _closedYears.Contains(schoolYear);
+    }
+
+    private sealed class FakeOrientationRepository : IOrientationRepository
+    {
+        public int ListCalls { get; private set; }
+        public int BulkUpsertCalls { get; private set; }
+        public int ClearYearCalls { get; private set; }
+        public int DeleteCalls { get; private set; }
+
+        public IReadOnlyList<OrientationRecord> List(string schoolYear, CancellationToken ct = default)
+        {
+            ListCalls++;
+            return [];
+        }
+
+        public OrientationImportResult BulkUpsert(
+            string schoolYear, IReadOnlyList<OrientationRecord> records, CancellationToken ct = default)
+        {
+            BulkUpsertCalls++;
+            return new OrientationImportResult(true, null, records.Count, 0, 0, 0, []);
+        }
+
+        public int ClearYear(string schoolYear, CancellationToken ct = default)
+        {
+            ClearYearCalls++;
+            return 1;
+        }
+
+        public bool Delete(string studentCode, string schoolYear, CancellationToken ct = default)
+        {
+            DeleteCalls++;
+            return true;
+        }
+    }
+
+    private static ActorContext CreateActor(string role = Roles.Principal, string cycle = PrimaryCycle) =>
+        new(1, cycle, new HashSet<string>(StringComparer.Ordinal) { role });
+
+    private static (OrientationService Service, FakeOrientationRepository Repo) CreateService(
+        ActorContext actor,
+        ISchoolYearCalendarSnapshot snapshot)
+    {
+        var repo = new FakeOrientationRepository();
+        var actorProvider = new StubActorProvider(actor);
+        var guard = new AcademicWriteGuard(actorProvider, snapshot);
+        var service = new OrientationService(repo, actorProvider, guard);
+        return (service, repo);
+    }
+
+    [Fact]
+    public void BulkUpsertRefusesWriteWhenYearIsClosed()
+    {
+        ActorContext actor = CreateActor();
+        FakeCalendarSnapshot snapshot = new(ClosedYear);
+        var (service, repo) = CreateService(actor, snapshot);
+
+        BusinessRuleException exception = Assert.Throws<BusinessRuleException>(() =>
+            service.BulkUpsert(ClosedYear, []));
+        Assert.Equal(AcademicWriteGuardErrorCodes.YearClosed, exception.Code);
+        Assert.Equal(0, repo.BulkUpsertCalls);
+    }
+
+    [Fact]
+    public void ClearYearRefusesWriteWhenYearIsClosed()
+    {
+        ActorContext actor = CreateActor();
+        FakeCalendarSnapshot snapshot = new(ClosedYear);
+        var (service, repo) = CreateService(actor, snapshot);
+
+        BusinessRuleException exception = Assert.Throws<BusinessRuleException>(() =>
+            service.ClearYear(ClosedYear));
+        Assert.Equal(AcademicWriteGuardErrorCodes.YearClosed, exception.Code);
+        Assert.Equal(0, repo.ClearYearCalls);
+    }
+
+    [Fact]
+    public void DeleteRefusesWriteWhenYearIsClosed()
+    {
+        ActorContext actor = CreateActor();
+        FakeCalendarSnapshot snapshot = new(ClosedYear);
+        var (service, repo) = CreateService(actor, snapshot);
+
+        BusinessRuleException exception = Assert.Throws<BusinessRuleException>(() =>
+            service.Delete("S123", ClosedYear));
+        Assert.Equal(AcademicWriteGuardErrorCodes.YearClosed, exception.Code);
+        Assert.Equal(0, repo.DeleteCalls);
+    }
+
+    [Fact]
+    public void BulkUpsertAllowsWriteWhenYearIsOpen()
+    {
+        ActorContext actor = CreateActor();
+        FakeCalendarSnapshot snapshot = new(ClosedYear);
+        var (service, repo) = CreateService(actor, snapshot);
+
+        OrientationImportResult result = service.BulkUpsert(OpenYear, []);
+        Assert.True(result.Ok);
+        Assert.Equal(1, repo.BulkUpsertCalls);
+    }
+
+    [Fact]
+    public void ListAllowsReadWhenYearIsClosed()
+    {
+        ActorContext actor = CreateActor();
+        FakeCalendarSnapshot snapshot = new(ClosedYear);
+        var (service, repo) = CreateService(actor, snapshot);
+
+        IReadOnlyList<OrientationRecord> result = service.List(ClosedYear);
+        Assert.NotNull(result);
+        Assert.Equal(1, repo.ListCalls);
+    }
+}

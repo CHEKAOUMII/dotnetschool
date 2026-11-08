@@ -14,11 +14,16 @@ namespace Pencil2.Infrastructure.Repositories;
 public sealed class EfCompensationRepository : ICompensationRepository
 {
     private readonly AmbientDbScope _db;
+    private readonly TimeProvider _clock;
 
-    public EfCompensationRepository(IDbContextFactory<Pencil2DbContext> factory, AmbientDbScope? ambient = null)
+    public EfCompensationRepository(
+        IDbContextFactory<Pencil2DbContext> factory,
+        AmbientDbScope? ambient = null,
+        TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(factory);
         _db = ambient ?? new AmbientDbScope(factory);
+        _clock = clock ?? TimeProvider.System;
     }
 
     public async Task<CompensationSeedOutcome> InsertIgnoreBatchAsync(
@@ -45,13 +50,13 @@ public sealed class EfCompensationRepository : ICompensationRepository
                 && names.Contains(c.TeacherName))
             .ToListAsync(ct).ConfigureAwait(false);
         HashSet<(DateOnly, string, string, string, string)> keys = [..
-            existing.Select(c => (c.AbsenceDate, c.TeacherName, c.Section, c.PeriodSlot, c.SchoolYear))];
+            existing.Select(c => (c.AbsenceDate, c.TeacherName, c.Section, StaffSessionIdentity.SlotKey(c), c.SchoolYear))];
 
         List<CompensationSession> toInsert = [];
         int ignored = 0;
         foreach (CompensationSession row in rows)
         {
-            var key = (row.AbsenceDate, row.TeacherName, row.Section, row.PeriodSlot, row.SchoolYear);
+            var key = (row.AbsenceDate, row.TeacherName, row.Section, StaffSessionIdentity.SlotKey(row), row.SchoolYear);
             if (!keys.Add(key))
             {
                 ignored++;
@@ -217,5 +222,113 @@ public sealed class EfCompensationRepository : ICompensationRepository
             .OrderBy(c => c.AbsenceDate).ThenBy(c => c.Id)
             .ToListAsync(ct).ConfigureAwait(false);
         return rows;
+    }
+
+    public async Task<IReadOnlyList<CompensationSession>> GetSessionsForTeacherAndDateAsync(
+        string schoolYear, int? teacherId, string teacherName, DateOnly targetDate, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(schoolYear);
+        using DbContextLease lease = _db.Lease();
+        var query = lease.Context.CompensationSessions.AsNoTracking()
+            .Where(c => c.SchoolYear == schoolYear && c.AbsenceDate == targetDate && !c.DeletedAt.HasValue);
+
+        string trimmedName = teacherName?.Trim() ?? string.Empty;
+        if (teacherId is > 0)
+        {
+            if (trimmedName.Length > 0)
+            {
+                query = query.Where(c => c.TeacherId == teacherId || (c.TeacherId == null && c.TeacherName == trimmedName));
+            }
+            else
+            {
+                query = query.Where(c => c.TeacherId == teacherId);
+            }
+        }
+        else
+        {
+            query = query.Where(c => c.TeacherId == null && c.TeacherName == trimmedName);
+        }
+
+        List<CompensationSession> list = await query
+            .OrderBy(c => c.PeriodSlot)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        return list;
+    }
+
+    public async Task ReconcileSessionsAsync(
+        IReadOnlyList<int> toDeleteIds, IReadOnlyList<CompensationSession> toAdd, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(toDeleteIds);
+        ArgumentNullException.ThrowIfNull(toAdd);
+        if (toDeleteIds.Count == 0 && toAdd.Count == 0)
+        {
+            return;
+        }
+
+        using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+
+        await using var transaction = _db.HasActiveUnit
+            ? null
+            : await context.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+
+        if (toDeleteIds.Count > 0)
+        {
+            List<CompensationSession> sessionsToDelete = await context.CompensationSessions
+                .Where(c => toDeleteIds.Contains(c.Id) && !c.DeletedAt.HasValue)
+                .ToListAsync(ct).ConfigureAwait(false);
+
+            DateTime now = _clock.GetUtcNow().UtcDateTime;
+            foreach (CompensationSession session in sessionsToDelete)
+            {
+                if (session.Compensated)
+                {
+                    throw new Pencil2.Domain.Common.BusinessRuleException(
+                        "لا يمكن تعديل أو حذف الغياب لوجود حصص تعويضية مكتملة مرتبطة به. يرجى التراجع عن إنجاز التعويض أولاً.");
+                }
+                session.DeletedAt = now;
+            }
+        }
+
+        if (toAdd.Count > 0)
+        {
+            string schoolYear = toAdd[0].SchoolYear;
+            DateOnly minDate = toAdd.Min(r => r.AbsenceDate);
+            DateOnly maxDate = toAdd.Max(r => r.AbsenceDate);
+            HashSet<string> names = [.. toAdd.Select(r => r.TeacherName)];
+
+            List<CompensationSession> existing = await context.CompensationSessions
+                .Where(c => c.SchoolYear == schoolYear
+                    && c.AbsenceDate >= minDate && c.AbsenceDate <= maxDate
+                    && names.Contains(c.TeacherName)
+                    && !c.DeletedAt.HasValue
+                    && !toDeleteIds.Contains(c.Id))
+                .ToListAsync(ct).ConfigureAwait(false);
+            HashSet<(DateOnly, string, string, string, string)> keys = [..
+                existing.Select(c => (c.AbsenceDate, c.TeacherName, c.Section, StaffSessionIdentity.SlotKey(c), c.SchoolYear))];
+
+            List<CompensationSession> reallyToAdd = [];
+            foreach (CompensationSession row in toAdd)
+            {
+                var key = (row.AbsenceDate, row.TeacherName, row.Section, StaffSessionIdentity.SlotKey(row), row.SchoolYear);
+                if (keys.Add(key))
+                {
+                    reallyToAdd.Add(row);
+                }
+            }
+
+            if (reallyToAdd.Count > 0)
+            {
+                context.CompensationSessions.AddRange(reallyToAdd);
+            }
+        }
+
+        await context.SaveChangesAsync(ct).ConfigureAwait(false);
+
+        if (transaction != null)
+        {
+            await transaction.CommitAsync(ct).ConfigureAwait(false);
+        }
     }
 }

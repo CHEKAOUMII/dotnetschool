@@ -1,0 +1,222 @@
+<UserControl x:Class="Pencil2.App.Timetable.Views.TimetableView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="urn:pencil2-ui"
+             xmlns:local="clr-namespace:Pencil2.App.Timetable"
+             xmlns:views="clr-namespace:Pencil2.App.Timetable.Views"
+             FlowDirection="RightToLeft"
+             FontFamily="{DynamicResource Pencil.FontMain}" PreviewKeyDown="OnPreviewKeyDown">
+
+  <ui:PageScaffold Title="الشبكات الزمنية"
+                    Subtitle="عرض جداول الحصص الأسبوعية للأساتذة والتلاميذ والقاعات">
+
+    <ui:PageScaffold.Actions>
+      <WrapPanel>
+        <Button Content="استيراد FET" Command="{Binding ImportCommand}" Margin="4" />
+        <Button Content="طباعة" Command="{Binding PrintCommand}" Margin="4" />
+        <Button Content="تصدير XML" Command="{Binding ExportXmlCommand}" Margin="4" />
+        <Button Content="التغييرات CSV" Command="{Binding ExportCsvCommand}" Margin="4" />
+        <Button Content="التغييرات JSON" Command="{Binding ExportJsonCommand}" Margin="4" />
+      </WrapPanel>
+    </ui:PageScaffold.Actions>
+    <ui:StateView IsBusy="{Binding IsBusy}"
+                  IsEmpty="{Binding IsEmpty}"
+                  BusyText="جارٍ تحميل جدول الحصص…"
+                  EmptyIcon="{x:Static ui:Icons.Calendar}"
+                  EmptyTitle="لا يوجد جدول حصص مسجل"
+                  EmptyText="لم يتم تسجيل أي جدول حصص لهذه السنة الدراسية والدورة. يمكنك استيراد جدول FET من مركز الاستيراد.">
+
+      <TabControl SelectedIndex="{Binding ActiveTabIndex, Mode=TwoWay}"
+                  AutomationProperties.Name="تبويبات جدول الحصص">
+
+        <!-- 1. جدول الأساتذة -->
+        <TabItem Header="جدول الأساتذة" AutomationProperties.Name="تبويب جدول الأساتذة">
+          <Grid Margin="0,8,0,0">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Stats -->
+            <WrapPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,12">
+              <ui:StatCard Label="عدد الأساتذة"
+                           Value="{Binding TotalTeacherCount}"
+                           Glyph="{x:Static ui:Icons.People}"
+                           Margin="0,0,12,0" />
+              <ui:StatCard Label="عدد المواد"
+                           Value="{Binding TotalSubjectCount}"
+                           Glyph="{x:Static ui:Icons.Document}"
+                           Margin="0,0,12,0" />
+              <ui:StatCard Label="عدد الأقسام"
+                           Value="{Binding TotalClassCount}"
+                           Glyph="{x:Static ui:Icons.Document}"
+                           Margin="0,0,12,0" />
+              <ui:StatCard Label="التعارضات"
+                           Value="{Binding ConflictCount}"
+                           Glyph="{x:Static ui:Icons.Warning}" />
+            </WrapPanel>
+
+            <!-- Filters -->
+            <WrapPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12">
+              <ui:FormField Label="تصفية حسب المادة" Width="200" Margin="0,0,12,0">
+                <ComboBox ItemsSource="{Binding TeacherSubjectOptions}"
+                          SelectedItem="{Binding TeacherSubjectFilter, Mode=TwoWay}"
+                          AutomationProperties.Name="تصفية المادة" />
+              </ui:FormField>
+
+              <ui:FormField Label="اختيار الأستاذ" Width="240" Margin="0,0,12,0">
+                <ComboBox ItemsSource="{Binding TeacherOptions}"
+                          SelectedItem="{Binding SelectedTeacher, Mode=TwoWay}"
+                          DisplayMemberPath="SafeDisplayName"
+                          AutomationProperties.Name="اختيار الأستاذ" />
+              </ui:FormField>
+
+              <ui:FormField Label="بحث (أستاذ أو قسم)" Width="220">
+                <TextBox x:Name="TeacherSearch" Text="{Binding TeacherSearchText, UpdateSourceTrigger=PropertyChanged}"
+                         AutomationProperties.Name="بحث الأستاذ أو القسم" />
+              </ui:FormField>
+            </WrapPanel>
+
+            <WrapPanel Grid.Row="2" Margin="0,0,0,8">
+              <Button Content="تحرير" Command="{Binding ToggleEditModeCommand}" Margin="4" />
+              <Button Content="إضافة" Command="{Binding TeacherTab.OpenAddLessonCommand}" Margin="4" />
+              <Button Content="حفظ" Command="{Binding SaveCommand}" Margin="4" />
+              <Button Content="إلغاء التغييرات" Command="{Binding CancelChangesCommand}" Margin="4" />
+              <Button Content="تراجع" Command="{Binding UndoCommand}" Margin="4" />
+              <Button Content="إعادة" Command="{Binding RedoCommand}" Margin="4" />
+              <Button Content="مسح المحدد" Click="OnClearSelected" IsEnabled="{Binding TeacherTab.CanClearSelectedLessons}" Margin="4" />
+              <Button Content="نقل المحدد" Command="{Binding TeacherTab.StartMoveCommand}" Margin="4" />
+              <Button Content="تأكيد النقل" Command="{Binding TeacherTab.ConfirmMoveCommand}" Margin="4" />
+              <Button Content="إلغاء النقل" Command="{Binding TeacherTab.CancelMoveCommand}" Margin="4" />
+            </WrapPanel>
+            <DockPanel Grid.Row="3">
+              <StackPanel DockPanel.Dock="Top">
+                <TextBlock Text="{Binding TeacherTab.MoveStatusMessage}" TextWrapping="Wrap" />
+                <Expander x:Name="TeacherHelp" Header="التغييرات والتعارضات والمساعدة">
+                  <StackPanel>
+                    <TextBlock Text="Ctrl+E تحرير · Ctrl+Z تراجع · Ctrl+Y إعادة · Ctrl+P طباعة · Ctrl+K بحث · Esc إلغاء النقل أو التحديد. انقر خانة ثم نقل المحدد أو اسحب الحصة، اختر الوجهة ثم تأكيد النقل." TextWrapping="Wrap" />
+                    <CheckBox Content="منع تعارضات القاعات" IsChecked="{Binding StrictRooms, Mode=TwoWay}" IsEnabled="{Binding CanMutate}" />
+                    <WrapPanel IsEnabled="{Binding CanEditSchoolRules}">
+                      <TextBlock Text="الحد اليومي لحصص القسم" VerticalAlignment="Center" Margin="4" />
+                      <ComboBox ItemsSource="{Binding DailyPeriodLimits}" SelectedItem="{Binding DailyPeriodLimit}" MinWidth="64" Margin="4" />
+                      <CheckBox Content="منع الفراغات داخل نصف اليوم" IsChecked="{Binding BlockInternalGaps}" Margin="4" />
+                    </WrapPanel>
+                    <ItemsControl ItemsSource="{Binding ValidationMessages}" />
+                    <ItemsControl ItemsSource="{Binding ChangeReports}"><ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding Description}" TextWrapping="Wrap" /></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+                  </StackPanel>
+                </Expander>
+              </StackPanel>
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+              <ItemsControl ItemsSource="{Binding TeacherTab.GridCells}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate><DataTemplate>
+                  <Button Click="OnCellClick" MouseDoubleClick="OnCellDoubleClick" PreviewMouseLeftButtonDown="OnCellMouseDown" MouseMove="OnCellMouseMove" AllowDrop="True" DragOver="OnCellDragOver" Drop="OnCellDrop" MinHeight="65" Margin="0">
+                    <Button.ToolTip><StackPanel><TextBlock Text="{Binding FullText}" TextWrapping="Wrap" /><TextBlock Text="{Binding ConflictWarningText}" TextWrapping="Wrap" /></StackPanel></Button.ToolTip>
+                    <Button.Style><Style TargetType="Button" BasedOn="{StaticResource Ui.Button.Toolbar}"><Style.Triggers><DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter Property="Background" Value="{DynamicResource Pencil.PrimaryMist}" /></DataTrigger><DataTrigger Binding="{Binding IsMoveTarget}" Value="True"><Setter Property="BorderThickness" Value="3" /></DataTrigger><DataTrigger Binding="{Binding IsMoveBlocked}" Value="True"><Setter Property="Background" Value="{DynamicResource Pencil.DangerBg}" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                    <Button.ContextMenu><ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}" ItemsSource="{Binding Lessons}"><ContextMenu.ItemContainerStyle><Style TargetType="MenuItem"><Setter Property="Header" Value="{Binding StudentsLabel}" /><EventSetter Event="Click" Handler="OnEditCellActivity" /></Style></ContextMenu.ItemContainerStyle></ContextMenu></Button.ContextMenu>
+                    <StackPanel><TextBlock Text="{Binding Day}" Style="{StaticResource Ui.Text.Caption}" /><TextBlock Text="{Binding TimeLabel}" Style="{StaticResource Ui.Text.Caption}" /><TextBlock Text="{Binding DisplayText}" TextWrapping="Wrap" /><TextBlock Text="{Binding ConflictWarningText}" TextTrimming="CharacterEllipsis" MaxWidth="120" /></StackPanel>
+                  </Button>
+                </DataTemplate></ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+            </DockPanel>
+          </Grid>
+        </TabItem>
+
+        <!-- 2. جدول التلاميذ -->
+        <TabItem Header="جدول التلاميذ" AutomationProperties.Name="تبويب جدول التلاميذ">
+          <Grid Margin="0,8,0,0">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Stats -->
+            <WrapPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,12">
+              <ui:StatCard Label="الحصص المبرمجة"
+                           Value="{Binding ClassOccupiedPeriods, StringFormat='{}{0} ساعة'}"
+                           Glyph="{x:Static ui:Icons.Calendar}"
+                           Margin="0,0,12,0" />
+              <ui:StatCard Label="إجمالي الحصص (مع الأفواج)"
+                           Value="{Binding ClassTotalLessons, StringFormat='{}{0} حصة'}"
+                           Glyph="{x:Static ui:Icons.Calendar}"
+                           Margin="0,0,12,0" />
+              <ui:StatCard Label="عدد الأساتذة"
+                           Value="{Binding ClassTeacherCount}"
+                           Glyph="{x:Static ui:Icons.People}"
+                           Margin="0,0,12,0" />
+              <ui:StatCard Label="عدد المواد"
+                           Value="{Binding ClassSubjectCount}"
+                           Glyph="{x:Static ui:Icons.Document}" />
+            </WrapPanel>
+
+            <!-- Filters -->
+            <WrapPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12">
+              <ui:FormField Label="تصفية حسب المستوى" Width="200" Margin="0,0,12,0">
+                <ComboBox ItemsSource="{Binding StudentLevelOptions}"
+                          SelectedItem="{Binding StudentLevelFilter, Mode=TwoWay}"
+                          AutomationProperties.Name="تصفية المستوى" />
+              </ui:FormField>
+
+              <ui:FormField Label="اختيار القسم" Width="220">
+                <ComboBox ItemsSource="{Binding ClassOptions}"
+                          SelectedItem="{Binding SelectedClass, Mode=TwoWay}"
+                          AutomationProperties.Name="اختيار القسم" />
+              </ui:FormField>
+              <Expander Header="المواد والأساتذة والقاعات" Margin="12,0,0,0"><ItemsControl ItemsSource="{Binding ClassAssignments}" /></Expander>
+            </WrapPanel>
+
+            <!-- Grid -->
+            <views:WeeklyTimetableGrid Grid.Row="2" GridModel="{Binding ClassGridModel}" />
+          </Grid>
+        </TabItem>
+
+        <!-- 3. جدول القاعات -->
+        <TabItem Header="جدول القاعات" AutomationProperties.Name="تبويب جدول القاعات">
+          <Grid Margin="0,8,0,0">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Stats -->
+            <WrapPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,12">
+              <ui:StatCard Label="نسبة الاستغلال"
+                           Value="{Binding RoomUtilizationText}"
+                           Glyph="{x:Static ui:Icons.Info}"
+                           Margin="0,0,12,0" />
+              <ui:StatCard Label="الساعات المشغولة"
+                           Value="{Binding RoomOccupiedPeriods, StringFormat='{}{0} / 48'}"
+                           Glyph="{x:Static ui:Icons.Calendar}"
+                           Margin="0,0,12,0" />
+              <ui:StatCard Label="إجمالي الحجوزات"
+                           Value="{Binding RoomTotalBookings, StringFormat='{}{0} حجز'}"
+                           Glyph="{x:Static ui:Icons.Document}" />
+            </WrapPanel>
+
+            <!-- Filters -->
+            <WrapPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12">
+              <ui:FormField Label="اختيار القاعة" Width="220">
+                <ComboBox ItemsSource="{Binding RoomOptions}"
+                          SelectedItem="{Binding SelectedRoom, Mode=TwoWay}"
+                          AutomationProperties.Name="اختيار القاعة" />
+              </ui:FormField>
+            </WrapPanel>
+
+            <!-- Grid -->
+            <views:WeeklyTimetableGrid Grid.Row="2" GridModel="{Binding RoomGridModel}" />
+          </Grid>
+        </TabItem>
+
+      </TabControl>
+    </ui:StateView>
+
+    <ui:PageScaffold.Footer>
+      <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource Ui.Text.Caption}" />
+    </ui:PageScaffold.Footer>
+  </ui:PageScaffold>
+</UserControl>

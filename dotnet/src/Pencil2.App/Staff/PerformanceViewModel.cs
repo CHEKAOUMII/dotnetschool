@@ -95,7 +95,7 @@ public sealed class PerformanceViewModel : PageViewModel, IPageActivation, IDisp
         _clock = timeProvider ?? TimeProvider.System;
         _debouncer = new Debouncer(TimeSpan.FromMilliseconds(DebounceMs), errors.Report, timeProvider);
 
-        _refreshCommand = GuardedCommand(ct => ReloadAsync(reloadOptions: true, ct), () => !IsBusy);
+        _refreshCommand = GuardedCommand(ct => RefreshAsync(ct), () => !IsBusy);
         RefreshCommand = _refreshCommand;
         _exportCommand = GuardedCommand(ct => ExportCsvAsync(ct), () => !IsBusy && HasRows);
         ExportCsvCommand = _exportCommand;
@@ -317,13 +317,17 @@ public sealed class PerformanceViewModel : PageViewModel, IPageActivation, IDisp
 
     public async Task ActivateAsync(CancellationToken ct = default)
     {
+        _service.InvalidateCache();
         _isActivated = true;
         await ResolveYearAsync(ct).ConfigureAwait(true);
         await ReloadAsync(reloadOptions: true, ct).ConfigureAwait(true);
     }
 
-    public async Task RefreshAsync(CancellationToken ct = default) =>
+    public async Task RefreshAsync(CancellationToken ct = default)
+    {
+        _service.InvalidateCache();
         await ReloadAsync(reloadOptions: true, ct).ConfigureAwait(true);
+    }
 
     public override void Dispose()
     {

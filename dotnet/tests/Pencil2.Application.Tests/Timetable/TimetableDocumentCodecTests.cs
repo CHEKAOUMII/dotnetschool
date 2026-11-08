@@ -371,4 +371,106 @@ public sealed class TimetableDocumentCodecTests
             () => TimetableDocumentCodec.Decode(corruptedSlotJson));
         Assert.Contains("H9", ex.Message);
     }
+
+    [Fact]
+    public void ResolveSubjectWithMatchedSubjectCodeSetsCanonicalSubjectNameAndPreservesSourceName()
+    {
+        var document = new TimetableDocument
+        {
+            SubjectMetaBySource = new Dictionary<string, TimetableSubjectMeta>(StringComparer.Ordinal)
+            {
+                ["اجتماعيات"] = new TimetableSubjectMeta
+                {
+                    SourceName = "اجتماعيات",
+                    SubjectCode = "HISTORY_GEOGRAPHY",
+                    MatchStatus = "catalog",
+                    LessonCount = 4
+                }
+            }
+        };
+
+        SubjectIdentity subject = document.ResolveSubject("اجتماعيات");
+
+        Assert.Equal("HISTORY_GEOGRAPHY", subject.SubjectCode);
+        Assert.Equal("التاريخ والجغرافيا", subject.SubjectName);
+        Assert.Equal("اجتماعيات", subject.SourceName);
+        Assert.Equal("catalog", subject.MatchStatus);
+        Assert.True(subject.IsResolved);
+    }
+
+    [Fact]
+    public void DecodeUpdatesDocumentSubjectsToReplaceMatchedRawSubjectNamesWithCanonicalLabels()
+    {
+        string json = """
+        {
+          "version": 4,
+          "subjects": [
+            "اجتماعيات",
+            "رياضيات",
+            "علوم غير معروفة"
+          ],
+          "subjectMetaBySource": {
+            "اجتماعيات": {
+              "sourceName": "اجتماعيات",
+              "subjectCode": "HISTORY_GEOGRAPHY",
+              "matchStatus": "catalog"
+            },
+            "رياضيات": {
+              "sourceName": "رياضيات",
+              "subjectCode": "MATH",
+              "matchStatus": "catalog"
+            }
+          },
+          "activities": []
+        }
+        """;
+
+        TimetableDocument document = TimetableDocumentCodec.Decode(json);
+
+        Assert.Contains("التاريخ والجغرافيا", document.Subjects);
+        Assert.Contains("الرياضيات", document.Subjects);
+        Assert.Contains("علوم غير معروفة", document.Subjects);
+        Assert.DoesNotContain("اجتماعيات", document.Subjects);
+        Assert.DoesNotContain("رياضيات", document.Subjects);
+        Assert.Equal(3, document.Subjects.Count);
+    }
+
+    [Fact]
+    public void RoundTripEncodeDecodePreservesSubjectCodeSubjectNameAndSourceName()
+    {
+        var document = new TimetableDocument
+        {
+            Version = 4,
+            SubjectMetaBySource = new Dictionary<string, TimetableSubjectMeta>(StringComparer.Ordinal)
+            {
+                ["اجتماعيات"] = new TimetableSubjectMeta
+                {
+                    SourceName = "اجتماعيات",
+                    SubjectCode = "HISTORY_GEOGRAPHY",
+                    MatchStatus = "catalog"
+                }
+            },
+            Subjects = ["التاريخ والجغرافيا"],
+            Activities =
+            [
+                new TimetableActivity(
+                    id: "act-1",
+                    teacherKey: "tafwij:T1",
+                    subject: new SubjectIdentity("HISTORY_GEOGRAPHY", "التاريخ والجغرافيا", "اجتماعيات", "catalog"),
+                    studentsLabel: "1AC-1",
+                    room: RoomIdentity.Unassigned,
+                    span: TimetableSpan.Create("الاثنين", DayPeriod.Morning, "H1", 1))
+            ]
+        };
+
+        string encodedJson = TimetableDocumentCodec.Encode(document);
+        TimetableDocument decoded = TimetableDocumentCodec.Decode(encodedJson);
+
+        TimetableActivity decodedActivity = Assert.Single(decoded.Activities);
+        Assert.Equal("HISTORY_GEOGRAPHY", decodedActivity.Subject.SubjectCode);
+        Assert.Equal("التاريخ والجغرافيا", decodedActivity.Subject.SubjectName);
+        Assert.Equal("اجتماعيات", decodedActivity.Subject.SourceName);
+        Assert.Equal("catalog", decodedActivity.Subject.MatchStatus);
+        Assert.Contains("التاريخ والجغرافيا", decoded.Subjects);
+    }
 }

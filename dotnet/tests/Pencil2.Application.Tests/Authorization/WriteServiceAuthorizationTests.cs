@@ -1,4 +1,4 @@
-// Task 12: every Application write boundary rejects a viewer before touching its
+﻿// Task 12: every Application write boundary rejects a viewer before touching its
 // port, so an authorization failure surfaces ahead of UnavailablePort/storage errors.
 // One test per service keeps the rule visible next to the converted code.
 using Pencil2.Application.Auth;
@@ -163,71 +163,6 @@ public sealed class WriteServiceAuthorizationTests
             1, "2025/2026", CycleCodes.Collegial));
         await ForbiddenAsync(() => service.ApplyMinistryImportAsync(new MinistryAffiliationImport(
             1, "2025/2026", [CycleCodes.Collegial], "import")));
-
-        Assert.Equal(0, repo.Writes);
-    }
-
-    // ----------------------------------------------------------- staff records
-
-    private sealed class CountingStaffRepository : IStaffRecordsRepository
-    {
-        public int Writes { get; private set; }
-
-        public IReadOnlyList<TeacherAbsence> ListAbsences(
-            int teacherId, string schoolYear, CancellationToken ct = default) => [];
-
-        public void AddAbsence(TeacherAbsence absence, CancellationToken ct = default) => Writes++;
-
-        public void DeleteAbsence(int id, CancellationToken ct = default) => Writes++;
-    }
-
-    [Fact]
-    public async Task StaffRecordWritesAreForbiddenForViewer()
-    {
-        var repo = new CountingStaffRepository();
-        var service = new StaffRecordsService(repo, new StubActorProvider(Viewer));
-
-        Forbidden(() => service.AddAbsence(new TeacherAbsence
-        {
-            TeacherId = 1,
-            SchoolYear = "2025/2026",
-            Hours = 1,
-        }));
-        await ForbiddenAsync(() => service.DeleteAbsenceAsync(1));
-
-        Assert.Equal(0, repo.Writes);
-    }
-
-    // ----------------------------------------------------------- small domains
-
-    private sealed class CountingSmallDomainRepository : ISmallDomainRepository
-    {
-        public int Writes { get; private set; }
-
-        public IReadOnlyList<SchoolEvent> ListEvents(
-            string schoolYear, CancellationToken ct = default) => [];
-
-        public void UpsertEvent(SchoolEvent schoolEvent, CancellationToken ct = default) => Writes++;
-
-        public void DeleteEvent(int id, CancellationToken ct = default) => Writes++;
-
-        public IReadOnlyList<Notification> ListNotifications(
-            bool unreadOnly, CancellationToken ct = default) => [];
-
-        public void AddNotification(Notification notification, CancellationToken ct = default) =>
-            Writes++;
-
-        public void MarkRead(int id, CancellationToken ct = default) => Writes++;
-    }
-
-    [Fact]
-    public void SmallDomainWritesAreForbiddenForViewer()
-    {
-        var repo = new CountingSmallDomainRepository();
-        var service = new SmallDomainService(repo, new StubActorProvider(Viewer));
-
-        Forbidden(() => service.Notify("title", null, null, null));
-        Forbidden(() => service.MarkRead(1));
 
         Assert.Equal(0, repo.Writes);
     }

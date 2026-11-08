@@ -52,11 +52,12 @@ public sealed partial class GradesSheetsViewModel
             try
             {
                 ActorContext actor = correctionSession.Current;
-                string year = SchoolYearCalendar.ValidateSchoolYear(Filter.SchoolYear);
-                return string.CompareOrdinal(year, SchoolYearCalendar.FromTimeProvider(clock)) < 0
-                    && actor.CycleCode == Filter.CycleCode && correctionSession.CorrectionStamp.SelectedYear == year
-                    && AccessPolicy.IsAllowed(actor, Capability.YearReopen)
-                    && AccessPolicy.IsAllowed(actor, Capability.GradesWrite);
+                return CorrectionEligibility.CanCorrectHistoricalYear(
+                        actor,
+                        AcademicWriteIntent.ForYear(Capability.GradesWrite, Filter.SchoolYear),
+                        clock)
+                    && actor.CycleCode == Filter.CycleCode
+                    && correctionSession.CorrectionStamp.SelectedYear == Filter.SchoolYear?.Trim();
             }
             catch (Exception ex) when (ex is AuthorizationException or ArgumentException)
             {

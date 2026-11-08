@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Pencil2.Domain.Grading;
 
 namespace Pencil2.Application.Timetable;
 
@@ -101,21 +102,35 @@ public sealed class TimetableDocument
     /// </summary>
     public SubjectIdentity ResolveSubject(string sourceName, string? explicitSubjectCode = null)
     {
-        if (SubjectMetaBySource.TryGetValue(sourceName, out TimetableSubjectMeta? meta))
+        if (!SubjectMetaBySource.TryGetValue(sourceName, out TimetableSubjectMeta? meta))
+        {
+            meta = SubjectMetaBySource.Values.FirstOrDefault(m =>
+                string.Equals(m.SourceName, sourceName, StringComparison.OrdinalIgnoreCase)
+                || (!string.IsNullOrWhiteSpace(explicitSubjectCode) && string.Equals(m.SubjectCode, explicitSubjectCode, StringComparison.OrdinalIgnoreCase))
+                || (m.SubjectCode is not null && SubjectCatalog.CodeToLabel.TryGetValue(m.SubjectCode, out string? lbl) && string.Equals(lbl, sourceName, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        string? resolvedCode = explicitSubjectCode ?? meta?.SubjectCode;
+        string effectiveSourceName = !string.IsNullOrWhiteSpace(meta?.SourceName) ? meta!.SourceName : sourceName;
+
+        if (meta is not null
+            && !string.IsNullOrWhiteSpace(resolvedCode)
+            && SubjectCatalog.CodeToLabel.TryGetValue(resolvedCode.Trim(), out string? canonicalLabel))
         {
             return new SubjectIdentity(
-                explicitSubjectCode ?? meta.SubjectCode,
-                sourceName,
-                meta.SourceName,
+                resolvedCode,
+                canonicalLabel,
+                effectiveSourceName,
                 meta.MatchStatus,
                 meta.SuggestedCode);
         }
 
         return new SubjectIdentity(
-            explicitSubjectCode,
-            sourceName,
-            sourceName,
-            explicitSubjectCode is not null ? "catalog" : "unmatched");
+            resolvedCode,
+            effectiveSourceName,
+            effectiveSourceName,
+            meta?.MatchStatus ?? (explicitSubjectCode is not null ? "catalog" : "unmatched"),
+            meta?.SuggestedCode);
     }
 
     /// <summary>

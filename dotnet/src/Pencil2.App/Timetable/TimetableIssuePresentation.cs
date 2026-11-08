@@ -109,9 +109,22 @@ public sealed class TimetableIssueReport
 
         if (!string.IsNullOrWhiteSpace(trimmedKey))
         {
+            Dictionary<string, TimetableActivity>? activitiesById = null;
+            if (document is not null)
+            {
+                activitiesById = new Dictionary<string, TimetableActivity>(document.Activities.Count, StringComparer.Ordinal);
+                foreach (TimetableActivity act in document.Activities)
+                {
+                    if (!string.IsNullOrWhiteSpace(act.Id))
+                    {
+                        activitiesById.TryAdd(act.Id, act);
+                    }
+                }
+            }
+
             foreach (var item in allItems)
             {
-                if (IsIssueRelevantToResource(item, activeTab, trimmedKey, document))
+                if (IsIssueRelevantToResource(item, activeTab, trimmedKey, activitiesById))
                 {
                     selectedIssues.Add(item);
                 }
@@ -334,7 +347,7 @@ public sealed class TimetableIssueReport
         TimetableIssueItem item,
         TimetableTab tab,
         string selectedKey,
-        TimetableDocument? doc)
+        Dictionary<string, TimetableActivity>? activitiesById)
     {
         if (string.IsNullOrWhiteSpace(selectedKey))
         {
@@ -353,25 +366,23 @@ public sealed class TimetableIssueReport
                     return true;
                 }
 
-                if (doc is not null)
+                if (activitiesById is not null)
                 {
-                    if (item.ActivityId is not null)
+                    if (item.ActivityId is not null
+                        && activitiesById.TryGetValue(item.ActivityId, out var act)
+                        && string.Equals(act.TeacherKey, trimmedSelected, StringComparison.OrdinalIgnoreCase))
                     {
-                        var act = doc.Activities.FirstOrDefault(a => a.Id == item.ActivityId);
-                        if (act is not null && string.Equals(act.TeacherKey, trimmedSelected, StringComparison.OrdinalIgnoreCase))
-                        {
-                            return true;
-                        }
+                        return true;
                     }
-                    if (item.ConflictingActivityId is not null)
+
+                    if (item.ConflictingActivityId is not null
+                        && activitiesById.TryGetValue(item.ConflictingActivityId, out var confAct)
+                        && string.Equals(confAct.TeacherKey, trimmedSelected, StringComparison.OrdinalIgnoreCase))
                     {
-                        var confAct = doc.Activities.FirstOrDefault(a => a.Id == item.ConflictingActivityId);
-                        if (confAct is not null && string.Equals(confAct.TeacherKey, trimmedSelected, StringComparison.OrdinalIgnoreCase))
-                        {
-                            return true;
-                        }
+                        return true;
                     }
                 }
+
                 return false;
             }
 
@@ -388,25 +399,23 @@ public sealed class TimetableIssueReport
                     }
                 }
 
-                if (doc is not null)
+                if (activitiesById is not null)
                 {
-                    if (item.ActivityId is not null)
+                    if (item.ActivityId is not null
+                        && activitiesById.TryGetValue(item.ActivityId, out var act)
+                        && act.StudentGroups.Any(g => g.Overlaps(targetGroup)))
                     {
-                        var act = doc.Activities.FirstOrDefault(a => a.Id == item.ActivityId);
-                        if (act is not null && act.StudentGroups.Any(g => g.Overlaps(targetGroup)))
-                        {
-                            return true;
-                        }
+                        return true;
                     }
-                    if (item.ConflictingActivityId is not null)
+
+                    if (item.ConflictingActivityId is not null
+                        && activitiesById.TryGetValue(item.ConflictingActivityId, out var confAct)
+                        && confAct.StudentGroups.Any(g => g.Overlaps(targetGroup)))
                     {
-                        var confAct = doc.Activities.FirstOrDefault(a => a.Id == item.ConflictingActivityId);
-                        if (confAct is not null && confAct.StudentGroups.Any(g => g.Overlaps(targetGroup)))
-                        {
-                            return true;
-                        }
+                        return true;
                     }
                 }
+
                 return false;
             }
 
@@ -420,25 +429,25 @@ public sealed class TimetableIssueReport
                     return true;
                 }
 
-                if (doc is not null)
+                if (activitiesById is not null)
                 {
-                    if (item.ActivityId is not null)
+                    if (item.ActivityId is not null
+                        && activitiesById.TryGetValue(item.ActivityId, out var act)
+                        && !act.Room.IsEmpty
+                        && act.Room.NormalizedKey == normSelected)
                     {
-                        var act = doc.Activities.FirstOrDefault(a => a.Id == item.ActivityId);
-                        if (act is not null && !act.Room.IsEmpty && act.Room.NormalizedKey == normSelected)
-                        {
-                            return true;
-                        }
+                        return true;
                     }
-                    if (item.ConflictingActivityId is not null)
+
+                    if (item.ConflictingActivityId is not null
+                        && activitiesById.TryGetValue(item.ConflictingActivityId, out var confAct)
+                        && !confAct.Room.IsEmpty
+                        && confAct.Room.NormalizedKey == normSelected)
                     {
-                        var confAct = doc.Activities.FirstOrDefault(a => a.Id == item.ConflictingActivityId);
-                        if (confAct is not null && !confAct.Room.IsEmpty && confAct.Room.NormalizedKey == normSelected)
-                        {
-                            return true;
-                        }
+                        return true;
                     }
                 }
+
                 return false;
             }
 

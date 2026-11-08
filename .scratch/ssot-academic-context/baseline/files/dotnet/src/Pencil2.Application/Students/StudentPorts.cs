@@ -1,0 +1,177 @@
+// M1 Students — application ports (repository + export seam).
+// Channel mapping (main/ipc/students.js, main/ipc/schoolOps.js):
+//   students:getAll/getCodesByYear/getByCode/search/list -> queries
+//   students:add/addBulk/update/delete/deleteByYear/updateStatusBulk/getByStatus -> commands/queries
+//   studentFiles:getByYear/upsert/upsertBulk/setDocumentStatus -> files commands/queries
+//   studentMovements:getAll/add/getStats -> movement commands/queries
+// Role policy lives in Pencil2.Application.Auth.AccessPolicy; repositories trust the
+// cycle already authorized and resolved by the calling service.
+
+using Pencil2.Domain.Students;
+
+namespace Pencil2.Application.Students;
+
+/// <summary>
+/// Student aggregate persistence. All operations are implicitly scoped to
+/// (<paramref name="schoolYear"/>, <paramref name="cycleCode"/>); implementations must
+/// never read or write another cycle's rows. Deletes are soft (DeletedAt + audit).
+/// </summary>
+public interface IStudentRepository
+{
+    Task<(IReadOnlyList<Student> Rows, int Total)> ListPagedAsync(
+        string schoolYear, string cycleCode, int pageSize, int offset, CancellationToken ct = default);
+
+    Task<IReadOnlyList<Student>> ListByYearAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default);
+
+    Task<IReadOnlyList<Student>> GetActiveCodesAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default);
+
+    Task<Student?> GetByCodeAsync(
+        string code, string schoolYear, string cycleCode, CancellationToken ct = default);
+
+    Task<IReadOnlyList<Student>> ListEnrollmentsByCodeAsync(
+        string code, string cycleCode, CancellationToken ct = default) => throw new NotSupportedException();
+
+    Task<Student?> GetByIdAsync(long id, string cycleCode, CancellationToken ct = default);
+
+    Task<IReadOnlyList<Student>> SearchAsync(
+        string schoolYear, string cycleCode, string name, string className, string code,
+        CancellationToken ct = default);
+
+    /// <returns>New row id.</returns>
+    Task<long> InsertAsync(Student student, CancellationToken ct = default);
+
+    /// <summary>
+    /// Bulk upsert mirroring addBulk: conflict on (code, school_year) updates in place
+    /// only when the existing row belongs to <paramref name="cycleCode"/>; status is
+    /// updated only when the item provides one; level/school_name keep existing values
+    /// on blank input; cross-cycle codes are reported as skipped, never overwritten.
+    /// </summary>
+    Task<BulkUpsertResult> UpsertBulkAsync(
+        IReadOnlyList<StudentBulkUpsert> items, string cycleCode, CancellationToken ct = default);
+
+    /// <returns>Number of rows updated (0 or 1).</returns>
+    Task<int> UpdateFieldsAsync(
+        long id, string cycleCode, IReadOnlyDictionary<string, object?> fields,
+        CancellationToken ct = default);
+
+    Task<int> UpdateFieldsAsync(
+        long id, string cycleCode, IReadOnlyDictionary<string, object?> fields,
+        DateTime? expectedUpdatedAt,
+        CancellationToken ct = default) => UpdateFieldsAsync(id, cycleCode, fields, ct);
+
+    /// <summary>Soft delete: sets DeletedAt (audit interceptor writes the audit row).</summary>
+    /// <returns>Number of rows soft-deleted (0 or 1).</returns>
+    Task<int> SoftDeleteByIdAsync(long id, string cycleCode, CancellationToken ct = default);
+
+    /// <summary>
+    /// Year clear: soft-deletes the cycle's students for the year plus their dependent
+    /// rows (grades, absences, correspondence, files, movements, profile data),
+    /// following deleted students by id — never by year alone. The caller wraps this
+    /// in <see cref="Data.IUnitOfWork"/>; future ported modules must contribute their
+    /// own cascades through that same unit so the clear stays atomic.
+    /// </summary>
+    /// <returns>Number of students soft-deleted.</returns>
+    Task<int> SoftDeleteByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default);
+
+    Task<StudentsByStatusResult> GetByStatusAsync(
+        string schoolYear, string cycleCode, string status, string section, string searchTerm,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// Bulk status update. Invalid ids and invalid statuses are skipped silently
+    /// (Electron: continue); returns the number of rows updated.
+    /// </summary>
+    Task<int> UpdateStatusBulkAsync(
+        IReadOnlyList<(long StudentId, string Status)> items, string cycleCode,
+        CancellationToken ct = default);
+
+    Task<IReadOnlyList<CodeIndexEntry>> ListCodeIndexAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default);
+
+    /// <summary>
+    /// Live codes for a year mapped to their owning cycle, used to tell
+    /// "belongs to another cycle" apart from "does not exist" during imports.
+    /// Soft-deleted rows are excluded so a cleared year can be re-imported.
+    /// </summary>
+    Task<IReadOnlyDictionary<string, string>> ListCodeCyclesAsync(
+        string schoolYear, CancellationToken ct = default);
+
+    /// <summary>
+    /// True when the code exists in the year under any cycle. Used to distinguish
+    /// "foreign cycle" from "unknown" during movement writes.
+    /// </summary>
+    Task<bool> ExistsInAnyCycleAsync(
+        string studentCode, string schoolYear, CancellationToken ct = default);
+
+    // Movements.
+
+    Task<IReadOnlyList<StudentMovementRow>> ListMovementsAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default);
+
+    Task<MovementStats> GetMovementStatsAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default);
+
+    /// <summary>
+    /// Inserts one movement row. The caller resolves and stamps StudentId/CycleCode
+    /// first and applies the movement's student side-effects in the same unit.
+    /// </summary>
+    Task InsertMovementAsync(StudentMovement movement, CancellationToken ct = default);
+
+    /// <summary>Sets a student's section and creates/restores the sections FK row.</summary>
+    /// <returns>Number of rows updated (0 or 1).</returns>
+    Task<int> UpdateSectionAsync(
+        long id, string cycleCode, string section, CancellationToken ct = default);
+
+    /// <summary>Sets a student's status (movement departure/arrival side-effect).</summary>
+    /// <returns>Number of rows updated (0 or 1).</returns>
+    Task<int> UpdateStatusAsync(
+        long id, string cycleCode, StudentStatus status, CancellationToken ct = default);
+
+    // Files.
+
+    Task<IReadOnlyList<StudentFileRow>> ListFilesByYearAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default);
+
+    /// <summary>
+    /// Single doc upsert. Unknown student code throws; foreign-cycle owner throws
+    /// (single-row writes fail loudly, mirroring upsertOne).
+    /// </summary>
+    Task SetDocumentStatusAsync(
+        string studentCode, string schoolYear, string cycleCode, string docKey, bool isPresent,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// Bulk doc upsert: unknown codes throw (aborting the batch); foreign-cycle rows
+    /// are reported and skipped (mirroring upsertBulk).
+    /// </summary>
+    Task<FilesBulkResult> UpsertFilesBulkAsync(
+        IReadOnlyList<FileUpsertItem> items, string cycleCode, CancellationToken ct = default);
+
+    // Catalog / stats lookups (filter-manager dropdowns).
+
+    Task<int> CountTotalAsync(string schoolYear, string cycleCode, CancellationToken ct = default);
+    Task<IReadOnlyList<(string? Gender, int Count)>> CountByGenderAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default);
+    Task<IReadOnlyList<(string? Section, int Count)>> CountBySectionAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default);
+    Task<IReadOnlyList<(string Section, string? Level)>> ListSectionLevelsAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default);
+
+    /// <summary>
+    /// Distinct non-empty school years across all non-deleted students in any cycle.
+    /// </summary>
+    Task<IReadOnlyList<string>> ListSchoolYearsAsync(CancellationToken ct = default);
+}
+
+/// <summary>
+/// Status-sheet Excel export (ClosedXML adapter lives in Infrastructure/Reporting,
+/// owned by the timetable/exams/reporting package). Sheet: «الوضعية الدراسية».
+/// </summary>
+public interface IStudentStatusExcelExporter
+{
+    Task ExportAsync(
+        IReadOnlyList<StudentWithStatus> rows, StatusSummary summary, string filePath,
+        CancellationToken ct = default);
+}

@@ -477,6 +477,199 @@ public sealed class ImportCenterViewModelTests
     }
 
     [Fact]
+    public async Task FetMappingServicesReadTheSameSchoolYearAsImportCenter()
+    {
+        using TestHost host = await CreateSignedInHostAsync();
+        string? sessionYear = await host.Services.GetRequiredService<ISchoolYearProvider>().GetActiveAsync();
+        string? mappingYear = await host.Services.GetRequiredService<Pencil2.Application.Staff.ISchoolYearProvider>().GetActiveAsync();
+        Assert.Equal(sessionYear, mappingYear);
+    }
+
+    [Fact]
+    public async Task DeferredFetMappingsRemainDiscoverableAfterReopeningImportCenter()
+    {
+        // Regression: leaving Import Center hid pending mappings behind the default Students card.
+        using TestHost host = await CreateSignedInHostAsync();
+        string year = (await host.Services.GetRequiredService<ISchoolYearProvider>().GetActiveAsync())!;
+        await host.Services.GetRequiredService<ITeacherImportStore>().AddAsync(new Teacher
+        {
+            SchoolYear = year, FullName = "مدرسة رياضيات", SpecialtySubject = "الرياضيات", Source = "agent_xml"
+        });
+        ImportRow[] rows = [new(1, new Dictionary<string, string?>
+        {
+            ["teacher_raw"] = "FET-A", ["day_ar"] = "الاثنين", ["period"] = "morning",
+            ["slot_key"] = "H1", ["class_cycle"] = CycleCodes.Collegial,
+            ["subject"] = "الرياضيات", ["subject_raw"] = "0019", ["students"] = "1APIC-1",
+            ["class"] = "1APIC-1", ["room"] = "", ["activity_id"] = "1"
+        })];
+        var review = new ImportReviewReport(ImportKind.FetTimetable, "deferred.fet", 1, 1, [], [], CanCommit: true);
+        var context = new ImportContext(year, "school", CycleCodes.Collegial,
+            host.Services.GetRequiredService<IActorProvider>().Current.UserId);
+        await host.Services.GetRequiredService<ImportPipeline>().Committers
+            .OfType<FetTimetableCommitter>().Single().CommitAsync(rows, review, context);
+
+        await WpfTestApp.Run(async () =>
+        {
+            var errors = new RecordingErrorSink();
+            using (var first = ActivatorUtilities.CreateInstance<ImportCenterViewModel>(host.Services, errors))
+            {
+                await first.RefreshStateAsync();
+                Assert.Null(first.FailureMessage);
+                Assert.True(first.IsUnresolvedBannerVisible);
+                first.SelectedCard = first.Cards.Single(card => card.Kind == ImportKind.FetTimetable);
+                await first.FetMappingsLoad!.WaitAsync(TimeSpan.FromSeconds(30));
+                Assert.True(errors.Reported.Count == 0, string.Join("\n", errors.Reported));
+                Assert.Equal("FET-A", Assert.Single(first.FetMappings).SourceName);
+                first.SkipMappingsCommand.Execute(null);
+                Assert.False(first.IsMappingPanelVisible);
+                Assert.True(first.IsUnresolvedBannerVisible);
+            }
+
+            using var reopened = (ImportCenterViewModel)PageViewModelFactory.Create(host.Services, typeof(ImportCenterViewModel));
+            await reopened.RefreshStateAsync();
+            Assert.Null(reopened.Review);
+            Assert.True(reopened.IsUnresolvedBannerVisible);
+            Assert.True(reopened.ReviewMappingsCommand.CanExecute(null));
+            reopened.ReviewMappingsCommand.Execute(null);
+            if (reopened.FetMappingsLoad is { } load)
+            {
+                await load.WaitAsync(TimeSpan.FromSeconds(30));
+            }
+            Assert.Equal("FET-A", Assert.Single(reopened.FetMappings).SourceName);
+            Assert.True(reopened.IsMappingPanelVisible);
+
+            // Year isolation: switching to another year hides the reminder; switching back restores it.
+            ISchoolYearProvider yearProvider = host.Services.GetRequiredService<ISchoolYearProvider>();
+            await yearProvider.SetActiveAsync("2024/2025");
+            await reopened.RefreshStateAsync();
+            Assert.False(reopened.IsUnresolvedBannerVisible);
+            Assert.False(reopened.ReviewMappingsCommand.CanExecute(null));
+
+            await yearProvider.SetActiveAsync(year);
+            await reopened.RefreshStateAsync();
+            Assert.True(reopened.IsUnresolvedBannerVisible);
+            Assert.True(reopened.ReviewMappingsCommand.CanExecute(null));
+
+            ICycleProvider cycles = host.Services.GetRequiredService<ICycleProvider>();
+            await cycles.SetActiveAsync(CycleCodes.Qualifiant);
+            await reopened.RefreshStateAsync();
+            Assert.False(reopened.IsUnresolvedBannerVisible);
+            Assert.Empty(reopened.FetMappings);
+            await cycles.SetActiveAsync(CycleCodes.Collegial);
+            await reopened.RefreshStateAsync();
+            Assert.True(reopened.IsUnresolvedBannerVisible);
+
+            reopened.Context = new ImportContext(string.Empty, string.Empty, string.Empty, 0);
+            Assert.False(reopened.IsUnresolvedBannerVisible);
+            Assert.False(reopened.IsMappingPanelVisible);
+            Assert.False(reopened.ReviewMappingsCommand.CanExecute(null));
+            await reopened.RefreshStateAsync();
+            Assert.True(reopened.IsUnresolvedBannerVisible);
+
+            // Timetable clear removes the reminder
+            await host.Services.GetRequiredService<ITimetableDataStore>()
+                .DeleteAsync(year, CycleCodes.Collegial);
+            await reopened.RefreshStateAsync();
+            Assert.False(reopened.IsUnresolvedBannerVisible);
+            Assert.False(reopened.ReviewMappingsCommand.CanExecute(null));
+        });
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task DeferredFetMappingsShowReviewableSubjectAndSectionRemindersWithoutUnresolvedTeachers(
+        bool hasSubject, bool hasSection)
+    {
+        using TestHost host = await CreateSignedInHostAsync();
+        string year = (await host.Services.GetRequiredService<ISchoolYearProvider>().GetActiveAsync())!;
+        const string subjectName = "مادة غير معروفة";
+        const string sectionName = "قسم غير معروف";
+        var document = new TimetableDocument
+        {
+            SubjectMetaBySource = hasSubject
+                ? new Dictionary<string, TimetableSubjectMeta>
+                {
+                    [subjectName] = new() { SourceName = subjectName }
+                }
+                : new Dictionary<string, TimetableSubjectMeta>(),
+            SectionMetaBySource = hasSection
+                ? new Dictionary<string, TimetableSectionMeta>
+                {
+                    [sectionName] = new() { SourceName = sectionName }
+                }
+                : new Dictionary<string, TimetableSectionMeta>(),
+            UnresolvedSubjectSources = hasSubject ? [subjectName] : [],
+            UnresolvedSectionSources = hasSection ? [sectionName] : []
+        };
+        await host.Services.GetRequiredService<ITimetableDataStore>()
+            .UpsertAsync(year, CycleCodes.Collegial, TimetableDocumentCodec.Encode(document));
+
+        await WpfTestApp.Run(async () =>
+        {
+            var errors = new RecordingErrorSink();
+            using var vm = ActivatorUtilities.CreateInstance<ImportCenterViewModel>(host.Services, errors);
+            await vm.RefreshStateAsync();
+            Assert.True(vm.IsUnresolvedBannerVisible);
+            Assert.Equal(0, vm.EffectiveUnresolvedTeacherCount);
+            Assert.Equal(hasSubject ? 1 : 0, vm.EffectiveUnresolvedSubjectCount);
+            Assert.Equal(hasSection ? 1 : 0, vm.EffectiveUnresolvedSectionCount);
+            Assert.Empty(vm.FetSubjectMappings);
+            Assert.Empty(vm.FetSectionMappings);
+            Assert.True(vm.ReviewMappingsCommand.CanExecute(null));
+
+            vm.ReviewMappingsCommand.Execute(null);
+            await vm.FetMappingsLoad!.WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.Empty(errors.Reported);
+            Assert.Equal(ImportKind.FetTimetable, vm.SelectedCard?.Kind);
+            Assert.Equal(hasSubject ? 1 : 0, vm.UnmatchedSubjectMappings.Count);
+            Assert.Equal(hasSection ? 1 : 0, vm.UnresolvedSectionCount);
+            Assert.Equal(hasSubject ? 1 : 3, vm.MappingStep);
+            Assert.True(vm.IsMappingPanelVisible);
+            Assert.True(vm.IsUnresolvedBannerVisible);
+            if (hasSubject)
+            {
+                Assert.Equal(subjectName, Assert.Single(vm.UnmatchedSubjectMappings).SourceName);
+                Assert.Contains(vm.Step1TabText, vm.UnresolvedTeacherCountText);
+            }
+            if (hasSection)
+            {
+                Assert.Equal(sectionName, Assert.Single(vm.FetSectionMappings).SourceName);
+                Assert.Contains(vm.Step3TabText, vm.UnresolvedTeacherCountText);
+            }
+        });
+    }
+
+    [Fact]
+    public async Task NoUnresolvedBannerWhenTimetableHasNoPendingMappings()
+    {
+        using TestHost host = await CreateSignedInHostAsync();
+        string year = (await host.Services.GetRequiredService<ISchoolYearProvider>().GetActiveAsync())!;
+        const string timetable = """
+        {
+          "version": 4,
+          "teachers": [],
+          "teacherMetaByKey": {},
+          "timetables": {},
+          "unresolvedTeacherKeys": [],
+          "unresolvedSubjectSources": [],
+          "unresolvedSectionSources": []
+        }
+        """;
+        await host.Services.GetRequiredService<ITimetableDataStore>()
+            .UpsertAsync(year, CycleCodes.Collegial, timetable);
+
+        await WpfTestApp.Run(async () =>
+        {
+            using var vm = (ImportCenterViewModel)PageViewModelFactory.Create(host.Services, typeof(ImportCenterViewModel));
+            await vm.RefreshStateAsync();
+            Assert.False(vm.IsUnresolvedBannerVisible);
+            Assert.False(vm.ReviewMappingsCommand.CanExecute(null));
+        });
+    }
+
+    [Fact]
     public async Task FetRowsAreCreatedOnSelectionAndSavedMappingsRefreshTheCard()
     {
         using TestHost host = await CreateSignedInHostAsync();
@@ -591,8 +784,11 @@ public sealed class ImportCenterViewModelTests
             Assert.Empty(vm.FetMappings);
             Assert.Equal(1, card.RecordCount);
             Assert.False(vm.SaveMappingsCommand.CanExecute(null));
+            Assert.False(vm.IsUnresolvedBannerVisible);
             await vm.RefreshStateAsync();
             Assert.Empty(vm.FetMappings);
+            vm.SelectedCard = vm.Cards.Single(item => item.Kind == ImportKind.MassarStudents);
+            Assert.False(vm.IsUnresolvedBannerVisible);
         });
     }
 

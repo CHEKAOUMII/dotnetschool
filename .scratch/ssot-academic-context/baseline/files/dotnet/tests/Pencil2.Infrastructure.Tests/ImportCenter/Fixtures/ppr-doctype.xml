@@ -1,0 +1,2 @@
+<!DOCTYPE DsAgentExport [<!ENTITY x "blocked">]>
+<DsAgentExport>&x;</DsAgentExport>

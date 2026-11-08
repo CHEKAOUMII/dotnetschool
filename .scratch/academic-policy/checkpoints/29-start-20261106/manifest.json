@@ -1,0 +1,30 @@
+[
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Repositories\\EfStudentRepository.cs",
+    "sha256": "58491B3140E10D3B080998FEEF9039EF338C227FCB330BF0B4BCC49C9802273F"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Students\\Views\\StudentFilesView.xaml.cs",
+    "sha256": "AD777A43EBAF2B9D11CEAE2607D1374489A1130523F1E98D36C1C85AE1BDA82E"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Students\\Views\\StudentFilesView.xaml",
+    "sha256": "ABF99E787EF063A3AECCA2844C1B0F242B4BC48FD98BCF17312FAD636875E117"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.App\\Students\\StudentFilesViewModel.cs",
+    "sha256": "A31B148B1CD3E61C1E0D08423A4E0487208F1575DC245A87F322E89DC1E891BB"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Infrastructure\\Data\\StudentFileEntityConfiguration.cs",
+    "sha256": "0DF3FFECC64C3EAE2F7123361FAA212C8098523465C9F8BCBC20FECEFD75533C"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Application\\Students\\StudentCommands.cs",
+    "sha256": "30B238D851A25C6D4143D8B0863BEDA225300FBF66772A29FAEC842AF3DCD9B5"
+  },
+  {
+    "path": "dotnet/src\\Pencil2.Domain\\Students\\StudentFile.cs",
+    "sha256": "26E780117A43406F1B6540610C4482252BB22C8BE0681398A4A655BDEA5A408A"
+  }
+]

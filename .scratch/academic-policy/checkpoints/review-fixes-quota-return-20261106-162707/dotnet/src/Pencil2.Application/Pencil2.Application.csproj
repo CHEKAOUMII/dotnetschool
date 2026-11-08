@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Pencil2.Domain\Pencil2.Domain.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="ImportCenter\massar-templates.json" />
+    <EmbeddedResource Include="ImportCenter\NotesCc\massar-subject-codes.json" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Pencil2.Application.Tests" />
+  </ItemGroup>
+</Project>

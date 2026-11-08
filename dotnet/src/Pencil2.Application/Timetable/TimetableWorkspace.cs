@@ -497,8 +497,7 @@ public sealed class TimetableWorkspace : ITimetableWorkspace
             return TimetableMovePreviewResult.Allowed(targetSpan!, candidateActivity);
         }
 
-        var candidateDoc = DraftDocument.Clone();
-        var activities = candidateDoc.Activities.ToList();
+        var activities = DraftDocument.Activities.ToList();
         int index = activities.FindIndex(a => a.Id == existing.Id);
         if (index >= 0)
         {
@@ -509,10 +508,17 @@ public sealed class TimetableWorkspace : ITimetableWorkspace
             activities.Add(candidateActivity);
         }
 
-        candidateDoc.Activities = activities;
-        candidateDoc.Timetables = TimetableDocumentCodec.BuildTimetablesProjection(candidateDoc);
+        // Move validation only reads these fields (see MoveValidationScope), so a shallow candidate
+        // avoids a full document clone and legacy projection rebuild for every previewed slot.
+        var candidateDoc = new TimetableDocument
+        {
+            Activities = activities,
+            TeacherMetaByKey = DraftDocument.TeacherMetaByKey,
+            Teachers = DraftDocument.Teachers,
+            Source = DraftDocument.Source,
+        };
 
-        var validation = ValidateDocument(candidateDoc);
+        var validation = ValidateMove(candidateDoc, existing);
 
         var conflicting = DraftDocument.Activities
             .Where(a => a.Id != existing.Id
@@ -529,8 +535,13 @@ public sealed class TimetableWorkspace : ITimetableWorkspace
             .Distinct(StringComparer.Ordinal)
             .ToList();
 
+        var currentWarningFingerprints = ValidationResult.Warnings
+            .Select(v => v.Fingerprint)
+            .ToHashSet(StringComparer.Ordinal);
         var warnings = validation.Violations
-            .Where(v => v.Severity == ViolationSeverity.Warning)
+            .Where(v => v.Severity == ViolationSeverity.Warning
+                && (v.ActivityId == existing.Id || v.ConflictingActivityId == existing.Id
+                    || !currentWarningFingerprints.Contains(v.Fingerprint)))
             .Select(v => v.Message)
             .Distinct(StringComparer.Ordinal)
             .ToList();
@@ -555,6 +566,46 @@ public sealed class TimetableWorkspace : ITimetableWorkspace
             validation.Diagnostics,
             conflicting);
     }
+
+    private TimetableValidationResult ValidateMove(TimetableDocument candidate, TimetableActivity activity)
+    {
+        var otherCycles = new OtherCycleOccupancy(OtherCycles.TeacherSlots, OtherCycles.RoomSlots,
+            OtherCycles.IncompleteCheckDiagnostics.Concat(ValidationResult.Diagnostics.Where(d => d.IsIncompleteCheck)).Distinct(),
+            OtherCycles.ActiveCycleCodes);
+        var context = new TimetableValidationContext(MoveValidationScope(BaselineDocument, activity),
+            otherCycles, Policy, _baselineOtherCycles);
+        var scoped = _validator.Validate(MoveValidationScope(candidate, activity), context);
+        var violations = ValidationResult.Violations.Where(v => !AffectsMove(v, activity))
+            .Concat(scoped.Violations.Where(v => AffectsMove(v, activity))).ToArray();
+        var diagnostics = ValidationResult.Diagnostics.Concat(scoped.Diagnostics).Distinct().ToArray();
+        return new TimetableValidationResult(violations, diagnostics);
+    }
+
+    private static TimetableDocument MoveValidationScope(TimetableDocument document, TimetableActivity activity)
+    {
+        TeacherIdentity teacher = activity.Teacher ?? document.ResolveTeacher(activity.TeacherKey);
+        bool SharesResources(TimetableActivity other)
+        {
+            TeacherIdentity otherTeacher = other.Teacher ?? document.ResolveTeacher(other.TeacherKey);
+            return other.Id == activity.Id || string.Equals(other.TeacherKey, activity.TeacherKey, StringComparison.OrdinalIgnoreCase)
+                || (teacher.IsResolved && otherTeacher.IsResolved && teacher.TeacherId == otherTeacher.TeacherId)
+                || other.Classes.Intersect(activity.Classes, StringComparer.OrdinalIgnoreCase).Any()
+                || other.Room.Matches(activity.Room);
+        }
+        return new TimetableDocument
+        {
+            Activities = document.Activities.Where(SharesResources).ToArray(),
+            TeacherMetaByKey = document.TeacherMetaByKey,
+            Teachers = document.Teachers,
+            Source = document.Source,
+        };
+    }
+
+    private static bool AffectsMove(TimetableViolation violation, TimetableActivity activity) =>
+        violation.ActivityId == activity.Id || violation.ConflictingActivityId == activity.Id
+        || (violation.Kind is TimetableViolationKind.InternalGap or TimetableViolationKind.MaxDailyWorkloadExceeded or TimetableViolationKind.DuplicateSubject
+            && (string.Equals(violation.TeacherKey, activity.TeacherKey, StringComparison.OrdinalIgnoreCase)
+                || activity.Classes.Contains(violation.ClassName ?? string.Empty, StringComparer.OrdinalIgnoreCase)));
 
     public TimetableApplyResult MoveActivity(
         TimetableActivity activity,

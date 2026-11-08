@@ -1,5 +1,10 @@
 using System.IO;
+using System.Threading;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Pencil2.Application.Auth;
+using Pencil2.Application.Calendar;
+using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
 using Pencil2.Domain.Lookups;
 using Pencil2.Infrastructure.Data;
@@ -171,6 +176,311 @@ public sealed class GradeAssessmentBackfillTests
         }
     }
 
+    [Fact]
+    public async Task BackfillSucceedsOnGuardedHistoricalAndMixedYearsWhileOrdinaryHistoricalEditsStayBlocked()
+    {
+        string dbPath = TempDbPath();
+        const string currentYear = "2026/2027";
+        const string historicalYear = "2024/2025";
+        var clock = new FixedClock(new DateTimeOffset(2026, 11, 8, 12, 0, 0, TimeSpan.Zero));
+        var snapshot = new TestCalendarSnapshot(year => year == historicalYear);
+
+        try
+        {
+            await using (Pencil2DbContext setupDb = await OpenAsync(dbPath))
+            {
+                await SeedLookupsAsync(setupDb, "MATHEMATIQUES (فرض 1)", "ANGLAIS");
+                setupDb.Grades.AddRange(
+                    new GradeRecord
+                    {
+                        SchoolYear = historicalYear,
+                        CycleCode = CycleCode,
+                        StudentCode = "HIST-1",
+                        Subject = "MATHEMATIQUES (فرض 1)",
+                        Semester = "1",
+                        Grade = 14.5,
+                        TeacherId = 101,
+                        TeacherName = "Teacher History",
+                    },
+                    new GradeRecord
+                    {
+                        SchoolYear = currentYear,
+                        CycleCode = CycleCode,
+                        StudentCode = "CURR-1",
+                        Subject = "ANGLAIS",
+                        Semester = "1",
+                        Grade = 16.0,
+                        TeacherId = 102,
+                        TeacherName = "Teacher Current",
+                    });
+                await setupDb.SaveChangesAsync();
+            }
+
+            await using (Pencil2DbContext guardedDb = await OpenGuardedAsync(dbPath, clock, snapshot))
+            {
+                GradeAssessmentBackfillResult result = await GradeAssessmentBackfill.RunAsync(guardedDb);
+                Assert.Equal(2, result.Resolved);
+                Assert.Equal(0, result.Unresolved);
+                Assert.Equal(0, result.Collisions);
+            }
+
+            await using (Pencil2DbContext verifyDb = await OpenAsync(dbPath))
+            {
+                GradeRecord hist = await SingleAsync(verifyDb, "HIST-1");
+                Assert.Equal("MATH", hist.SubjectCode);
+                Assert.Equal("EXAM_1", hist.Assessment);
+                Assert.Equal(14.5, hist.Grade);
+                Assert.Equal(historicalYear, hist.SchoolYear);
+                Assert.Equal(101, hist.TeacherId);
+                Assert.Equal("Teacher History", hist.TeacherName);
+
+                GradeRecord curr = await SingleAsync(verifyDb, "CURR-1");
+                Assert.Equal("ENGLISH", curr.SubjectCode);
+                Assert.Equal("EXAM_1", curr.Assessment);
+                Assert.Equal(16.0, curr.Grade);
+                Assert.Equal(currentYear, curr.SchoolYear);
+                Assert.Equal(102, curr.TeacherId);
+                Assert.Equal("Teacher Current", curr.TeacherName);
+            }
+
+            await using (Pencil2DbContext guardedDb = await OpenGuardedAsync(dbPath, clock, snapshot))
+            {
+                GradeRecord hist = await guardedDb.Grades.SingleAsync(g => g.StudentCode == "HIST-1");
+                hist.Grade = 18.0;
+
+                BusinessRuleException ex = await Assert.ThrowsAsync<BusinessRuleException>(
+                    () => guardedDb.SaveChangesAsync());
+                Assert.Equal(AcademicWriteGuardErrorCodes.YearClosed, ex.Code);
+            }
+        }
+        finally
+        {
+            DeleteDb(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task BackfillLeavesChangeTrackerUntouchedAndDoesNotFlushUnrelatedTrackedWork()
+    {
+        string dbPath = TempDbPath();
+        try
+        {
+            await using (Pencil2DbContext setupDb = await OpenAsync(dbPath))
+            {
+                await SeedLookupsAsync(setupDb, "MATHEMATIQUES (فرض 1)");
+                setupDb.Grades.Add(Row("S-PENDING", "MATHEMATIQUES (فرض 1)"));
+                await setupDb.SaveChangesAsync();
+            }
+
+            await using (Pencil2DbContext db = await OpenAsync(dbPath))
+            {
+                var pendingSubject = new EducationSubject
+                {
+                    SubjectCode = "UNSAVED_PENDING",
+                    LabelAr = "مادة معلقة",
+                    IsActive = true,
+                };
+                db.EducationSubjects.Add(pendingSubject);
+
+                GradeAssessmentBackfillResult result = await GradeAssessmentBackfill.RunAsync(db);
+                Assert.Equal(1, result.Resolved);
+
+                Assert.Equal(EntityState.Added, db.Entry(pendingSubject).State);
+                Assert.Empty(db.ChangeTracker.Entries<GradeRecord>());
+            }
+
+            await using (Pencil2DbContext freshDb = await OpenAsync(dbPath))
+            {
+                EducationSubject? saved = await freshDb.EducationSubjects
+                    .FirstOrDefaultAsync(s => s.SubjectCode == "UNSAVED_PENDING");
+                Assert.Null(saved);
+            }
+        }
+        finally
+        {
+            DeleteDb(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task PreCancelledBackfillDoesNotWrite()
+    {
+        string dbPath = TempDbPath();
+        try
+        {
+            await using (Pencil2DbContext setupDb = await OpenAsync(dbPath))
+            {
+                await SeedLookupsAsync(setupDb, "MATHEMATIQUES (فرض 1)");
+                setupDb.Grades.Add(Row("S-CANCEL", "MATHEMATIQUES (فرض 1)"));
+                await setupDb.SaveChangesAsync();
+            }
+
+            await using (Pencil2DbContext db = await OpenAsync(dbPath))
+            {
+                using var cts = new CancellationTokenSource();
+                cts.Cancel();
+
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                    GradeAssessmentBackfill.RunAsync(db, cts.Token));
+            }
+
+            await using (Pencil2DbContext freshDb = await OpenAsync(dbPath))
+            {
+                GradeRecord row = await SingleAsync(freshDb, "S-CANCEL");
+                Assert.Null(row.SubjectCode);
+                Assert.Null(row.Assessment);
+            }
+        }
+        finally
+        {
+            DeleteDb(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task BackfillJoinsOuterTransactionAndRollsBackWhenOuterTransactionRollsBack()
+    {
+        string dbPath = TempDbPath();
+        try
+        {
+            await using (Pencil2DbContext setupDb = await OpenAsync(dbPath))
+            {
+                await SeedLookupsAsync(setupDb, "MATHEMATIQUES (فرض 1)");
+                setupDb.Grades.Add(Row("S-OUTER-TX", "MATHEMATIQUES (فرض 1)"));
+                await setupDb.SaveChangesAsync();
+            }
+
+            await using (Pencil2DbContext db = await OpenAsync(dbPath))
+            {
+                await using var tx = await db.Database.BeginTransactionAsync();
+                GradeAssessmentBackfillResult result = await GradeAssessmentBackfill.RunAsync(db);
+                Assert.Equal(1, result.Resolved);
+
+                await tx.RollbackAsync();
+            }
+
+            await using (Pencil2DbContext freshDb = await OpenAsync(dbPath))
+            {
+                GradeRecord row = await SingleAsync(freshDb, "S-OUTER-TX");
+                Assert.Null(row.SubjectCode);
+                Assert.Null(row.Assessment);
+            }
+        }
+        finally
+        {
+            DeleteDb(dbPath);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FailedBackfillRollsBackEarlierUpdatesWithoutAbortingCallerTransaction(bool callerOwnsTransaction)
+    {
+        string dbPath = TempDbPath();
+        try
+        {
+            await using (Pencil2DbContext setupDb = await OpenAsync(dbPath))
+            {
+                await SeedLookupsAsync(setupDb, "ANGLAIS");
+                setupDb.Grades.AddRange(Row("S-FIRST", "ANGLAIS"), Row("S-SECOND", "ANGLAIS"));
+                await setupDb.SaveChangesAsync();
+                await setupDb.Database.ExecuteSqlRawAsync("""
+                    CREATE TRIGGER fail_second_backfill_update BEFORE UPDATE OF subject_code ON grades
+                    WHEN EXISTS (SELECT 1 FROM grades WHERE subject_code IS NOT NULL)
+                    BEGIN SELECT RAISE(ABORT, 'backfill regression failure'); END;
+                    """);
+            }
+
+            await using (Pencil2DbContext db = await OpenAsync(dbPath))
+            {
+                await using var outer = callerOwnsTransaction ? await db.Database.BeginTransactionAsync() : null;
+                DbUpdateException failure = await Assert.ThrowsAsync<DbUpdateException>(
+                    () => GradeAssessmentBackfill.RunAsync(db));
+                Assert.IsType<SqliteException>(failure.InnerException);
+                if (outer is not null)
+                {
+                    db.EducationSubjects.Add(new EducationSubject
+                    {
+                        SubjectCode = "CALLER-WORK", LabelAr = Subjects, IsActive = true,
+                    });
+                    await db.SaveChangesAsync();
+                    await outer.CommitAsync();
+                }
+            }
+
+            await using Pencil2DbContext verifyDb = await OpenAsync(dbPath);
+            List<GradeRecord> grades = await verifyDb.Grades.AsNoTracking().ToListAsync();
+            Assert.Equal(2, grades.Count);
+            Assert.All(grades, grade =>
+            {
+                Assert.Null(grade.SubjectCode);
+                Assert.Null(grade.Assessment);
+            });
+            Assert.Equal(callerOwnsTransaction,
+                await verifyDb.EducationSubjects.AnyAsync(subject => subject.SubjectCode == "CALLER-WORK"));
+        }
+        finally
+        {
+            DeleteDb(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task BackfillIgnoresSoftDeletedCandidatesAndPreservesSoftDeletedState()
+    {
+        string dbPath = TempDbPath();
+        try
+        {
+            await using (Pencil2DbContext setupDb = await OpenAsync(dbPath))
+            {
+                await SeedLookupsAsync(setupDb, "MATHEMATIQUES (فرض 1)");
+                setupDb.Grades.AddRange(
+                    new GradeRecord
+                    {
+                        SchoolYear = Year,
+                        CycleCode = CycleCode,
+                        StudentCode = "S-ACTIVE",
+                        Subject = "MATHEMATIQUES (فرض 1)",
+                        Semester = "1",
+                    },
+                    new GradeRecord
+                    {
+                        SchoolYear = Year,
+                        CycleCode = CycleCode,
+                        StudentCode = "S-DELETED",
+                        Subject = "MATHEMATIQUES (فرض 1)",
+                        Semester = "1",
+                        DeletedAt = DateTime.UtcNow,
+                    });
+                await setupDb.SaveChangesAsync();
+            }
+
+            await using (Pencil2DbContext db = await OpenAsync(dbPath))
+            {
+                GradeAssessmentBackfillResult result = await GradeAssessmentBackfill.RunAsync(db);
+                Assert.Equal(1, result.Resolved);
+            }
+
+            await using (Pencil2DbContext freshDb = await OpenAsync(dbPath))
+            {
+                GradeRecord active = await SingleAsync(freshDb, "S-ACTIVE");
+                Assert.Equal("MATH", active.SubjectCode);
+                Assert.Equal("EXAM_1", active.Assessment);
+
+                GradeRecord deleted = await freshDb.Grades.IgnoreQueryFilters()
+                    .SingleAsync(g => g.StudentCode == "S-DELETED");
+                Assert.Null(deleted.SubjectCode);
+                Assert.Null(deleted.Assessment);
+                Assert.NotNull(deleted.DeletedAt);
+            }
+        }
+        finally
+        {
+            DeleteDb(dbPath);
+        }
+    }
+
     private static GradeRecord Row(string studentCode, string subject) =>
         new()
         {
@@ -214,6 +524,28 @@ public sealed class GradeAssessmentBackfillTests
         var db = new Pencil2DbContext(options);
         await db.Database.EnsureCreatedAsync();
         return db;
+    }
+
+    private static async Task<Pencil2DbContext> OpenGuardedAsync(
+        string dbPath, TimeProvider clock, ISchoolYearCalendarSnapshot snapshot)
+    {
+        var options = new DbContextOptionsBuilder<Pencil2DbContext>()
+            .UseSqlite(SqliteConnectionFactory.BuildConnectionString(dbPath))
+            .Options;
+        var db = new Pencil2DbContext(options, clock, snapshotAccessor: () => snapshot);
+        await db.Database.EnsureCreatedAsync();
+        return db;
+    }
+
+    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
+
+    private sealed class TestCalendarSnapshot(Func<string, bool> isClosed) : ISchoolYearCalendarSnapshot
+    {
+        public bool IsClosed(string schoolYear) => isClosed(schoolYear);
     }
 
     private static string TempDbPath() =>

@@ -1,0 +1,317 @@
+[
+  {
+    "Kind": "Changed",
+    "Path": "docs/dotnet-migration/decisions.md",
+    "SHA256": "77A9352FB857B1D122365E542F83103E708D9B75EDC48C60FFC5EA4E2C7D438E"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "docs/dotnet-migration/import-destination-context-plan.md",
+    "SHA256": "B8033AD63F25237A8A9D0339E2F7C2C153E1448DA3DD7453F73C38DD114B96A3"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "docs/dotnet-migration/school-architecture-plan.md",
+    "SHA256": "F9EA237827D835C129EF75385D3601B1F5DE6DA0041B57B88AAA0D626AF43FB2"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Absences/AbsenceAnalyticsViewModel.cs",
+    "SHA256": "18892A31006395F01507F96AB5D3F7A7F41DBB386CA51BCD06EAEB9F2C422DAC"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Absences/AbsencesViewModel.cs",
+    "SHA256": "368FDEA7EC359F5291045484341DDC89CD7625ECC7AA2628851C0488FBB97C75"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Absences/Views/AbsenceAnalyticsView.xaml",
+    "SHA256": "734034D7B1A3825DD4F19DD36448E0A41FBB32B5CA0D69F877565A6FBC803D93"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Absences/Views/AbsencesView.xaml",
+    "SHA256": "CB1947E056C3AE38F72DF0E58B537FD33AF42F9BE6BF4AE39A6D15D47358BE1F"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Common/PrintPreviewService.cs",
+    "SHA256": "54D723480F31F8E27A5B5556B065F8112F5BA2C932F9A2AC30358C39B3CE9A16"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Correspondence/CorrespondenceViewModel.cs",
+    "SHA256": "C3AAFEE1BB0B6AB7A2574DD9E66145ABC981810D2F80A1EF4FFC4293FDB5927B"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Correspondence/Views/CorrespondenceView.xaml",
+    "SHA256": "4EAE9C482B1553E624AFA4B977B6D42A131D9891D3F4697098F186367E0D961A"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Exams/ExamsScheduleViewModel.cs",
+    "SHA256": "A13E168627F4CBA242FD1B507CD95DF0EF733F0724B4686B77C6F2D82F2C828E"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Exams/Views/ExamsScheduleView.xaml",
+    "SHA256": "1EFF542D2A6FD410BC8DF8C2F33857A2A4D6946D6C5F756C7BD78384721DC2DD"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Grades/GradesViewModels.cs",
+    "SHA256": "FE3F9A3E6DFFFB4F47812C7434F43D027B0C67EE89389F309A4C724F33BF4224"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Grades/Views/GradesResultsView.xaml",
+    "SHA256": "AC921CDB72C3C63811CED9D38D56D4EA3C71792DC4A7DFD73C7EF35D2BFD91F1"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Grades/Views/GradesSheetsView.xaml",
+    "SHA256": "153ED190753DEED4BEAFFA826C8E45D8396DB4B752334A534C401097EAF498AF"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/ImportCenter/BatchGroupItem.cs",
+    "SHA256": "9B2A8323DD39185FEF309E732951C93DCBA0C71A441AEE42D41AE33348E2EB43"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/ImportCenter/ImportCenterViewModel.AbsencesBatch.cs",
+    "SHA256": "1F585407A4A621A4CDF32BF8E5A45931735600C0373D873B660811B48693D80D"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/ImportCenter/ImportCenterViewModel.Batch.cs",
+    "SHA256": "B481A2E6AA8A58A7D19A2EB8726733139E8126729B1413E22D3AC0DEB668D150"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/ImportCenter/ImportCenterViewModel.cs",
+    "SHA256": "9DBDFBE609736766614AB99BDFBA31B338CBFBB70C8249BF4A18A750823D9642"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/ImportCenter/Views/ImportCenterView.xaml",
+    "SHA256": "7DA74B3BCB70B68EFF878CDA6DDA4E9DB8D6C2207841F8F6B6D2C89B645C06FB"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Navigation/Navigation.cs",
+    "SHA256": "2B856A1DC0B1095052686EE56CD6802271F1492447AD9D1C022DC9D31A7B190B"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Reports/ReportsViewModel.cs",
+    "SHA256": "03672FBDE09586C99F943418D62E6C80D42608B0C482B134337114C98FF0ECB6"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Reports/Views/ReportsView.xaml",
+    "SHA256": "0DB523FE21067FDC3DA8F204DABA7743137F453B490E5B7732F1D0B73B490E11"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Resources/Strings.fr.resx",
+    "SHA256": "A881C0F63B0677CE1B380EF5FFCB130F50DB06F298F512F0205FE325AA529309"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Resources/Strings.resx",
+    "SHA256": "E7E5E928CFA0D235A719C884BC4934BAADBB6C91ACC246877BCC59E18A53F776"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Services/AppComposition.cs",
+    "SHA256": "3D4F106784CBE25F939D9BACDA1E21D5EFFA22FC94F9EE42A93FA819E14C4CAF"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Services/Session.cs",
+    "SHA256": "027E4D1D745D84C4899B3C804F2A678E6F1C867108FAF2E6DF29F18173567A23"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Settings/SchoolIdentityViewModel.cs",
+    "SHA256": "0B120777C685B8A53101B0A227F54E38856A5D583CF69C47BC1E3226F2E29AE9"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Settings/Views/SchoolIdentityView.xaml",
+    "SHA256": "72C0A33CECDEB69CB579494F197D3221D30FB0D84071B8D897AFC290C8A05D6D"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Shell/ShellViewModel.cs",
+    "SHA256": "B3C550D4997E9EEA93E97FE0162FA075AAB2A9F01EF14E67DE6F6516F1BC8D70"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Staff/CompensationViewModel.cs",
+    "SHA256": "C713F94454A6242998E197109938A1B1CA1AA6218422FFF06B9498DA87637147"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Staff/PerformanceViewModel.cs",
+    "SHA256": "31559D10D1E96B307A71ECACF823D1E108819253EC537BF2BDC4F2685DDCECDA"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Startup/StartupCoordinator.cs",
+    "SHA256": "3E77A2E335A1CD7F800FD3E827BCF925A1DE4CCBB5A0B1AE5F9F9E1B9B378571"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/StudentProfile/StudentProfileViewModel.cs",
+    "SHA256": "DE9A8453260D8A1E6AE8CB5F9A7119391B103D894D00A3D4D2E947E837509EA8"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Students/StudentEditorViewModel.cs",
+    "SHA256": "5B0D14585FD8EAF75F2696D837460CE76FBF7F8C3D56C727210159BEBDA06FD0"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Students/StudentFilesViewModel.cs",
+    "SHA256": "A31B148B1CD3E61C1E0D08423A4E0487208F1575DC245A87F322E89DC1E891BB"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Students/StudentMovementsViewModel.cs",
+    "SHA256": "27504C63EA7B7A44D612E0ABE99A609EF3D11932B76BAF2786C4D7FD0C70AEF6"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Students/StudentsListViewModel.cs",
+    "SHA256": "BA9B5DE361516661F53FC279D5359ACE25ED0DCE67D51023B832CFDFC9D8434F"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Students/StudentsStatusViewModel.cs",
+    "SHA256": "A3941EAC7B1FE776EE7205E2507845702B8B3B3E591BAA40751DFE4D9F1D96F7"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Students/Views/StudentEditorView.xaml",
+    "SHA256": "C6B80D0F4CA209EFE1C0FD29865F4E1A196142F9418948275F280110D71E889E"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Students/Views/StudentFilesView.xaml",
+    "SHA256": "ABF99E787EF063A3AECCA2844C1B0F242B4BC48FD98BCF17312FAD636875E117"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Students/Views/StudentMovementsView.xaml",
+    "SHA256": "DF2349E988E287F8FA58658553A9A63FB7AE3F3B5A9DAB1FF544502430B75F74"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Students/Views/StudentsStatusView.xaml",
+    "SHA256": "DFDACD70AC7B4C3B42B5C9645DA8E5BE3A58971AAC8852608CF8BD5AAE11122F"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.App/Teachers/TeachersViewModel.cs",
+    "SHA256": "8DA81ACD2118380E68CD90904BD94EDEDB4A156F64AE1E25621E9E0C80E605B2"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.Application/Calendar/ISchoolYearCalendarSnapshot.cs",
+    "SHA256": "125701E6B9F69DCA408935AB1FB36F64A0ECBD5F0C0D36EF33056196BD944BE4"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.Application/ImportCenter/ImportPipeline.cs",
+    "SHA256": "E9DDB4411CEB6E844396BD5C0C3F3783C16A5DAA41E0A7981861D4FB839471A0"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.Application/ImportCenter/ImportStageStore.cs",
+    "SHA256": "2930FD7EF465B76ECDCF4BC5A62D27181779878DEEF773C93BFBA7AB5066932E"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/src/Pencil2.Domain/Calendar/SchoolYearCalendar.cs",
+    "SHA256": "B07F2C402CB4857AD31E2D2A4BDDDFECFBCA4126EB74CDA9B0DB3C66A2BC9EF8"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/tests/Pencil2.App.Tests/Absences/AbsenceViewModelTests.cs",
+    "SHA256": "76EEAE08D497040C405B27A12D8DCA4171933C22F2BED47C96C50160E3838FDD"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/tests/Pencil2.App.Tests/AppSessionTests.cs",
+    "SHA256": "19B7A73807E034064A83CA6F5604112AF280F5324AEDC3CBD2A85DBA4531DFDB"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/tests/Pencil2.App.Tests/Common/PrintPreviewServiceTests.cs",
+    "SHA256": "836B7CD0FB12836DFDD62B3A80B230DB8BC554AD7498932BD226E31CE84083C6"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/tests/Pencil2.App.Tests/Grades/GradesResultsViewModelTests.cs",
+    "SHA256": "5535A1582FB17A1D4332021E8909587BCC0562F7B0702D770B02EE727E805F08"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/tests/Pencil2.App.Tests/Grades/GradesSheetsViewModelTests.cs",
+    "SHA256": "DB04D9434C11FCDF025F3AC1368FA290263525065D07E212B9CF7579F7A4840B"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/tests/Pencil2.App.Tests/ImportCenter/ImportCenterBatchTests.cs",
+    "SHA256": "557F2B39F737F3BFBAFB0E861937E4F1B37E1541D01001B3A449EE7BA13B37CE"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/tests/Pencil2.App.Tests/ImportCenter/ImportCenterViewModelTests.cs",
+    "SHA256": "AE2E52F44633D16AA0321FCC85DBC7CE16F7D55F3FEC9D860F555B041218A994"
+  },
+  {
+    "Kind": "Added",
+    "Path": "dotnet/tests/Pencil2.App.Tests/Navigation/NavigationContextRefreshTests.cs",
+    "SHA256": "37E46420906D3D8F824B94AA5F4D6D8AD94F8542A1B208D3230DCD23CCE02BE4"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/tests/Pencil2.App.Tests/Settings/SchoolIdentityViewModelTests.cs",
+    "SHA256": "AE26664610A4F9E09B51674443A022C3091EDEC06AECEAC1276D0E4DF97C0579"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/tests/Pencil2.App.Tests/ShellViewModelTests.cs",
+    "SHA256": "0359152B809A62CB3E4F19AC25C9ABE5B96FA102447080FEDDAADD52601B6657"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/tests/Pencil2.App.Tests/Students/StudentEditorValidationTests.cs",
+    "SHA256": "A84B2182573C2548CFBC299CBCDCCF60522A21B6CE9D808B47F63FC8F9EB91C6"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/tests/Pencil2.App.Tests/Students/StudentsStatusViewModelTests.cs",
+    "SHA256": "5B5595780909234B6BAC3A92CF6C10C0BABF9E05669F97BDD27191E93F9742F1"
+  },
+  {
+    "Kind": "Added",
+    "Path": "dotnet/tests/Pencil2.Application.Tests/Calendar/SchoolYearCalendarSnapshotTests.cs",
+    "SHA256": "41173324B81C07A0DB2A2259BA04AE803E7DD1B4907B22E6E8E24D4D1ACEDAB8"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/tests/Pencil2.Application.Tests/ImportCenter/ImportStageTokenTests.cs",
+    "SHA256": "A752DD880034F2B3B727158E05A1AB38A4E615BC11BE0E8D732BA88E98BC3527"
+  },
+  {
+    "Kind": "Changed",
+    "Path": "dotnet/tests/Pencil2.Domain.Tests/Calendar/SchoolYearStateEvaluatorTests.cs",
+    "SHA256": "35027E951FD910CF42CD105B3A3917FA3F95A0C384ECFD7E9D42C888CB16CB35"
+  }
+]

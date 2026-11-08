@@ -64,6 +64,9 @@ public sealed class CompensationServiceClosedYearTests
             return Task.FromResult<IReadOnlyList<StaffAttendanceRecord>>(query.ToList());
         }
 
+        public Task<StaffAttendanceRecord?> FindByIdAsync(int id, CancellationToken ct = default) =>
+            Task.FromResult(Rows.FirstOrDefault(r => r.Id == id && !r.DeletedAt.HasValue));
+
         public Task<StaffAttendanceBatchOutcome> SaveBatchAsync(
             IReadOnlyList<StaffAttendanceRecord> records, CancellationToken ct = default) =>
             throw new NotImplementedException();
@@ -166,6 +169,14 @@ public sealed class CompensationServiceClosedYearTests
         public Task<IReadOnlyList<string>> GetDistinctValuesAsync(
             string schoolYear, CompensationDistinctField field, CancellationToken ct = default) =>
             throw new NotImplementedException();
+
+        public Task<IReadOnlyList<CompensationSession>> GetSessionsForTeacherAndDateAsync(
+            string schoolYear, int? teacherId, string teacherName, DateOnly targetDate, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<CompensationSession>>([]);
+
+        public Task ReconcileSessionsAsync(
+            IReadOnlyList<int> toDeleteIds, IReadOnlyList<CompensationSession> toAdd, CancellationToken ct = default) =>
+            Task.CompletedTask;
     }
 
     private static (CompensationService Service, FakeCompensationRepository Repo) CreateService(

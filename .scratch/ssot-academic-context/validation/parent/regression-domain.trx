@@ -1,0 +1,123 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="c2eb52a0-6eae-4a52-a76e-53bad77ed88e" name="cheka@LEGION052025 2026-11-03 22:59:47" runUser="LEGION052025\cheka" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-11-03T22:59:47.2438003+00:00" queuing="2026-11-03T22:59:47.2438005+00:00" start="2026-11-03T22:59:44.8003244+00:00" finish="2026-11-03T22:59:47.2492078+00:00" />
+  <TestSettings name="default" id="095cf9e0-5d2a-462c-8023-27b260919042">
+    <Deployment runDeploymentRoot="cheka_LEGION052025_2026-11-03_22_59_47" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="046bc1c8-cdef-45c2-9296-284517b819fa" testId="242e1ff5-3aa7-b0f2-e294-09077ee26d13" testName="Pencil2.Domain.Tests.Calendar.SchoolYearStateEvaluatorTests.CurrentSchoolYearUsesProviderTimeZoneAtAugustBoundary" computerName="LEGION052025" duration="00:00:00.0008192" startTime="2026-11-03T22:59:47.1309975+00:00" endTime="2026-11-03T22:59:47.1310507+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="046bc1c8-cdef-45c2-9296-284517b819fa">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Equal() Failure: Strings differ&#xD;
+              ↓ (pos 3)&#xD;
+Expected: "2026/2027"&#xD;
+Actual:   "2025/2026"&#xD;
+              ↑ (pos 3)</Message>
+          <StackTrace>   at Pencil2.Domain.Tests.Calendar.SchoolYearStateEvaluatorTests.CurrentSchoolYearUsesProviderTimeZoneAtAugustBoundary() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Domain.Tests\Calendar\SchoolYearStateEvaluatorTests.cs:line 253&#xD;
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="85e2fc70-5f6d-45e6-aca7-ea473e44f336" testId="ba3edbf3-9468-316e-f8dc-654cedbd0013" testName="Pencil2.Domain.Tests.Calendar.SchoolYearStateEvaluatorTests.SchoolYearUsesTheSuppliedOffsetDateAtAugustBoundary(timestamp: &quot;2026-07-31T23:30:00-12:00&quot;, expectedYear: &quot;2025/2026&quot;)" computerName="LEGION052025" duration="00:00:00.1150461" startTime="2026-11-03T22:59:46.9770668+00:00" endTime="2026-11-03T22:59:47.1096851+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="85e2fc70-5f6d-45e6-aca7-ea473e44f336">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Equal() Failure: Strings differ&#xD;
+              ↓ (pos 3)&#xD;
+Expected: "2025/2026"&#xD;
+Actual:   "2026/2027"&#xD;
+              ↑ (pos 3)</Message>
+          <StackTrace>   at Pencil2.Domain.Tests.Calendar.SchoolYearStateEvaluatorTests.SchoolYearUsesTheSuppliedOffsetDateAtAugustBoundary(String timestamp, String expectedYear) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Domain.Tests\Calendar\SchoolYearStateEvaluatorTests.cs:line 244&#xD;
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="d7015d90-b2dd-4625-9174-ffc2cdbe444a" testId="de7492e6-7e2b-038b-1ce9-253ebcbad432" testName="Pencil2.Domain.Tests.Calendar.SchoolYearStateEvaluatorTests.SchoolYearUsesTheSuppliedOffsetDateAtAugustBoundary(timestamp: &quot;2026-08-01T00:30:00+14:00&quot;, expectedYear: &quot;2026/2027&quot;)" computerName="LEGION052025" duration="00:00:00.0003662" startTime="2026-11-03T22:59:47.1281144+00:00" endTime="2026-11-03T22:59:47.1282571+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="d7015d90-b2dd-4625-9174-ffc2cdbe444a">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Equal() Failure: Strings differ&#xD;
+              ↓ (pos 3)&#xD;
+Expected: "2026/2027"&#xD;
+Actual:   "2025/2026"&#xD;
+              ↑ (pos 3)</Message>
+          <StackTrace>   at Pencil2.Domain.Tests.Calendar.SchoolYearStateEvaluatorTests.SchoolYearUsesTheSuppliedOffsetDateAtAugustBoundary(String timestamp, String expectedYear) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Domain.Tests\Calendar\SchoolYearStateEvaluatorTests.cs:line 244&#xD;
+   at InvokeStub_SchoolYearStateEvaluatorTests.SchoolYearUsesTheSuppliedOffsetDateAtAugustBoundary(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Pencil2.Domain.Tests.Calendar.SchoolYearStateEvaluatorTests.CurrentSchoolYearUsesProviderTimeZoneAtAugustBoundary" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.domain.tests\bin\release\net10.0-windows\pencil2.domain.tests.dll" id="242e1ff5-3aa7-b0f2-e294-09077ee26d13">
+      <Execution id="046bc1c8-cdef-45c2-9296-284517b819fa" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Domain.Tests\bin\Release\net10.0-windows\Pencil2.Domain.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Domain.Tests.Calendar.SchoolYearStateEvaluatorTests" name="CurrentSchoolYearUsesProviderTimeZoneAtAugustBoundary" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Domain.Tests.Calendar.SchoolYearStateEvaluatorTests.SchoolYearUsesTheSuppliedOffsetDateAtAugustBoundary(timestamp: &quot;2026-07-31T23:30:00-12:00&quot;, expectedYear: &quot;2025/2026&quot;)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.domain.tests\bin\release\net10.0-windows\pencil2.domain.tests.dll" id="ba3edbf3-9468-316e-f8dc-654cedbd0013">
+      <Execution id="85e2fc70-5f6d-45e6-aca7-ea473e44f336" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Domain.Tests\bin\Release\net10.0-windows\Pencil2.Domain.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Domain.Tests.Calendar.SchoolYearStateEvaluatorTests" name="SchoolYearUsesTheSuppliedOffsetDateAtAugustBoundary" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Domain.Tests.Calendar.SchoolYearStateEvaluatorTests.SchoolYearUsesTheSuppliedOffsetDateAtAugustBoundary(timestamp: &quot;2026-08-01T00:30:00+14:00&quot;, expectedYear: &quot;2026/2027&quot;)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.domain.tests\bin\release\net10.0-windows\pencil2.domain.tests.dll" id="de7492e6-7e2b-038b-1ce9-253ebcbad432">
+      <Execution id="d7015d90-b2dd-4625-9174-ffc2cdbe444a" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Domain.Tests\bin\Release\net10.0-windows\Pencil2.Domain.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Domain.Tests.Calendar.SchoolYearStateEvaluatorTests" name="SchoolYearUsesTheSuppliedOffsetDateAtAugustBoundary" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="242e1ff5-3aa7-b0f2-e294-09077ee26d13" executionId="046bc1c8-cdef-45c2-9296-284517b819fa" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="ba3edbf3-9468-316e-f8dc-654cedbd0013" executionId="85e2fc70-5f6d-45e6-aca7-ea473e44f336" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="de7492e6-7e2b-038b-1ce9-253ebcbad432" executionId="d7015d90-b2dd-4625-9174-ffc2cdbe444a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Failed">
+    <Counters total="3" executed="3" passed="0" failed="3" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.14)&#xD;
+[xUnit.net 00:00:00.44]   Discovering: Pencil2.Domain.Tests&#xD;
+[xUnit.net 00:00:00.53]   Discovered:  Pencil2.Domain.Tests&#xD;
+[xUnit.net 00:00:00.57]   Starting:    Pencil2.Domain.Tests&#xD;
+[xUnit.net 00:00:00.73]       Assert.Equal() Failure: Strings differ&#xD;
+[xUnit.net 00:00:00.73]                     ↓ (pos 3)&#xD;
+[xUnit.net 00:00:00.73]       Expected: "2025/2026"&#xD;
+[xUnit.net 00:00:00.73]       Actual:   "2026/2027"&#xD;
+[xUnit.net 00:00:00.73]                     ↑ (pos 3)&#xD;
+[xUnit.net 00:00:00.74]       Stack Trace:&#xD;
+[xUnit.net 00:00:00.74]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Domain.Tests\Calendar\SchoolYearStateEvaluatorTests.cs(244,0): at Pencil2.Domain.Tests.Calendar.SchoolYearStateEvaluatorTests.SchoolYearUsesTheSuppliedOffsetDateAtAugustBoundary(String timestamp, String expectedYear)&#xD;
+[xUnit.net 00:00:00.74]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+[xUnit.net 00:00:00.74]            at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)&#xD;
+[xUnit.net 00:00:00.75]       Assert.Equal() Failure: Strings differ&#xD;
+[xUnit.net 00:00:00.75]                     ↓ (pos 3)&#xD;
+[xUnit.net 00:00:00.75]       Expected: "2026/2027"&#xD;
+[xUnit.net 00:00:00.75]       Actual:   "2025/2026"&#xD;
+[xUnit.net 00:00:00.75]                     ↑ (pos 3)&#xD;
+[xUnit.net 00:00:00.75]       Stack Trace:&#xD;
+[xUnit.net 00:00:00.75]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Domain.Tests\Calendar\SchoolYearStateEvaluatorTests.cs(244,0): at Pencil2.Domain.Tests.Calendar.SchoolYearStateEvaluatorTests.SchoolYearUsesTheSuppliedOffsetDateAtAugustBoundary(String timestamp, String expectedYear)&#xD;
+[xUnit.net 00:00:00.75]            at InvokeStub_SchoolYearStateEvaluatorTests.SchoolYearUsesTheSuppliedOffsetDateAtAugustBoundary(Object, Span`1)&#xD;
+[xUnit.net 00:00:00.75]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:00.75]       Assert.Equal() Failure: Strings differ&#xD;
+[xUnit.net 00:00:00.75]                     ↓ (pos 3)&#xD;
+[xUnit.net 00:00:00.75]       Expected: "2026/2027"&#xD;
+[xUnit.net 00:00:00.75]       Actual:   "2025/2026"&#xD;
+[xUnit.net 00:00:00.75]                     ↑ (pos 3)&#xD;
+[xUnit.net 00:00:00.75]       Stack Trace:&#xD;
+[xUnit.net 00:00:00.75]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Domain.Tests\Calendar\SchoolYearStateEvaluatorTests.cs(253,0): at Pencil2.Domain.Tests.Calendar.SchoolYearStateEvaluatorTests.CurrentSchoolYearUsesProviderTimeZoneAtAugustBoundary()&#xD;
+[xUnit.net 00:00:00.75]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+[xUnit.net 00:00:00.75]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)&#xD;
+[xUnit.net 00:00:00.75]   Finished:    Pencil2.Domain.Tests&#xD;
+</StdOut>
+    </Output>
+    <RunInfos>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-11-03T22:59:47.1144055+00:00">
+        <Text>[xUnit.net 00:00:00.73]     Pencil2.Domain.Tests.Calendar.SchoolYearStateEvaluatorTests.SchoolYearUsesTheSuppliedOffsetDateAtAugustBoundary(timestamp: "2026-07-31T23:30:00-12:00", expectedYear: "2025/2026") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-11-03T22:59:47.1287973+00:00">
+        <Text>[xUnit.net 00:00:00.75]     Pencil2.Domain.Tests.Calendar.SchoolYearStateEvaluatorTests.SchoolYearUsesTheSuppliedOffsetDateAtAugustBoundary(timestamp: "2026-08-01T00:30:00+14:00", expectedYear: "2026/2027") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-11-03T22:59:47.1312781+00:00">
+        <Text>[xUnit.net 00:00:00.75]     Pencil2.Domain.Tests.Calendar.SchoolYearStateEvaluatorTests.CurrentSchoolYearUsesProviderTimeZoneAtAugustBoundary [FAIL]</Text>
+      </RunInfo>
+    </RunInfos>
+  </ResultSummary>
+</TestRun>

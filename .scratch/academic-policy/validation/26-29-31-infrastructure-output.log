@@ -1,0 +1,6 @@
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:14.17]     Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.CorrectUpdatesLatestMovementAndStudentWithSingleCompactAudit [FAIL]
+Results File: D:\Projects\dotnetschool\.scratch\academic-policy\validation\test-results\26-29-31-infrastructure-reviewed.trx
+
+Failed!  - Failed:     1, Passed:    46, Skipped:     0, Total:    47, Duration: 2 m 5 s - Pencil2.Infrastructure.Tests.dll (net10.0)

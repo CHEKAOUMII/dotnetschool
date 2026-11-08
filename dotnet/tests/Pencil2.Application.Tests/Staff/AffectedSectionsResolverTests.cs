@@ -140,9 +140,9 @@ public sealed class AffectedSectionsResolverTests
     }
 
     [Fact]
-    public void ParitySettingsDefaultToPreserve()
+    public void ParitySettingsDefaultToActive()
     {
-        Assert.False(new CompensationOptions().HonorAbsencePeriod);
-        Assert.False(new DailyReportOptions().DedupeSessions);
+        Assert.True(new CompensationOptions().HonorAbsencePeriod);
+        Assert.True(new DailyReportOptions().DedupeSessions);
     }
 }

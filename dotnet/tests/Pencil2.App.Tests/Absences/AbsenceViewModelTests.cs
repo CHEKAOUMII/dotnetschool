@@ -431,6 +431,46 @@ public sealed class AbsenceViewModelTests
         Assert.Equal(AbsenceWeeklyViewModel.UnjustifiedMark, second.DayMarks[1]);
     }
 
+    [Fact]
+    public async Task WeeklyActivationFiltersDaysOutOfRangeViaRangeQuery()
+    {
+        DateOnly monday = new(2025, 10, 6);
+        FakeStudentRepository students = new();
+        students.Rows.Add(Student("M1", "أحمد", "1AC-1", "الأولى إعدادي"));
+
+        FakeAbsenceRepository absences = new();
+        absences.DayRows.Add(new AbsenceDay
+        {
+            StudentCode = "M1",
+            AbsenceDate = monday,
+            AbsenceType = AbsenceType.Justified,
+            SchoolYear = Year,
+            CycleCode = Cycle,
+        });
+        absences.DayRows.Add(new AbsenceDay
+        {
+            StudentCode = "M1",
+            AbsenceDate = monday.AddDays(30),
+            AbsenceType = AbsenceType.Unjustified,
+            SchoolYear = Year,
+            CycleCode = Cycle,
+        });
+        AbsenceService service = AbsenceService(absences);
+
+        AbsenceWeeklyViewModel vm = new(
+            new RecordingErrorSink(), Cycle, students, service, new FakeYearProvider(), absenceRepo: absences)
+        {
+            WeekStart = monday,
+            ClassName = "1AC-1",
+        };
+
+        await vm.ActivateAsync();
+
+        Assert.Single(vm.Sheet);
+        WeeklySheetRow row = vm.Sheet[0];
+        Assert.Equal(AbsenceWeeklyViewModel.JustifiedMark, row.DayMarks[0]);
+    }
+
     private sealed class StubActorProvider(ActorContext actor) : IActorProvider
     {
         public ActorContext Current { get; } = actor;

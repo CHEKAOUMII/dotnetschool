@@ -1,0 +1,4 @@
+# Scoped line-ending rules for byte-pinned golden JSON fixtures (TG01)
+dotnet/fixtures/golden/*.json text eol=lf
+# This fixture's manifest pins its CRLF payload.
+dotnet/fixtures/golden/permissions.json text eol=crlf

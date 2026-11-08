@@ -1,0 +1,57 @@
+<Window x:Class="Pencil2.App.Startup.LoginWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="تسجيل الدخول" Width="400" SizeToContent="Height"
+        WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
+        Style="{StaticResource Ui.Window}"
+        FlowDirection="RightToLeft"
+        Background="{DynamicResource Pencil.Surface}" Foreground="{DynamicResource Pencil.TextMain}">
+  <StackPanel Margin="24">
+    <TextBlock x:Name="HeadingText" Text="تسجيل الدخول"
+               Style="{StaticResource Ui.Text.Display}" Margin="0,0,0,24" />
+    <TextBlock x:Name="ErrorText" Style="{StaticResource Ui.Text.Body}"
+               Foreground="{DynamicResource Pencil.Danger}" TextWrapping="Wrap"
+               Visibility="Collapsed" Margin="0,0,0,12" />
+    <StackPanel x:Name="LoginPanel">
+      <TextBlock Text="اسم المستخدم أو البريد" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+      <TextBox x:Name="UserBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+               Margin="0,0,0,12" AutomationProperties.Name="اسم المستخدم" />
+      <TextBlock Text="كلمة المرور" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+      <PasswordBox x:Name="PasswordBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                   Margin="0,0,0,12" AutomationProperties.Name="كلمة المرور" />
+      <CheckBox x:Name="RememberCheck" Content="تذكرني" Margin="0,0,0,16"
+                AutomationProperties.Name="تذكرني (حفظ اسم المستخدم فقط)" />
+      <StackPanel Orientation="Horizontal">
+        <Button x:Name="LoginButton" Content="دخول" IsDefault="True"
+                Style="{StaticResource Ui.Button.Primary}"
+                Height="{DynamicResource Pencil.ControlHeightLarge}"
+                Padding="24,0" Margin="0,0,8,0" Click="Login_Click" />
+        <Button Content="خروج" IsCancel="True"
+                Height="{DynamicResource Pencil.ControlHeightLarge}"
+                Padding="24,0" />
+      </StackPanel>
+    </StackPanel>
+    <StackPanel x:Name="ChangePanel" Visibility="Collapsed">
+      <TextBlock Text="كلمة المرور مؤقتة. اختر كلمة مرور جديدة للمتابعة."
+                 Style="{StaticResource Ui.Text.Body}" TextWrapping="Wrap" Margin="0,0,0,12" />
+      <TextBlock Text="كلمة المرور الحالية" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+      <PasswordBox x:Name="CurrentPasswordBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                   Margin="0,0,0,12" AutomationProperties.Name="كلمة المرور الحالية" />
+      <TextBlock Text="كلمة المرور الجديدة" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+      <PasswordBox x:Name="NewPasswordBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                   Margin="0,0,0,12" AutomationProperties.Name="كلمة المرور الجديدة" />
+      <TextBlock Text="تأكيد كلمة المرور الجديدة" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+      <PasswordBox x:Name="ConfirmPasswordBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                   Margin="0,0,0,16" AutomationProperties.Name="تأكيد كلمة المرور الجديدة" />
+      <StackPanel Orientation="Horizontal">
+        <Button x:Name="ChangePasswordButton" Content="تغيير كلمة المرور" IsDefault="True"
+                Style="{StaticResource Ui.Button.Primary}"
+                Height="{DynamicResource Pencil.ControlHeightLarge}"
+                Padding="24,0" Margin="0,0,8,0" Click="ChangePassword_Click" />
+        <Button Content="خروج" IsCancel="True"
+                Height="{DynamicResource Pencil.ControlHeightLarge}"
+                Padding="24,0" />
+      </StackPanel>
+    </StackPanel>
+  </StackPanel>
+</Window>

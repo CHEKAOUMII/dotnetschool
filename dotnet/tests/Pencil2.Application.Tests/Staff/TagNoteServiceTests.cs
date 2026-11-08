@@ -1,5 +1,6 @@
 using Pencil2.Application.Auth;
 using Pencil2.Application.Staff;
+using Pencil2.Application.Teachers;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
 using Pencil2.Domain.Teachers;
@@ -78,11 +79,45 @@ public sealed class TagNoteServiceTests
     private static ActorStub Actor(params string[] roles) => new ActorStub(
         new ActorContext(1, CycleCodes.Collegial, new HashSet<string>(roles)));
 
+    private sealed class FakeInspectorRepository : IInspectorRepository
+    {
+        public List<Inspector> Inspectors { get; } = [];
+        public List<Inspector> UpdatedInspectors { get; } = [];
+
+        public Task<IReadOnlyList<Inspector>> ListAsync(
+            string schoolYear, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<Inspector>>(Inspectors);
+
+        public Task UpdateAsync(Inspector inspector, CancellationToken ct = default)
+        {
+            UpdatedInspectors.Add(inspector);
+            return Task.CompletedTask;
+        }
+
+        public Task<InspectorStats> GetStatsAsync(
+            string schoolYear, DateOnly today, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+
+        public Task<Inspector?> GetAsync(int id, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+
+        public Task<IReadOnlyList<string>> GetSpecialtiesAsync(
+            string schoolYear, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+
+        public Task AddAsync(Inspector inspector, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+
+        public Task DeleteAsync(int id, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+    }
+
     private static TagNoteService CreateService(
         FakeTagNoteRepository repo,
         IReadOnlyList<MentionCandidate> mentions,
-        IActorProvider? actor = null) =>
-        new(repo, new FakeMentions(mentions), actor ?? Actor(Roles.Admin), new FakeSchoolYear());
+        IActorProvider? actor = null,
+        IInspectorRepository? inspectors = null) =>
+        new(repo, new FakeMentions(mentions), actor ?? Actor(Roles.Admin), new FakeSchoolYear(), inspectors);
 
     private static TagNoteSaveRequest Request(
         string text = "ملاحظة حول @أحمد العلمي",
@@ -284,5 +319,138 @@ public sealed class TagNoteServiceTests
         (string? parsedTime, string? parsedTitle) = TagDetails.Parse(details);
         Assert.Equal(time, parsedTime);
         Assert.Equal(title, parsedTitle);
+    }
+
+    [Fact]
+    public async Task SaveInspectionTagNoteWithInspectorMentionUpdatesLastVisitDateWhenNewer()
+    {
+        FakeTagNoteRepository repo = new();
+        FakeInspectorRepository inspectors = new();
+        Inspector inspector = new()
+        {
+            Id = 1,
+            LastName = "العلمي",
+            FirstName = "أحمد",
+            SchoolYear = Year,
+            LastVisitDate = "2025-09-01",
+        };
+        inspectors.Inspectors.Add(inspector);
+        TagNoteService service = CreateService(repo,
+            [new MentionCandidate(MentionIndex.Inspector, 1, "العلمي أحمد")],
+            inspectors: inspectors);
+
+        await service.SaveAsync(Request(
+            text: "زيارة تفتيشية مع @العلمي أحمد",
+            tagKey: "inspection",
+            title: "تفتيش"));
+
+        Assert.Equal("2025-10-13", inspector.LastVisitDate);
+        Assert.Contains(inspector, inspectors.UpdatedInspectors);
+    }
+
+    [Fact]
+    public async Task SaveInspectionTagNoteDoesNotOverwriteNewerLastVisitDate()
+    {
+        FakeTagNoteRepository repo = new();
+        FakeInspectorRepository inspectors = new();
+        Inspector inspector = new()
+        {
+            Id = 1,
+            LastName = "العلمي",
+            FirstName = "أحمد",
+            SchoolYear = Year,
+            LastVisitDate = "2025-11-01",
+        };
+        inspectors.Inspectors.Add(inspector);
+        TagNoteService service = CreateService(repo,
+            [new MentionCandidate(MentionIndex.Inspector, 1, "العلمي أحمد")],
+            inspectors: inspectors);
+
+        await service.SaveAsync(Request(
+            text: "زيارة تفتيشية مع @العلمي أحمد",
+            tagKey: "inspection",
+            title: "تفتيش"));
+
+        Assert.Equal("2025-11-01", inspector.LastVisitDate);
+        Assert.Empty(inspectors.UpdatedInspectors);
+    }
+
+    [Fact]
+    public async Task SaveInspectionTagNoteWithMatchingInspectorTitleUpdatesLastVisitDate()
+    {
+        FakeTagNoteRepository repo = new();
+        FakeInspectorRepository inspectors = new();
+        Inspector inspector = new()
+        {
+            Id = 2,
+            LastName = "العلمي",
+            FirstName = "أحمد",
+            SchoolYear = Year,
+            LastVisitDate = null,
+        };
+        inspectors.Inspectors.Add(inspector);
+        TagNoteService service = CreateService(repo, [], inspectors: inspectors);
+
+        await service.SaveAsync(Request(
+            text: "ملاحظة تفتيش",
+            tagKey: "inspection",
+            title: "العلمي أحمد"));
+
+        Assert.Equal("2025-10-13", inspector.LastVisitDate);
+        Assert.Contains(inspector, inspectors.UpdatedInspectors);
+    }
+
+    [Fact]
+    public async Task UpdateInspectionTagNoteUpdatesLastVisitDateWhenNewer()
+    {
+        FakeTagNoteRepository repo = new();
+        FakeInspectorRepository inspectors = new();
+        Inspector inspector = new()
+        {
+            Id = 1,
+            LastName = "العلمي",
+            FirstName = "أحمد",
+            SchoolYear = Year,
+            LastVisitDate = "2025-10-01",
+        };
+        inspectors.Inspectors.Add(inspector);
+        TagNoteService service = CreateService(repo,
+            [new MentionCandidate(MentionIndex.Inspector, 1, "العلمي أحمد")],
+            inspectors: inspectors);
+
+        await service.UpdateAsync("group-1", Request(
+            text: "تحديث التقرير @العلمي أحمد",
+            tagKey: "inspection",
+            title: "تفتيش"));
+
+        Assert.Equal("2025-10-13", inspector.LastVisitDate);
+        Assert.Contains(inspector, inspectors.UpdatedInspectors);
+    }
+
+    [Fact]
+    public async Task SaveNonInspectionTagNoteWithInspectorMentionDoesNotUpdateLastVisitDate()
+    {
+        FakeTagNoteRepository repo = new();
+        FakeInspectorRepository inspectors = new();
+        Inspector inspector = new()
+        {
+            Id = 1,
+            LastName = "العلمي",
+            FirstName = "أحمد",
+            SchoolYear = Year,
+            LastVisitDate = "2025-09-01",
+        };
+        inspectors.Inspectors.Add(inspector);
+        TagNoteService service = CreateService(repo,
+            [new MentionCandidate(MentionIndex.Inspector, 1, "العلمي أحمد")],
+            inspectors: inspectors);
+
+        await service.SaveAsync(Request(
+            text: "اجتماع مع @العلمي أحمد",
+            tagKey: "meeting",
+            title: "اجتماع"));
+
+        Assert.Equal("2025-09-01", inspector.LastVisitDate);
+        Assert.Empty(inspectors.UpdatedInspectors);
     }
 }

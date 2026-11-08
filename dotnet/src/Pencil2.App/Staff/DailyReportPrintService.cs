@@ -1,8 +1,6 @@
 // M6 staff section: daily-report print (rebuild plan §6.5a, D-P: FlowDocument).
-// Prints title, date/context, the day's stat line, absences, tardiness, compensatory
-// hours by section and the day log; the screen-only "sessions needing compensation"
-// block is intentionally excluded. Ends with the legacy signature block
-// الناظر(ة) / المدير(ة).
+// Official A4 institutional Daily Report covering Teachers, Compensations, Students,
+// and Day Log (Activities & Visits), ending with the signature block.
 
 using System.Globalization;
 using System.Windows;
@@ -49,6 +47,8 @@ public sealed class FlowDocumentDailyReportPrintService : IDailyReportPrintServi
         CultureInfo arabic = CultureInfo.GetCultureInfo("ar-MA");
         string dateText = report.Date.ToString("dd/MM/yyyy", arabic);
         string printedAt = request.PrintedAt.ToString("dd/MM/yyyy HH:mm", arabic);
+        string contextText = DailyReportService.FormatCycleLabel(request.ContextLabel);
+        int compensatedTodayCount = (report.CompensatedToday ?? []).Count;
         FontFamily font = (FontFamily?)System.Windows.Application.Current?.TryFindResource("Pencil.FontMain")
             ?? new FontFamily(new Uri("pack://application:,,,/Pencil2.UI;component/Fonts/"), "./#IBM Plex Sans Arabic");
 
@@ -60,7 +60,7 @@ public sealed class FlowDocumentDailyReportPrintService : IDailyReportPrintServi
             PagePadding = new Thickness(42),
         };
 
-        document.Blocks.Add(new Paragraph(new Run("التقرير اليومي"))
+        document.Blocks.Add(new Paragraph(new Run("التقرير اليومي للمؤسسة"))
         {
             FontSize = 20,
             FontWeight = FontWeights.Bold,
@@ -68,40 +68,47 @@ public sealed class FlowDocumentDailyReportPrintService : IDailyReportPrintServi
             Margin = new Thickness(0, 0, 0, 4),
         });
         document.Blocks.Add(new Paragraph(new Run(
-            $"التاريخ: {dateText}    السياق: {request.ContextLabel}    السنة الدراسية: {report.SchoolYear}"))
+            $"التاريخ: {dateText}    السلك: {contextText}    السنة الدراسية: {report.SchoolYear}"))
         {
             FontSize = 13,
             TextAlignment = TextAlignment.Center,
             Margin = new Thickness(0, 0, 0, 4),
         });
         document.Blocks.Add(new Paragraph(new Run(
-            $"غائبون: {report.AbsentTeachers}    متأخرون: {report.Lates}    أقسام متضررة: {report.AffectedSections}    " +
-            $"ساعات مفقودة: {report.LostHours:0}    معوّض: {report.CompensatedDone}/{report.CompensatedTotal}"))
+            $"أساتذة غائبون: {report.AbsentTeachers}    تأخرات: {report.Lates}    ساعات ضائعة: {report.LostHours:0}    " +
+            $"حصص معوّضة اليوم: {compensatedTodayCount}    تلاميذ غائبون: {report.AbsentStudents}    " +
+            $"أنشطة وزيارات: {report.Tags.Count}"))
         {
             FontSize = 11,
             TextAlignment = TextAlignment.Center,
             Margin = new Thickness(0, 0, 0, 12),
         });
 
-        AddHeading(document, "الأساتذة الغائبون", font);
+        AddHeading(document, "1. غياب وتأخر الأساتذة والحصص المتضررة", font);
         if (report.Absences.Count == 0)
         {
-            AddParagraph(document, "لا توجد غيابات مسجلة في هذا اليوم.", font);
+            AddParagraph(document, "✓ لا توجد غيابات للأساتذة مسجلة في هذا اليوم.", font);
         }
         else
         {
-            Table absences = NewTable(font, 6,
-                ["الأستاذ(ة)", "المادة", "الحصص", "السبب", "الأقسام", "السلك"]);
+            Table absences = NewTable(font, 5,
+                ["الأستاذ(ة)", "المادة", "الحصص والأقسام المتضررة", "السبب", "السلك"]);
             TableRowGroup body = new();
             foreach (DailyReportAbsenceRow row in report.Absences)
             {
+                List<DailyReportSessionRow> teacherSessions = report.SessionsNeedingCompensation
+                    .Where(s => string.Equals(s.TeacherName, row.TeacherName, StringComparison.Ordinal))
+                    .ToList();
+                string sessionsSummary = teacherSessions.Count > 0
+                    ? string.Join(" · ", teacherSessions.Select(s => $"{s.PeriodSlot} ({s.Section})"))
+                    : string.Join("، ", row.AffectedSections);
+
                 TableRow tableRow = new();
                 tableRow.Cells.Add(BodyCell(row.TeacherName, font, false));
                 tableRow.Cells.Add(BodyCell(row.Subject, font, false));
-                tableRow.Cells.Add(BodyCell(string.Join("، ", row.ScheduleBlocks), font, true));
+                tableRow.Cells.Add(BodyCell(sessionsSummary, font, true));
                 tableRow.Cells.Add(BodyCell(row.Reason ?? "—", font, false));
-                tableRow.Cells.Add(BodyCell(string.Join("، ", row.AffectedSections), font, true));
-                tableRow.Cells.Add(BodyCell(row.LinkedCycleLabel, font, true));
+                tableRow.Cells.Add(BodyCell(DailyReportService.FormatCycleLabel(row.LinkedCycleLabel), font, true));
                 body.Rows.Add(tableRow);
             }
 
@@ -109,13 +116,9 @@ public sealed class FlowDocumentDailyReportPrintService : IDailyReportPrintServi
             document.Blocks.Add(absences);
         }
 
-        AddHeading(document, "التأخرات", font);
-        if (report.Tardiness.Count == 0)
+        if (report.Tardiness.Count > 0)
         {
-            AddParagraph(document, "لا توجد تأخرات مسجلة في هذا اليوم.", font);
-        }
-        else
-        {
+            AddHeading(document, "تأخرات الأساتذة", font);
             Table lates = NewTable(font, 4, ["الأستاذ(ة)", "وقت الوصول", "المدة", "السبب"]);
             TableRowGroup body = new();
             foreach (DailyReportTardinessRow row in report.Tardiness)
@@ -132,32 +135,69 @@ public sealed class FlowDocumentDailyReportPrintService : IDailyReportPrintServi
             document.Blocks.Add(lates);
         }
 
-        AddHeading(document, "الأقسام الأكثر احتياجاً لحصص تعويضية", font);
-        if (report.HoursBySection.Count == 0)
+        IReadOnlyList<DailyReportCompensatedSessionRow> compensatedToday = report.CompensatedToday ?? [];
+        if (compensatedToday.Count > 0)
         {
-            AddParagraph(document, "لا توجد ساعات مفقودة في هذا اليوم.", font);
-        }
-        else
-        {
-            Table hours = NewTable(font, 3, ["القسم", "الساعات المفقودة", "الأساتذة الغائبون"]);
+            AddHeading(document, "الحصص التعويضية المنجزة اليوم", font);
+            Table compTable = NewTable(font, 4, ["الأستاذ(ة)", "القسم", "الحصة", "عن غياب بتاريخ"]);
             TableRowGroup body = new();
-            foreach (DailyReportSectionHours row in report.HoursBySection)
+            foreach (DailyReportCompensatedSessionRow row in compensatedToday)
             {
                 TableRow tableRow = new();
+                tableRow.Cells.Add(BodyCell(row.TeacherName, font, false));
                 tableRow.Cells.Add(BodyCell(row.Section, font, true));
-                tableRow.Cells.Add(BodyCell($"{row.Hours:0}", font, true));
-                tableRow.Cells.Add(BodyCell(string.Join("، ", row.AbsentTeachers), font, false));
+                tableRow.Cells.Add(BodyCell(
+                    string.IsNullOrWhiteSpace(row.PeriodTime) ? row.PeriodSlot : $"{row.PeriodSlot} ({row.PeriodTime})",
+                    font, true));
+                tableRow.Cells.Add(BodyCell(row.AbsenceDate.ToString("dd/MM/yyyy", arabic), font, true));
                 body.Rows.Add(tableRow);
             }
 
-            hours.RowGroups.Add(body);
-            document.Blocks.Add(hours);
+            compTable.RowGroups.Add(body);
+            document.Blocks.Add(compTable);
         }
 
-        AddHeading(document, "سجل اليوم", font);
+        AddHeading(document, "2. ملخص غياب التلاميذ والحصص اليومي حسب الأقسام", font);
+        IReadOnlyList<DailyReportStudentSectionRow> studentSections = report.StudentSections ?? [];
+        if (studentSections.Count == 0)
+        {
+            AddParagraph(document, "✓ لم يُسجّل غياب للتلاميذ في هذا اليوم.", font);
+        }
+        else
+        {
+            Table studentsTable = NewTable(font, 5,
+                ["القسم", "عدد الغائبين", "غير مبرر (س)", "مبرر (س)", "ملاحظات / حصص غير منجزة"]);
+            TableRowGroup body = new();
+            foreach (DailyReportStudentSectionRow row in studentSections)
+            {
+                List<string> notes = [];
+                if (row.UnheldSlots.Count > 0)
+                {
+                    notes.Add($"غير منجزة: {string.Join("، ", row.UnheldSlots)}");
+                }
+
+                if (row.FullDayStudents.Count > 0)
+                {
+                    notes.Add($"يوم كامل: {string.Join("، ", row.FullDayStudents)}");
+                }
+
+                TableRow tableRow = new();
+                tableRow.Cells.Add(BodyCell(row.Section, font, true));
+                tableRow.Cells.Add(BodyCell($"{row.AbsentStudents}", font, true));
+                tableRow.Cells.Add(BodyCell($"{row.UnjustifiedHours:0.#}", font, true));
+                tableRow.Cells.Add(BodyCell($"{row.JustifiedHours:0.#}", font, true));
+                tableRow.Cells.Add(BodyCell(notes.Count == 0 ? "—" : string.Join(" | ", notes), font, false));
+                body.Rows.Add(tableRow);
+            }
+
+            studentsTable.RowGroups.Add(body);
+            document.Blocks.Add(studentsTable);
+        }
+
+        AddHeading(document, "3. سجل اليوم (الأنشطة، الزيارات، والوقائع)", font);
         if (report.Tags.Count == 0)
         {
-            AddParagraph(document, "لا توجد وسوم مسجلة في هذا اليوم.", font);
+            AddParagraph(document, "لا توجد أنشطة أو زيارات مسجلة في هذا اليوم.", font);
         }
         else
         {
@@ -190,7 +230,7 @@ public sealed class FlowDocumentDailyReportPrintService : IDailyReportPrintServi
         signature.Columns.Add(new TableColumn { Width = new GridLength(1, GridUnitType.Star) });
         signature.Columns.Add(new TableColumn { Width = new GridLength(1, GridUnitType.Star) });
         TableRow signatureRow = new();
-        signatureRow.Cells.Add(SignatureCell("الناظر(ة)", font));
+        signatureRow.Cells.Add(SignatureCell("الناظر(ة) / الحارس(ة) العام(ة)", font));
         signatureRow.Cells.Add(SignatureCell("المدير(ة)", font));
         TableRowGroup group = new();
         group.Rows.Add(signatureRow);

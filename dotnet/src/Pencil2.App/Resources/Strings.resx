@@ -158,6 +158,7 @@
   <data name="Import_Fet_Status_Matched" xml:space="preserve"><value>مطابق</value></data>
   <data name="Import_Fet_Status_Unmatched" xml:space="preserve"><value>غير مطابق</value></data>
   <data name="Import_Fet_Status_Ambiguous" xml:space="preserve"><value>مطابق لأكثر من أستاذ</value></data>
+  <data name="Import_Fet_Section_Status_Ambiguous" xml:space="preserve"><value>مطابق لأكثر من قسم</value></data>
   <data name="Import_Fet_Status_Placeholder" xml:space="preserve"><value>منصب شاغر</value></data>
   <data name="Import_Fet_Status_UnknownSubject" xml:space="preserve"><value>رمز مادة غير معروف</value></data>
   <data name="Import_Fet_Status_CycleUnknown" xml:space="preserve"><value>السلك غير محدد</value></data>
@@ -380,6 +381,24 @@
   <data name="StaffAttendance.NoYear" xml:space="preserve"><value>لم يتم تحديد السنة الدراسية.</value></data>
   <data name="StaffAttendance.LoadError" xml:space="preserve"><value>تعذر تحميل سجل الحضور والغياب. حاول مرة أخرى.</value></data>
   <data name="StaffAttendance.Counter" xml:space="preserve"><value>عدد السجلات: {0}</value></data>
+  <data name="StaffAttendance.ImpactNoTimetable" xml:space="preserve"><value>لا توجد بيانات لجدول الحصص للمؤسسة — لا يمكن احتساب الأثر تلقائياً</value></data>
+  <data name="StaffAttendance.ImpactTeacherMismatch" xml:space="preserve"><value>الأستاذ(ة) غير مدرج في جدول الحصص أو لا توجد حصص مسندة له</value></data>
+  <data name="StaffAttendance.ImpactNoLessons" xml:space="preserve"><value>لا توجد حصص مجدولة للأستاذ(ة) خلال هذه الفترة</value></data>
+  <data name="StaffAttendance.ImpactNoLessonsSunday" xml:space="preserve"><value>التاريخ المحدد يوافق يوم الأحد (عطلة أسبوعية) — لا توجد حصص مجدولة للأستاذ(ة) في هذا اليوم</value></data>
+  <data name="StaffAttendance.ImpactSummary" xml:space="preserve"><value>{0} حصة ضائعة في {1} قسم خلال {2} يوم — يجب تعويضها</value></data>
+  <data name="StaffAttendance.ImpactError" xml:space="preserve"><value>تعذر احتساب أثر الغياب</value></data>
+  <data name="StaffAttendance.ImpactLoading" xml:space="preserve"><value>جارٍ معاينة أثر الغياب...</value></data>
+  <data name="StaffAttendance.ImpactCalendarNotice" xml:space="preserve"><value>المعاينة مبنية على جدول الحصص الأسبوعي؛ لا تُستبعد العطل تلقائياً.</value></data>
+  <data name="StaffAttendance.AcknowledgeNoTimetable" xml:space="preserve"><value>أقر بالتسجيل اليدوي للغياب أو التأخر لعدم توفر جدول الحصص للمؤسسة. لا يُستبعد أي يوم تلقائياً.</value></data>
+  <data name="StaffAttendance.AcknowledgeRequired" xml:space="preserve"><value>يجب تأكيد الإقرار بالتسجيل اليدوي لعدم توفر جدول الحصص</value></data>
+  <data name="StaffAttendance.DaysPillDetailed" xml:space="preserve"><value>{0} يوم تقويمي ({1} يوم تدريس)</value></data>
+  <data name="StaffAttendance.InvalidFilterDate" xml:space="preserve"><value>تاريخ التصفية غير صحيح (الصيغة: YYYY-MM-DD)</value></data>
+  <data name="StaffAttendance.StatAbsencesLabel" xml:space="preserve"><value>سجلات غياب شهر {0}</value></data>
+  <data name="StaffAttendance.StatLatesLabel" xml:space="preserve"><value>سجلات تأخر شهر {0}</value></data>
+  <data name="StaffAttendance.StatYearTotalLabel" xml:space="preserve"><value>إجمالي سجلات السنة</value></data>
+  <data name="StaffAttendance.HistoricalMonthNotice" xml:space="preserve"><value>(شهر {0} الحالي — سنة السجل: {1})</value></data>
+  <data name="StaffAttendance.CurrentMonthRecords" xml:space="preserve"><value>سجلات الشهر الحالي</value></data>
+  <data name="StaffAttendance.StatYearHint" xml:space="preserve"><value>موسم {0}</value></data>
   <!-- Staff: Compensation tracking -->
   <data name="Compensation.StatusPending" xml:space="preserve"><value>قيد الانتظار</value></data>
   <data name="Compensation.StatusDone" xml:space="preserve"><value>مكتمل</value></data>
@@ -412,6 +431,8 @@
   <data name="DailyReport.InspectorEntity" xml:space="preserve"><value>مفتش</value></data>
   <data name="DailyReport.SubjectEntity" xml:space="preserve"><value>مادة</value></data>
   <data name="DailyReport.SectionEntity" xml:space="preserve"><value>قسم</value></data>
+  <data name="DailyReport.StudentEntity" xml:space="preserve"><value>تلميذ(ة)</value></data>
+  <data name="DailyReport.SessionQueued" xml:space="preserve"><value>مُدرجة للتعويض</value></data>
   <!-- Staff: Performance -->
   <data name="Performance.ActiveCycle" xml:space="preserve"><value>السلك النشط</value></data>
   <data name="Performance.NoYear" xml:space="preserve"><value>لم يتم تحديد السنة الدراسية.</value></data>

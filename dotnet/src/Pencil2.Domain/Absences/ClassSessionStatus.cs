@@ -8,6 +8,9 @@ namespace Pencil2.Domain.Absences;
 /// </summary>
 public sealed class ClassSessionStatus : ISoftDeletable, ICycleScoped, IAudited
 {
+    public const string NotHeld = "not_held";
+    public const string NoAbsence = "no_absence";
+
     public long Id { get; set; }
     public string Section { get; set; } = string.Empty;
     public DateOnly SessionDate { get; set; }

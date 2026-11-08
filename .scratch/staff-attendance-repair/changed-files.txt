@@ -1,0 +1,24 @@
+dotnet/src\Pencil2.App\Resources\Strings.fr.resx
+dotnet/src\Pencil2.App\Resources\Strings.resx
+dotnet/src\Pencil2.App\Staff\StaffAttendanceViewModel.cs
+dotnet/src\Pencil2.App\Staff\Views\StaffAttendanceView.xaml
+dotnet/src\Pencil2.Application\Staff\CompensationService.cs
+dotnet/src\Pencil2.Application\Staff\DailyReportService.cs
+dotnet/src\Pencil2.Application\Staff\StaffAttendanceService.cs
+dotnet/src\Pencil2.Application\Staff\StaffOptions.cs
+dotnet/src\Pencil2.Application\Staff\StaffPorts.cs
+dotnet/src\Pencil2.Application\Staff\StaffServiceContracts.cs
+dotnet/src\Pencil2.Domain\Teachers\StaffOperations.cs
+dotnet/src\Pencil2.Infrastructure\Repositories\EfCompensationRepository.cs
+dotnet/src\Pencil2.Infrastructure\Repositories\EfStaffAttendanceRepository.cs
+dotnet/tests\Pencil2.App.Tests\Staff\StaffAttendanceViewModelTests.cs
+dotnet/tests\Pencil2.Application.Tests\Staff\AffectedSectionsResolverTests.cs
+dotnet/tests\Pencil2.Application.Tests\Staff\CompensationServiceClosedYearTests.cs
+dotnet/tests\Pencil2.Application.Tests\Staff\CompensationServiceTests.cs
+dotnet/tests\Pencil2.Application.Tests\Staff\DailyReportServiceTests.cs
+dotnet/tests\Pencil2.Application.Tests\Staff\StaffAttendanceServiceClosedYearTests.cs
+dotnet/tests\Pencil2.Application.Tests\Staff\StaffAttendanceServiceTests.cs
+dotnet/tests\Pencil2.Application.Tests\Staff\TeacherPerformanceServiceTests.cs
+NEW: dotnet/src\Pencil2.Application\Staff\StaffSessionIdentity.cs
+NEW: dotnet/tests\Pencil2.Infrastructure.Tests\Repositories\StaffAttendanceAndCompensationIntegrationTests.cs
+NEW: dotnet/tests\Pencil2.Infrastructure.Tests\Repositories\StaffAttendanceMutationIntegrationTests.cs

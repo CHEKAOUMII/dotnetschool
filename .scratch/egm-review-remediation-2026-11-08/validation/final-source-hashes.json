@@ -1,0 +1,81 @@
+{
+  "capturedAtUtc": "2026-11-08T17:52:34.067050+00:00",
+  "files": [
+    {
+      "path": "docs/dotnet-migration/decisions.md",
+      "sha256": "d09dfdba3c614ef51fe87e0176a5d553b45e6daf3fc003df811365372c89eae7"
+    },
+    {
+      "path": "dotnet/fixtures/golden/student-averages.json",
+      "sha256": "d5b9c037f358905b7bdb8e18cd44a08dbf1636b622b6cb73af13621ea915a4fe"
+    },
+    {
+      "path": "dotnet/src/Pencil2.App/ImportCenter/ImportCenterViewModel.Batch.cs",
+      "sha256": "3ef1ed428217ccc1cc1328aeefe2a074f8743b6885177f6b07a60fadeb4dde31"
+    },
+    {
+      "path": "dotnet/src/Pencil2.App/Staff/Views/DailyReportView.xaml",
+      "sha256": "96990d37abf6c379b0981c3348db9a676ea1918c7dd18b55d52953248b146bc8"
+    },
+    {
+      "path": "dotnet/src/Pencil2.App/Timetable/TimetableTeacherTabViewModel.cs",
+      "sha256": "2f62225cf4c9ad5ea2eaa7988541ca690d5d2ba9b52bd31bcd52081b938fa81a"
+    },
+    {
+      "path": "dotnet/src/Pencil2.App/Timetable/Views/TimetableView.xaml",
+      "sha256": "66b09b2814937e7dffaa51c0f2504385afb754c43777dfdea9be5df3df601dcd"
+    },
+    {
+      "path": "dotnet/src/Pencil2.App/Timetable/Views/TimetableView.xaml.cs",
+      "sha256": "936a5e2fd22fee6f7d37418db4a5191ce3c9760cf37d8b5ccc8dbd155fc2ac8c"
+    },
+    {
+      "path": "dotnet/src/Pencil2.Application/Staff/DailyReportService.cs",
+      "sha256": "0807645ad056c55ef90db0548c025f509a076c878873d39cd837f7afff945445"
+    },
+    {
+      "path": "dotnet/src/Pencil2.Domain/Teachers/StaffOperations.cs",
+      "sha256": "394f867e94a94d297599e2cad7ecb9e39100948168a9712d9e0d9ab0d94c0caf"
+    },
+    {
+      "path": "dotnet/src/Pencil2.Infrastructure/Audit/AuditReader.cs",
+      "sha256": "e7b0a06342ddb9f5b607b11f352abacf5f7a36c681ae3ff328bb359caf97aa35"
+    },
+    {
+      "path": "dotnet/src/Pencil2.Infrastructure/Data/Grades/GradeAssessmentBackfill.cs",
+      "sha256": "684e73e31bc0799ce93a710ff059e1f35489f0e1217b273096642ee34d464d5a"
+    },
+    {
+      "path": "dotnet/src/Pencil2.UI/Themes/Components.xaml",
+      "sha256": "d3de24ab5af2809740f27d4cc88376678f87fe27d5188092f83fb66e65e9c6ca"
+    },
+    {
+      "path": "dotnet/tests/Pencil2.App.Tests/ImportCenter/ImportCenterBatchTests.cs",
+      "sha256": "54ea1e2931881c125569bb3337fd4bf6629d338ec38d931bc23d97d4ce9657cd"
+    },
+    {
+      "path": "dotnet/tests/Pencil2.App.Tests/Timetable/TimetableTeacherInteractionTests.cs",
+      "sha256": "490f9feb776c85c4734d65968b408702725f2d17307f0041bda5a28ec5898fe3"
+    },
+    {
+      "path": "dotnet/tests/Pencil2.Application.Tests/Staff/DailyReportServiceTests.cs",
+      "sha256": "82db1fe67c7f555105ef28afe9e27adcda0ee90e9a0e538c66431079765b0c9f"
+    },
+    {
+      "path": "dotnet/tests/Pencil2.Infrastructure.Tests/Data/BulkWriteAllowlistTests.cs",
+      "sha256": "ce439cfff751dbb46420fada61c81b0cd6ab0ecc491b9411bdad57f3ee64e966"
+    },
+    {
+      "path": "dotnet/tests/Pencil2.Infrastructure.Tests/Data/GradeAssessmentBackfillTests.cs",
+      "sha256": "e52f6e35d3bb45fd43e3416e1bf8bcebe0b6439fcb4bb380b69a4617a59cf313"
+    },
+    {
+      "path": "dotnet/tests/Pencil2.Infrastructure.Tests/Repositories/StaffAttendanceAndCompensationIntegrationTests.cs",
+      "sha256": "1a4b1b26228d15c99b5273320097a70b6e47a62c1a1b7dc45efd19fa81036fe9"
+    },
+    {
+      "path": ".gitattributes",
+      "sha256": "50661a02e9b91f12a9e368fc5dc6e2f47413ed380f8d6404d852b75b58735f18"
+    }
+  ]
+}

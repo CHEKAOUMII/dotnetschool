@@ -1,0 +1,904 @@
+<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="urn:pencil2-ui" xmlns:common="clr-namespace:Pencil2.App.Common" xmlns:students="clr-namespace:Pencil2.App.Students" xmlns:local="clr-namespace:Pencil2.App.StudentProfile.Views" x:Class="Pencil2.App.StudentProfile.Views.StudentProfileView" FlowDirection="RightToLeft" FontFamily="{DynamicResource Pencil.FontMain}" Validation.Error="OnValidationError">
+  <UserControl.Resources>
+    <students:InitialConverter x:Key="Initial"/>
+    <students:AvatarBrushConverter x:Key="AvatarBrush"/>
+    <students:LevelNameConverter x:Key="LevelName"/>
+    <common:GenderLabelConverter x:Key="GenderLabel"/>
+    <local:GuidanceArcConverter x:Key="GuidanceArc"/>
+    <local:ProfileRiskChipStyleConverter x:Key="RiskChipStyle"/>
+    <local:ProfileRiskLevelConverter x:Key="RiskLevelLabel"/>
+    <local:ProfileStatusLabelConverter x:Key="StatusLabel"/>
+    <local:ProfileRegistrationLabelConverter x:Key="RegistrationLabel"/>
+    <local:ProfileCommandAvailableConverter x:Key="CommandAvailable"/>
+    <local:ProfileAbsenceSeverityConverter x:Key="AbsenceSeverity"/>
+    <DataTemplate x:Key="ProfileRadioOption">
+      <RadioButton Foreground="{DynamicResource Pencil.TextMain}" Content="{Binding Option.LabelAr}" IsChecked="{Binding IsSelected, Mode=TwoWay}" GroupName="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}}" AutomationProperties.Name="{Binding Option.LabelAr}" Margin="0,0,12,8"/>
+    </DataTemplate>
+    <DataTemplate x:Key="ProfileToggleOption">
+      <ToggleButton Content="{Binding Option.LabelAr}" IsChecked="{Binding IsSelected, Mode=TwoWay}" Style="{StaticResource Ui.Profile.Toggle}" AutomationProperties.Name="{Binding Option.LabelAr}"/>
+    </DataTemplate>
+  </UserControl.Resources>
+  <ui:PageScaffold Title="الملف التربوي للتلميذ" Badge="{Binding SchoolYear}">
+    <ui:PageScaffold.Actions>
+      <WrapPanel>
+        <Button Content="العودة" Command="{Binding BackCommand}" IsEnabled="{Binding BackCommand, Converter={StaticResource CommandAvailable}, FallbackValue=False}" Style="{StaticResource Ui.Button.Toolbar}" AutomationProperties.Name="العودة"/>
+        <Button Content="بطاقة تتبع فارغة" Command="{Binding BlankTrackingCommand}" IsEnabled="{Binding BlankTrackingCommand, Converter={StaticResource CommandAvailable}, FallbackValue=False}" Style="{StaticResource Ui.Button.Toolbar}" AutomationProperties.Name="بطاقة تتبع فارغة"/>
+        <Button Content="معاينة الطباعة" Command="{Binding PrintPreviewCommand}" IsEnabled="{Binding PrintPreviewCommand, Converter={StaticResource CommandAvailable}, FallbackValue=False}" Style="{StaticResource Ui.Button.Toolbar}" AutomationProperties.Name="معاينة الطباعة"/>
+        <Button Content="حفظ الكل" Command="{Binding SaveAllTabsCommand}" Style="{StaticResource Ui.Button.Primary}" AutomationProperties.Name="حفظ الكل"/>
+      </WrapPanel>
+    </ui:PageScaffold.Actions>
+    <Grid>
+    <Border Style="{StaticResource Ui.Card}" Visibility="{Binding ShowPicker, Converter={StaticResource Ui.BoolToVisibility}}" HorizontalAlignment="Center" VerticalAlignment="Top" Width="520" MaxWidth="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Grid}}">
+      <StackPanel>
+        <TextBlock Text="اختر تلميذاً" Style="{StaticResource Ui.Text.Title}" Margin="0,0,0,12"/>
+        <TextBlock Text="{Binding PickerMessage}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+        <ui:SearchBox Text="{Binding SearchTerm, UpdateSourceTrigger=PropertyChanged}" Placeholder="بحث بالاسم أو رمز مسار…" DelayMs="0" AutomationProperties.Name="البحث عن تلميذ"/>
+        <ListBox ItemsSource="{Binding FilteredStudents}" SelectedItem="{Binding SelectedStudent}" DisplayMemberPath="FullName" Height="260" Margin="0,12,0,12" AutomationProperties.Name="التلاميذ"/>
+        <Button Content="عرض الملف" Command="{Binding SelectStudentCommand}" Style="{StaticResource Ui.Button.Primary}" AutomationProperties.Name="عرض الملف"/>
+      </StackPanel>
+    </Border>
+    <ui:StateView Visibility="{Binding ShowProfileState, Converter={StaticResource Ui.BoolToVisibility}}" IsBusy="{Binding IsBusy}" BusyText="جارٍ تحميل الملف التربوي…" ErrorText="{Binding ProfileError}">
+      <ScrollViewer x:Name="ProfileScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel>
+          <ui:InfoBar Severity="Warning" Title="تغييرات غير محفوظة" Message="احفظ التغييرات قبل مغادرة الصفحة." Visibility="{Binding HasUnsavedChanges, Converter={StaticResource Ui.BoolToVisibility}}" IsClosable="False" Margin="0,0,0,12"/>
+          <ui:InfoBar Severity="Danger" Title="تعارض في التعديل" Message="{Binding ConflictMessage}" Visibility="{Binding HasConflict, Converter={StaticResource Ui.BoolToVisibility}}" IsClosable="False" Margin="0,0,0,12">
+            <WrapPanel Margin="0,8,0,0">
+              <Button Content="إعادة تحميل التبويب" Command="{Binding ReloadTabCommand}" CommandParameter="{Binding ConflictedTabKey}" Style="{StaticResource Ui.Button.Toolbar}" Margin="0,0,8,0"/>
+              <Button Content="استبدال التغييرات" Command="{Binding OverwriteTabCommand}" CommandParameter="{Binding ConflictedTabKey}" Style="{StaticResource Ui.Button.Toolbar}"/>
+            </WrapPanel>
+          </ui:InfoBar>
+          <ui:InfoBar Severity="Warning" Title="وضع القراءة فقط" Message="{Binding ReadOnlyReason}" Visibility="{Binding ReadOnlyReason, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" IsClosable="False" Margin="0,0,0,12"/>
+          <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,12">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+              </Grid.ColumnDefinitions>
+              <Grid Width="58" Height="58" Margin="0,0,12,0">
+                <Ellipse Fill="{Binding Profile.Student.FullName, Converter={StaticResource AvatarBrush}}"/>
+                <TextBlock Text="{Binding Profile.Student.FullName, Converter={StaticResource Initial}}" Style="{StaticResource Ui.Text.Title}" Foreground="{DynamicResource Pencil.OnPrimary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Grid>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Profile.Student.FullName}" Style="{StaticResource Ui.Text.Title}" TextWrapping="Wrap"/>
+                <WrapPanel>
+                  <TextBlock Text="{Binding Profile.Student.Code}" FlowDirection="LeftToRight" Style="{StaticResource Ui.Text.Muted}" Margin="0,0,12,0"/>
+                  <TextBlock Text="{Binding Profile.Student.Section}" Style="{StaticResource Ui.Text.Muted}" Margin="0,0,12,0"/>
+                  <TextBlock Text="{Binding Profile.Student.Level, Converter={StaticResource LevelName}}" Style="{StaticResource Ui.Text.Muted}" Margin="0,0,12,0"/>
+                  <TextBlock Text="{Binding CycleLabel}" Style="{StaticResource Ui.Text.Muted}" Margin="0,0,12,0"/>
+                  <TextBlock Text="{Binding SchoolYear}" Style="{StaticResource Ui.Text.Muted}"/>
+                </WrapPanel>
+              </StackPanel>
+              <Border Grid.Column="2" Style="{Binding Risk.Final.Level, Converter={StaticResource RiskChipStyle}}" VerticalAlignment="Top">
+                <TextBlock Text="{Binding RiskTab.LevelLabel}" Style="{StaticResource Ui.Chip.Text}" AutomationProperties.Name="مستوى الخطر"/>
+              </Border>
+            </Grid>
+          </Border>
+          <Grid x:Name="ProfileLayout" SizeChanged="ProfileLayout_SizeChanged">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition x:Name="SideColumn" Width="300"/>
+              <ColumnDefinition x:Name="MainColumn" Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <StackPanel x:Name="SideContent" Grid.Column="0" Margin="0,0,12,0">
+              <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,12">
+                <StackPanel>
+                  <TextBlock Text="المعلومات الشخصية" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,12"/>
+                  <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*"/>
+                      <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="تاريخ الازدياد" Style="{StaticResource Ui.Text.Muted}"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Profile.Student.BirthDate, TargetNullValue='—'}" TextWrapping="Wrap" Style="{StaticResource Ui.Text.BodyStrong}"/>
+                  </Grid>
+                  <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*"/>
+                      <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="مكان الازدياد" Style="{StaticResource Ui.Text.Muted}"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Profile.Student.BirthPlace, TargetNullValue='—'}" TextWrapping="Wrap" Style="{StaticResource Ui.Text.BodyStrong}"/>
+                  </Grid>
+                  <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*"/>
+                      <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="الجنس" Style="{StaticResource Ui.Text.Muted}"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Profile.Student.Gender, Converter={StaticResource GenderLabel}}" Style="{StaticResource Ui.Text.BodyStrong}"/>
+                  </Grid>
+                  <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*"/>
+                      <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="المستوى" Style="{StaticResource Ui.Text.Muted}"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Profile.Student.Level, Converter={StaticResource LevelName}}" TextWrapping="Wrap" Style="{StaticResource Ui.Text.BodyStrong}"/>
+                  </Grid>
+                  <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*"/>
+                      <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="الوضعية" Style="{StaticResource Ui.Text.Muted}"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Profile.Student.Status, Converter={StaticResource StatusLabel}}" TextWrapping="Wrap" Style="{StaticResource Ui.Text.BodyStrong}"/>
+                  </Grid>
+                  <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*"/>
+                      <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="نوع التسجيل" Style="{StaticResource Ui.Text.Muted}"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Profile.Student.RegistrationType, Converter={StaticResource RegistrationLabel}}" TextWrapping="Wrap" Style="{StaticResource Ui.Text.BodyStrong}"/>
+                  </Grid>
+                </StackPanel>
+              </Border>
+              <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,12">
+                <StackPanel>
+                  <TextBlock Text="إحصائيات سريعة" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,8"/>
+                  <ui:InfoBar Severity="Warning" Message="المعدلات غير مكتملة بسبب قواعد غير متاحة." Visibility="{Binding Profile.Averages.Incomplete, Converter={StaticResource Ui.BoolToVisibility}}" Margin="0,0,0,8"/>
+                  <UniformGrid Columns="1">
+                    <ui:StatCard Label="الدورة الأولى" Value="{Binding Profile.Averages.Term1, StringFormat={}{0:F2}, TargetNullValue='—'}"/>
+                    <ui:StatCard Label="الدورة الثانية" Value="{Binding Profile.Averages.Term2, StringFormat={}{0:F2}, TargetNullValue='—'}"/>
+                    <ui:StatCard Label="المعدل العام" Value="{Binding Profile.Averages.General, StringFormat={}{0:F2}, TargetNullValue='—'}"/>
+                    <ui:StatCard Label="المواد" Value="{Binding Profile.SubjectCount}"/>
+                    <ui:StatCard Label="ساعات الغياب" Value="{Binding Profile.TotalAbsenceHours, StringFormat={}{0:F1}}" Severity="{Binding Profile.TotalAbsenceHours, Converter={StaticResource AbsenceSeverity}}"/>
+                  </UniformGrid>
+                </StackPanel>
+              </Border>
+              <Border Style="{StaticResource Ui.Card}">
+                <StackPanel>
+                  <TextBlock Text="المسار الدراسي" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,8"/>
+                  <ui:StateView IsEmpty="{Binding Profile.HistoryAvailable, Converter={StaticResource Ui.InverseBoolean}}" EmptyTitle="المسار غير متاح">
+                    <ItemsControl ItemsSource="{Binding Profile.History}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <StackPanel Margin="0,0,0,8">
+                            <TextBlock Text="{Binding SchoolYear}" Style="{StaticResource Ui.Text.BodyStrong}"/>
+                            <TextBlock Text="{Binding Section, TargetNullValue='—'}" Style="{StaticResource Ui.Text.Muted}"/>
+                          </StackPanel>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </ui:StateView>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+            <TabControl x:Name="MainContent" Grid.Column="1" AutomationProperties.Name="تبويبات الملف التربوي">
+              <TabItem AutomationProperties.Name="النتائج الدراسية">
+                <TabItem.Header><StackPanel Orientation="Horizontal"><TextBlock Text="{x:Static ui:Icons.Document}" Style="{StaticResource Ui.Icon}" Margin="0,0,4,0"/><TextBlock Text="النتائج الدراسية"/></StackPanel></TabItem.Header>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                  <StackPanel Margin="8">
+                    <ui:StateView IsEmpty="{Binding Profile.GradesAvailable, Converter={StaticResource Ui.InverseBoolean}}" EmptyTitle="النتائج غير متاحة">
+                      <ItemsControl ItemsSource="{Binding Profile.Subjects}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate>
+                            <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,8">
+                              <StackPanel>
+                                <Grid>
+                                  <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                  </Grid.ColumnDefinitions>
+                                  <TextBlock Text="{Binding Subject}" Style="{StaticResource Ui.Text.BodyStrong}"/>
+                                  <TextBlock Grid.Column="1" Text="{Binding Average, StringFormat={}{0:F2}, TargetNullValue='—'}" Style="{StaticResource Ui.Text.BodyStrong}" FlowDirection="LeftToRight"/>
+                                </Grid>
+                                <ItemsControl ItemsSource="{Binding Semesters}">
+                                  <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                      <StackPanel Margin="0,8,0,0">
+                                        <TextBlock Text="{Binding Label}" Style="{StaticResource Ui.Text.Caption}" Visibility="{Binding ShowHeader, Converter={StaticResource Ui.BoolToVisibility}}"/>
+                                        <ItemsControl ItemsSource="{Binding Chips}">
+                                          <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                              <WrapPanel/>
+                                            </ItemsPanelTemplate>
+                                          </ItemsControl.ItemsPanel>
+                                          <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                              <Border Style="{StaticResource Ui.Chip.Primary}" Margin="0,0,8,4">
+                                                <StackPanel Orientation="Horizontal">
+                                                  <TextBlock Text="{Binding Label}" Style="{StaticResource Ui.Chip.Text}" Margin="0,0,8,0"/>
+                                                  <TextBlock Text="{Binding Grade, StringFormat={}{0:F2}}" Style="{StaticResource Ui.Chip.Text}" FlowDirection="LeftToRight"/>
+                                                </StackPanel>
+                                              </Border>
+                                            </DataTemplate>
+                                          </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                      </StackPanel>
+                                    </DataTemplate>
+                                  </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                              </StackPanel>
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </ui:StateView>
+                  </StackPanel>
+                </ScrollViewer>
+              </TabItem>
+              <TabItem AutomationProperties.Name="الغياب والتوجيه">
+                <TabItem.Header><StackPanel Orientation="Horizontal"><TextBlock Text="{x:Static ui:Icons.Calendar}" Style="{StaticResource Ui.Icon}" Margin="0,0,4,0"/><TextBlock Text="الغياب والتوجيه"/></StackPanel></TabItem.Header>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                  <StackPanel Margin="8">
+                    <Border Style="{StaticResource Ui.Panel.Accent.Blue}">
+                      <StackPanel>
+                        <Grid Margin="16,12,16,8">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                          </Grid.ColumnDefinitions>
+                          <Border Width="38" Height="38" Background="{DynamicResource Pencil.Surface}" CornerRadius="8" Margin="0,0,8,0">
+                            <TextBlock Text="{x:Static ui:Icons.Calendar}" Style="{StaticResource Ui.Icon}" Foreground="{DynamicResource Pencil.Panel.Blue}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          </Border>
+                          <StackPanel Grid.Column="1">
+                            <TextBlock Text="الغياب والمواظبة" Style="{StaticResource Ui.Text.Subtitle}"/>
+                            <TextBlock Text="ساعات الغياب والتوزيع الشهري" Style="{StaticResource Ui.Text.Muted}" TextWrapping="Wrap"/>
+                          </StackPanel>
+                          <Border Grid.Column="2" Style="{StaticResource Ui.Chip.Neutral}">
+                            <TextBlock Text="1 / 2" FlowDirection="LeftToRight" Style="{StaticResource Ui.Chip.Text}"/>
+                          </Border>
+                        </Grid>
+                        <StackPanel Margin="16,4,16,16">
+                          <ui:StateView IsEmpty="{Binding Profile.AbsencesAvailable, Converter={StaticResource Ui.InverseBoolean}}" EmptyTitle="الغياب غير متاح">
+                            <StackPanel>
+                              <UniformGrid Columns="2">
+                                <ui:StatCard Label="غياب مبرر" Value="{Binding Profile.JustifiedHours, StringFormat={}{0:F1}}"/>
+                                <ui:StatCard Label="غياب غير مبرر" Value="{Binding Profile.UnjustifiedHours, StringFormat={}{0:F1}}"/>
+                              </UniformGrid>
+                              <ItemsControl ItemsSource="{Binding Profile.AbsenceMonths}" Margin="0,8,0,0">
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate>
+                                    <Grid Margin="0,0,0,8">
+                                      <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                      </Grid.ColumnDefinitions>
+                                      <TextBlock Text="{Binding Key}" FlowDirection="LeftToRight" HorizontalAlignment="Right"/>
+                                      <TextBlock Grid.Column="1" Text="{Binding JustifiedHours, StringFormat=مبرر: {0:F1}}" Margin="0,0,12,0"/>
+                                      <TextBlock Grid.Column="2" Text="{Binding UnjustifiedHours, StringFormat=غير مبرر: {0:F1}}"/>
+                                    </Grid>
+                                  </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
+                            </StackPanel>
+                          </ui:StateView>
+                        </StackPanel>
+                      </StackPanel>
+                    </Border>
+                    <Grid Margin="0,4,0,12">
+                      <Border Background="{DynamicResource Pencil.Border}" Height="1" VerticalAlignment="Center"/>
+                      <TextBlock Text="نهاية الغياب · بداية التوجيه" HorizontalAlignment="Center" Background="{DynamicResource Pencil.Background}" Padding="8,0" Style="{StaticResource Ui.Text.Caption}"/>
+                    </Grid>
+                    <Border Style="{StaticResource Ui.Panel.Accent.Green}">
+                      <StackPanel>
+                        <Grid Margin="16,12,16,8">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                          </Grid.ColumnDefinitions>
+                          <Border Width="38" Height="38" Background="{DynamicResource Pencil.Surface}" CornerRadius="8" Margin="0,0,8,0">
+                            <TextBlock Text="{x:Static ui:Icons.Document}" Style="{StaticResource Ui.Icon}" Foreground="{DynamicResource Pencil.Panel.Green}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          </Border>
+                          <StackPanel Grid.Column="1">
+                            <TextBlock Text="التوجيه الدراسي" Style="{StaticResource Ui.Text.Subtitle}"/>
+                            <TextBlock Text="الشعبة الحالية والانسجام مع النتائج" Style="{StaticResource Ui.Text.Muted}" TextWrapping="Wrap"/>
+                          </StackPanel>
+                          <Border Grid.Column="2" Style="{StaticResource Ui.Chip.Neutral}">
+                            <TextBlock Text="2 / 2" FlowDirection="LeftToRight" Style="{StaticResource Ui.Chip.Text}"/>
+                          </Border>
+                        </Grid>
+                        <StackPanel Margin="16,4,16,16">
+                          <ui:InfoBar Severity="Info" Message="التوجيه حسب الشعب خاص بالسلك التأهيلي" Visibility="{Binding IsQualifiant, Converter={StaticResource Ui.InverseBoolToVisibility}}" Margin="0,0,0,8"/>
+                          <StackPanel IsEnabled="{Binding CanWriteProfile}">
+                            <ui:FormField Label="الشعبة الحالية" Margin="0,0,0,8">
+                              <ComboBox ItemsSource="{Binding StreamOptions}" DisplayMemberPath="LabelAr" SelectedValuePath="Value" SelectedValue="{Binding Guidance.CurrentStream, Mode=TwoWay}" IsEnabled="{Binding IsQualifiant}" AutomationProperties.Name="الشعبة الحالية"/>
+                            </ui:FormField>
+                            <Button Content="تحديث من النتائج" Command="{Binding RefreshGuidanceCommand}" Style="{StaticResource Ui.Button.Toolbar}" HorizontalAlignment="Right" AutomationProperties.Name="تحديث التوجيه من النتائج" Margin="0,0,0,8"/>
+                            <UniformGrid Columns="2">
+                              <ui:FormField Label="اللغة العربية" Margin="0,0,0,8">
+                                <TextBox Text="{Binding Guidance.LitArabic, Mode=TwoWay, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True, NotifyOnValidationError=True}" AutomationProperties.Name="اللغة العربية"/>
+                              </ui:FormField>
+                              <ui:FormField Label="اللغة الفرنسية" Margin="0,0,0,8">
+                                <TextBox Text="{Binding Guidance.LitFrench, Mode=TwoWay, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True, NotifyOnValidationError=True}" AutomationProperties.Name="اللغة الفرنسية"/>
+                              </ui:FormField>
+                              <ui:FormField Label="اللغة الإنجليزية" Margin="0,0,0,8">
+                                <TextBox Text="{Binding Guidance.LitEnglish, Mode=TwoWay, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True, NotifyOnValidationError=True}" AutomationProperties.Name="اللغة الإنجليزية"/>
+                              </ui:FormField>
+                              <ui:FormField Label="الفلسفة" Margin="0,0,0,8">
+                                <TextBox Text="{Binding Guidance.LitPhilosophy, Mode=TwoWay, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True, NotifyOnValidationError=True}" AutomationProperties.Name="الفلسفة"/>
+                              </ui:FormField>
+                              <ui:FormField Label="التاريخ والجغرافيا" Margin="0,0,0,8">
+                                <TextBox Text="{Binding Guidance.LitHistory, Mode=TwoWay, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True, NotifyOnValidationError=True}" AutomationProperties.Name="التاريخ والجغرافيا"/>
+                              </ui:FormField>
+                              <ui:FormField Label="الرياضيات" Margin="0,0,0,8">
+                                <TextBox Text="{Binding Guidance.SciMath, Mode=TwoWay, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True, NotifyOnValidationError=True}" AutomationProperties.Name="الرياضيات"/>
+                              </ui:FormField>
+                              <ui:FormField Label="الفيزياء والكيمياء" Margin="0,0,0,8">
+                                <TextBox Text="{Binding Guidance.SciPhysics, Mode=TwoWay, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True, NotifyOnValidationError=True}" AutomationProperties.Name="الفيزياء والكيمياء"/>
+                              </ui:FormField>
+                              <ui:FormField Label="علوم الحياة والأرض" Margin="0,0,0,8">
+                                <TextBox Text="{Binding Guidance.SciSvt, Mode=TwoWay, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True, NotifyOnValidationError=True}" AutomationProperties.Name="علوم الحياة والأرض"/>
+                              </ui:FormField>
+                            </UniformGrid>
+                            <ui:FormField Label="ملاحظات وتوصيات التوجيه" Margin="0,0,0,8">
+                              <TextBox Text="{Binding Guidance.Notes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, ValidatesOnExceptions=True, NotifyOnValidationError=True}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="76" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="ملاحظات وتوصيات التوجيه"/>
+                            </ui:FormField>
+                          </StackPanel>
+                          <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions>
+                              <ColumnDefinition Width="*"/>
+                              <ColumnDefinition Width="140"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                              <TextBlock Text="{Binding GuidanceResult.Title}" Style="{StaticResource Ui.Text.BodyStrong}" TextWrapping="Wrap"/>
+                              <TextBlock Text="{Binding GuidanceResult.Body}" Style="{StaticResource Ui.Text.Muted}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                              <TextBlock Text="{Binding Guidance.LitAvg, StringFormat=معدل الأدبية: {0:F2}, TargetNullValue='معدل الأدبية: —'}" Margin="0,8,0,0"/>
+                              <TextBlock Text="{Binding Guidance.SciAvg, StringFormat=معدل العلمية: {0:F2}, TargetNullValue='معدل العلمية: —'}"/>
+                            </StackPanel>
+                            <Grid Grid.Column="1" Width="120" Height="78" HorizontalAlignment="Center" FlowDirection="LeftToRight">
+                              <Path Data="M 10,60 A 50,50 0 0 1 110,60" Stroke="{DynamicResource Pencil.BorderStrong}" StrokeThickness="10" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                              <Path x:Name="GuidanceArcPath" Data="{Binding Guidance.AlignmentScore, Converter={StaticResource GuidanceArc}}" Style="{StaticResource Ui.Guidance.GaugeArc}"/>
+                              <TextBlock Text="{Binding Guidance.AlignmentScore, StringFormat={}{0:F0}%, TargetNullValue='—'}" VerticalAlignment="Bottom" HorizontalAlignment="Center" Style="{StaticResource Ui.Text.BodyStrong}" AutomationProperties.Name="نسبة انسجام التوجيه"/>
+                            </Grid>
+                          </Grid>
+                        </StackPanel>
+                      </StackPanel>
+                    </Border>
+                  </StackPanel>
+                </ScrollViewer>
+              </TabItem>
+              <TabItem AutomationProperties.Name="الاقتصادي والاجتماعي">
+                <TabItem.Header><StackPanel Orientation="Horizontal"><TextBlock Text="{x:Static ui:Icons.People}" Style="{StaticResource Ui.Icon}" Margin="0,0,4,0"/><TextBlock Text="الاقتصادي والاجتماعي"/></StackPanel></TabItem.Header>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                  <StackPanel Margin="8" IsEnabled="{Binding CanWriteProfile}">
+                    <Border Style="{StaticResource Ui.Panel.Accent.Amber}">
+                      <StackPanel>
+                        <Grid Margin="16,12,16,8">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                          </Grid.ColumnDefinitions>
+                          <Border Width="38" Height="38" Background="{DynamicResource Pencil.Surface}" CornerRadius="8" Margin="0,0,8,0">
+                            <TextBlock Text="{x:Static ui:Icons.Document}" Style="{StaticResource Ui.Icon}" Foreground="{DynamicResource Pencil.Panel.Amber}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          </Border>
+                          <StackPanel Grid.Column="1">
+                            <TextBlock Text="الجانب الاقتصادي" Style="{StaticResource Ui.Text.Subtitle}"/>
+                            <TextBlock Text="الوضع المادي للأسرة والمساعدات" Style="{StaticResource Ui.Text.Muted}" TextWrapping="Wrap"/>
+                          </StackPanel>
+                          <Border Grid.Column="2" Style="{StaticResource Ui.Chip.Neutral}">
+                            <TextBlock Text="1 / 2" FlowDirection="LeftToRight" Style="{StaticResource Ui.Chip.Text}"/>
+                          </Border>
+                        </Grid>
+                        <StackPanel Margin="16,4,16,16">
+                          <ui:FormField Label="الوضع الاقتصادي العام" Margin="0,0,0,8">
+                            <ItemsControl ItemsSource="{Binding Economic.RadioGroups[eco_status]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Economic_eco_status">
+                              <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                  <WrapPanel/>
+                                </ItemsPanelTemplate>
+                              </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                          </ui:FormField>
+                          <ui:FormField Label="مصدر الدخل الأساسي" Margin="0,0,0,8">
+                            <ItemsControl ItemsSource="{Binding Economic.RadioGroups[income_source]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Economic_income_source">
+                              <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                  <WrapPanel/>
+                                </ItemsPanelTemplate>
+                              </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                          </ui:FormField>
+                          <ui:FormField Label="عدد أفراد الأسرة" Margin="0,0,0,8">
+                            <TextBox Text="{Binding Economic.FamilySize, Mode=TwoWay, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True, NotifyOnValidationError=True}" AutomationProperties.Name="عدد أفراد الأسرة"/>
+                          </ui:FormField>
+                          <ui:FormField Label="عدد الأبناء في التمدرس" Margin="0,0,0,8">
+                            <TextBox Text="{Binding Economic.SchoolingChildren, Mode=TwoWay, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True, NotifyOnValidationError=True}" AutomationProperties.Name="عدد الأبناء في التمدرس"/>
+                          </ui:FormField>
+                          <ui:FormField Label="مسافة المنزل (كم)" Margin="0,0,0,8">
+                            <TextBox Text="{Binding Economic.DistanceKm, Mode=TwoWay, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True, NotifyOnValidationError=True}" AutomationProperties.Name="مسافة المنزل (كم)"/>
+                          </ui:FormField>
+                          <ui:FormField Label="وسيلة التنقل" Margin="0,0,0,8">
+                            <ItemsControl ItemsSource="{Binding Economic.RadioGroups[transport]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Economic_transport">
+                              <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                  <WrapPanel/>
+                                </ItemsPanelTemplate>
+                              </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                          </ui:FormField>
+                          <ui:FormField Label="برامج الدعم" Margin="0,0,0,8">
+                            <ItemsControl ItemsSource="{Binding Economic.SupportPrograms}" ItemTemplate="{StaticResource ProfileToggleOption}">
+                              <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                  <WrapPanel/>
+                                </ItemsPanelTemplate>
+                              </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                          </ui:FormField>
+                          <ui:FormField Label="الاحتياجات غير المغطاة" Margin="0,0,0,8">
+                            <ItemsControl ItemsSource="{Binding Economic.UnmetNeeds}" ItemTemplate="{StaticResource ProfileToggleOption}">
+                              <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                  <WrapPanel/>
+                                </ItemsPanelTemplate>
+                              </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                          </ui:FormField>
+                          <ui:FormField Label="ملاحظات اقتصادية" Margin="0,0,0,8">
+                            <TextBox Text="{Binding Economic.Notes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, ValidatesOnExceptions=True, NotifyOnValidationError=True}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="76" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="ملاحظات اقتصادية"/>
+                          </ui:FormField>
+                        </StackPanel>
+                      </StackPanel>
+                    </Border>
+                    <Grid Margin="0,4,0,12">
+                      <Border Background="{DynamicResource Pencil.Border}" Height="1" VerticalAlignment="Center"/>
+                      <TextBlock Text="نهاية الجانب الاقتصادي · بداية الجانب الاجتماعي" HorizontalAlignment="Center" Background="{DynamicResource Pencil.Background}" Padding="8,0" Style="{StaticResource Ui.Text.Caption}"/>
+                    </Grid>
+                    <Border Style="{StaticResource Ui.Panel.Accent.Teal}">
+                      <StackPanel>
+                        <Grid Margin="16,12,16,8">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                          </Grid.ColumnDefinitions>
+                          <Border Width="38" Height="38" Background="{DynamicResource Pencil.Surface}" CornerRadius="8" Margin="0,0,8,0">
+                            <TextBlock Text="{x:Static ui:Icons.People}" Style="{StaticResource Ui.Icon}" Foreground="{DynamicResource Pencil.Panel.Teal}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          </Border>
+                          <StackPanel Grid.Column="1">
+                            <TextBlock Text="الجانب الاجتماعي" Style="{StaticResource Ui.Text.Subtitle}"/>
+                            <TextBlock Text="البيئة الأسرية والعلاقات والمخاطر" Style="{StaticResource Ui.Text.Muted}" TextWrapping="Wrap"/>
+                          </StackPanel>
+                          <Border Grid.Column="2" Style="{StaticResource Ui.Chip.Neutral}">
+                            <TextBlock Text="2 / 2" FlowDirection="LeftToRight" Style="{StaticResource Ui.Chip.Text}"/>
+                          </Border>
+                        </Grid>
+                        <StackPanel Margin="16,4,16,16">
+                          <ui:FormField Label="الوضع الأسري" Margin="0,0,0,8">
+                            <ItemsControl ItemsSource="{Binding Social.RadioGroups[family_status]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Social_family_status">
+                              <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                  <WrapPanel/>
+                                </ItemsPanelTemplate>
+                              </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                          </ui:FormField>
+                          <ui:FormField Label="المستوى التعليمي للوالدين" Margin="0,0,0,8">
+                            <ItemsControl ItemsSource="{Binding Social.RadioGroups[parents_edu]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Social_parents_edu">
+                              <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                  <WrapPanel/>
+                                </ItemsPanelTemplate>
+                              </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                          </ui:FormField>
+                          <ui:FormField Label="مساحة السكن" Margin="0,0,0,8">
+                            <ItemsControl ItemsSource="{Binding Social.RadioGroups[housing]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Social_housing">
+                              <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                  <WrapPanel/>
+                                </ItemsPanelTemplate>
+                              </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                          </ui:FormField>
+                          <ui:FormField Label="مكان للمراجعة بالمنزل" Margin="0,0,0,8">
+                            <ItemsControl ItemsSource="{Binding Social.RadioGroups[study_place]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Social_study_place">
+                              <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                  <WrapPanel/>
+                                </ItemsPanelTemplate>
+                              </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                          </ui:FormField>
+                          <ui:FormField Label="العلاقة مع الأساتذة" Margin="0,0,0,8">
+                            <ItemsControl ItemsSource="{Binding Social.RadioGroups[teachers_rel]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Social_teachers_rel">
+                              <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                  <WrapPanel/>
+                                </ItemsPanelTemplate>
+                              </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                          </ui:FormField>
+                          <ui:FormField Label="العلاقة مع الزملاء" Margin="0,0,0,8">
+                            <ItemsControl ItemsSource="{Binding Social.RadioGroups[peers_rel]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Social_peers_rel">
+                              <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                  <WrapPanel/>
+                                </ItemsPanelTemplate>
+                              </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                          </ui:FormField>
+                          <ui:FormField Label="المخاطر الاجتماعية" Margin="0,0,0,8">
+                            <ItemsControl ItemsSource="{Binding Social.SocialRisks}" ItemTemplate="{StaticResource ProfileToggleOption}">
+                              <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                  <WrapPanel/>
+                                </ItemsPanelTemplate>
+                              </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                          </ui:FormField>
+                          <ui:FormField Label="ملاحظات اجتماعية" Margin="0,0,0,8">
+                            <TextBox Text="{Binding Social.Notes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, ValidatesOnExceptions=True, NotifyOnValidationError=True}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="76" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="ملاحظات اجتماعية"/>
+                          </ui:FormField>
+                        </StackPanel>
+                      </StackPanel>
+                    </Border>
+                  </StackPanel>
+                </ScrollViewer>
+              </TabItem>
+              <TabItem AutomationProperties.Name="الصحي والنفسي">
+                <TabItem.Header><StackPanel Orientation="Horizontal"><TextBlock Text="{x:Static ui:Icons.Info}" Style="{StaticResource Ui.Icon}" Margin="0,0,4,0"/><TextBlock Text="الصحي والنفسي"/></StackPanel></TabItem.Header>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                  <StackPanel Margin="8" IsEnabled="{Binding CanWriteProfile}">
+                    <Border Style="{StaticResource Ui.Panel.Accent.Teal}">
+                      <StackPanel>
+                        <Grid Margin="16,12,16,8">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                          </Grid.ColumnDefinitions>
+                          <Border Width="38" Height="38" Background="{DynamicResource Pencil.Surface}" CornerRadius="8" Margin="0,0,8,0">
+                            <TextBlock Text="{x:Static ui:Icons.Info}" Style="{StaticResource Ui.Icon}" Foreground="{DynamicResource Pencil.Panel.Teal}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          </Border>
+                          <StackPanel Grid.Column="1">
+                            <TextBlock Text="الجانب الصحي" Style="{StaticResource Ui.Text.Subtitle}"/>
+                            <TextBlock Text="الحالة الصحية وصعوبات التعلم" Style="{StaticResource Ui.Text.Muted}" TextWrapping="Wrap"/>
+                          </StackPanel>
+                          <Border Grid.Column="2" Style="{StaticResource Ui.Chip.Neutral}">
+                            <TextBlock Text="1 / 2" FlowDirection="LeftToRight" Style="{StaticResource Ui.Chip.Text}"/>
+                          </Border>
+                        </Grid>
+                        <StackPanel Margin="16,4,16,16">
+                          <ui:FormField Label="الحالة الصحية العامة" Margin="0,0,0,8">
+                            <ItemsControl ItemsSource="{Binding Health.RadioGroups[health_gen]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Health_health_gen">
+                              <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                  <WrapPanel/>
+                                </ItemsPanelTemplate>
+                              </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                          </ui:FormField>
+                          <ui:FormField Label="إعاقة أو احتياج خاص" Margin="0,0,0,8">
+                            <ItemsControl ItemsSource="{Binding Health.RadioGroups[disability]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Health_disability">
+                              <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                  <WrapPanel/>
+                                </ItemsPanelTemplate>
+                              </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                          </ui:FormField>
+                          <ui:FormField Label="صعوبات التعلم والإعاقات" Margin="0,0,0,8">
+                            <ItemsControl ItemsSource="{Binding Health.LearningDisorders}" ItemTemplate="{StaticResource ProfileToggleOption}">
+                              <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                  <WrapPanel/>
+                                </ItemsPanelTemplate>
+                              </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                          </ui:FormField>
+                          <ui:FormField Label="النوم" Margin="0,0,0,8">
+                            <ItemsControl ItemsSource="{Binding Health.RadioGroups[sleep]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Health_sleep">
+                              <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                  <WrapPanel/>
+                                </ItemsPanelTemplate>
+                              </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                          </ui:FormField>
+                          <ui:FormField Label="التغذية" Margin="0,0,0,8">
+                            <ItemsControl ItemsSource="{Binding Health.RadioGroups[nutrition]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Health_nutrition">
+                              <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                  <WrapPanel/>
+                                </ItemsPanelTemplate>
+                              </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                          </ui:FormField>
+                          <ui:FormField Label="السلوكيات المؤثرة على الصحة" Margin="0,0,0,8">
+                            <ItemsControl ItemsSource="{Binding Health.Substances}" ItemTemplate="{StaticResource ProfileToggleOption}">
+                              <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                  <WrapPanel/>
+                                </ItemsPanelTemplate>
+                              </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                          </ui:FormField>
+                          <ui:FormField Label="أمراض مزمنة" Margin="0,0,0,8">
+                            <TextBox Text="{Binding Health.Chronic, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, ValidatesOnExceptions=True, NotifyOnValidationError=True}" AutomationProperties.Name="أمراض مزمنة"/>
+                          </ui:FormField>
+                          <ui:FormField Label="يتلقى علاجاً" Margin="0,0,0,8">
+                            <ItemsControl ItemsSource="{Binding Health.RadioGroups[treatment]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Health_treatment">
+                              <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                  <WrapPanel/>
+                                </ItemsPanelTemplate>
+                              </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                          </ui:FormField>
+                          <ui:FormField Label="ملاحظات صحية" Margin="0,0,0,8">
+                            <TextBox Text="{Binding Health.HealthNotes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, ValidatesOnExceptions=True, NotifyOnValidationError=True}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="76" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="ملاحظات صحية"/>
+                          </ui:FormField>
+                        </StackPanel>
+                      </StackPanel>
+                    </Border>
+                    <Grid Margin="0,4,0,12">
+                      <Border Background="{DynamicResource Pencil.Border}" Height="1" VerticalAlignment="Center"/>
+                      <TextBlock Text="نهاية الجانب الصحي · بداية الجانب النفسي" HorizontalAlignment="Center" Background="{DynamicResource Pencil.Background}" Padding="8,0" Style="{StaticResource Ui.Text.Caption}"/>
+                    </Grid>
+                    <Border Style="{StaticResource Ui.Panel.Accent.Purple}">
+                      <StackPanel>
+                        <Grid Margin="16,12,16,8">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                          </Grid.ColumnDefinitions>
+                          <Border Width="38" Height="38" Background="{DynamicResource Pencil.Surface}" CornerRadius="8" Margin="0,0,8,0">
+                            <TextBlock Text="{x:Static ui:Icons.People}" Style="{StaticResource Ui.Icon}" Foreground="{DynamicResource Pencil.Panel.Purple}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          </Border>
+                          <StackPanel Grid.Column="1">
+                            <TextBlock Text="الجانب النفسي" Style="{StaticResource Ui.Text.Subtitle}"/>
+                            <TextBlock Text="الحالة المزاجية والدعم النفسي" Style="{StaticResource Ui.Text.Muted}" TextWrapping="Wrap"/>
+                          </StackPanel>
+                          <Border Grid.Column="2" Style="{StaticResource Ui.Chip.Neutral}">
+                            <TextBlock Text="2 / 2" FlowDirection="LeftToRight" Style="{StaticResource Ui.Chip.Text}"/>
+                          </Border>
+                        </Grid>
+                        <StackPanel Margin="16,4,16,16">
+                          <ui:FormField Label="الحالة المزاجية" Hint="1 = سيء جداً، 5 = ممتاز" Margin="0,0,0,8">
+                            <ListBox ItemsSource="{Binding ScaleOptions}" SelectedValuePath="Value" SelectedValue="{Binding Health.Mood, Mode=TwoWay}" ItemContainerStyle="{StaticResource Ui.Profile.ScaleItem}" AutomationProperties.Name="الحالة المزاجية" BorderThickness="0" Background="{DynamicResource Pencil.Panel.PurpleSoft}">
+                              <ListBox.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                  <StackPanel Orientation="Horizontal"/>
+                                </ItemsPanelTemplate>
+                              </ListBox.ItemsPanel>
+                              <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                  <TextBlock Text="{Binding Value}" ToolTip="{Binding Label}"/>
+                                </DataTemplate>
+                              </ListBox.ItemTemplate>
+                            </ListBox>
+                          </ui:FormField>
+                          <ui:FormField Label="الدافعية" Hint="1 = معدومة، 5 = عالية" Margin="0,0,0,8">
+                            <ListBox ItemsSource="{Binding ScaleOptions}" SelectedValuePath="Value" SelectedValue="{Binding Health.Motivation, Mode=TwoWay}" ItemContainerStyle="{StaticResource Ui.Profile.ScaleItem}" AutomationProperties.Name="الدافعية" BorderThickness="0" Background="{DynamicResource Pencil.Panel.PurpleSoft}">
+                              <ListBox.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                  <StackPanel Orientation="Horizontal"/>
+                                </ItemsPanelTemplate>
+                              </ListBox.ItemsPanel>
+                              <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                  <TextBlock Text="{Binding Value}" ToolTip="{Binding Label}"/>
+                                </DataTemplate>
+                              </ListBox.ItemTemplate>
+                            </ListBox>
+                          </ui:FormField>
+                          <ui:FormField Label="الثقة بالنفس" Hint="1 = منخفض جداً، 5 = عالٍ" Margin="0,0,0,8">
+                            <ListBox ItemsSource="{Binding ScaleOptions}" SelectedValuePath="Value" SelectedValue="{Binding Health.Confidence, Mode=TwoWay}" ItemContainerStyle="{StaticResource Ui.Profile.ScaleItem}" AutomationProperties.Name="الثقة بالنفس" BorderThickness="0" Background="{DynamicResource Pencil.Panel.PurpleSoft}">
+                              <ListBox.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                  <StackPanel Orientation="Horizontal"/>
+                                </ItemsPanelTemplate>
+                              </ListBox.ItemsPanel>
+                              <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                  <TextBlock Text="{Binding Value}" ToolTip="{Binding Label}"/>
+                                </DataTemplate>
+                              </ListBox.ItemTemplate>
+                            </ListBox>
+                          </ui:FormField>
+                          <ui:FormField Label="الأعراض النفسية" Margin="0,0,0,8">
+                            <ItemsControl ItemsSource="{Binding Health.PsychSymptoms}" ItemTemplate="{StaticResource ProfileToggleOption}">
+                              <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                  <WrapPanel/>
+                                </ItemsPanelTemplate>
+                              </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                          </ui:FormField>
+                          <ui:FormField Label="دعم نفسي حالي" Margin="0,0,0,8">
+                            <ItemsControl ItemsSource="{Binding Health.RadioGroups[psych_support]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Health_psych_support">
+                              <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                  <WrapPanel/>
+                                </ItemsPanelTemplate>
+                              </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                          </ui:FormField>
+                          <ui:FormField Label="الحاجة إلى إحالة" Margin="0,0,0,8">
+                            <ItemsControl ItemsSource="{Binding Health.RadioGroups[psych_referral]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Health_psych_referral">
+                              <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                  <WrapPanel/>
+                                </ItemsPanelTemplate>
+                              </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                          </ui:FormField>
+                          <ui:FormField Label="ملاحظات نفسية" Margin="0,0,0,8">
+                            <TextBox Text="{Binding Health.PsychNotes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, ValidatesOnExceptions=True, NotifyOnValidationError=True}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="76" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="ملاحظات نفسية"/>
+                          </ui:FormField>
+                        </StackPanel>
+                      </StackPanel>
+                    </Border>
+                  </StackPanel>
+                </ScrollViewer>
+              </TabItem>
+              <TabItem AutomationProperties.Name="المتابعة والتدخل">
+                <TabItem.Header><StackPanel Orientation="Horizontal"><TextBlock Text="{x:Static ui:Icons.Calendar}" Style="{StaticResource Ui.Icon}" Margin="0,0,4,0"/><TextBlock Text="المتابعة والتدخل"/></StackPanel></TabItem.Header>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                  <StackPanel Margin="8" IsEnabled="{Binding CanWriteProfile}">
+                    <Border Style="{StaticResource Ui.Panel.Accent.Green}">
+                      <StackPanel>
+                        <Grid Margin="16,12,16,8">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                          </Grid.ColumnDefinitions>
+                          <Border Width="38" Height="38" Background="{DynamicResource Pencil.Surface}" CornerRadius="8" Margin="0,0,8,0">
+                            <TextBlock Text="{x:Static ui:Icons.Calendar}" Style="{StaticResource Ui.Icon}" Foreground="{DynamicResource Pencil.Panel.Green}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          </Border>
+                          <StackPanel Grid.Column="1">
+                            <TextBlock Text="المتابعة والتدخل" Style="{StaticResource Ui.Text.Subtitle}"/>
+                            <TextBlock Text="التواصل مع الأسرة والإجراءات والخطة" Style="{StaticResource Ui.Text.Muted}" TextWrapping="Wrap"/>
+                          </StackPanel>
+                          <Border Grid.Column="2" Style="{StaticResource Ui.Chip.Neutral}">
+                            <TextBlock Text="1 / 1" FlowDirection="LeftToRight" Style="{StaticResource Ui.Chip.Text}"/>
+                          </Border>
+                        </Grid>
+                        <StackPanel Margin="16,4,16,16">
+                          <ui:FormField Label="اسم ولي الأمر" Margin="0,0,0,8">
+                            <TextBox Text="{Binding Followup.GuardianName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, ValidatesOnExceptions=True, NotifyOnValidationError=True}" AutomationProperties.Name="اسم ولي الأمر"/>
+                          </ui:FormField>
+                          <ui:FormField Label="هاتف ولي الأمر" Margin="0,0,0,8">
+                            <TextBox Text="{Binding Followup.GuardianPhone, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, ValidatesOnExceptions=True, NotifyOnValidationError=True}" AutomationProperties.Name="هاتف ولي الأمر"/>
+                          </ui:FormField>
+                          <ui:FormField Label="عدد الاتصالات" Margin="0,0,0,8">
+                            <TextBox Text="{Binding Followup.CallsCount, Mode=TwoWay, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True, NotifyOnValidationError=True}" AutomationProperties.Name="عدد الاتصالات"/>
+                          </ui:FormField>
+                          <ui:FormField Label="عدد اللقاءات" Margin="0,0,0,8">
+                            <TextBox Text="{Binding Followup.MeetingsCount, Mode=TwoWay, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True, NotifyOnValidationError=True}" AutomationProperties.Name="عدد اللقاءات"/>
+                          </ui:FormField>
+                          <ui:FormField Label="آخر اتصال (yyyy-MM-dd)" Margin="0,0,0,8">
+                            <TextBox Text="{Binding Followup.LastContact, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, ValidatesOnExceptions=True, NotifyOnValidationError=True}" AutomationProperties.Name="آخر اتصال (yyyy-MM-dd)"/>
+                          </ui:FormField>
+                          <ui:FormField Label="الإجراءات المتخذة" Margin="0,0,0,8">
+                            <ItemsControl ItemsSource="{Binding Followup.ActionsTaken}" ItemTemplate="{StaticResource ProfileToggleOption}">
+                              <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                  <WrapPanel/>
+                                </ItemsPanelTemplate>
+                              </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                          </ui:FormField>
+                          <ui:FormField Label="ملاحظات المقابلة" Margin="0,0,0,8">
+                            <TextBox Text="{Binding Followup.InterviewNotes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, ValidatesOnExceptions=True, NotifyOnValidationError=True}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="76" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="ملاحظات المقابلة"/>
+                          </ui:FormField>
+                          <ui:FormField Label="خطة التدخل" Margin="0,0,0,8">
+                            <TextBox Text="{Binding Followup.PlanNotes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, ValidatesOnExceptions=True, NotifyOnValidationError=True}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="76" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="خطة التدخل"/>
+                          </ui:FormField>
+                          <ui:FormField Label="تاريخ المتابعة القادمة (yyyy-MM-dd)" Margin="0,0,0,8">
+                            <TextBox Text="{Binding Followup.NextDate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, ValidatesOnExceptions=True, NotifyOnValidationError=True}" AutomationProperties.Name="تاريخ المتابعة القادمة (yyyy-MM-dd)"/>
+                          </ui:FormField>
+                        </StackPanel>
+                      </StackPanel>
+                    </Border>
+                  </StackPanel>
+                </ScrollViewer>
+              </TabItem>
+              <TabItem AutomationProperties.Name="مؤشر الخطر">
+                <TabItem.Header><StackPanel Orientation="Horizontal"><TextBlock Text="{x:Static ui:Icons.Warning}" Style="{StaticResource Ui.Icon}" Margin="0,0,4,0"/><TextBlock Text="مؤشر الخطر"/></StackPanel></TabItem.Header>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                  <StackPanel Margin="8">
+                    <Border Style="{StaticResource Ui.Panel.Accent.Purple}">
+                      <StackPanel>
+                        <Grid Margin="16,12,16,8">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                          </Grid.ColumnDefinitions>
+                          <Border Width="38" Height="38" Background="{DynamicResource Pencil.Surface}" CornerRadius="8" Margin="0,0,8,0">
+                            <TextBlock Text="{x:Static ui:Icons.Warning}" Style="{StaticResource Ui.Icon}" Foreground="{DynamicResource Pencil.Panel.Purple}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          </Border>
+                          <StackPanel Grid.Column="1">
+                            <TextBlock Text="مؤشر الخطر" Style="{StaticResource Ui.Text.Subtitle}"/>
+                            <TextBlock Text="النتيجة المركبة والعوامل النشطة" Style="{StaticResource Ui.Text.Muted}" TextWrapping="Wrap"/>
+                          </StackPanel>
+                          <Border Grid.Column="2" Style="{StaticResource Ui.Chip.Neutral}">
+                            <TextBlock Text="1 / 1" FlowDirection="LeftToRight" Style="{StaticResource Ui.Chip.Text}"/>
+                          </Border>
+                        </Grid>
+                        <StackPanel Margin="16,4,16,16">
+                          <ui:InfoBar Severity="Danger" Message="{Binding RiskTab.SnapshotError}" Visibility="{Binding RiskTab.SnapshotError, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" IsClosable="False" Margin="0,0,0,8"/>
+                          <TextBlock Text="{Binding RiskTab.LevelLabel}" Style="{StaticResource Ui.Text.Title}"/>
+                          <TextBlock Text="{Binding RiskTab.Score, StringFormat={}{0:F0} / 100}" FlowDirection="LeftToRight" HorizontalAlignment="Right" Style="{StaticResource Ui.Text.Subtitle}"/>
+                          <ProgressBar Minimum="0" Maximum="100" Value="{Binding RiskTab.Score, Mode=OneWay}" Height="12" Margin="0,8,0,4" FlowDirection="LeftToRight" AutomationProperties.Name="درجة مؤشر الخطر"/>
+                          <Grid FlowDirection="LeftToRight">
+                            <Grid.ColumnDefinitions>
+                              <ColumnDefinition Width="31*"/>
+                              <ColumnDefinition Width="30*"/>
+                              <ColumnDefinition Width="39*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="31" HorizontalAlignment="Right" Style="{StaticResource Ui.Text.Caption}"/>
+                            <TextBlock Grid.Column="1" Text="61" HorizontalAlignment="Right" Style="{StaticResource Ui.Text.Caption}"/>
+                          </Grid>
+                          <TextBlock Text="نتيجة أولية: الدورة الثانية لم تُرصد بعد" Visibility="{Binding RiskTab.Preliminary, Converter={StaticResource Ui.BoolToVisibility}}" Style="{StaticResource Ui.Text.Muted}" Margin="0,8,0,0"/>
+                          <WrapPanel Margin="0,8,0,8">
+                            <Border Style="{StaticResource Ui.Chip.Primary}" Margin="0,0,8,0">
+                              <TextBlock Text="{Binding RiskTab.TriggeringAxis.Label, StringFormat=المحور المؤثر: {0}, TargetNullValue='لا يوجد محور مؤثر'}" Style="{StaticResource Ui.Chip.Text}"/>
+                            </Border>
+                            <Border Style="{StaticResource Ui.Chip.Neutral}" Margin="0,0,8,0">
+                              <TextBlock Text="{Binding Profile.Averages.General, StringFormat=المعدل العام: {0:F2}, TargetNullValue='المعدل العام: —'}" Style="{StaticResource Ui.Chip.Text}"/>
+                            </Border>
+                            <Border Style="{StaticResource Ui.Chip.Neutral}">
+                              <TextBlock Text="{Binding Profile.TotalAbsenceHours, StringFormat=ساعات الغياب: {0:F1}}" Style="{StaticResource Ui.Chip.Text}"/>
+                            </Border>
+                          </WrapPanel>
+                          <TextBlock Text="تفصيل المحاور" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,8"/>
+                          <ItemsControl ItemsSource="{Binding RiskTab.Axes}">
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate>
+                                <StackPanel Margin="0,0,0,8">
+                                  <Grid>
+                                    <Grid.ColumnDefinitions>
+                                      <ColumnDefinition Width="*"/>
+                                      <ColumnDefinition Width="Auto"/>
+                                      <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Label}" Style="{StaticResource Ui.Text.BodyStrong}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Level, Converter={StaticResource RiskLevelLabel}}" Margin="0,0,8,0"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding Weight, StringFormat={}{0:P0}}" FlowDirection="LeftToRight"/>
+                                  </Grid>
+                                  <ProgressBar Value="{Binding Score, Mode=OneWay}" Minimum="0" Maximum="100" Height="6" Margin="0,4" AutomationProperties.Name="{Binding Label}"/>
+                                  <TextBlock Text="{Binding Detail}" Style="{StaticResource Ui.Text.Muted}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                          <TextBlock Text="علامات الخطر النشطة" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,8,0,8"/>
+                          <ItemsControl ItemsSource="{Binding RiskTab.Flags}">
+                            <ItemsControl.ItemsPanel>
+                              <ItemsPanelTemplate>
+                                <WrapPanel/>
+                              </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate>
+                                <Border Style="{StaticResource Ui.Chip.Warning}" Margin="0,0,8,8" AutomationProperties.Name="{Binding Label}">
+                                  <TextBlock Text="{Binding Label}" Style="{StaticResource Ui.Chip.Text}"/>
+                                </Border>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                          <Border Style="{StaticResource Ui.Card.Tile}" Margin="0,8,0,0">
+                            <TextBlock Text="{Binding RiskTab.Recommendation}" TextWrapping="Wrap" Style="{StaticResource Ui.Text.Body}"/>
+                          </Border>
+                        </StackPanel>
+                      </StackPanel>
+                    </Border>
+                  </StackPanel>
+                </ScrollViewer>
+              </TabItem>
+            </TabControl>
+          </Grid>
+        </StackPanel>
+      </ScrollViewer>
+    </ui:StateView>
+    </Grid>
+    <ui:PageScaffold.Footer>
+      <ui:InfoBar Message="{Binding StatusMessage}" Visibility="{Binding StatusMessage, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" AutomationProperties.LiveSetting="Polite"/>
+    </ui:PageScaffold.Footer>
+  </ui:PageScaffold>
+</UserControl>

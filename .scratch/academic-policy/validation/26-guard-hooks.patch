@@ -1,0 +1,91 @@
+diff --git a/dotnet/src/Pencil2.Application/Auth/AcademicWriteGuard.cs b/dotnet/src/Pencil2.Application/Auth/AcademicWriteGuard.cs
+--- a/dotnet/src/Pencil2.Application/Auth/AcademicWriteGuard.cs
++++ b/dotnet/src/Pencil2.Application/Auth/AcademicWriteGuard.cs
+@@ -3,6 +3,7 @@ using Pencil2.Application.Absences;
+ using Pencil2.Application.Grades;
+ using Pencil2.Application.ImportCenter.Fet;
++using Pencil2.Application.Profile;
+ using Pencil2.Application.Students;
+ using Pencil2.Application.StageRules;
+ using Pencil2.Application.StageRules.Packages;
+@@ -375,6 +376,26 @@ public sealed class AcademicWriteGuard : IAcademicWriteGuard
+                 return AcademicWriteDecision.Allowed;
+             }
+ 
++            if (string.CompareOrdinal(year, currentYear) < 0
++                && intent.Operation == ProfileCorrection.Operation
++                && intent.Capability == Capability.ProfileWrite
++                && intent.StudentId is long profileStudentId
++                && intent.ProfileTabKey is string tabKey
++                && !string.IsNullOrWhiteSpace(intent.TargetDigest)
++                && ConfirmedCorrection.Current is { } profileCorrection
++                && profileCorrection.Operation.Name == intent.Operation
++                && profileCorrection.Operation.Capability == intent.Capability
++                && profileCorrection.Operation.SchoolYear == year
++                && profileCorrection.ActorId == actor.UserId
++                && profileCorrection.Operation.CycleCode == actor.CycleCode
++                && profileCorrection.Operation.Target.EntityType == "StudentProfileData"
++                && profileCorrection.Operation.Target.EntityId == string.Concat(
++                    profileStudentId.ToString(System.Globalization.CultureInfo.InvariantCulture), ":", tabKey)
++                && profileCorrection.Operation.Target.InputDigest == intent.TargetDigest
++                && profileCorrection.Matches(profileCorrection.Operation))
++            {
++                return AcademicWriteDecision.Allowed;
++            }
++
+             if (snapshot.IsClosed(year))
+             {
+                 return AcademicWriteDecision.Refused(AcademicWriteGuardErrorCodes.YearClosed, DefaultYearClosedReason);
+diff --git a/dotnet/src/Pencil2.Infrastructure/Data/ClosedYearBackstop.cs b/dotnet/src/Pencil2.Infrastructure/Data/ClosedYearBackstop.cs
+--- a/dotnet/src/Pencil2.Infrastructure/Data/ClosedYearBackstop.cs
++++ b/dotnet/src/Pencil2.Infrastructure/Data/ClosedYearBackstop.cs
+@@ -5,6 +5,7 @@ using Pencil2.Application.Absences;
+ using Pencil2.Application.Grades;
+ using Pencil2.Application.ImportCenter.Fet;
++using Pencil2.Application.Profile;
+ using Pencil2.Application.Students;
+ using Pencil2.Domain.Calendar;
+ using Pencil2.Domain.Common;
+@@ -87,7 +88,8 @@ public static class ClosedYearBackstop
+                     || correction.Operation.Name == RulePackageCorrection.Operation
+                     || FetMappingCorrection.IsMappingOperation(correction.Operation.Name)
+                     || correction.Operation.Name == GradeCorrection.Operation
+-                    || correction.Operation.Name == AbsenceCorrection.Operation)
++                    || correction.Operation.Name == AbsenceCorrection.Operation
++                    || correction.Operation.Name == ProfileCorrection.Operation)
+                 && !IsConfirmedEffect(context, entry, correction))
+             {
+                 throw new BusinessRuleException(
+@@ -188,6 +190,11 @@ public static class ClosedYearBackstop
+             return AbsenceCorrectionPlan.IsConfirmed(context, entry, correction);
+         }
+ 
++        if (operation.Name == ProfileCorrection.Operation)
++        {
++            return ProfileCorrectionPlan.IsConfirmed(context, entry, correction);
++        }
++
+         if (FetMappingCorrection.IsMappingOperation(operation.Name))
+         {
+             return FetMappingCorrectionPlan.IsConfirmed(context, entry, correction);
+diff --git a/dotnet/src/Pencil2.Infrastructure/Data/ServiceCollectionExtensions.cs b/dotnet/src/Pencil2.Infrastructure/Data/ServiceCollectionExtensions.cs
+--- a/dotnet/src/Pencil2.Infrastructure/Data/ServiceCollectionExtensions.cs
++++ b/dotnet/src/Pencil2.Infrastructure/Data/ServiceCollectionExtensions.cs
+@@ -91,6 +91,7 @@ public static class Pencil2ServiceCollectionExtensions
+         services.AddTransient<IAbsenceStudentResolver>(sp => sp.GetRequiredService<EfAbsenceStudentResolver>());
+         services.AddTransient<Pencil2.Application.Profile.IProfileRepository, EfProfileRepository>();
++        services.AddTransient<Pencil2.Application.Profile.IProfileCorrectionStore, EfProfileCorrectionStore>();
+         services.AddTransient<ISettingsStore, EfSettingsStore>();
+         services.AddTransient<ISchoolIdentityStore, EfSchoolIdentityStore>();
+         services.AddTransient<ISchoolYearCalendarRepository, EfSchoolYearCalendarRepository>();
+diff --git a/dotnet/src/Pencil2.App/Services/AppHostFactory.cs b/dotnet/src/Pencil2.App/Services/AppHostFactory.cs
+--- a/dotnet/src/Pencil2.App/Services/AppHostFactory.cs
++++ b/dotnet/src/Pencil2.App/Services/AppHostFactory.cs
+@@ -165,6 +165,7 @@ public static class AppHostFactory
+         services.AddPencil2Application();
+         services.AddTeacherCorrections();
+         services.AddGradeCorrections();
++        services.AddProfileCorrections();
+     }
+ 
+     /// <summary>

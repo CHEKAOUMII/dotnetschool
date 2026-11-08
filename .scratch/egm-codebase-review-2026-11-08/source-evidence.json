@@ -1,0 +1,53 @@
+{
+  "head": "2b657fa6e3f010cf0944fec1f1bbf7d9e06a2863",
+  "files": [
+    {
+      "path": "dotnet/src/Pencil2.Infrastructure/Data/Grades/GradeAssessmentBackfill.cs",
+      "sha256": "05e8d4eddf6f79cd23254b08433e2404998fd055163c94ef1ee81ed0f51d9a90"
+    },
+    {
+      "path": "dotnet/src/Pencil2.Infrastructure/Data/ClosedYearBackstop.cs",
+      "sha256": "6e56c4f3ec44fb97a290d6a45afbd6a8cb979276e79cebdb65e3639aadac7aaf"
+    },
+    {
+      "path": "dotnet/src/Pencil2.App/Startup/StartupCoordinator.cs",
+      "sha256": "7ad8d05dda28d9cbc734982e41fc284379476ea6ee9135dcad4d6b1129f86ced"
+    },
+    {
+      "path": "dotnet/src/Pencil2.App/ImportCenter/ImportCenterViewModel.Batch.cs",
+      "sha256": "b481a2e6aa8a58a7d19a2eb8726733139e8126729b1413e22d3ac0deb668d150"
+    },
+    {
+      "path": "dotnet/src/Pencil2.Application/Staff/DailyReportService.cs",
+      "sha256": "d8f12b7f51d013511aa23722f77857bc618fbe58d88889e9ad8a6115f7fa25d4"
+    },
+    {
+      "path": "dotnet/src/Pencil2.Application/Staff/StaffAttendanceService.cs",
+      "sha256": "ae29cb24ae377ed40649da2b197e3c874e3ad130e9a2f947df72d53bbc35d444"
+    },
+    {
+      "path": "dotnet/src/Pencil2.App/Timetable/TimetableTeacherTabViewModel.cs",
+      "sha256": "8eca6fb448887e1c0f5137b51eb54c253fd59cabd409d36289816bd6f8a67577"
+    },
+    {
+      "path": "dotnet/src/Pencil2.Application/Timetable/TimetableWorkspace.cs",
+      "sha256": "e722a91637d5ecf79fd4d345d9803fd4bee50989a31ef512d2eebda3b3e4de88"
+    },
+    {
+      "path": "dotnet/src/Pencil2.Infrastructure/Audit/AuditReader.cs",
+      "sha256": "8096747b3dedd63b0f5926a21b259248d068e405d6c5232ac3e6afdc75535a89"
+    },
+    {
+      "path": "dotnet/src/Pencil2.Infrastructure/Audit/AuditSaveChangesInterceptor.cs",
+      "sha256": "39568ec3ce563af825f0894cddf4f6bf2d735c926e8fa178659092253e97d16b"
+    },
+    {
+      "path": "dotnet/src/Pencil2.Domain/Teachers/StaffOperations.cs",
+      "sha256": "afc732b88203ce57ced9cc526df4ecf57dafaed4cdb27b17765a72626c6d848d"
+    },
+    {
+      "path": "dotnet/src/Pencil2.App/Timetable/Views/TimetableView.xaml.cs",
+      "sha256": "df0a2e54be1e274ac890bb79c4e2c0ee380a5e6ea758ebf53a3669040529b34b"
+    }
+  ]
+}

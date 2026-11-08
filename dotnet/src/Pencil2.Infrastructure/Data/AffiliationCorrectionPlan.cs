@@ -26,7 +26,7 @@ internal enum AffiliationCorrectionAction
     Deleted
 }
 
-internal sealed class AffiliationCorrectionPlan : IDisposable
+internal sealed class AffiliationCorrectionPlan : IDisposable, ICorrectionPlan
 {
     private static readonly AsyncLocal<AffiliationCorrectionPlan?> Ambient = new();
     private readonly Pencil2DbContext context;
@@ -196,7 +196,7 @@ internal sealed class AffiliationCorrectionPlan : IDisposable
         var plan = new AffiliationCorrectionPlan(
             context, affiliation, persisted, request, confirmation, action,
             currentAffiliations.Count, otherCycles, priorAuditIds, priorAuditsBaseline, teacherBaseline);
-        context.AffiliationCorrectionPlans.Add(plan);
+        context.CorrectionPlans.Add(plan);
         return plan;
     }
 
@@ -585,7 +585,7 @@ internal sealed class AffiliationCorrectionPlan : IDisposable
         }
     }
 
-    internal void RequireFinalCommit()
+    public void RequireFinalCommit()
     {
         confirmation.RequireValid();
         if (!completed || savedAudit is null || (action != AffiliationCorrectionAction.Deleted && savedRow is null))
@@ -833,7 +833,7 @@ internal sealed class AffiliationCorrectionPlan : IDisposable
 
         if (!completed)
         {
-            context.AffiliationCorrectionPlans.Remove(this);
+            context.CorrectionPlans.Remove(this);
         }
     }
 

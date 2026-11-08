@@ -54,21 +54,15 @@ public sealed partial class StudentMovementsViewModel
     {
         get
         {
-            if (!IsHistoricalYear || !HasSelectedMovement || IsCorrecting || _correctionSession is null)
+            if (!HasSelectedMovement || IsCorrecting || _correctionSession is null)
             {
                 return false;
             }
 
-            try
-            {
-                ActorContext actor = _correctionSession.Current;
-                return AccessPolicy.IsAllowed(actor, Capability.StudentsWrite)
-                    && AccessPolicy.IsAllowed(actor, Capability.YearReopen);
-            }
-            catch (Exception ex) when (ex is AuthorizationException or ArgumentException)
-            {
-                return false;
-            }
+            return CorrectionEligibility.CanCorrectHistoricalYear(
+                _correctionSession.Current,
+                AcademicWriteIntent.ForYear(Capability.StudentsWrite, SchoolYear),
+                _clock);
         }
     }
 

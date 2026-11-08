@@ -1,0 +1,301 @@
+using System.Collections.ObjectModel;
+using System.Windows.Input;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Services;
+using Pencil2.Application.Absences;
+using Pencil2.Application.Auth;
+using Pencil2.Domain.Absences;
+using Pencil2.Domain.Calendar;
+
+namespace Pencil2.App.Absences;
+
+public sealed class AbsenceCorrectionSlot : ObservableObject
+{
+    private bool selected;
+    public required string Key { get; init; }
+    public bool Selected { get => selected; set => SetProperty(ref selected, value); }
+}
+
+public sealed class AbsenceCorrectionEditor : ObservableObject
+{
+    private bool isFullDay;
+    private bool clearDay;
+    private AbsenceType absenceType;
+    private string reason = string.Empty;
+
+    public required AbsenceCorrectionSnapshot Snapshot { get; init; }
+    public bool IsFullDay { get => isFullDay; set { if (SetProperty(ref isFullDay, value)) NotifyProposalChanged(); } }
+    public bool ClearDay { get => clearDay; set { if (SetProperty(ref clearDay, value)) NotifyProposalChanged(); } }
+    public AbsenceType AbsenceType { get => absenceType; set { if (SetProperty(ref absenceType, value)) NotifyProposalChanged(); } }
+    public string Reason { get => reason; set { if (SetProperty(ref reason, value)) NotifyProposalChanged(); } }
+    public ObservableCollection<AbsenceCorrectionSlot> Slots { get; } = [];
+    public string OldDayText => Snapshot.Day is null ? "لا يوجد سجل محفوظ" : Describe(Snapshot.Day.IsFullDay,
+        Snapshot.Day.Slots, Snapshot.Day.Hours, Snapshot.Day.AbsenceType, Snapshot.Day.Reason);
+    public string NewDayText => ClearDay ? "مسح سجل اليوم (حذف ناعم)" : Describe(IsFullDay,
+        IsFullDay ? string.Empty : string.Join(",", Slots.Where(slot => slot.Selected).Select(slot => slot.Key)),
+        IsFullDay ? 0 : Slots.Any(slot => slot.Selected) ? Slots.Count(slot => slot.Selected)
+            : Snapshot.Day is { Slots.Length: 0 } legacy ? legacy.Hours : 0,
+        AbsenceType, Reason);
+
+    public AbsenceDayCorrectionProposal? Proposal
+    {
+        get
+        {
+            if (ClearDay)
+            {
+                return null;
+            }
+            string slots = IsFullDay ? string.Empty
+                : string.Join(",", Slots.Where(slot => slot.Selected).Select(slot => slot.Key));
+            double hours = IsFullDay ? 0 : Slots.Any(slot => slot.Selected)
+                ? Slots.Count(slot => slot.Selected)
+                : Snapshot.Day is { Slots.Length: 0 } oldDay ? oldDay.Hours : 0;
+            return new AbsenceDayCorrectionProposal(IsFullDay, slots, hours, AbsenceType,
+                string.IsNullOrWhiteSpace(Reason) ? null : Reason.Trim());
+        }
+    }
+
+    public AbsenceCorrectionEditor()
+    {
+        Slots.CollectionChanged += (_, args) =>
+        {
+            if (args.NewItems is not null)
+            {
+                foreach (AbsenceCorrectionSlot slot in args.NewItems)
+                {
+                    slot.PropertyChanged += (_, eventArgs) =>
+                    {
+                        if (eventArgs.PropertyName == nameof(AbsenceCorrectionSlot.Selected))
+                        {
+                            NotifyProposalChanged();
+                        }
+                    };
+                }
+            }
+        };
+    }
+
+    private void NotifyProposalChanged()
+    {
+        OnPropertyChanged(nameof(NewDayText));
+        OnPropertyChanged(nameof(Proposal));
+    }
+
+    private static string Describe(bool fullDay, string slots, double hours, AbsenceType type, string? reason)
+    {
+        string duration = fullDay ? "يوم كامل" : slots.Length > 0 ? $"الحصص: {slots}" : $"ساعات سابقة: {hours}";
+        string justification = type == AbsenceType.Justified ? "مبرر" : "غير مبرر";
+        return $"{duration}؛ {justification}؛ التبرير: {reason ?? "—"}";
+    }
+}
+
+public sealed partial class DailyAbsencesViewModel
+{
+    private readonly ICorrectionSession? _correctionSession;
+    private readonly CorrectionExecution? _corrections;
+    private DailyAbsenceStudentRow? _selectedCorrectionStudent;
+    private AbsenceCorrectionEditor? _correctionEditor;
+    private CancellationTokenSource? _correctionCts;
+    private int _correctionGeneration;
+
+    public DailyAbsenceStudentRow? SelectedCorrectionStudent
+    {
+        get => _selectedCorrectionStudent;
+        set
+        {
+            if (SetProperty(ref _selectedCorrectionStudent, value))
+            {
+                InvalidateAbsenceCorrection();
+                RaiseCorrectionState();
+            }
+        }
+    }
+
+    public AbsenceCorrectionEditor? CorrectionEditor
+    {
+        get => _correctionEditor;
+        private set => SetProperty(ref _correctionEditor, value);
+    }
+
+    public IAsyncRelayCommand BeginAbsenceCorrectionCommand { get; private set; } = null!;
+    public IAsyncRelayCommand ConfirmAbsenceCorrectionCommand { get; private set; } = null!;
+    public IRelayCommand CancelAbsenceCorrectionCommand { get; private set; } = null!;
+
+    public bool CanCorrectAbsence
+    {
+        get
+        {
+            if (_correctionSession is null || _corrections is null || _messages is null
+                || !IsReadOnly || string.IsNullOrWhiteSpace(SelectedSection)
+                || SelectedCorrectionStudent is not { } student || !Students.Contains(student)
+                || student.StudentId is not > 0)
+            {
+                return false;
+            }
+            try
+            {
+                ActorContext actor = _correctionSession.Current;
+                string year = SchoolYearCalendar.ValidateSchoolYear(SchoolYear);
+                return string.CompareOrdinal(year, SchoolYearCalendar.FromTimeProvider(_timeProvider)) < 0
+                    && SchoolYearCalendar.FromDate(Date) == year
+                    && actor.CycleCode == _cycleCode
+                    && _correctionSession.CorrectionStamp.SelectedYear == year
+                    && AccessPolicy.IsAllowed(actor, Capability.YearReopen)
+                    && AccessPolicy.IsAllowed(actor, Capability.AbsencesWrite);
+            }
+            catch (Exception ex) when (ex is AuthorizationException or ArgumentException)
+            {
+                return false;
+            }
+        }
+    }
+
+    private sealed record CorrectionContext(DailyAbsenceStudentRow Student, string Year, string Cycle,
+        string Section, DateOnly Date, long ActorId, HashSet<string> Roles,
+        CorrectionSessionStamp Stamp, int Generation);
+
+    private bool IsCorrectionCurrent(CorrectionContext captured)
+    {
+        if (!CanCorrectAbsence || !ReferenceEquals(SelectedCorrectionStudent, captured.Student)
+            || SchoolYear != captured.Year || _cycleCode != captured.Cycle
+            || SelectedSection != captured.Section || Date != captured.Date
+            || _correctionGeneration != captured.Generation)
+        {
+            return false;
+        }
+        ActorContext actor = _correctionSession!.Current;
+        return actor.UserId == captured.ActorId && captured.Roles.SetEquals(actor.Roles)
+            && _correctionSession.CorrectionStamp == captured.Stamp;
+    }
+
+    private async Task BeginAbsenceCorrectionAsync(CancellationToken ct)
+    {
+        if (!CanCorrectAbsence)
+        {
+            return;
+        }
+        InvalidateAbsenceCorrection();
+        ActorContext actor = _correctionSession!.Current;
+        CorrectionContext captured = new(SelectedCorrectionStudent!, SchoolYear, _cycleCode,
+            SelectedSection!, Date, actor.UserId, new HashSet<string>(actor.Roles, StringComparer.Ordinal),
+            _correctionSession.CorrectionStamp, _correctionGeneration);
+        _correctionCts = CancellationTokenSource.CreateLinkedTokenSource(ct, PageToken);
+        CancellationToken token = _correctionCts.Token;
+        AbsenceCorrectionSnapshot? snapshot = await _service.GetHistoricalCorrectionSnapshotAsync(
+            captured.Student.StudentId!.Value, captured.Year, captured.Date, token).ConfigureAwait(true);
+        if (!IsCorrectionCurrent(captured) || token.IsCancellationRequested || snapshot is null
+            || snapshot.SchoolYear != captured.Year || snapshot.CycleCode != captured.Cycle
+            || snapshot.StudentId != captured.Student.StudentId || snapshot.Section != captured.Section
+            || snapshot.AbsenceDate != captured.Date)
+        {
+            InvalidateAbsenceCorrection();
+            StatusMessage = "تغيرت البيانات أو وجهة التصحيح؛ أعد تحميل القائمة.";
+            return;
+        }
+        CorrectionEditor = CreateEditor(snapshot);
+        RaiseCorrectionState();
+    }
+
+    private static AbsenceCorrectionEditor CreateEditor(AbsenceCorrectionSnapshot snapshot)
+    {
+        AbsenceCorrectionEditor editor = new()
+        {
+            Snapshot = snapshot,
+            IsFullDay = snapshot.Day?.IsFullDay ?? false,
+            AbsenceType = snapshot.Day?.AbsenceType ?? AbsenceType.Unjustified,
+            Reason = snapshot.Day?.Reason ?? string.Empty,
+        };
+        HashSet<string> selected = (snapshot.Day?.Slots ?? string.Empty)
+            .Split([',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+        foreach (string key in DailyAbsencesViewModel.SlotKeys)
+        {
+            editor.Slots.Add(new AbsenceCorrectionSlot { Key = key, Selected = selected.Contains(key) });
+        }
+        return editor;
+    }
+
+    private async Task ConfirmAbsenceCorrectionAsync(CancellationToken ct)
+    {
+        AbsenceCorrectionEditor? editor = CorrectionEditor;
+        if (editor is null || !CanCorrectAbsence || SelectedCorrectionStudent is null)
+        {
+            InvalidateAbsenceCorrection();
+            return;
+        }
+        CorrectionContext captured = new(SelectedCorrectionStudent, SchoolYear, _cycleCode,
+            SelectedSection!, Date, _correctionSession!.Current.UserId,
+            new HashSet<string>(_correctionSession.Current.Roles, StringComparer.Ordinal),
+            _correctionSession.CorrectionStamp, _correctionGeneration);
+        using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(
+            ct, PageToken, _correctionCts?.Token ?? PageToken);
+        CancellationToken token = linked.Token;
+        AbsenceCorrectionRequest request = AbsenceCorrection.CreateRequest(editor.Snapshot, editor.Proposal);
+        using PendingCorrection pending = _corrections!.Prepare(AbsenceCorrection.For(request));
+        IReadOnlyList<AbsenceMonthlyImpact> impact = request.ExpectedImpact;
+        string impactText = impact.Count == 0 ? "لا يتغير المجموع الشهري."
+            : string.Join("؛ ", impact.Select(row =>
+                $"{(row.Type == AbsenceType.Justified ? "مبرر" : "غير مبرر")}: "
+                + $"{row.OldDays} يوم/{row.OldHours} ساعة ← {row.NewDays} يوم/{row.NewHours} ساعة"));
+        ConfirmResult answer = await _messages!.ConfirmAsync(new ConfirmRequest(
+            "تصحيح غياب يومي تاريخي",
+            $"التلميذ: {editor.Snapshot.StudentName} ({editor.Snapshot.StudentCode})، التاريخ: {captured.Date:yyyy-MM-dd}، السنة: {captured.Year}.",
+            ConfirmType.Warning,
+            Detail: $"الحالة السابقة: {editor.OldDayText}\nالحالة المطلوبة: {editor.NewDayText}\n"
+                + $"الأثر على مجموع الشهر/النوع: {impactText}\n"
+                + "سيتم تعديل هذا التلميذ وهذا اليوم فقط، وتبقى حالات الحصص وسائر المجاميع دون تغيير.",
+            ConfirmText: "تأكيد التصحيح", RequireInput: true, InputPlaceholder: "سبب التصحيح مطلوب"), token)
+            .ConfigureAwait(true);
+        if (!IsCorrectionCurrent(captured) || token.IsCancellationRequested
+            || !ReferenceEquals(editor, CorrectionEditor))
+        {
+            InvalidateAbsenceCorrection();
+            return;
+        }
+        if (!answer.Confirmed)
+        {
+            InvalidateAbsenceCorrection();
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(answer.Input))
+        {
+            StatusMessage = "سبب التصحيح مطلوب.";
+            return;
+        }
+        if (!IsCorrectionCurrent(captured) || !ReferenceEquals(editor, CorrectionEditor)
+            || token.IsCancellationRequested || !Equals(editor.Proposal, request.ProposedDay))
+        {
+            InvalidateAbsenceCorrection();
+            StatusMessage = "تغير سياق التصحيح أو قيمه أثناء التأكيد؛ أعد المحاولة.";
+            return;
+        }
+        using ConfirmedCorrection confirmed = pending.Confirm(answer.Input);
+        await confirmed.ExecuteAsync(unitToken => _service.CorrectHistoricalDayAsync(
+            request with { Reason = answer.Input.Trim() }, unitToken), token).ConfigureAwait(true);
+        if (!IsCorrectionCurrent(captured) || !ReferenceEquals(editor, CorrectionEditor))
+        {
+            InvalidateAbsenceCorrection();
+            return;
+        }
+        InvalidateAbsenceCorrection();
+        await LoadRosterAsync(CancellationToken.None).ConfigureAwait(true);
+        StatusMessage = "تم تصحيح الغياب وحفظ سبب التصحيح.";
+    }
+
+    private void InvalidateAbsenceCorrection()
+    {
+        _correctionGeneration++;
+        _correctionCts?.Cancel();
+        _correctionCts?.Dispose();
+        _correctionCts = null;
+        CorrectionEditor = null;
+        RaiseCorrectionState();
+    }
+
+    private void RaiseCorrectionState()
+    {
+        OnPropertyChanged(nameof(CanCorrectAbsence));
+        BeginAbsenceCorrectionCommand?.NotifyCanExecuteChanged();
+        ConfirmAbsenceCorrectionCommand?.NotifyCanExecuteChanged();
+    }
+}

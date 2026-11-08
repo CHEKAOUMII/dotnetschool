@@ -1,0 +1,70 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="26d0d6ef-1061-4c98-b8ea-2f83d653c50b" name="cheka@LEGION052025 2026-11-08 17:43:23" runUser="LEGION052025\cheka" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-11-08T17:43:23.2503529+00:00" queuing="2026-11-08T17:43:23.2503531+00:00" start="2026-11-08T17:43:10.1816588+00:00" finish="2026-11-08T17:44:11.2220668+00:00" />
+  <TestSettings name="default" id="aa0ae25c-5876-46de-b0e3-53ede9453887">
+    <Deployment runDeploymentRoot="cheka_LEGION052025_2026-11-08_17_43_23" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="afcfb392-5bdc-4b4b-be33-60fb67790963" testId="e86aceb3-a537-1850-5901-2e28f8b6a0d7" testName="Pencil2.App.Tests.ImportCenter.ImportCenterBatchTests.NewestFileWinsAndOlderCopiesAreMarkedDuplicate" computerName="LEGION052025" duration="00:00:07.5112518" startTime="2026-11-08T17:44:03.6114251+00:00" endTime="2026-11-08T17:44:11.1226937+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="afcfb392-5bdc-4b4b-be33-60fb67790963" />
+    <UnitTestResult executionId="4b0fb7ef-b8e0-4cb6-94da-935438df8412" testId="9f3c1aa2-3abb-d4a7-b34d-44120c16fac9" testName="Pencil2.App.Tests.ImportCenter.ImportCenterBatchTests.CancellingTheProbeLeavesTheBatchStoppedWithoutStartingPreviews" computerName="LEGION052025" duration="00:00:11.8736466" startTime="2026-11-08T17:43:11.3297173+00:00" endTime="2026-11-08T17:43:23.2154180+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="4b0fb7ef-b8e0-4cb6-94da-935438df8412" />
+    <UnitTestResult executionId="d342e2db-93b8-4b92-82ca-2bcde121760d" testId="137d27f3-fd55-84d3-c627-d7dfb2020ca0" testName="Pencil2.App.Tests.ImportCenter.ImportCenterBatchTests.CancellingDuringCommitStopsBeforeTheNextFileAndKeepsResults" computerName="LEGION052025" duration="00:00:07.5056974" startTime="2026-11-08T17:43:41.1919190+00:00" endTime="2026-11-08T17:43:48.6976211+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="d342e2db-93b8-4b92-82ca-2bcde121760d" />
+    <UnitTestResult executionId="ed510cec-0ec1-40f4-a359-5c8d068da37e" testId="71824013-f926-28aa-54bd-ee6c4f6dd385" testName="Pencil2.App.Tests.ImportCenter.ImportCenterBatchTests.GroupsFilesByYearAndCycleAndPreviewsOnlyTheActiveGroup" computerName="LEGION052025" duration="00:00:07.2599240" startTime="2026-11-08T17:43:56.3511094+00:00" endTime="2026-11-08T17:44:03.6109280+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ed510cec-0ec1-40f4-a359-5c8d068da37e" />
+    <UnitTestResult executionId="7eb4f665-d015-4289-8f32-4b7746332d0e" testId="39fcb3f0-2188-69b8-2320-2b075f2df18a" testName="Pencil2.App.Tests.ImportCenter.ImportCenterBatchTests.BatchOtherGroupShowsHeaderGuidanceAndNoInlineSwitchButton" computerName="LEGION052025" duration="00:00:07.6523766" startTime="2026-11-08T17:43:48.6982078+00:00" endTime="2026-11-08T17:43:56.3505341+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="7eb4f665-d015-4289-8f32-4b7746332d0e" />
+    <UnitTestResult executionId="30d47868-dda1-4434-9e57-2733fa082908" testId="b31a43e8-baf1-6606-d5b4-a95e06ec74df" testName="Pencil2.App.Tests.ImportCenter.ImportCenterBatchTests.CancellingActiveCommitRollsBackActiveFileAndStopsLaterFilesWhilePreservingCommitted" computerName="LEGION052025" duration="00:00:10.5181913" startTime="2026-11-08T17:43:23.2332608+00:00" endTime="2026-11-08T17:43:33.7364966+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="30d47868-dda1-4434-9e57-2733fa082908" />
+    <UnitTestResult executionId="3c268517-e396-40f6-9f0e-15e7a4982c5d" testId="e8ebf54b-a907-c346-1f23-3cdb9b85b7d4" testName="Pencil2.App.Tests.ImportCenter.ImportCenterBatchTests.CommitAllRequiresOneConfirmationAndCommitsEveryReadyFile" computerName="LEGION052025" duration="00:00:07.4542415" startTime="2026-11-08T17:43:33.7390590+00:00" endTime="2026-11-08T17:43:41.1912664+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="3c268517-e396-40f6-9f0e-15e7a4982c5d" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Pencil2.App.Tests.ImportCenter.ImportCenterBatchTests.NewestFileWinsAndOlderCopiesAreMarkedDuplicate" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.app.tests\bin\debug\net10.0-windows\pencil2.app.tests.dll" id="e86aceb3-a537-1850-5901-2e28f8b6a0d7">
+      <Execution id="afcfb392-5bdc-4b4b-be33-60fb67790963" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Debug\net10.0-windows\Pencil2.App.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.App.Tests.ImportCenter.ImportCenterBatchTests" name="NewestFileWinsAndOlderCopiesAreMarkedDuplicate" />
+    </UnitTest>
+    <UnitTest name="Pencil2.App.Tests.ImportCenter.ImportCenterBatchTests.CancellingActiveCommitRollsBackActiveFileAndStopsLaterFilesWhilePreservingCommitted" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.app.tests\bin\debug\net10.0-windows\pencil2.app.tests.dll" id="b31a43e8-baf1-6606-d5b4-a95e06ec74df">
+      <Execution id="30d47868-dda1-4434-9e57-2733fa082908" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Debug\net10.0-windows\Pencil2.App.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.App.Tests.ImportCenter.ImportCenterBatchTests" name="CancellingActiveCommitRollsBackActiveFileAndStopsLaterFilesWhilePreservingCommitted" />
+    </UnitTest>
+    <UnitTest name="Pencil2.App.Tests.ImportCenter.ImportCenterBatchTests.CommitAllRequiresOneConfirmationAndCommitsEveryReadyFile" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.app.tests\bin\debug\net10.0-windows\pencil2.app.tests.dll" id="e8ebf54b-a907-c346-1f23-3cdb9b85b7d4">
+      <Execution id="3c268517-e396-40f6-9f0e-15e7a4982c5d" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Debug\net10.0-windows\Pencil2.App.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.App.Tests.ImportCenter.ImportCenterBatchTests" name="CommitAllRequiresOneConfirmationAndCommitsEveryReadyFile" />
+    </UnitTest>
+    <UnitTest name="Pencil2.App.Tests.ImportCenter.ImportCenterBatchTests.CancellingDuringCommitStopsBeforeTheNextFileAndKeepsResults" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.app.tests\bin\debug\net10.0-windows\pencil2.app.tests.dll" id="137d27f3-fd55-84d3-c627-d7dfb2020ca0">
+      <Execution id="d342e2db-93b8-4b92-82ca-2bcde121760d" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Debug\net10.0-windows\Pencil2.App.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.App.Tests.ImportCenter.ImportCenterBatchTests" name="CancellingDuringCommitStopsBeforeTheNextFileAndKeepsResults" />
+    </UnitTest>
+    <UnitTest name="Pencil2.App.Tests.ImportCenter.ImportCenterBatchTests.BatchOtherGroupShowsHeaderGuidanceAndNoInlineSwitchButton" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.app.tests\bin\debug\net10.0-windows\pencil2.app.tests.dll" id="39fcb3f0-2188-69b8-2320-2b075f2df18a">
+      <Execution id="7eb4f665-d015-4289-8f32-4b7746332d0e" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Debug\net10.0-windows\Pencil2.App.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.App.Tests.ImportCenter.ImportCenterBatchTests" name="BatchOtherGroupShowsHeaderGuidanceAndNoInlineSwitchButton" />
+    </UnitTest>
+    <UnitTest name="Pencil2.App.Tests.ImportCenter.ImportCenterBatchTests.GroupsFilesByYearAndCycleAndPreviewsOnlyTheActiveGroup" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.app.tests\bin\debug\net10.0-windows\pencil2.app.tests.dll" id="71824013-f926-28aa-54bd-ee6c4f6dd385">
+      <Execution id="ed510cec-0ec1-40f4-a359-5c8d068da37e" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Debug\net10.0-windows\Pencil2.App.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.App.Tests.ImportCenter.ImportCenterBatchTests" name="GroupsFilesByYearAndCycleAndPreviewsOnlyTheActiveGroup" />
+    </UnitTest>
+    <UnitTest name="Pencil2.App.Tests.ImportCenter.ImportCenterBatchTests.CancellingTheProbeLeavesTheBatchStoppedWithoutStartingPreviews" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.app.tests\bin\debug\net10.0-windows\pencil2.app.tests.dll" id="9f3c1aa2-3abb-d4a7-b34d-44120c16fac9">
+      <Execution id="4b0fb7ef-b8e0-4cb6-94da-935438df8412" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Debug\net10.0-windows\Pencil2.App.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.App.Tests.ImportCenter.ImportCenterBatchTests" name="CancellingTheProbeLeavesTheBatchStoppedWithoutStartingPreviews" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="e86aceb3-a537-1850-5901-2e28f8b6a0d7" executionId="afcfb392-5bdc-4b4b-be33-60fb67790963" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="9f3c1aa2-3abb-d4a7-b34d-44120c16fac9" executionId="4b0fb7ef-b8e0-4cb6-94da-935438df8412" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="137d27f3-fd55-84d3-c627-d7dfb2020ca0" executionId="d342e2db-93b8-4b92-82ca-2bcde121760d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="71824013-f926-28aa-54bd-ee6c4f6dd385" executionId="ed510cec-0ec1-40f4-a359-5c8d068da37e" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="39fcb3f0-2188-69b8-2320-2b075f2df18a" executionId="7eb4f665-d015-4289-8f32-4b7746332d0e" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="b31a43e8-baf1-6606-d5b4-a95e06ec74df" executionId="30d47868-dda1-4434-9e57-2733fa082908" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="e8ebf54b-a907-c346-1f23-3cdb9b85b7d4" executionId="3c268517-e396-40f6-9f0e-15e7a4982c5d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Completed">
+    <Counters total="7" executed="7" passed="7" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.14)&#xD;
+[xUnit.net 00:00:00.22]   Discovering: Pencil2.App.Tests&#xD;
+[xUnit.net 00:00:00.48]   Discovered:  Pencil2.App.Tests&#xD;
+[xUnit.net 00:00:00.51]   Starting:    Pencil2.App.Tests&#xD;
+[xUnit.net 00:01:00.34]   Finished:    Pencil2.App.Tests&#xD;
+</StdOut>
+    </Output>
+  </ResultSummary>
+</TestRun>

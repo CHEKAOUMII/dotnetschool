@@ -53,10 +53,17 @@ public partial class TimetableView : UserControl
 
     private void OnClearSelected(object sender, RoutedEventArgs e)
     {
-        if (DataContext is TimetableViewModel { TeacherTab: { } tab } && tab.ClearSelectedLessonsCommand.CanExecute(null)
-            && MessageBox.Show("مسح الحصص المحددة بالكامل؟", "تأكيد", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+        if (DataContext is TimetableViewModel { TeacherTab: { } tab } && tab.ClearSelectedLessonsCommand.CanExecute(null))
         {
-            tab.ClearSelectedLessonsCommand.Execute(null);
+            Window? owner = Window.GetWindow(this);
+            MessageBoxResult result = owner is not null
+                ? MessageBox.Show(owner, "مسح الحصص المحددة بالكامل؟", "تأكيد", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign)
+                : MessageBox.Show("مسح الحصص المحددة بالكامل؟", "تأكيد", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+
+            if (result == MessageBoxResult.Yes)
+            {
+                tab.ClearSelectedLessonsCommand.Execute(null);
+            }
         }
     }
 

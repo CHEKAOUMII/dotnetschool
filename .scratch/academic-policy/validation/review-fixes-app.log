@@ -1,0 +1,213 @@
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Release\net10.0-windows\Pencil2.App.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:01.24]     Pencil2.App.Tests.Architecture.XamlDesignRulesTests.AppXamlStaysWithinTheDesignRuleAllowlist [FAIL]
+[xUnit.net 00:00:01.24]     Pencil2.App.Tests.Absences.AbsenceViewModelTests.SaveSingleAsyncPersistsOwnedRowsAndRefreshes [FAIL]
+[xUnit.net 00:00:01.25]     Pencil2.App.Tests.Absences.AbsenceViewModelTests.ReplaceByYearAsyncWithConfirmReplacesAndRefreshes [FAIL]
+  Failed Pencil2.App.Tests.Architecture.XamlDesignRulesTests.AppXamlStaysWithinTheDesignRuleAllowlist [173 ms]
+  Error Message:
+   
+R2 src/Pencil2.App/StudentProfile/Views/StudentProfileIssuanceHistoryDialog.xaml: 1 unapproved named color on a brush property(s) (use tokens/styles from Pencil2.UI)
+R6 src/Pencil2.App/Absences/Views/DailyAbsencesView.xaml: 3 unapproved Margin/Padding off the spacing scale(s) (use tokens/styles from Pencil2.UI)
+R6 src/Pencil2.App/Grades/Views/GradeTeacherCorrectionEditorView.xaml: 1 unapproved Margin/Padding off the spacing scale(s) (use tokens/styles from Pencil2.UI)
+R6 src/Pencil2.App/StageRules/Views/StageRulesView.xaml: 6 unapproved Margin/Padding off the spacing scale(s) (use tokens/styles from Pencil2.UI)
+R6 src/Pencil2.App/StudentProfile/Views/StudentProfileIssuanceHistoryDialog.xaml: 3 unapproved Margin/Padding off the spacing scale(s) (use tokens/styles from Pencil2.UI)
+R6 src/Pencil2.App/Students/Views/StudentFileCorrectionEditorView.xaml: 1 unapproved Margin/Padding off the spacing scale(s) (use tokens/styles from Pencil2.UI)
+R6 src/Pencil2.App/Students/Views/StudentFilesView.xaml: 2 unapproved Margin/Padding off the spacing scale(s) (use tokens/styles from Pencil2.UI)
+R6 src/Pencil2.App/Students/Views/StudentMovementCorrectionEditorView.xaml: 3 unapproved Margin/Padding off the spacing scale(s) (use tokens/styles from Pencil2.UI)
+R6 src/Pencil2.App/Students/Views/StudentMovementsView.xaml: 1 unapproved Margin/Padding off the spacing scale(s) (use tokens/styles from Pencil2.UI)
+R6 src/Pencil2.App/Teachers/Views/TeacherAffiliationCorrectionEditorView.xaml: 3 unapproved Margin/Padding off the spacing scale(s) (use tokens/styles from Pencil2.UI)
+R6 src/Pencil2.App/Teachers/Views/TeacherAssignmentCorrectionEditorView.xaml: 1 unapproved Margin/Padding off the spacing scale(s) (use tokens/styles from Pencil2.UI)
+  Stack Trace:
+     at Pencil2.App.Tests.Architecture.XamlDesignRulesTests.AppXamlStaysWithinTheDesignRuleAllowlist() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Architecture\XamlDesignRulesTests.cs:line 87
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed Pencil2.App.Tests.Absences.AbsenceViewModelTests.SaveSingleAsyncPersistsOwnedRowsAndRefreshes [10 ms]
+  Error Message:
+   Pencil2.Domain.Common.BusinessRuleException : لا يسمح بتعديل سنة غير السنة الدراسية الحالية دون تصحيح مصرح به.
+  Stack Trace:
+     at Pencil2.Application.Auth.AcademicWriteGuard.Require(AcademicWriteIntent intent) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\AcademicWriteGuard.cs:line 238
+   at Pencil2.Application.Absences.AbsenceService.SaveOneAsync(Absence row, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Absences\AbsenceService.cs:line 496
+   at Pencil2.App.Absences.AbsencesViewModel.SaveSingleAsync(Absence row, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.App\Absences\AbsencesViewModel.cs:line 100
+   at Pencil2.App.Tests.Absences.AbsenceViewModelTests.SaveSingleAsyncPersistsOwnedRowsAndRefreshes() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Absences\AbsenceViewModelTests.cs:line 480
+--- End of stack trace from previous location ---
+  Failed Pencil2.App.Tests.Absences.AbsenceViewModelTests.ReplaceByYearAsyncWithConfirmReplacesAndRefreshes [3 ms]
+  Error Message:
+   Pencil2.Domain.Common.BusinessRuleException : لا يسمح بتعديل سنة غير السنة الدراسية الحالية دون تصحيح مصرح به.
+  Stack Trace:
+     at Pencil2.Application.Auth.AcademicWriteGuard.Require(AcademicWriteIntent intent) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\AcademicWriteGuard.cs:line 238
+   at Pencil2.Application.Absences.AbsenceService.ReplaceByYearAsync(String schoolYear, IEnumerable`1 rows, Boolean confirm, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Absences\AbsenceService.cs:line 614
+   at Pencil2.App.Absences.AbsencesViewModel.ReplaceByYearAsync(IEnumerable`1 rows, Boolean confirm, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.App\Absences\AbsencesViewModel.cs:line 147
+   at Pencil2.App.Tests.Absences.AbsenceViewModelTests.ReplaceByYearAsyncWithConfirmReplacesAndRefreshes() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Absences\AbsenceViewModelTests.cs:line 497
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:01.25]     Pencil2.App.Tests.Absences.AbsenceViewModelTests.CorrespondenceSaveAsyncPersistsOwnedLettersAndRefreshes [FAIL]
+  Failed Pencil2.App.Tests.Absences.AbsenceViewModelTests.CorrespondenceSaveAsyncPersistsOwnedLettersAndRefreshes [4 ms]
+  Error Message:
+   Pencil2.Domain.Common.BusinessRuleException : لا يسمح بتعديل سنة غير السنة الدراسية الحالية دون تصحيح مصرح به.
+  Stack Trace:
+     at Pencil2.Application.Auth.AcademicWriteGuard.Require(AcademicWriteIntent intent) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\AcademicWriteGuard.cs:line 238
+   at Pencil2.Application.Absences.CorrespondenceService.SaveAsync(CorrespondenceLetter letter, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Absences\CorrespondenceService.cs:line 66
+   at Pencil2.App.Correspondence.CorrespondenceViewModel.SaveAsync(CorrespondenceLetter letter, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.App\Correspondence\CorrespondenceViewModel.cs:line 98
+   at Pencil2.App.Tests.Absences.AbsenceViewModelTests.CorrespondenceSaveAsyncPersistsOwnedLettersAndRefreshes() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Absences\AbsenceViewModelTests.cs:line 695
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:02.54]     Pencil2.App.Tests.Teachers.TeachersViewModelListTests.ManagerResolvesUnresolvedGradesFromTheListPage [FAIL]
+  Failed Pencil2.App.Tests.Teachers.TeachersViewModelListTests.ManagerResolvesUnresolvedGradesFromTheListPage [50 ms]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: [UnresolvedGradeGroup { TeacherName = أ. العلمي, Subject = رياضيات, Section = 1AS, Count = 1 }]
+  Stack Trace:
+     at Pencil2.App.Tests.Teachers.TeachersViewModelListTests.ManagerResolvesUnresolvedGradesFromTheListPage() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Teachers\TeachersViewModelListTests.cs:line 490
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:02.82]     Pencil2.App.Tests.StudentProfile.StudentProfileViewModelTests.KeyFieldsRaisePropertyChangedWhenNavigationSetsThem [FAIL]
+  Failed Pencil2.App.Tests.StudentProfile.StudentProfileViewModelTests.KeyFieldsRaisePropertyChangedWhenNavigationSetsThem [9 ms]
+  Error Message:
+   Assert.Equal() Failure: Collections differ
+                                        ↓ (pos 2)
+Expected: ["StudentCode", "SchoolYear", "CanWriteProfile", "ReadOnlyReason"]
+Actual:   ["StudentCode", "SchoolYear", "CanCorrectHistoricalTab", "HasCorrectionEditor", "CanWriteProfile", ···]
+                                        ↑ (pos 2)
+  Stack Trace:
+     at Pencil2.App.Tests.StudentProfile.StudentProfileViewModelTests.KeyFieldsRaisePropertyChangedWhenNavigationSetsThem() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\StudentProfile\StudentProfileViewModelTests.cs:line 183
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoRawExceptionMessagesInUserFacingRecords [11 s]
+  Error Message:
+   Unapproved raw exception messages in user-facing records. Convert them to the toolkit/guarded commands or add a D-HP allowance:
+src/Pencil2.App/StudentProfile/StudentProfilePrintCoordinator.cs: 5 unapproved raw exception message in user-facing record(s)
+  Stack Trace:
+     at Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoRawExceptionMessagesInUserFacingRecords() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Architecture\MvvmArchitectureTests.cs:line 210
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:39.02]     Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoRawExceptionMessagesInUserFacingRecords [FAIL]
+[xUnit.net 00:00:42.66]     Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoRawExceptionMessagesInTheUi [FAIL]
+[xUnit.net 00:00:43.04]     Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoDirectToolkitCommandConstruction [FAIL]
+[xUnit.net 00:00:43.43]     Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoAsyncVoidOutsideTheEventHandlerAllowlist [FAIL]
+  Failed Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoRawExceptionMessagesInTheUi [336 ms]
+  Error Message:
+   Unapproved raw exception message accesses. Convert them to the toolkit/guarded commands or add a D-HP allowance:
+src/Pencil2.App/StudentProfile/ProfilePrintPreview.cs: 1 unapproved raw exception message access(s)
+src/Pencil2.App/StudentProfile/StudentProfileIssuanceHistoryViewModel.cs: 1 unapproved raw exception message access(s)
+src/Pencil2.App/StudentProfile/StudentProfilePrintCoordinator.cs: 13 unapproved raw exception message access(s)
+src/Pencil2.App/Teachers/TeacherDetailViewModel.Correction.cs: 4 unapproved raw exception message access(s)
+src/Pencil2.App/Teachers/TeachersViewModel.Correction.cs: 2 unapproved raw exception message access(s)
+  Stack Trace:
+     at Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoRawExceptionMessagesInTheUi() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Architecture\MvvmArchitectureTests.cs:line 174
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoDirectToolkitCommandConstruction [373 ms]
+  Error Message:
+   Unapproved direct command constructions. Convert them to the toolkit/guarded commands or add a D-HP allowance:
+src/Pencil2.App/Grades/GradeTeacherCorrectionEditorViewModel.cs: 2 unapproved direct command construction(s)
+src/Pencil2.App/Grades/GradesViewModels.cs: 2 unapproved direct command construction(s)
+src/Pencil2.App/StageRules/RulePackagePanelViewModel.cs: 1 unapproved direct command construction(s)
+src/Pencil2.App/StudentProfile/ProfileTabCorrectionEditorViewModel.cs: 2 unapproved direct command construction(s)
+src/Pencil2.App/StudentProfile/StudentProfileIssuanceHistoryViewModel.cs: 2 unapproved direct command construction(s)
+src/Pencil2.App/Students/StudentFileCorrectionEditorViewModel.cs: 2 unapproved direct command construction(s)
+src/Pencil2.App/Students/StudentFilesViewModel.cs: 1 unapproved direct command construction(s)
+src/Pencil2.App/Students/StudentMovementCorrectionEditorViewModel.cs: 2 unapproved direct command construction(s)
+src/Pencil2.App/Students/StudentMovementsViewModel.cs: 1 unapproved direct command construction(s)
+src/Pencil2.App/Teachers/TeacherAffiliationCorrectionEditorViewModel.cs: 6 unapproved direct command construction(s)
+src/Pencil2.App/Teachers/TeacherAssignmentCorrectionEditorViewModel.cs: 6 unapproved direct command construction(s)
+  Stack Trace:
+     at Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoDirectToolkitCommandConstruction() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Architecture\MvvmArchitectureTests.cs:line 151
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoAsyncVoidOutsideTheEventHandlerAllowlist [387 ms]
+  Error Message:
+   Unapproved async void methods. Convert them to the toolkit/guarded commands or add a D-HP allowance:
+src/Pencil2.App/StudentProfile/Views/StudentProfileIssuanceHistoryDialog.xaml.cs::OnDataContextChanged: 1 unapproved async void(s)
+  Stack Trace:
+     at Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoAsyncVoidOutsideTheEventHandlerAllowlist() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Architecture\MvvmArchitectureTests.cs:line 129
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:03:23.40]     Pencil2.App.Tests.ImportCenter.ImportCenterViewModelTests.CommitUserFacingFailureShowsTheLocalizedReferenceAndNotTheExceptionText [FAIL]
+  Failed Pencil2.App.Tests.ImportCenter.ImportCenterViewModelTests.CommitUserFacingFailureShowsTheLocalizedReferenceAndNotTheExceptionText [7 ms]
+  Error Message:
+   Assert.Contains() Failure: Sub-string not found
+String:    "!Import_Error_NON_CURRENT_SCHOOL_YEAR!\nلا"···
+Not found: "تم التراجع عن العملية؛ لم تُحفظ أية بيانا"···
+  Stack Trace:
+     at Pencil2.App.Tests.ImportCenter.ImportCenterViewModelTests.CommitUserFacingFailureShowsTheLocalizedReferenceAndNotTheExceptionText() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\ImportCenter\ImportCenterViewModelTests.cs:line 1102
+--- End of stack trace from previous location ---
+[xUnit.net 00:03:46.85]     Pencil2.App.Tests.ImportCenter.ImportCenterViewModelTests.DestinationMismatchShowsHeaderGuidanceAndNoInlineSwitchButton [FAIL]
+  Failed Pencil2.App.Tests.ImportCenter.ImportCenterViewModelTests.DestinationMismatchShowsHeaderGuidanceAndNoInlineSwitchButton [7 s]
+  Error Message:
+   Assert.True() Failure
+Expected: True
+Actual:   False
+  Stack Trace:
+     at Pencil2.App.Tests.ImportCenter.ImportCenterViewModelTests.DestinationMismatchShowsHeaderGuidanceAndNoInlineSwitchButton() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\ImportCenter\ImportCenterViewModelTests.cs:line 1180
+--- End of stack trace from previous location ---
+[xUnit.net 00:03:55.07]     Pencil2.App.Tests.ImportCenter.ImportCenterViewModelTests.SwitchBannerNotesWhenTheTargetDestinationHasNoStudents [FAIL]
+  Failed Pencil2.App.Tests.ImportCenter.ImportCenterViewModelTests.SwitchBannerNotesWhenTheTargetDestinationHasNoStudents [8 s]
+  Error Message:
+   Assert.True() Failure
+Expected: True
+Actual:   False
+  Stack Trace:
+     at Pencil2.App.Tests.ImportCenter.ImportCenterViewModelTests.SwitchBannerNotesWhenTheTargetDestinationHasNoStudents() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\ImportCenter\ImportCenterViewModelTests.cs:line 1271
+--- End of stack trace from previous location ---
+[xUnit.net 00:04:20.48]     Pencil2.App.Tests.ImportCenter.ImportCenterViewModelTests.SwitchBannerHasNoButtonWhenTheTargetCycleIsNotAllowed [FAIL]
+  Failed Pencil2.App.Tests.ImportCenter.ImportCenterViewModelTests.SwitchBannerHasNoButtonWhenTheTargetCycleIsNotAllowed [7 s]
+  Error Message:
+   Assert.True() Failure
+Expected: True
+Actual:   False
+  Stack Trace:
+     at Pencil2.App.Tests.ImportCenter.ImportCenterViewModelTests.SwitchBannerHasNoButtonWhenTheTargetCycleIsNotAllowed() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\ImportCenter\ImportCenterViewModelTests.cs:line 1240
+--- End of stack trace from previous location ---
+[xUnit.net 00:04:20.49]     Pencil2.App.Tests.ImportCenter.ImportCenterViewModelTests.CommitDatabaseFailureShowsTheLocalizedDatabaseMessageWithAReferenceId [FAIL]
+  Failed Pencil2.App.Tests.ImportCenter.ImportCenterViewModelTests.CommitDatabaseFailureShowsTheLocalizedDatabaseMessageWithAReferenceId [6 ms]
+  Error Message:
+   Assert.Equal() Failure: Strings differ
+           ↓ (pos 0)
+Expected: "يوجد سجل بنفس المعطيات مسبقا. (رقم المرجع"···
+Actual:   "!Import_Error_NON_CURRENT_SCHOOL_YEAR!\nلا"···
+           ↑ (pos 0)
+  Stack Trace:
+     at Pencil2.App.Tests.ImportCenter.ImportCenterViewModelTests.CommitDatabaseFailureShowsTheLocalizedDatabaseMessageWithAReferenceId() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\ImportCenter\ImportCenterViewModelTests.cs:line 1134
+--- End of stack trace from previous location ---
+[xUnit.net 00:05:46.99]     Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(pageId: "absence-daily") [FAIL]
+  Failed Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(pageId: "absence-daily") [155 ms]
+  Error Message:
+   System.InvalidOperationException : The calling thread cannot access this object because a different thread owns it.
+  Stack Trace:
+     at System.Windows.Threading.Dispatcher.<VerifyAccess>g__ThrowVerifyAccess|7_0()
+   at System.Windows.DependencyObject.GetValue(DependencyProperty dp)
+   at System.Windows.Controls.Primitives.ButtonBase.get_Command()
+   at System.Windows.Controls.Primitives.ButtonBase.UpdateCanExecute()
+   at Pencil2.App.Absences.DailyAbsencesViewModel.OnPropertyChanged(PropertyChangedEventArgs e) in D:\Projects\dotnetschool\dotnet\src\Pencil2.App\Absences\DailyAbsencesViewModel.cs:line 679
+   at Pencil2.App.Absences.DailyAbsencesViewModel.RaiseCorrectionState() in D:\Projects\dotnetschool\dotnet\src\Pencil2.App\Absences\DailyAbsencesViewModel.Correction.cs:line 342
+   at Pencil2.App.Absences.DailyAbsencesViewModel.InvalidateAbsenceCorrection() in D:\Projects\dotnetschool\dotnet\src\Pencil2.App\Absences\DailyAbsencesViewModel.Correction.cs:line 337
+   at Pencil2.App.Absences.DailyAbsencesViewModel.Dispose() in D:\Projects\dotnetschool\dotnet\src\Pencil2.App\Absences\DailyAbsencesViewModel.cs:line 693
+   at Microsoft.Extensions.DependencyInjection.ServiceLookup.ServiceProviderEngineScope.Dispose()
+   at Pencil2.App.Tests.TestHost.Dispose() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 54
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 89
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId)
+   at InvokeStub_ViewSmokeTests.PageViewBindsToItsViewModel(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:05:48.83]     Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(pageId: "student-profile-prototype") [FAIL]
+  Failed Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(pageId: "student-profile-prototype") [173 ms]
+  Error Message:
+   System.InvalidOperationException : The calling thread cannot access this object because a different thread owns it.
+  Stack Trace:
+     at System.Windows.Threading.Dispatcher.<VerifyAccess>g__ThrowVerifyAccess|7_0()
+   at System.Windows.DependencyObject.GetValue(DependencyProperty dp)
+   at System.Windows.Controls.Primitives.ButtonBase.get_Command()
+   at System.Windows.Controls.Primitives.ButtonBase.UpdateCanExecute()
+   at Pencil2.App.StudentProfile.StudentProfileViewModel.RaiseCorrectionState() in D:\Projects\dotnetschool\dotnet\src\Pencil2.App\StudentProfile\StudentProfileViewModel.Correction.cs:line 109
+   at Pencil2.App.StudentProfile.StudentProfileViewModel.CancelCorrection() in D:\Projects\dotnetschool\dotnet\src\Pencil2.App\StudentProfile\StudentProfileViewModel.Correction.cs:line 314
+   at Pencil2.App.StudentProfile.StudentProfileViewModel.DisposeCorrection() in D:\Projects\dotnetschool\dotnet\src\Pencil2.App\StudentProfile\StudentProfileViewModel.Correction.cs:line 324
+   at Pencil2.App.StudentProfile.StudentProfileViewModel.Dispose() in D:\Projects\dotnetschool\dotnet\src\Pencil2.App\StudentProfile\StudentProfileViewModel.cs:line 842
+   at Microsoft.Extensions.DependencyInjection.ServiceLookup.ServiceProviderEngineScope.Dispose()
+   at Pencil2.App.Tests.TestHost.Dispose() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 54
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 89
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId)
+   at InvokeStub_ViewSmokeTests.PageViewBindsToItsViewModel(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+Results File: D:\Projects\dotnetschool\.scratch\academic-policy\validation\review-fixes-tests\review-fixes-app.trx
+
+Failed!  - Failed:    17, Passed:  1073, Skipped:     0, Total:  1090, Duration: 5 m 56 s - Pencil2.App.Tests.dll (net10.0)

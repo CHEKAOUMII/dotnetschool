@@ -1,0 +1,9 @@
+# Import is a boundary; source evidence stays outside Student
+
+Status: accepted target architecture, implementation in progress. Date: 2026-11-04.
+
+Source adapters own file layouts, column/node aliases (including CNE versus Massar-code headers), decoding, and source-to-canonical conversion. They produce a common import envelope with a typed payload appropriate to each import kind; validators check it and application services apply it. Excel is a file format that can carry Massar data, not a separate mutually exclusive business source. The UI consumes typed previews, destinations, and results. Student identifiers and multilingual names remain domain data; source columns and XML fragments do not become Student properties.
+
+Import execution tracking and any retained source evidence have dedicated ownership outside school entities and the compact audit log. This adds boundary contracts and provenance storage in exchange for explainable imports without coupling `Student` to each export format. Raw-record retention, lifecycle details, storage shape, access and expiry are a separate [proposed decision, ADR-0002](0002-import-attempt-lifecycle-and-raw-retention.md); this accepted boundary does not authorize unconditional storage of all source columns.
+
+Adoption preserves opaque preview tokens, source-hash checks, fresh validation and current grade undo identities. It extends D-RF25's explicitly temporary row-list boundary and preserves D-HP4's compact audit events in [the migration decisions](../dotnet-migration/decisions.md). The [implementation plan](../../.scratch/import-boundary/plan.md) delivers lifecycle/metadata first, controlled evidence retention next, then typed inputs and UI decoupling. The scope was narrowed on 2026-11-04 following the owner's accepted review feedback; these are target decisions, not implemented behavior.

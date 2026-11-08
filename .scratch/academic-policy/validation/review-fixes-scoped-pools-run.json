@@ -1,0 +1,9 @@
+{
+  "sessionId": 78425,
+  "log": ".scratch/academic-policy/validation/review-fixes-infrastructure-scoped-pools.log",
+  "trx": ".scratch/academic-policy/validation/review-fixes-tests/review-fixes-infrastructure-scoped-pools.trx",
+  "previousResult": "1115 passed, 1 native disposed-handle failure, 0 skipped; migration passes alone",
+  "targetedResult": "GradeAssessmentMigrationTests plus TimetableRepositoryRaceTests pass 5/5 after scoped pool cleanup",
+  "statusAtRecord": "completed",
+  "result": "1116 passed, 0 failed, 0 skipped; fresh Release warnaserror full Infrastructure"
+}

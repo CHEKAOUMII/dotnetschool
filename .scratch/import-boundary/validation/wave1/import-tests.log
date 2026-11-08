@@ -1,0 +1,27 @@
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Domain.Tests\bin\Release\net10.0-windows\Pencil2.Domain.Tests.dll (.NETCoreApp,Version=v10.0)
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll (.NETCoreApp,Version=v10.0)
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Release\net10.0-windows\Pencil2.App.Tests.dll (.NETCoreApp,Version=v10.0)
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+A total of 1 test files matched the specified pattern.
+A total of 1 test files matched the specified pattern.
+A total of 1 test files matched the specified pattern.
+No test matches the given testcase filter `FullyQualifiedName~ImportCenter|FullyQualifiedName~ImportBatch|FullyQualifiedName~CompositionTests|FullyQualifiedName~ClosedYearBackstop|FullyQualifiedName~ApplicationAuthorizationArchitecture` in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Domain.Tests\bin\Release\net10.0-windows\Pencil2.Domain.Tests.dll
+
+[xUnit.net 00:00:01.94]     Pencil2.Application.Tests.ImportCenter.ImportPipelineBatchIntegrationTests.RetryAfterFailureGetsFreshBatchId [FAIL]
+  Failed Pencil2.Application.Tests.ImportCenter.ImportPipelineBatchIntegrationTests.RetryAfterFailureGetsFreshBatchId [5 ms]
+  Error Message:
+   Assert.Equal() Failure: Strings differ
+           ↓ (pos 0)
+Expected: "GRADE_CHANGES_UNCONFIRMED"
+Actual:   "IMPORT_UNAVAILABLE"
+           ↑ (pos 0)
+  Stack Trace:
+     at Pencil2.Application.Tests.ImportCenter.ImportPipelineBatchIntegrationTests.RetryAfterFailureGetsFreshBatchId() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\ImportCenter\ImportPipelineBatchIntegrationTests.cs:line 536
+--- End of stack trace from previous location ---
+
+Failed!  - Failed:     1, Passed:   451, Skipped:     0, Total:   452, Duration: 3 s - Pencil2.Application.Tests.dll (net10.0)
+
+Passed!  - Failed:     0, Passed:   137, Skipped:     0, Total:   137, Duration: 50 s - Pencil2.Infrastructure.Tests.dll (net10.0)
+
+Passed!  - Failed:     0, Passed:   106, Skipped:     0, Total:   106, Duration: 3 m 44 s - Pencil2.App.Tests.dll (net10.0)

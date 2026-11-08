@@ -328,6 +328,68 @@ public sealed class FetSectionMappingServiceTests
         Assert.Equal(0, timetable.UpsertCalls);
     }
 
+    [Fact]
+    public async Task GetAllAsyncCollapsesSubgroupsIntoSingleExactMatchSectionItem()
+    {
+        FakeSectionStore sections = ActiveSections(Active("1APIC-1", "1APIC-1"));
+        TimetableDocument document = new()
+        {
+            Version = TimetableDocument.CurrentVersion,
+            SectionMetaBySource = new Dictionary<string, TimetableSectionMeta>(StringComparer.Ordinal)
+            {
+                ["1APIC-1"] = new() { SourceName = "1APIC-1", SectionCode = null, MatchStatus = "unmatched" },
+            },
+            Activities =
+            [
+                BuildActivity("a1", "H1", "1APIC-1", null, "1APIC-1", "act-1"),
+                BuildActivity("a2", "H2", "1APIC-1 G1", null, "1APIC-1 G1", "act-2"),
+                BuildActivity("a3", "H3", "1APIC-1", "G2", "1APIC-1:G2", "act-3"),
+            ],
+            UnresolvedSectionSources = ["1APIC-1"],
+        };
+        FakeTimetableStore timetable = new() { Json = TimetableDocumentCodec.Encode(document) };
+        FetSectionMappingService service = CreateService(sections, timetable, new FakeSectionMappingStore(), new FakeAuditSink());
+
+        FetSectionMappingReport report = await service.GetAllAsync();
+
+        FetSectionItem item = Assert.Single(report.Items);
+        Assert.Equal("1APIC-1", item.SourceName);
+        Assert.Equal("1APIC-1", item.SectionCode);
+        Assert.Equal("exact", item.MatchStatus);
+        Assert.Equal(3, item.LessonCount);
+        Assert.Equal(["G1", "G2"], item.Subgroups);
+    }
+
+    [Fact]
+    public async Task SaveAsyncCleansUpStaleSubgroupEntriesFromSectionMetaBySource()
+    {
+        FakeSectionStore sections = ActiveSections(Active("1APIC-1", "1APIC-1"));
+        TimetableDocument document = new()
+        {
+            Version = TimetableDocument.CurrentVersion,
+            SectionMetaBySource = new Dictionary<string, TimetableSectionMeta>(StringComparer.Ordinal)
+            {
+                ["1APIC-1 G1"] = new() { SourceName = "1APIC-1 G1", SectionCode = null, MatchStatus = "unmatched" },
+            },
+            Activities =
+            [
+                BuildActivity("a1", "H1", "1APIC-1 G1", null, "1APIC-1 G1", "act-1"),
+            ],
+            UnresolvedSectionSources = ["1APIC-1 G1"],
+        };
+        FakeTimetableStore timetable = new() { Json = TimetableDocumentCodec.Encode(document) };
+        FetSectionMappingService service = CreateService(sections, timetable, new FakeSectionMappingStore(), new FakeAuditSink());
+
+        await service.SaveAsync([("1APIC-1", "1APIC-1")], Review(timetable));
+
+        TimetableDocument after = TimetableDocumentCodec.Decode(timetable.Json);
+        Assert.True(after.SectionMetaBySource.ContainsKey("1APIC-1"));
+        Assert.False(after.SectionMetaBySource.ContainsKey("1APIC-1 G1"));
+        StudentGroupReference group = Assert.Single(after.Activities[0].StudentGroups);
+        Assert.Equal("1APIC-1", group.ClassName);
+        Assert.Equal("G1", group.Subgroup);
+    }
+
     private static FetSectionReview Review(FakeTimetableStore timetable) =>
         new(Year, Cycle, 7, timetable.Revision, timetable.GenerationId, null);
 

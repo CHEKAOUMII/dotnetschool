@@ -14,11 +14,24 @@ namespace Pencil2.Infrastructure.Repositories;
 public sealed class EfStaffAttendanceRepository : IStaffAttendanceRepository
 {
     private readonly AmbientDbScope _db;
+    private readonly TimeProvider _clock;
 
-    public EfStaffAttendanceRepository(IDbContextFactory<Pencil2DbContext> factory, AmbientDbScope? ambient = null)
+    public EfStaffAttendanceRepository(
+        IDbContextFactory<Pencil2DbContext> factory,
+        AmbientDbScope? ambient = null,
+        TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(factory);
         _db = ambient ?? new AmbientDbScope(factory);
+        _clock = clock ?? TimeProvider.System;
+    }
+
+    public async Task<StaffAttendanceRecord?> FindByIdAsync(int id, CancellationToken ct = default)
+    {
+        using DbContextLease lease = _db.Lease();
+        return await lease.Context.StaffAttendanceRecords.AsNoTracking()
+            .FirstOrDefaultAsync(r => r.Id == id && !r.DeletedAt.HasValue, ct)
+            .ConfigureAwait(false);
     }
 
     public async Task<StaffAttendanceBatchOutcome> SaveBatchAsync(
@@ -35,9 +48,13 @@ public sealed class EfStaffAttendanceRepository : IStaffAttendanceRepository
         string schoolYear = records[0].SchoolYear;
         List<DateOnly> dates = [.. records.Select(r => r.AttendanceDate).Distinct()];
 
+        await using var transaction = _db.HasActiveUnit
+            ? null
+            : await context.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+
         // Candidates for the conflict check: live rows of the same year on any batch date.
         List<StaffAttendanceRecord> existing = await context.StaffAttendanceRecords
-            .Where(r => r.SchoolYear == schoolYear && dates.Contains(r.AttendanceDate))
+            .Where(r => r.SchoolYear == schoolYear && dates.Contains(r.AttendanceDate) && !r.DeletedAt.HasValue)
             .ToListAsync(ct).ConfigureAwait(false);
 
         List<DateOnly> savedDates = [];
@@ -62,6 +79,11 @@ public sealed class EfStaffAttendanceRepository : IStaffAttendanceRepository
             await context.SaveChangesAsync(ct).ConfigureAwait(false);
         }
 
+        if (transaction != null)
+        {
+            await transaction.CommitAsync(ct).ConfigureAwait(false);
+        }
+
         // Report after the save so batch-internal conflicts carry the stored row id.
         List<StaffAttendanceDuplicate> duplicates = conflicts
             .Select(c => new StaffAttendanceDuplicate(
@@ -70,19 +92,35 @@ public sealed class EfStaffAttendanceRepository : IStaffAttendanceRepository
         return new StaffAttendanceBatchOutcome(toInsert.Count, savedDates, duplicates);
     }
 
-    /// <summary>Legacy findConflict: identity (id, else name) + date + type (+ period for absences).</summary>
-    private static StaffAttendanceRecord? FindConflict(
+    /// <summary>
+    /// Checks conflict: same teacher identity + date.
+    /// Both Late -> conflict.
+    /// Both Absence -> FullDay conflicts with FullDay, Morning, and Afternoon;
+    /// Morning conflicts with Morning; Afternoon conflicts with Afternoon.
+    /// Morning and Afternoon do NOT conflict.
+    /// Soft-deleted records and the record itself (if updating) are excluded.
+    /// </summary>
+    internal static StaffAttendanceRecord? FindConflict(
         IEnumerable<StaffAttendanceRecord> existing, StaffAttendanceRecord record)
     {
         foreach (StaffAttendanceRecord candidate in existing)
         {
-            if (candidate.AttendanceDate != record.AttendanceDate
-                || candidate.Type != record.Type)
+            if (candidate.DeletedAt.HasValue)
             {
                 continue;
             }
 
-            bool sameIdentity = record.TeacherId is > 0
+            if (candidate.Id != 0 && record.Id != 0 && candidate.Id == record.Id)
+            {
+                continue;
+            }
+
+            if (candidate.AttendanceDate != record.AttendanceDate)
+            {
+                continue;
+            }
+
+            bool sameIdentity = record.TeacherId is > 0 && candidate.TeacherId is > 0
                 ? candidate.TeacherId == record.TeacherId
                 : string.Equals(candidate.TeacherName?.Trim(), record.TeacherName?.Trim(), StringComparison.Ordinal);
             if (!sameIdentity)
@@ -90,12 +128,23 @@ public sealed class EfStaffAttendanceRepository : IStaffAttendanceRepository
                 continue;
             }
 
-            if (record.Type == AttendanceType.Absence && candidate.AbsencePeriod != record.AbsencePeriod)
+            if (record.Type == AttendanceType.Late && candidate.Type == AttendanceType.Late)
             {
-                continue;
+                return candidate;
             }
 
-            return candidate;
+            if (record.Type == AttendanceType.Absence && candidate.Type == AttendanceType.Absence)
+            {
+                if (record.AbsencePeriod == AbsencePeriod.FullDay || candidate.AbsencePeriod == AbsencePeriod.FullDay)
+                {
+                    return candidate;
+                }
+
+                if (record.AbsencePeriod == candidate.AbsencePeriod)
+                {
+                    return candidate;
+                }
+            }
         }
 
         return null;
@@ -106,11 +155,34 @@ public sealed class EfStaffAttendanceRepository : IStaffAttendanceRepository
         ArgumentNullException.ThrowIfNull(record);
         using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
+
+        await using var transaction = _db.HasActiveUnit
+            ? null
+            : await context.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+
         StaffAttendanceRecord? stored = await context.StaffAttendanceRecords
-            .FirstOrDefaultAsync(r => r.Id == record.Id, ct).ConfigureAwait(false);
+            .FirstOrDefaultAsync(r => r.Id == record.Id && !r.DeletedAt.HasValue, ct)
+            .ConfigureAwait(false);
         if (stored is null)
         {
-            return;
+            throw new Pencil2.Domain.Common.BusinessRuleException("لم يتم العثور على السجل");
+        }
+
+        if (!string.Equals(stored.SchoolYear, record.SchoolYear, StringComparison.Ordinal))
+        {
+            throw new Pencil2.Domain.Common.BusinessRuleException("السجل غير تابع للسنة الدراسية المحددة");
+        }
+
+        List<StaffAttendanceRecord> existing = await context.StaffAttendanceRecords
+            .Where(r => r.SchoolYear == stored.SchoolYear
+                && r.AttendanceDate == record.AttendanceDate
+                && r.Id != record.Id
+                && !r.DeletedAt.HasValue)
+            .ToListAsync(ct).ConfigureAwait(false);
+
+        if (FindConflict(existing, record) is { } conflict)
+        {
+            throw new Pencil2.Domain.Common.BusinessRuleException("يوجد تعارض مع سجل غياب أو تأخر آخر لنفس اليوم");
         }
 
         stored.TeacherId = record.TeacherId;
@@ -124,21 +196,37 @@ public sealed class EfStaffAttendanceRepository : IStaffAttendanceRepository
         stored.Reason = record.Reason;
         stored.Notes = record.Notes;
         await context.SaveChangesAsync(ct).ConfigureAwait(false);
+
+        if (transaction != null)
+        {
+            await transaction.CommitAsync(ct).ConfigureAwait(false);
+        }
     }
 
     public async Task DeleteAsync(int id, CancellationToken ct = default)
     {
         using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
+
+        await using var transaction = _db.HasActiveUnit
+            ? null
+            : await context.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+
         StaffAttendanceRecord? stored = await context.StaffAttendanceRecords
-            .FirstOrDefaultAsync(r => r.Id == id, ct).ConfigureAwait(false);
+            .FirstOrDefaultAsync(r => r.Id == id && !r.DeletedAt.HasValue, ct)
+            .ConfigureAwait(false);
         if (stored is null)
         {
             return;
         }
 
-        context.StaffAttendanceRecords.Remove(stored);
+        stored.DeletedAt = _clock.GetUtcNow().UtcDateTime;
         await context.SaveChangesAsync(ct).ConfigureAwait(false);
+
+        if (transaction != null)
+        {
+            await transaction.CommitAsync(ct).ConfigureAwait(false);
+        }
     }
 
     public async Task<IReadOnlyList<StaffAttendanceRecord>> QueryAsync(

@@ -1,0 +1,708 @@
+{
+  "engine": "bm",
+  "baselineTag": "unpinned",
+  "cases": [
+    {
+      "input": {
+        "eco_status": "مستقر",
+        "income_source": "راتب",
+        "distance_km": 0,
+        "support_programs": [],
+        "unmet_needs": []
+      },
+      "output": {
+        "score": 0,
+        "level": "منخفض",
+        "subScores": {
+          "eco_status": 0,
+          "income_source": 0
+        }
+      }
+    },
+    {
+      "input": {
+        "eco_status": "مستقر",
+        "income_source": "راتب",
+        "distance_km": 5,
+        "support_programs": [],
+        "unmet_needs": []
+      },
+      "output": {
+        "score": 0,
+        "level": "منخفض",
+        "subScores": {
+          "eco_status": 0,
+          "income_source": 0,
+          "distance_km": 0
+        }
+      }
+    },
+    {
+      "input": {
+        "eco_status": "مستقر",
+        "income_source": "راتب",
+        "distance_km": 25,
+        "support_programs": [],
+        "unmet_needs": []
+      },
+      "output": {
+        "score": 5.88,
+        "level": "منخفض",
+        "subScores": {
+          "eco_status": 0,
+          "income_source": 0,
+          "distance_km": 5
+        }
+      }
+    },
+    {
+      "input": {
+        "eco_status": "مستقر",
+        "income_source": "تجارة",
+        "distance_km": 0,
+        "support_programs": [],
+        "unmet_needs": []
+      },
+      "output": {
+        "score": 0,
+        "level": "منخفض",
+        "subScores": {
+          "eco_status": 0,
+          "income_source": 0
+        }
+      }
+    },
+    {
+      "input": {
+        "eco_status": "مستقر",
+        "income_source": "تجارة",
+        "distance_km": 5,
+        "support_programs": [],
+        "unmet_needs": []
+      },
+      "output": {
+        "score": 0,
+        "level": "منخفض",
+        "subScores": {
+          "eco_status": 0,
+          "income_source": 0,
+          "distance_km": 0
+        }
+      }
+    },
+    {
+      "input": {
+        "eco_status": "مستقر",
+        "income_source": "تجارة",
+        "distance_km": 25,
+        "support_programs": [],
+        "unmet_needs": []
+      },
+      "output": {
+        "score": 5.88,
+        "level": "منخفض",
+        "subScores": {
+          "eco_status": 0,
+          "income_source": 0,
+          "distance_km": 5
+        }
+      }
+    },
+    {
+      "input": {
+        "eco_status": "مستقر",
+        "income_source": "بدون دخل",
+        "distance_km": 0,
+        "support_programs": [],
+        "unmet_needs": []
+      },
+      "output": {
+        "score": 0,
+        "level": "منخفض",
+        "subScores": {
+          "eco_status": 0,
+          "income_source": 0
+        }
+      }
+    },
+    {
+      "input": {
+        "eco_status": "مستقر",
+        "income_source": "بدون دخل",
+        "distance_km": 5,
+        "support_programs": [],
+        "unmet_needs": []
+      },
+      "output": {
+        "score": 0,
+        "level": "منخفض",
+        "subScores": {
+          "eco_status": 0,
+          "income_source": 0,
+          "distance_km": 0
+        }
+      }
+    },
+    {
+      "input": {
+        "eco_status": "مستقر",
+        "income_source": "بدون دخل",
+        "distance_km": 25,
+        "support_programs": [],
+        "unmet_needs": []
+      },
+      "output": {
+        "score": 5.88,
+        "level": "منخفض",
+        "subScores": {
+          "eco_status": 0,
+          "income_source": 0,
+          "distance_km": 5
+        }
+      }
+    },
+    {
+      "input": {
+        "eco_status": "هش",
+        "income_source": "راتب",
+        "distance_km": 0,
+        "support_programs": [],
+        "unmet_needs": []
+      },
+      "output": {
+        "score": 0,
+        "level": "منخفض",
+        "subScores": {
+          "eco_status": 0,
+          "income_source": 0
+        }
+      }
+    },
+    {
+      "input": {
+        "eco_status": "هش",
+        "income_source": "راتب",
+        "distance_km": 5,
+        "support_programs": [],
+        "unmet_needs": []
+      },
+      "output": {
+        "score": 0,
+        "level": "منخفض",
+        "subScores": {
+          "eco_status": 0,
+          "income_source": 0,
+          "distance_km": 0
+        }
+      }
+    },
+    {
+      "input": {
+        "eco_status": "هش",
+        "income_source": "راتب",
+        "distance_km": 25,
+        "support_programs": [],
+        "unmet_needs": []
+      },
+      "output": {
+        "score": 5.88,
+        "level": "منخفض",
+        "subScores": {
+          "eco_status": 0,
+          "income_source": 0,
+          "distance_km": 5
+        }
+      }
+    },
+    {
+      "input": {
+        "eco_status": "هش",
+        "income_source": "تجارة",
+        "distance_km": 0,
+        "support_programs": [],
+        "unmet_needs": []
+      },
+      "output": {
+        "score": 0,
+        "level": "منخفض",
+        "subScores": {
+          "eco_status": 0,
+          "income_source": 0
+        }
+      }
+    },
+    {
+      "input": {
+        "eco_status": "هش",
+        "income_source": "تجارة",
+        "distance_km": 5,
+        "support_programs": [],
+        "unmet_needs": []
+      },
+      "output": {
+        "score": 0,
+        "level": "منخفض",
+        "subScores": {
+          "eco_status": 0,
+          "income_source": 0,
+          "distance_km": 0
+        }
+      }
+    },
+    {
+      "input": {
+        "eco_status": "هش",
+        "income_source": "تجارة",
+        "distance_km": 25,
+        "support_programs": [],
+        "unmet_needs": []
+      },
+      "output": {
+        "score": 5.88,
+        "level": "منخفض",
+        "subScores": {
+          "eco_status": 0,
+          "income_source": 0,
+          "distance_km": 5
+        }
+      }
+    },
+    {
+      "input": {
+        "eco_status": "هش",
+        "income_source": "بدون دخل",
+        "distance_km": 0,
+        "support_programs": [],
+        "unmet_needs": []
+      },
+      "output": {
+        "score": 0,
+        "level": "منخفض",
+        "subScores": {
+          "eco_status": 0,
+          "income_source": 0
+        }
+      }
+    },
+    {
+      "input": {
+        "eco_status": "هش",
+        "income_source": "بدون دخل",
+        "distance_km": 5,
+        "support_programs": [],
+        "unmet_needs": []
+      },
+      "output": {
+        "score": 0,
+        "level": "منخفض",
+        "subScores": {
+          "eco_status": 0,
+          "income_source": 0,
+          "distance_km": 0
+        }
+      }
+    },
+    {
+      "input": {
+        "eco_status": "هش",
+        "income_source": "بدون دخل",
+        "distance_km": 25,
+        "support_programs": [],
+        "unmet_needs": []
+      },
+      "output": {
+        "score": 5.88,
+        "level": "منخفض",
+        "subScores": {
+          "eco_status": 0,
+          "income_source": 0,
+          "distance_km": 5
+        }
+      }
+    },
+    {
+      "input": {
+        "eco_status": "صعب",
+        "income_source": "راتب",
+        "distance_km": 0,
+        "support_programs": [],
+        "unmet_needs": []
+      },
+      "output": {
+        "score": 0,
+        "level": "منخفض",
+        "subScores": {
+          "eco_status": 0,
+          "income_source": 0
+        }
+      }
+    },
+    {
+      "input": {
+        "eco_status": "صعب",
+        "income_source": "راتب",
+        "distance_km": 5,
+        "support_programs": [],
+        "unmet_needs": []
+      },
+      "output": {
+        "score": 0,
+        "level": "منخفض",
+        "subScores": {
+          "eco_status": 0,
+          "income_source": 0,
+          "distance_km": 0
+        }
+      }
+    },
+    {
+      "input": {
+        "eco_status": "صعب",
+        "income_source": "راتب",
+        "distance_km": 25,
+        "support_programs": [],
+        "unmet_needs": []
+      },
+      "output": {
+        "score": 5.88,
+        "level": "منخفض",
+        "subScores": {
+          "eco_status": 0,
+          "income_source": 0,
+          "distance_km": 5
+        }
+      }
+    },
+    {
+      "input": {
+        "eco_status": "صعب",
+        "income_source": "تجارة",
+        "distance_km": 0,
+        "support_programs": [],
+        "unmet_needs": []
+      },
+      "output": {
+        "score": 0,
+        "level": "منخفض",
+        "subScores": {
+          "eco_status": 0,
+          "income_source": 0
+        }
+      }
+    },
+    {
+      "input": {
+        "eco_status": "صعب",
+        "income_source": "تجارة",
+        "distance_km": 5,
+        "support_programs": [],
+        "unmet_needs": []
+      },
+      "output": {
+        "score": 0,
+        "level": "منخفض",
+        "subScores": {
+          "eco_status": 0,
+          "income_source": 0,
+          "distance_km": 0
+        }
+      }
+    },
+    {
+      "input": {
+        "eco_status": "صعب",
+        "income_source": "تجارة",
+        "distance_km": 25,
+        "support_programs": [],
+        "unmet_needs": []
+      },
+      "output": {
+        "score": 5.88,
+        "level": "منخفض",
+        "subScores": {
+          "eco_status": 0,
+          "income_source": 0,
+          "distance_km": 5
+        }
+      }
+    },
+    {
+      "input": {
+        "eco_status": "صعب",
+        "income_source": "بدون دخل",
+        "distance_km": 0,
+        "support_programs": [],
+        "unmet_needs": []
+      },
+      "output": {
+        "score": 0,
+        "level": "منخفض",
+        "subScores": {
+          "eco_status": 0,
+          "income_source": 0
+        }
+      }
+    },
+    {
+      "input": {
+        "eco_status": "صعب",
+        "income_source": "بدون دخل",
+        "distance_km": 5,
+        "support_programs": [],
+        "unmet_needs": []
+      },
+      "output": {
+        "score": 0,
+        "level": "منخفض",
+        "subScores": {
+          "eco_status": 0,
+          "income_source": 0,
+          "distance_km": 0
+        }
+      }
+    },
+    {
+      "input": {
+        "eco_status": "صعب",
+        "income_source": "بدون دخل",
+        "distance_km": 25,
+        "support_programs": [],
+        "unmet_needs": []
+      },
+      "output": {
+        "score": 5.88,
+        "level": "منخفض",
+        "subScores": {
+          "eco_status": 0,
+          "income_source": 0,
+          "distance_km": 5
+        }
+      }
+    },
+    {
+      "input": {},
+      "output": {
+        "score": null,
+        "level": null,
+        "subScores": {}
+      }
+    },
+    {
+      "input": {
+        "calls_count": 0,
+        "meetings_count": 0,
+        "actions_taken": []
+      },
+      "output": {
+        "score": 100,
+        "level": "مرتفع",
+        "subScores": {
+          "contacts": 25,
+          "actions_taken": 50,
+          "next_date": 10,
+          "guardian_phone": 10
+        }
+      }
+    },
+    {
+      "input": {
+        "calls_count": 0,
+        "meetings_count": 2,
+        "actions_taken": []
+      },
+      "output": {
+        "score": 89.47,
+        "level": "مرتفع",
+        "subScores": {
+          "contacts": 15,
+          "actions_taken": 50,
+          "next_date": 10,
+          "guardian_phone": 10
+        }
+      }
+    },
+    {
+      "input": {
+        "calls_count": 1,
+        "meetings_count": 0,
+        "actions_taken": [
+          "call"
+        ]
+      },
+      "output": {
+        "score": 84.21,
+        "level": "مرتفع",
+        "subScores": {
+          "contacts": 15,
+          "actions_taken": 45,
+          "next_date": 10,
+          "guardian_phone": 10
+        }
+      }
+    },
+    {
+      "input": {
+        "calls_count": 1,
+        "meetings_count": 2,
+        "actions_taken": [
+          "call"
+        ]
+      },
+      "output": {
+        "score": 73.68,
+        "level": "مرتفع",
+        "subScores": {
+          "contacts": 5,
+          "actions_taken": 45,
+          "next_date": 10,
+          "guardian_phone": 10
+        }
+      }
+    },
+    {
+      "input": {
+        "calls_count": 5,
+        "meetings_count": 0,
+        "actions_taken": [
+          "call"
+        ]
+      },
+      "output": {
+        "score": 73.68,
+        "level": "مرتفع",
+        "subScores": {
+          "contacts": 5,
+          "actions_taken": 45,
+          "next_date": 10,
+          "guardian_phone": 10
+        }
+      }
+    },
+    {
+      "input": {
+        "calls_count": 5,
+        "meetings_count": 2,
+        "actions_taken": [
+          "call"
+        ]
+      },
+      "output": {
+        "score": 73.68,
+        "level": "مرتفع",
+        "subScores": {
+          "contacts": 5,
+          "actions_taken": 45,
+          "next_date": 10,
+          "guardian_phone": 10
+        }
+      }
+    },
+    {
+      "input": {},
+      "output": {
+        "score": null,
+        "level": null,
+        "subScores": {}
+      }
+    },
+    {
+      "input": {
+        "alignment_score": 0
+      },
+      "output": {
+        "score": 100,
+        "level": "مرتفع",
+        "subScores": {
+          "alignment": 0,
+          "gap": 100
+        }
+      }
+    },
+    {
+      "input": {
+        "alignment_score": 25
+      },
+      "output": {
+        "score": 75,
+        "level": "مرتفع",
+        "subScores": {
+          "alignment": 25,
+          "gap": 75
+        }
+      }
+    },
+    {
+      "input": {
+        "alignment_score": 50
+      },
+      "output": {
+        "score": 50,
+        "level": "متوسط",
+        "subScores": {
+          "alignment": 50,
+          "gap": 50
+        }
+      }
+    },
+    {
+      "input": {
+        "alignment_score": 75
+      },
+      "output": {
+        "score": 25,
+        "level": "منخفض",
+        "subScores": {
+          "alignment": 75,
+          "gap": 25
+        }
+      }
+    },
+    {
+      "input": {
+        "alignment_score": 100
+      },
+      "output": {
+        "score": 0,
+        "level": "منخفض",
+        "subScores": {
+          "alignment": 100,
+          "gap": 0
+        }
+      }
+    },
+    {
+      "input": {},
+      "output": {
+        "score": null,
+        "level": null,
+        "subScores": {}
+      }
+    },
+    {
+      "input": {},
+      "output": {
+        "score": null,
+        "level": null,
+        "subScores": {}
+      }
+    },
+    {
+      "input": {},
+      "output": {
+        "score": null,
+        "level": null,
+        "subScores": {}
+      }
+    },
+    {
+      "input": {
+        "a": 1
+      },
+      "output": {
+        "score": null,
+        "level": null,
+        "subScores": {}
+      }
+    }
+  ]
+}

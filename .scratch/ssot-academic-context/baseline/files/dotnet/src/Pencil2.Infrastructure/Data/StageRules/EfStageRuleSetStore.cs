@@ -1,0 +1,137 @@
+// Task 5: EF-backed IStageRuleSetStore. Loads the highest active rule set of a
+// school year and projects its rows for one cycle into the resolver payload types
+// (Pencil2.Domain.Grading), ordered by level/stream/subject for deterministic
+// output. Soft-deleted rows are excluded by the model-wide global filter, and no
+// revision filter is applied — consistent with RuleProvisioner's selection rule.
+
+using Microsoft.EntityFrameworkCore;
+using Pencil2.Application.StageRules;
+using Pencil2.Domain.Grading;
+using Pencil2.Domain.Lookups;
+
+namespace Pencil2.Infrastructure.Data.StageRules;
+
+/// <inheritdoc />
+public sealed class EfStageRuleSetStore : IStageRuleSetStore
+{
+    private readonly AmbientDbScope _db;
+
+    public EfStageRuleSetStore(IDbContextFactory<Pencil2DbContext> factory, AmbientDbScope? ambient = null)
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+        _db = ambient ?? new AmbientDbScope(factory);
+    }
+
+    /// <summary>
+    /// Returns null when the year has no active set; otherwise the set header plus
+    /// its coefficients, exam counts and weights for <paramref name="cycleCode"/>.
+    /// </summary>
+    public async Task<RuleSetPayload?> GetActiveAsync(
+        string schoolYear,
+        string cycleCode,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(schoolYear) || string.IsNullOrWhiteSpace(cycleCode))
+        {
+            return null;
+        }
+
+        string year = schoolYear.Trim();
+        string cycle = cycleCode.Trim();
+
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext db = lease.Context;
+
+        RuleSet? set = await db.RuleSets
+            .AsNoTracking()
+            .Where(row => row.SchoolYear == year && row.Status == RuleSetStatuses.Active)
+            .OrderByDescending(row => row.Revision)
+            .FirstOrDefaultAsync(ct)
+            .ConfigureAwait(false);
+        if (set is null)
+        {
+            return null;
+        }
+
+        int ruleSetId = set.Id;
+        List<CoefficientRule> coefficients = await db.CoefficientRules
+            .AsNoTracking()
+            .Where(row => row.RuleSetId == ruleSetId && row.CycleCode == cycle)
+            .OrderBy(row => row.LevelCode)
+            .ThenBy(row => row.StreamCode)
+            .ThenBy(row => row.SubjectCode)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        List<ExamCountRule> examCounts = await db.ExamCountRules
+            .AsNoTracking()
+            .Where(row => row.RuleSetId == ruleSetId && row.CycleCode == cycle)
+            .OrderBy(row => row.LevelCode)
+            .ThenBy(row => row.SubjectCode)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        List<SubjectWeightRule> weights = await db.SubjectWeightRules
+            .AsNoTracking()
+            .Where(row => row.RuleSetId == ruleSetId && row.CycleCode == cycle)
+            .OrderBy(row => row.SubjectCode)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        return new RuleSetPayload
+        {
+            RuleSet = MapRuleSet(set),
+            Coefficients = coefficients.Select(MapCoefficient).ToList(),
+            ExamCounts = examCounts.Select(MapExamCount).ToList(),
+            Weights = weights.Select(MapWeight).ToList(),
+        };
+    }
+
+    private static StageRuleSet MapRuleSet(RuleSet set) => new()
+    {
+        Id = set.Id,
+        SchoolYear = set.SchoolYear,
+        Revision = set.Revision,
+        Status = set.Status,
+        CreatedBy = set.CreatedBy,
+        Reason = set.Reason,
+    };
+
+    private static CoefficientRuleRow MapCoefficient(CoefficientRule row) => new()
+    {
+        Id = row.Id,
+        RuleSetId = row.RuleSetId,
+        CycleCode = row.CycleCode,
+        LevelCode = row.LevelCode,
+        StreamCode = row.StreamCode,
+        SubjectCode = row.SubjectCode,
+        Coefficient = row.Coefficient,
+        Source = row.Source,
+        UpdatedBy = row.UpdatedBy,
+        Reason = row.Reason,
+    };
+
+    private static ExamCountRuleRow MapExamCount(ExamCountRule row) => new()
+    {
+        Id = row.Id,
+        RuleSetId = row.RuleSetId,
+        CycleCode = row.CycleCode,
+        LevelCode = row.LevelCode,
+        SubjectCode = row.SubjectCode,
+        ExamCount = row.ExamCount,
+        Source = row.Source,
+        UpdatedBy = row.UpdatedBy,
+        Reason = row.Reason,
+    };
+
+    private static SubjectWeightRuleRow MapWeight(SubjectWeightRule row) => new()
+    {
+        Id = row.Id,
+        RuleSetId = row.RuleSetId,
+        CycleCode = row.CycleCode,
+        SubjectCode = row.SubjectCode,
+        ExamWeightBps = row.ExamWeightBps,
+        ActivityWeightBps = row.ActivityWeightBps,
+        Source = row.Source,
+        UpdatedBy = row.UpdatedBy,
+        Reason = row.Reason,
+    };
+}

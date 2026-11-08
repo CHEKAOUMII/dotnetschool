@@ -1,0 +1,4 @@
+warning: in the working copy of 'dotnet/src/Pencil2.App/Resources/Strings.fr.resx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'dotnet/src/Pencil2.App/Resources/Strings.resx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'dotnet/src/Pencil2.App/Services/AppComposition.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'dotnet/src/Pencil2.App/Shell/ShellViewModel.cs', LF will be replaced by CRLF the next time Git touches it

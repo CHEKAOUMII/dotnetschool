@@ -1,0 +1,62 @@
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.14)
+[xUnit.net 00:00:00.48]   Discovering: Pencil2.Infrastructure.Tests
+[xUnit.net 00:00:00.70]   Discovered:  Pencil2.Infrastructure.Tests
+[xUnit.net 00:00:00.75]   Starting:    Pencil2.Infrastructure.Tests
+  Passed Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.DeleteManualAffiliationRemovesRowAndAuditsDeletion [8 s]
+  Passed Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLTeacherSubjectOrActiveChangeBeforeCompletionFailsAndRollsBack [8 s]
+  Passed Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.CreateManualAffiliationPersistsExactRowAndAudit [4 s]
+  Passed Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.MoveToUnknownOrInactiveCycleRefused [4 s]
+  Passed Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.ReasonImmutabilityPreservedForExistingManual [4 s]
+[xUnit.net 00:00:18.85]     Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLGradeRetargetedOutOfScopeWithSameCountFailsAndRollsBack [FAIL]
+[xUnit.net 00:00:18.85]       Assert.Throws() Failure: No exception was thrown
+[xUnit.net 00:00:18.85]       Expected: typeof(System.InvalidOperationException)
+[xUnit.net 00:00:18.85]       Stack Trace:
+[xUnit.net 00:00:18.85]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\AssignmentCorrectionIntegrationTests.cs(548,0): at Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLGradeRetargetedOutOfScopeWithSameCountFailsAndRollsBack()
+[xUnit.net 00:00:18.85]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\AssignmentCorrectionIntegrationTests.cs(577,0): at Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLGradeRetargetedOutOfScopeWithSameCountFailsAndRollsBack()
+[xUnit.net 00:00:18.85]         --- End of stack trace from previous location ---
+  Failed Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLGradeRetargetedOutOfScopeWithSameCountFailsAndRollsBack [5 s]
+  Error Message:
+   Assert.Throws() Failure: No exception was thrown
+Expected: typeof(System.InvalidOperationException)
+  Stack Trace:
+     at Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLGradeRetargetedOutOfScopeWithSameCountFailsAndRollsBack() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\AssignmentCorrectionIntegrationTests.cs:line 548
+   at Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLGradeRetargetedOutOfScopeWithSameCountFailsAndRollsBack() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\AssignmentCorrectionIntegrationTests.cs:line 577
+--- End of stack trace from previous location ---
+  Passed Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.SurrogateIdReplacementRejectsStaleCorrection [4 s]
+  Passed Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.ModifyDecisionUpdatesDecisionAndAuditsSingleEntry [4 s]
+  Passed Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.HostileSQLTeacherSubjectOrActiveChangeBeforeCompletionFailsAndRollsBack [4 s]
+  Passed Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLTeacherFullNameChangeAfterCompletionFailsAtFinalCommitAndRollsBack [4 s]
+  Passed Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.RepeatedCorrectionUnderFixedClockSucceeds [4 s]
+  Passed Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.MoveAssignmentToTargetCycleUpdatesCycleCode [4 s]
+  Passed Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.UnknownOrInactiveCycleRefused [3 s]
+  Passed Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.RepeatedCorrectionUnderFixedClockSucceeds [4 s]
+  Passed Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.ModifyManualAffiliationUpdatesNoteAndActive [4 s]
+  Passed Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.NonManagerActorThrowsAuthorizationException [3 s]
+  Passed Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.MinistryAffiliationCannotBeModifiedOrDeleted [3 s]
+[xUnit.net 00:00:46.37]     Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLGradeMarkMutatedWithSameCountFailsAndRollsBack [FAIL]
+[xUnit.net 00:00:46.37]       Assert.Throws() Failure: No exception was thrown
+[xUnit.net 00:00:46.37]       Expected: typeof(System.InvalidOperationException)
+[xUnit.net 00:00:46.37]       Stack Trace:
+[xUnit.net 00:00:46.37]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\AssignmentCorrectionIntegrationTests.cs(463,0): at Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLGradeMarkMutatedWithSameCountFailsAndRollsBack()
+[xUnit.net 00:00:46.37]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\AssignmentCorrectionIntegrationTests.cs(486,0): at Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLGradeMarkMutatedWithSameCountFailsAndRollsBack()
+[xUnit.net 00:00:46.37]         --- End of stack trace from previous location ---
+  Failed Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLGradeMarkMutatedWithSameCountFailsAndRollsBack [4 s]
+  Error Message:
+   Assert.Throws() Failure: No exception was thrown
+Expected: typeof(System.InvalidOperationException)
+  Stack Trace:
+     at Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLGradeMarkMutatedWithSameCountFailsAndRollsBack() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\AssignmentCorrectionIntegrationTests.cs:line 463
+   at Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLGradeMarkMutatedWithSameCountFailsAndRollsBack() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\AssignmentCorrectionIntegrationTests.cs:line 486
+--- End of stack trace from previous location ---
+  Passed Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.HostileSQLTeacherFullNameChangeAfterCompletionFailsAtFinalCommitAndRollsBack [4 s]
+[xUnit.net 00:00:50.70]   Finished:    Pencil2.Infrastructure.Tests
+  Passed Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.RejectAssignmentSetsIsActiveToFalse [4 s]
+Results File: D:\Projects\dotnetschool\.scratch\academic-policy\validation\test-results\27-infrastructure-reviewed.trx
+
+Test Run Failed.
+Total tests: 20
+     Passed: 18
+     Failed: 2
+ Total time: 51.3522 Seconds

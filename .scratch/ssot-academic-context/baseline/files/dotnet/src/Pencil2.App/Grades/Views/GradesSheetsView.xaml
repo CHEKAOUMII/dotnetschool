@@ -1,0 +1,121 @@
+<UserControl x:Class="Pencil2.App.Grades.Views.GradesSheetsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="urn:pencil2-ui"
+             FlowDirection="RightToLeft"
+             FontFamily="{DynamicResource Pencil.FontMain}">
+  <ui:PageScaffold Title="إدخال النقط"
+                   Subtitle="إدخال نقط التلاميذ حسب القسم والمادة والدورة ثم حفظها دفعة واحدة"
+                   Badge="{Binding Total, StringFormat='المجموع: {0}'}">
+    <ui:PageScaffold.Actions>
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <Button Style="{StaticResource Ui.Button.Toolbar}"
+                Command="{Binding LoadCommand}"
+                Margin="0,0,8,0"
+                AutomationProperties.Name="تحميل كشف النقط">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{x:Static ui:Icons.Refresh}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+            <TextBlock Text="تحميل" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Style="{StaticResource Ui.Button.Primary}"
+                Command="{Binding SaveCommand}"
+                IsEnabled="{Binding CanSave}"
+                AutomationProperties.Name="حفظ نقط كشف النقط">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{x:Static ui:Icons.Save}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+            <TextBlock Text="حفظ" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </ui:PageScaffold.Actions>
+
+    <ui:PageScaffold.Filters>
+      <WrapPanel Orientation="Horizontal">
+        <ui:FormField Label="السنة الدراسية" Width="140" Margin="0,0,12,12">
+          <TextBox Text="{Binding Filter.SchoolYear, UpdateSourceTrigger=PropertyChanged}"
+                   FlowDirection="LeftToRight"
+                   AutomationProperties.Name="السنة الدراسية لتصفية كشف النقط" />
+        </ui:FormField>
+        <ui:FormField Label="السلك" Width="120" Margin="0,0,12,12">
+          <TextBox Text="{Binding Filter.CycleCode, UpdateSourceTrigger=PropertyChanged}"
+                   FlowDirection="LeftToRight"
+                   AutomationProperties.Name="السلك لتصفية كشف النقط" />
+        </ui:FormField>
+        <ui:FormField Label="القسم" Width="140" Margin="0,0,12,12">
+          <TextBox Text="{Binding Filter.ClassName, UpdateSourceTrigger=PropertyChanged}"
+                   AutomationProperties.Name="القسم لتصفية كشف النقط" />
+        </ui:FormField>
+        <ui:FormField Label="المادة" Width="140" Margin="0,0,12,12">
+          <TextBox Text="{Binding Filter.Subject, UpdateSourceTrigger=PropertyChanged}"
+                   AutomationProperties.Name="المادة لتصفية كشف النقط" />
+        </ui:FormField>
+        <ui:FormField Label="الدورة" Width="120" Margin="0,0,12,12">
+          <TextBox Text="{Binding Filter.Semester, UpdateSourceTrigger=PropertyChanged}"
+                   AutomationProperties.Name="الدورة لتصفية كشف النقط" />
+        </ui:FormField>
+        <ui:FormField Label="الصفحة" Width="90" Margin="0,0,12,12">
+          <TextBox Text="{Binding Page, UpdateSourceTrigger=PropertyChanged}"
+                   FlowDirection="LeftToRight"
+                   AutomationProperties.Name="رقم صفحة كشف النقط" />
+        </ui:FormField>
+      </WrapPanel>
+    </ui:PageScaffold.Filters>
+
+    <ui:StateView IsBusy="{Binding IsBusy}"
+                  BusyText="جارٍ تحميل كشف النقط…"
+                  IsEmpty="{Binding IsEmpty}"
+                  EmptyIcon="{x:Static ui:Icons.Document}"
+                  EmptyTitle="لا توجد نقط محمّلة"
+                  EmptyText="غيّر معايير التصفية ثم أعد التحميل."
+                  RetryCommand="{Binding LoadCommand}">
+      <ui:StateView.EmptyAction>
+        <Button Content="تحميل"
+                Style="{StaticResource Ui.Button.Toolbar}"
+                Command="{Binding LoadCommand}"
+                AutomationProperties.Name="تحميل كشف النقط" />
+      </ui:StateView.EmptyAction>
+
+      <DataGrid ItemsSource="{Binding Rows}"
+                AutoGenerateColumns="False"
+                CanUserAddRows="False"
+                CanUserDeleteRows="False"
+                IsReadOnly="{Binding IsReadOnly}"
+                SelectionMode="Single"
+                AutomationProperties.Name="جدول إدخال النقط">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="رمز التلميذ" Binding="{Binding StudentCode}"
+                              IsReadOnly="True" Width="Auto"
+                              ElementStyle="{StaticResource Ui.Cell.Number}" />
+          <DataGridTextColumn Header="الاسم" Binding="{Binding StudentName}"
+                              IsReadOnly="True" Width="2*"
+                              ElementStyle="{StaticResource Ui.Text.Body}" />
+          <DataGridTextColumn Header="المادة" Binding="{Binding Subject}"
+                              IsReadOnly="True"
+                              ElementStyle="{StaticResource Ui.Text.Body}" />
+          <DataGridTextColumn Header="الدورة" Binding="{Binding Semester}"
+                              IsReadOnly="True"
+                              ElementStyle="{StaticResource Ui.Text.Body}" />
+          <DataGridTextColumn Header="النقطة"
+                              Binding="{Binding Grade, UpdateSourceTrigger=PropertyChanged, ValidatesOnExceptions=True}"
+                              IsReadOnly="False" Width="120"
+                              ElementStyle="{StaticResource Ui.Cell.Number}">
+            <DataGridTextColumn.EditingElementStyle>
+              <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                <Setter Property="FlowDirection" Value="LeftToRight" />
+                <Setter Property="TextAlignment" Value="Center" />
+              </Style>
+            </DataGridTextColumn.EditingElementStyle>
+          </DataGridTextColumn>
+        </DataGrid.Columns>
+      </DataGrid>
+    </ui:StateView>
+
+    <ui:PageScaffold.Footer>
+      <ui:InfoBar Message="{Binding StatusMessage}"
+                  Visibility="{Binding StatusMessage, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
+                  AutomationProperties.LiveSetting="Polite"
+                  Margin="0" />
+    </ui:PageScaffold.Footer>
+  </ui:PageScaffold>
+</UserControl>

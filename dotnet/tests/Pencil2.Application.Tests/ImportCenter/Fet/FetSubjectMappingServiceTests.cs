@@ -448,6 +448,95 @@ public sealed class FetSubjectMappingServiceTests
     }
 
     [Fact]
+    public async Task SaveAsyncPreservesVersion4AndUpdatesActivitiesSubjectCode()
+    {
+        string v4Json = """
+        {
+          "version": 4,
+          "teachers": [
+            {
+              "key": "tafwij:ALAMI",
+              "displayName": "محمد العلمي",
+              "matchStatus": "cin",
+              "teacherId": 1
+            }
+          ],
+          "teacherMetaByKey": {
+            "tafwij:ALAMI": {
+              "displayName": "محمد العلمي"
+            }
+          },
+          "subjectMetaBySource": {
+            "اجتماعيات": {
+              "sourceName": "اجتماعيات",
+              "subjectCode": null,
+              "matchStatus": "unmatched",
+              "suggestedCode": null,
+              "lessonCount": 2,
+              "teacherKeys": ["tafwij:ALAMI"]
+            }
+          },
+          "unresolvedSubjectSources": ["اجتماعيات"],
+          "activities": [
+            {
+              "id": "a1",
+              "teacherKey": "tafwij:ALAMI",
+              "subject": "اجتماعيات",
+              "subjectCode": null,
+              "students": "TC1"
+            }
+          ],
+          "timetables": {
+            "tafwij:ALAMI": {
+              "الاثنين": {
+                "morning": {
+                  "H1": { "subject": "اجتماعيات", "subjectCode": null, "students": "TC1" }
+                }
+              }
+            }
+          }
+        }
+        """;
+
+        var aliasStore = new FakeSubjectAliasStore();
+        var teacherStore = new FakeTeacherImportStore();
+        var timetableStore = new FakeTimetableStore { Json = v4Json };
+        var auditSink = new FakeAuditSink();
+        var unitOfWork = new FakeUnitOfWork();
+        var service = CreateService(aliasStore, teacherStore, timetableStore, auditSink, unitOfWork);
+
+        await service.SaveAsync([("اجتماعيات", "HISTORY_GEOGRAPHY")]);
+
+        SubjectAlias alias = Assert.Single(aliasStore.Aliases);
+        Assert.Equal(DefaultCycle, alias.CycleCode);
+        Assert.Equal("اجتماعيات", alias.RawAlias);
+        Assert.Equal("HISTORY_GEOGRAPHY", alias.SubjectCode);
+        Assert.Equal("manual:fet", alias.Source);
+
+        using JsonDocument document = JsonDocument.Parse(timetableStore.Json!);
+        JsonElement root = document.RootElement;
+        Assert.Equal(4, root.GetProperty("version").GetInt32());
+
+        JsonElement meta = root.GetProperty("subjectMetaBySource").GetProperty("اجتماعيات");
+        Assert.Equal("HISTORY_GEOGRAPHY", meta.GetProperty("subjectCode").GetString());
+        Assert.Equal("manual", meta.GetProperty("matchStatus").GetString());
+
+        Assert.Empty(root.GetProperty("unresolvedSubjectSources").EnumerateArray());
+
+        JsonElement activities = root.GetProperty("activities");
+        JsonElement activity = activities[0];
+        Assert.Equal("a1", activity.GetProperty("id").GetString());
+        Assert.Equal("HISTORY_GEOGRAPHY", activity.GetProperty("subjectCode").GetString());
+
+        JsonElement lessonSlot = root.GetProperty("timetables")
+            .GetProperty("tafwij:ALAMI")
+            .GetProperty("الاثنين")
+            .GetProperty("morning")
+            .GetProperty("H1");
+        Assert.Equal("HISTORY_GEOGRAPHY", lessonSlot.GetProperty("subjectCode").GetString());
+    }
+
+    [Fact]
     public async Task SaveAsyncRejectsClosedYear()
     {
         var service = CreateService(

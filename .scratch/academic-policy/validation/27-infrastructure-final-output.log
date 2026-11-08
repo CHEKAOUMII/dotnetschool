@@ -1,0 +1,33 @@
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.14)
+[xUnit.net 00:00:00.26]   Discovering: Pencil2.Infrastructure.Tests
+[xUnit.net 00:00:00.47]   Discovered:  Pencil2.Infrastructure.Tests
+[xUnit.net 00:00:00.51]   Starting:    Pencil2.Infrastructure.Tests
+  Passed Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.DeleteManualAffiliationRemovesRowAndAuditsDeletion [9 s]
+  Passed Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLTeacherSubjectOrActiveChangeBeforeCompletionFailsAndRollsBack [9 s]
+  Passed Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.CreateManualAffiliationPersistsExactRowAndAudit [4 s]
+  Passed Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.MoveToUnknownOrInactiveCycleRefused [4 s]
+  Passed Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.ReasonImmutabilityPreservedForExistingManual [5 s]
+  Passed Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLGradeRetargetedOutOfScopeWithSameCountFailsAndRollsBack [6 s]
+  Passed Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.SurrogateIdReplacementRejectsStaleCorrection [5 s]
+  Passed Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.ModifyDecisionUpdatesDecisionAndAuditsSingleEntry [5 s]
+  Passed Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.HostileSQLTeacherSubjectOrActiveChangeBeforeCompletionFailsAndRollsBack [5 s]
+  Passed Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLTeacherFullNameChangeAfterCompletionFailsAtFinalCommitAndRollsBack [5 s]
+  Passed Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.RepeatedCorrectionUnderFixedClockSucceeds [5 s]
+  Passed Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.MoveAssignmentToTargetCycleUpdatesCycleCode [5 s]
+  Passed Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.UnknownOrInactiveCycleRefused [3 s]
+  Passed Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.RepeatedCorrectionUnderFixedClockSucceeds [6 s]
+  Passed Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.ModifyManualAffiliationUpdatesNoteAndActive [5 s]
+  Passed Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.NonManagerActorThrowsAuthorizationException [4 s]
+  Passed Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.MinistryAffiliationCannotBeModifiedOrDeleted [4 s]
+  Passed Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.HostileSQLGradeMarkMutatedWithSameCountFailsAndRollsBack [6 s]
+  Passed Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.HostileSQLTeacherFullNameChangeAfterCompletionFailsAtFinalCommitAndRollsBack [5 s]
+[xUnit.net 00:00:59.38]   Finished:    Pencil2.Infrastructure.Tests
+  Passed Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.RejectAssignmentSetsIsActiveToFalse [5 s]
+Results File: D:\Projects\dotnetschool\.scratch\academic-policy\validation\test-results\27-infrastructure-final-reviewed.trx
+
+Test Run Successful.
+Total tests: 20
+     Passed: 20
+ Total time: 1.0024 Minutes

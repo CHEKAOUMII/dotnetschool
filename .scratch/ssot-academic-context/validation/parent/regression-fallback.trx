@@ -1,0 +1,67 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="e4cecb83-9d14-426e-87bb-d812eb52ec4f" name="cheka@LEGION052025 2026-11-03 23:16:55" runUser="LEGION052025\cheka" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-11-03T23:16:55.5289798+00:00" queuing="2026-11-03T23:16:55.5289803+00:00" start="2026-11-03T23:16:54.0836933+00:00" finish="2026-11-03T23:16:55.5353242+00:00" />
+  <TestSettings name="default" id="a7a372e7-49fd-45dc-bb7f-2d3e4b0a4ddd">
+    <Deployment runDeploymentRoot="cheka_LEGION052025_2026-11-03_23_16_55" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="485239ad-724d-4cd3-a0ab-e29abb9171b3" testId="c34bd087-ff5c-3101-1c35-32bb0cc2cebf" testName="Pencil2.Application.Tests.Calendar.SchoolYearCalendarSnapshotTests.EmptyCalendarFallsBackToDateDerivedSchoolYear(instant: &quot;2026-08-01T00:30:00+00:00&quot;, expected: &quot;2026/2027&quot;)" computerName="LEGION052025" duration="00:00:00.0114208" startTime="2026-11-03T23:16:55.3269685+00:00" endTime="2026-11-03T23:16:55.3585801+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="485239ad-724d-4cd3-a0ab-e29abb9171b3">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Equal() Failure: Strings differ&#xD;
+              ↓ (pos 3)&#xD;
+Expected: "2026/2027"&#xD;
+Actual:   "2025/2026"&#xD;
+              ↑ (pos 3)</Message>
+          <StackTrace>   at Pencil2.Application.Tests.Calendar.SchoolYearCalendarSnapshotTests.EmptyCalendarFallsBackToDateDerivedSchoolYear(String instant, String expected) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Calendar\SchoolYearCalendarSnapshotTests.cs:line 18&#xD;
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="64739c99-fd7a-430a-a656-7eb754475e77" testId="1641362c-1735-8e18-ded4-00d44ac70ece" testName="Pencil2.Application.Tests.Calendar.SchoolYearCalendarSnapshotTests.EmptyCalendarFallsBackToDateDerivedSchoolYear(instant: &quot;2026-07-31T23:30:00+00:00&quot;, expected: &quot;2025/2026&quot;)" computerName="LEGION052025" duration="00:00:00.0014354" startTime="2026-11-03T23:16:55.3827164+00:00" endTime="2026-11-03T23:16:55.3832846+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="64739c99-fd7a-430a-a656-7eb754475e77" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Pencil2.Application.Tests.Calendar.SchoolYearCalendarSnapshotTests.EmptyCalendarFallsBackToDateDerivedSchoolYear(instant: &quot;2026-07-31T23:30:00+00:00&quot;, expected: &quot;2025/2026&quot;)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="1641362c-1735-8e18-ded4-00d44ac70ece">
+      <Execution id="64739c99-fd7a-430a-a656-7eb754475e77" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Calendar.SchoolYearCalendarSnapshotTests" name="EmptyCalendarFallsBackToDateDerivedSchoolYear" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Calendar.SchoolYearCalendarSnapshotTests.EmptyCalendarFallsBackToDateDerivedSchoolYear(instant: &quot;2026-08-01T00:30:00+00:00&quot;, expected: &quot;2026/2027&quot;)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\release\net10.0-windows\pencil2.application.tests.dll" id="c34bd087-ff5c-3101-1c35-32bb0cc2cebf">
+      <Execution id="485239ad-724d-4cd3-a0ab-e29abb9171b3" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Calendar.SchoolYearCalendarSnapshotTests" name="EmptyCalendarFallsBackToDateDerivedSchoolYear" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="c34bd087-ff5c-3101-1c35-32bb0cc2cebf" executionId="485239ad-724d-4cd3-a0ab-e29abb9171b3" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1641362c-1735-8e18-ded4-00d44ac70ece" executionId="64739c99-fd7a-430a-a656-7eb754475e77" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Failed">
+    <Counters total="2" executed="2" passed="1" failed="1" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.14)&#xD;
+[xUnit.net 00:00:00.20]   Discovering: Pencil2.Application.Tests&#xD;
+[xUnit.net 00:00:00.55]   Discovered:  Pencil2.Application.Tests&#xD;
+[xUnit.net 00:00:00.60]   Starting:    Pencil2.Application.Tests&#xD;
+[xUnit.net 00:00:00.67]       Assert.Equal() Failure: Strings differ&#xD;
+[xUnit.net 00:00:00.67]                     ↓ (pos 3)&#xD;
+[xUnit.net 00:00:00.67]       Expected: "2026/2027"&#xD;
+[xUnit.net 00:00:00.67]       Actual:   "2025/2026"&#xD;
+[xUnit.net 00:00:00.67]                     ↑ (pos 3)&#xD;
+[xUnit.net 00:00:00.67]       Stack Trace:&#xD;
+[xUnit.net 00:00:00.67]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Calendar\SchoolYearCalendarSnapshotTests.cs(18,0): at Pencil2.Application.Tests.Calendar.SchoolYearCalendarSnapshotTests.EmptyCalendarFallsBackToDateDerivedSchoolYear(String instant, String expected)&#xD;
+[xUnit.net 00:00:00.67]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+[xUnit.net 00:00:00.67]            at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)&#xD;
+[xUnit.net 00:00:00.69]   Finished:    Pencil2.Application.Tests&#xD;
+</StdOut>
+    </Output>
+    <RunInfos>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-11-03T23:16:55.3643617+00:00">
+        <Text>[xUnit.net 00:00:00.67]     Pencil2.Application.Tests.Calendar.SchoolYearCalendarSnapshotTests.EmptyCalendarFallsBackToDateDerivedSchoolYear(instant: "2026-08-01T00:30:00+00:00", expected: "2026/2027") [FAIL]</Text>
+      </RunInfo>
+    </RunInfos>
+  </ResultSummary>
+</TestRun>

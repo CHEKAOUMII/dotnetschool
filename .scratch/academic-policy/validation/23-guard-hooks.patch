@@ -1,0 +1,81 @@
+diff --git a/dotnet/src/Pencil2.Application/Auth/AcademicWriteGuard.cs b/dotnet/src/Pencil2.Application/Auth/AcademicWriteGuard.cs
+index 23ab3ed..b4e7271 100644
+--- a/dotnet/src/Pencil2.Application/Auth/AcademicWriteGuard.cs
++++ b/dotnet/src/Pencil2.Application/Auth/AcademicWriteGuard.cs
+@@ -4,6 +4,7 @@ using Pencil2.Application.Grades;
+ using Pencil2.Application.ImportCenter.Fet;
+ using Pencil2.Application.Students;
+ using Pencil2.Application.StageRules;
++using Pencil2.Application.StageRules.Packages;
+ using Pencil2.Application.Teachers;
+ using Pencil2.Domain.Calendar;
+ using Pencil2.Domain.Common;
+@@ -270,6 +271,22 @@ public sealed class AcademicWriteGuard : IAcademicWriteGuard
+                 return AcademicWriteDecision.Allowed;
+             }
+ 
++            if (string.CompareOrdinal(year, currentYear) < 0
++                && intent.Operation == RulePackageCorrection.Operation
++                && intent.Capability == Capability.RuleEdit
++                && intent.RuleCorrection is { } packageOperation
++                && packageOperation.Name == intent.Operation
++                && packageOperation.Capability == intent.Capability
++                && packageOperation.Target.EntityType == "RuleSet"
++                && packageOperation.SchoolYear == year
++                && packageOperation.CycleCode == actor.CycleCode
++                && ConfirmedCorrection.Current is { } packageConfirmation
++                && packageConfirmation.ActorId == actor.UserId
++                && packageConfirmation.Matches(packageOperation))
++            {
++                return AcademicWriteDecision.Allowed;
++            }
++
+             if (string.CompareOrdinal(year, currentYear) < 0
+                 && intent.Operation == TeacherCorrection.Operation
+                 && intent.Capability == Capability.TeachersWrite
+diff --git a/dotnet/src/Pencil2.Infrastructure/Data/ClosedYearBackstop.cs b/dotnet/src/Pencil2.Infrastructure/Data/ClosedYearBackstop.cs
+index eb42fc9..4a5b04d 100644
+--- a/dotnet/src/Pencil2.Infrastructure/Data/ClosedYearBackstop.cs
++++ b/dotnet/src/Pencil2.Infrastructure/Data/ClosedYearBackstop.cs
+@@ -14,6 +14,7 @@ using Pencil2.Domain.Students;
+ using Pencil2.Infrastructure.Audit;
+ using Pencil2.Infrastructure.Data.StageRules;
+ using Pencil2.Application.StageRules;
++using Pencil2.Application.StageRules.Packages;
+ 
+ namespace Pencil2.Infrastructure.Data;
+ 
+@@ -83,6 +84,7 @@ public static class ClosedYearBackstop
+             if (ConfirmedCorrection.Current is { } correction
+                 && (entry.Entity is not AuditLogEntry
+                     || correction.Operation.Name == RuleCorrection.Operation
++                    || correction.Operation.Name == RulePackageCorrection.Operation
+                     || FetMappingCorrection.IsMappingOperation(correction.Operation.Name)
+                     || correction.Operation.Name == GradeCorrection.Operation
+                     || correction.Operation.Name == AbsenceCorrection.Operation)
+@@ -165,6 +167,11 @@ public static class ClosedYearBackstop
+             return RuleCorrectionPlan.IsConfirmed(context, entry, correction);
+         }
+ 
++        if (operation.Name == RulePackageCorrection.Operation)
++        {
++            return RulePackageCorrectionPlan.IsConfirmed(context, entry, correction);
++        }
++
+         if (operation.Name == Pencil2.Application.Teachers.TeacherCorrection.Operation)
+         {
+             return TeacherCorrectionEffects.IsConfirmed(context, entry, correction);
+diff --git a/dotnet/src/Pencil2.Infrastructure/Data/StageRules/RulePolicyWriteGuard.cs b/dotnet/src/Pencil2.Infrastructure/Data/StageRules/RulePolicyWriteGuard.cs
+index 18dd323..b5a0688 100644
+--- a/dotnet/src/Pencil2.Infrastructure/Data/StageRules/RulePolicyWriteGuard.cs
++++ b/dotnet/src/Pencil2.Infrastructure/Data/StageRules/RulePolicyWriteGuard.cs
+@@ -49,7 +49,8 @@ internal static class RulePolicyWriteGuard
+             }
+         }
+         else if (ConfirmedCorrection.Current is { } correction
+-            && RuleCorrectionPlan.IsConfirmed(db, entry, correction))
++            && (RuleCorrectionPlan.IsConfirmed(db, entry, correction)
++                || RulePackageCorrectionPlan.IsConfirmed(db, entry, correction)))
+         {
+             return;
+         }

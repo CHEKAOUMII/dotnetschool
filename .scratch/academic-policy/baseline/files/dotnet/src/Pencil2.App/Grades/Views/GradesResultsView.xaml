@@ -1,0 +1,113 @@
+<UserControl x:Class="Pencil2.App.Grades.Views.GradesResultsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="urn:pencil2-ui"
+             FlowDirection="RightToLeft"
+             FontFamily="{DynamicResource Pencil.FontMain}">
+  <ui:PageScaffold Title="النتائج والمعدلات"
+                   Subtitle="حساب المعدلات والميزات وكشف النتائج الناقصة"
+                   Badge="{Binding ExportStatusLabel}">
+    <ui:PageScaffold.Actions>
+      <Button Style="{StaticResource Ui.Button.Primary}"
+              Command="{Binding ComputeCommand}"
+              AutomationProperties.Name="احسب نتائج التلاميذ">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Text="{x:Static ui:Icons.CheckMark}"
+                     Style="{StaticResource Ui.Icon}"
+                     Margin="0,0,8,0" />
+          <TextBlock Text="احسب النتائج" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+    </ui:PageScaffold.Actions>
+
+    <ui:PageScaffold.Filters>
+      <WrapPanel Orientation="Horizontal">
+        <ui:FormField Label="السنة الدراسية" Width="160" Margin="0,0,12,12">
+          <TextBox Text="{Binding SchoolYear, UpdateSourceTrigger=PropertyChanged}"
+                   FlowDirection="LeftToRight"
+                   IsReadOnly="True"
+                   AutomationProperties.Name="السنة الدراسية" />
+        </ui:FormField>
+
+        <ui:FormField Label="السلك" Width="140" Margin="0,0,12,12">
+          <TextBox Text="{Binding CycleCode, UpdateSourceTrigger=PropertyChanged}"
+                   FlowDirection="LeftToRight"
+                   IsReadOnly="True"
+                   AutomationProperties.Name="السلك" />
+        </ui:FormField>
+
+        <ui:FormField Label="القسم" Width="160" Margin="0,0,12,12">
+          <TextBox Text="{Binding ClassName, UpdateSourceTrigger=PropertyChanged}"
+                   AutomationProperties.Name="القسم" />
+        </ui:FormField>
+      </WrapPanel>
+    </ui:PageScaffold.Filters>
+
+    <ui:StateView IsBusy="{Binding IsBusy}"
+                  BusyText="جارٍ حساب النتائج…"
+                  IsEmpty="{Binding IsEmpty}"
+                  EmptyIcon="{x:Static ui:Icons.Document}"
+                  EmptyTitle="لا توجد نتائج"
+                  EmptyText="غيّر معايير التصفية ثم أعد حساب النتائج."
+                  RetryCommand="{Binding ComputeCommand}">
+      <ui:StateView.EmptyAction>
+        <Button Content="احسب النتائج"
+                Style="{StaticResource Ui.Button.Toolbar}"
+                Command="{Binding ComputeCommand}"
+                AutomationProperties.Name="احسب نتائج التلاميذ" />
+      </ui:StateView.EmptyAction>
+
+      <DataGrid ItemsSource="{Binding Results}"
+                AutoGenerateColumns="False"
+                CanUserAddRows="False"
+                CanUserDeleteRows="False"
+                IsReadOnly="True"
+                SelectionMode="Single"
+                AutomationProperties.Name="جدول النتائج والمعدلات">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="رمز التلميذ" Binding="{Binding StudentCode}"
+                              ElementStyle="{StaticResource Ui.Cell.Number}" />
+          <DataGridTextColumn Header="الاسم" Binding="{Binding StudentName}" Width="2*"
+                              ElementStyle="{StaticResource Ui.Text.Body}" />
+          <DataGridTextColumn Header="معدل الدورة 1" Binding="{Binding Term1Text}"
+                              ElementStyle="{StaticResource Ui.Cell.Number}" />
+          <DataGridTextColumn Header="معدل الدورة 2" Binding="{Binding Term2Text}"
+                              ElementStyle="{StaticResource Ui.Cell.Number}" />
+          <DataGridTextColumn Header="المعدل العام" Binding="{Binding GeneralText}"
+                              ElementStyle="{StaticResource Ui.Cell.Number}" />
+          <DataGridTextColumn Header="الميزة" Binding="{Binding Mention, TargetNullValue='—'}"
+                              ElementStyle="{StaticResource Ui.Text.Body}" />
+          <DataGridTextColumn Header="الملاحظة" Binding="{Binding Comment, TargetNullValue='—'}"
+                              ElementStyle="{StaticResource Ui.Text.Body}" />
+          <DataGridCheckBoxColumn Header="ناقص" Binding="{Binding IsIncomplete}">
+            <DataGridCheckBoxColumn.ElementStyle>
+              <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+                <Setter Property="HorizontalAlignment" Value="Center" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+              </Style>
+            </DataGridCheckBoxColumn.ElementStyle>
+          </DataGridCheckBoxColumn>
+        </DataGrid.Columns>
+      </DataGrid>
+    </ui:StateView>
+
+    <ui:PageScaffold.Footer>
+      <ui:InfoBar Message="{Binding StatusMessage}"
+                  Visibility="{Binding StatusMessage, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
+                  AutomationProperties.LiveSetting="Polite"
+                  Margin="0">
+        <ui:InfoBar.Style>
+          <Style TargetType="{x:Type ui:InfoBar}"
+                 BasedOn="{StaticResource {x:Type ui:InfoBar}}">
+            <Setter Property="Severity" Value="Info" />
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding OfficialExportBlocked}" Value="True">
+                <Setter Property="Severity" Value="Warning" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </ui:InfoBar.Style>
+      </ui:InfoBar>
+    </ui:PageScaffold.Footer>
+  </ui:PageScaffold>
+</UserControl>

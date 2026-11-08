@@ -1,4 +1,4 @@
-// Composition root for application services, session glue and module ports.
+﻿// Composition root for application services, session glue and module ports.
 // Real adapters: students, absences, correspondence, settings, school identity,
 // users/login, page access. Everything else is bound to UnavailablePort<T> until
 // its persistence adapter exists (see docs/dotnet-migration/decisions.md).
@@ -60,7 +60,6 @@ public static class AppComposition
                     return await db.UserCycleAccess.AsNoTracking().Where(a => a.UserId == userId)
                         .Select(a => a.CycleCode).ToListAsync().ConfigureAwait(false);
                 },
-                () => sp.GetRequiredService<ISchoolIdentityStore>(),
                 () => sp.GetRequiredService<IStudentRepository>(),
                 sp.GetService<TimeProvider>() ?? TimeProvider.System,
                 sp.GetService<Pencil2.Application.Calendar.ISchoolCalendar>());
@@ -73,7 +72,7 @@ public static class AppComposition
         services.AddSingleton<ICycleProvider>(sp => sp.GetRequiredService<AppSession>());
         services.AddSingleton<ISchoolYearProvider>(sp => sp.GetRequiredService<AppSession>());
         services.AddSingleton<Pencil2.Application.Staff.ISchoolYearProvider>(sp =>
-            new StaffSchoolYearAdapter(sp.GetRequiredService<ISchoolYearProvider>()));
+            sp.GetRequiredService<ISchoolYearProvider>());
         services.AddSingleton<ISchoolYearActivationHooks>(sp => sp.GetRequiredService<AppSession>());
         // The shell is created after DI, so this singleton is attached in App.xaml.cs.
         services.AddSingleton<DestinationSwitchBridge>();
@@ -263,7 +262,3 @@ public static class AppComposition
         services.AddSingleton<T>(_ => UnavailablePort.Create<T>());
 }
 
-file sealed class StaffSchoolYearAdapter(ISchoolYearProvider inner) : Pencil2.Application.Staff.ISchoolYearProvider
-{
-    public Task<string?> GetActiveAsync(CancellationToken ct = default) => inner.GetActiveAsync(ct);
-}

@@ -1,0 +1,633 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Documents;
+using Pencil2.App.Common.Session;
+using Pencil2.App.StudentProfile;
+using Pencil2.App.StudentProfile.Tabs;
+using Pencil2.App.Tests.TestSupport;
+using Pencil2.Application.Auth;
+using Pencil2.Application.Grading;
+using Pencil2.Application.Grades;
+using Pencil2.Application.Issuance;
+using Pencil2.Application.Profile;
+using Pencil2.Application.SettingsMin;
+using Pencil2.Application.StageRules;
+using Pencil2.Application.StageRules.Packages;
+using Pencil2.Application.Students;
+using Pencil2.Domain.Common;
+using Pencil2.Domain.Grading;
+using Pencil2.Domain.Issuance;
+using Xunit;
+
+namespace Pencil2.App.Tests.StudentProfile;
+
+[Collection(WpfUiCollectionDefinition.Name)]
+public sealed class StudentProfilePrintCoordinatorTests
+{
+    private static StudentProfileDto CreateSeededProfile(
+        string code = "M42",
+        string year = "2025/2026",
+        double generalAvg = 15.25,
+        int ruleRevision = 2,
+        string algorithm = "default")
+    {
+        StudentDto student = new(
+            1, code, "تلميذ تجريبي", null, null, "", null, "A", "1",
+            "مدرسة النجاح", year, "active", "new", CycleCodes.Qualifiant);
+
+        CalculationPolicy policy = new(
+            RuleSetId: 10,
+            Revision: ruleRevision,
+            CycleCode: CycleCodes.Qualifiant,
+            Algorithm: algorithm,
+            EffectiveFrom: new DateOnly(2025, 9, 1),
+            EffectiveTo: new DateOnly(2026, 6, 30),
+            SourceKind: "official",
+            MemoRef: "MEMO-01",
+            IsLegacy: false,
+            Grading: RulePackageDefaults.Grading(),
+            ReferenceDate: new DateOnly(2026, 6, 30));
+
+        ResultMetadata metadata = new(
+            Status: "complete",
+            OfficialExportBlocked: false,
+            MissingCoefficients: [],
+            Code: null,
+            Policy: policy,
+            ReferenceDate: new DateOnly(2026, 6, 30));
+
+        StudentAveragesResult averages = new(
+            Term1: 14.5,
+            Term2: 16.0,
+            General: generalAvg,
+            Incomplete: false,
+            Metadata: metadata);
+
+        Dictionary<string, double> subjectAverages = new()
+        {
+            ["الرياضيات"] = 17.0,
+            ["الفيزياء"] = 15.5,
+            ["الفلسفة"] = 13.0,
+        };
+
+        CalculationReferenceDateSelection selection = new(
+            Date: new DateOnly(2026, 6, 30),
+            SourceKind: "explicit",
+            LabelAr: "تاريخ محدد",
+            IsExplicit: true,
+            IsHistoricalDefault: false);
+
+        return new StudentProfileDto(
+            Student: student,
+            IdentityAvailable: true,
+            Averages: averages,
+            Subjects: [],
+            SubjectAverages: subjectAverages,
+            GradesAvailable: true,
+            RulesAvailable: true,
+            Preliminary: false,
+            JustifiedHours: 2,
+            UnjustifiedHours: 3,
+            AbsenceMonths: [],
+            AbsencesAvailable: true,
+            History: [],
+            HistoryAvailable: true,
+            ReferenceDate: selection);
+    }
+
+    private static readonly IReadOnlyDictionary<string, string> SensitiveTabs = new Dictionary<string, string>
+    {
+        ["health"] = "{\"health_notes\":\"ملاحظة صحية سرية جدا\",\"psych_notes\":\"ملاحظة نفسية خاصة\"}",
+        ["economic"] = "{\"eco_status\":\"وضع اقتصادي حرج\",\"notes\":\"ملاحظة اقتصادية سرية\"}",
+        ["social"] = "{\"family_status\":\"وضع أسري حساس\",\"notes\":\"ملاحظة اجتماعية سرية\"}",
+        ["guidance"] = "{\"notes\":\"ملاحظات توجيه\"}",
+        ["followup"] = "{\"plan_notes\":\"خطة متابعة\"}",
+    };
+
+    private sealed class InMemoryIssuanceStore : ICalculationIssuanceStore
+    {
+        private readonly List<CalculationIssuanceRecord> _records = [];
+        private int _nextId = 1;
+
+        public bool ShouldThrowOnPrepare { get; set; }
+        public bool ShouldThrowOnMarkSubmitted { get; set; }
+
+        public List<CalculationIssuanceRecord> Records => _records;
+
+        public Task<CalculationIssuanceRecord> PrepareAsync(CalculationIssuanceRecord record, CancellationToken ct = default)
+        {
+            if (ShouldThrowOnPrepare)
+            {
+                throw new InvalidOperationException("DB connection dropped during preparation");
+            }
+
+            record.Id = _nextId++;
+            _records.Add(record);
+            return Task.FromResult(record);
+        }
+
+        public Task MarkSubmittedAsync(int id, string? destination = null, CancellationToken ct = default)
+        {
+            if (ShouldThrowOnMarkSubmitted)
+            {
+                throw new InvalidOperationException("DB locked during submission commit");
+            }
+
+            CalculationIssuanceRecord? rec = _records.FirstOrDefault(r => r.Id == id);
+            if (rec is not null)
+            {
+                rec.Status = CalculationIssuanceStatus.Submitted;
+                rec.SubmittedAt = DateTime.UtcNow;
+                rec.Destination = destination;
+            }
+            return Task.CompletedTask;
+        }
+
+        public Task MarkCancelledAsync(int id, CancellationToken ct = default)
+        {
+            CalculationIssuanceRecord? rec = _records.FirstOrDefault(r => r.Id == id);
+            if (rec is not null)
+            {
+                rec.Status = CalculationIssuanceStatus.Cancelled;
+            }
+            return Task.CompletedTask;
+        }
+
+        public Task MarkFailedAsync(int id, string failureReason, CancellationToken ct = default)
+        {
+            CalculationIssuanceRecord? rec = _records.FirstOrDefault(r => r.Id == id);
+            if (rec is not null)
+            {
+                rec.Status = CalculationIssuanceStatus.Failed;
+                rec.FailureReason = failureReason;
+            }
+            return Task.CompletedTask;
+        }
+
+        public Task<CalculationIssuanceRecord?> GetByIdAsync(int id, CancellationToken ct = default)
+        {
+            return Task.FromResult(_records.FirstOrDefault(r => r.Id == id));
+        }
+
+        public Task<CalculationIssuanceRecord?> GetByKeyAsync(string issuanceKey, CancellationToken ct = default)
+        {
+            return Task.FromResult(_records.FirstOrDefault(r => r.IssuanceKey == issuanceKey));
+        }
+
+        public Task<IReadOnlyList<CalculationIssuanceRecord>> ListByStudentAsync(string studentCode, string? documentSchoolYear = null, CancellationToken ct = default)
+        {
+            IEnumerable<CalculationIssuanceRecord> query = _records.Where(r => r.StudentCode == studentCode);
+            if (!string.IsNullOrWhiteSpace(documentSchoolYear))
+            {
+                query = query.Where(r => r.DocumentSchoolYear == documentSchoolYear);
+            }
+            return Task.FromResult<IReadOnlyList<CalculationIssuanceRecord>>(query.OrderByDescending(r => r.PreparedAt).ToList());
+        }
+
+        public Task<CalculationIssuanceRecord?> AuthorizedGetByIdAsync(int id, ActorContext? actor, string? expectedCycleCode = null, CancellationToken ct = default)
+        {
+            if (actor is null)
+            {
+                return Task.FromResult<CalculationIssuanceRecord?>(null);
+            }
+
+            CalculationIssuanceRecord? record = _records.FirstOrDefault(r => r.Id == id);
+            if (record is null || !string.Equals(record.CycleCode, actor.CycleCode, StringComparison.Ordinal))
+            {
+                return Task.FromResult<CalculationIssuanceRecord?>(null);
+            }
+
+            if (!string.IsNullOrWhiteSpace(expectedCycleCode)
+                && !string.Equals(expectedCycleCode, record.CycleCode, StringComparison.Ordinal))
+            {
+                return Task.FromResult<CalculationIssuanceRecord?>(null);
+            }
+
+            return Task.FromResult<CalculationIssuanceRecord?>(record);
+        }
+
+        public Task<CalculationIssuanceRecord?> AuthorizedGetByKeyAsync(string issuanceKey, ActorContext? actor, string? expectedCycleCode = null, CancellationToken ct = default)
+        {
+            if (actor is null)
+            {
+                return Task.FromResult<CalculationIssuanceRecord?>(null);
+            }
+
+            CalculationIssuanceRecord? record = _records.FirstOrDefault(r => r.IssuanceKey == issuanceKey);
+            if (record is null || !string.Equals(record.CycleCode, actor.CycleCode, StringComparison.Ordinal))
+            {
+                return Task.FromResult<CalculationIssuanceRecord?>(null);
+            }
+
+            return Task.FromResult<CalculationIssuanceRecord?>(record);
+        }
+
+        public Task<IReadOnlyList<CalculationIssuanceRecord>> AuthorizedListByStudentAsync(string studentCode, ActorContext? actor, string? documentSchoolYear = null, CancellationToken ct = default)
+        {
+            if (actor is null)
+            {
+                return Task.FromResult<IReadOnlyList<CalculationIssuanceRecord>>([]);
+            }
+
+            IEnumerable<CalculationIssuanceRecord> query = _records.Where(r =>
+                r.StudentCode == studentCode && string.Equals(r.CycleCode, actor.CycleCode, StringComparison.Ordinal));
+            if (!string.IsNullOrWhiteSpace(documentSchoolYear))
+            {
+                query = query.Where(r => r.DocumentSchoolYear == documentSchoolYear);
+            }
+
+            return Task.FromResult<IReadOnlyList<CalculationIssuanceRecord>>(query.OrderByDescending(r => r.PreparedAt).ToList());
+        }
+
+        public Task<CalculationIssuanceRecord> AuthorizedPrepareAsync(CalculationIssuanceRecord record, ActorContext? actor, CancellationToken ct = default)
+        {
+            if (actor is null)
+            {
+                throw new InvalidOperationException("An authenticated actor is required to write issuance evidence.");
+            }
+
+            if (!string.Equals(actor.CycleCode, record.CycleCode, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("The issuance cycle does not match the actor cycle.");
+            }
+
+            return PrepareAsync(record, ct);
+        }
+
+        public Task AuthorizedMarkSubmittedAsync(int id, string? destination, ActorContext? actor, CancellationToken ct = default)
+        {
+            CalculationIssuanceRecord? record = _records.FirstOrDefault(r => r.Id == id);
+            if (actor is null || record is null || !string.Equals(record.CycleCode, actor.CycleCode, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("The issuance cycle does not match the actor cycle.");
+            }
+
+            return MarkSubmittedAsync(id, destination, ct);
+        }
+
+        public Task AuthorizedMarkCancelledAsync(int id, ActorContext? actor, CancellationToken ct = default)
+        {
+            CalculationIssuanceRecord? record = _records.FirstOrDefault(r => r.Id == id);
+            if (actor is null || record is null || !string.Equals(record.CycleCode, actor.CycleCode, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("The issuance cycle does not match the actor cycle.");
+            }
+
+            return MarkCancelledAsync(id, ct);
+        }
+
+        public Task AuthorizedMarkFailedAsync(int id, string failureReason, ActorContext? actor, CancellationToken ct = default)
+        {
+            CalculationIssuanceRecord? record = _records.FirstOrDefault(r => r.Id == id);
+            if (actor is null || record is null || !string.Equals(record.CycleCode, actor.CycleCode, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("The issuance cycle does not match the actor cycle.");
+            }
+
+            return MarkFailedAsync(id, failureReason, ct);
+        }
+    }
+
+    private sealed class FakeActorProvider(long userId, string cycleCode, string username = "teacher1") : IActorProvider
+    {
+        public ActorContext Current { get; set; } = new(userId, cycleCode, new HashSet<string> { "teacher" }, username);
+    }
+
+    private sealed class StampedActorProvider : ICorrectionSession
+    {
+        public ActorContext Current { get; } = new(42, CycleCodes.Qualifiant, new HashSet<string> { Roles.Admin });
+        public CorrectionSessionStamp CorrectionStamp { get; } = new(2, 5, "2025/2026");
+    }
+
+    [Fact]
+    public async Task MissingPolicyPrintRemainsProvisionalWithoutInventingAnAlgorithm()
+    {
+        var store = new InMemoryIssuanceStore();
+        var actor = new FakeActorProvider(42, CycleCodes.Qualifiant);
+        var coordinator = new StudentProfilePrintCoordinator(store, actor, new FakePrinterAdapter(),
+            new FakeSchoolYearProvider());
+        var profile = CreateSeededProfile() with { Averages = null, RulesAvailable = false, Preliminary = true };
+        var request = new StudentProfilePrintRequest(profile, "2025/2026", SensitiveTabs, null, null, false);
+        var frame = ProfilePrintPreviewFrame.Capture(request, actor, null, "2025/2026");
+        FlowDocument document = WpfTestApp.Run(() => StudentProfilePrintService.BuildDocument(request, SchoolIdentity.Defaults));
+        ProfilePrintSubmissionResult outcome = await WpfTestApp.Run(() => coordinator.ExecutePrintSubmissionAsync(document, request, frame));
+        Assert.True(outcome.SubmittedToPrinter);
+        var issuance = Assert.Single(store.Records);
+        Assert.True(issuance.IsProvisional);
+        Assert.Null(issuance.RuleSetId);
+        Assert.Null(issuance.Algorithm);
+        Assert.Null(AcademicGradingSnapshot.Deserialize(issuance.GradingSnapshotJson)!.Algorithm);
+    }
+
+    [Fact]
+    public async Task LegacyContextWithoutGenerationProofCannotSubmitThroughARealSession()
+    {
+        var store = new InMemoryIssuanceStore();
+        var printer = new FakePrinterAdapter();
+        var coordinator = new StudentProfilePrintCoordinator(store, new StampedActorProvider(), printer,
+            new FakeSchoolYearProvider());
+        var request = new StudentProfilePrintRequest(CreateSeededProfile(), "2025/2026", SensitiveTabs, null, null, false);
+        FlowDocument document = WpfTestApp.Run(() => StudentProfilePrintService.BuildDocument(request, SchoolIdentity.Defaults));
+        ProfilePrintSubmissionResult outcome = await WpfTestApp.Run(() => coordinator.ExecutePrintSubmissionAsync(
+            document, request, new ProfilePrintContext("42", CycleCodes.Qualifiant, "2025/2026", "M42")));
+        Assert.False(outcome.SubmittedToPrinter);
+        Assert.NotNull(outcome.ErrorMessage);
+        Assert.Empty(store.Records);
+        Assert.Equal(0, printer.ShowPrintDialogCallCount);
+    }
+
+    private sealed class FakeSchoolYearProvider(string currentYear = "2025/2026") : ISchoolYearProvider
+    {
+        public Task<IReadOnlyList<string>> ListAsync(CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<string>>(new[] { currentYear });
+
+        public Task<string?> GetActiveAsync(CancellationToken ct = default) =>
+            Task.FromResult<string?>(currentYear);
+
+        public Task SetActiveAsync(string schoolYear, CancellationToken ct = default) => Task.CompletedTask;
+
+        public event Action<string>? ActiveYearChanged
+        {
+            add { }
+            remove { }
+        }
+    }
+
+    private sealed class FakePrinterAdapter : IProfilePrinterAdapter
+    {
+        public bool DialogConfirmed { get; set; } = true;
+        public string? DialogDestination { get; set; } = "Office_LaserJet";
+        public bool ShouldThrowOnShowDialog { get; set; }
+        public bool ShouldThrowOnPrintDocument { get; set; }
+        public bool PrintDocumentCalled { get; private set; }
+        public int ShowPrintDialogCallCount { get; private set; }
+
+        public PrintDialogResult ShowPrintDialog()
+        {
+            ShowPrintDialogCallCount++;
+            if (ShouldThrowOnShowDialog)
+            {
+                throw new InvalidOperationException("Printer subsystem unavailable");
+            }
+            return new PrintDialogResult(DialogConfirmed, DialogDestination);
+        }
+
+        public void PrintDocument(FlowDocument document, string description, PrintDialogResult dialogResult)
+        {
+            if (ShouldThrowOnPrintDocument)
+            {
+                throw new InvalidOperationException("Paper jam / spooler error");
+            }
+            PrintDocumentCalled = true;
+        }
+    }
+
+    [Fact]
+    public async Task ExactPrintedAcademicSnapshotMatchesPrintedValuesAndOmitsSensitiveData()
+    {
+        InMemoryIssuanceStore store = new();
+        FakeActorProvider actor = new(42, CycleCodes.Qualifiant, "teacher42");
+        FakeSchoolYearProvider years = new("2025/2026");
+        FakePrinterAdapter printer = new();
+        StudentProfilePrintCoordinator coordinator = new(store, actor, printer, years);
+
+        StudentProfileDto profile = CreateSeededProfile(code: "ST_M42", year: "2025/2026", generalAvg: 15.25, ruleRevision: 2);
+        StudentProfilePrintRequest request = new(profile, "2025/2026", SensitiveTabs, null, null, Blank: false);
+        FlowDocument document = WpfTestApp.Run(() => StudentProfilePrintService.BuildDocument(request, SchoolIdentity.Defaults));
+        ProfilePrintContext context = new("42", CycleCodes.Qualifiant, "2025/2026", "ST_M42");
+
+        ProfilePrintSubmissionResult result = await WpfTestApp.Run(() => coordinator.ExecutePrintSubmissionAsync(document, request, context));
+
+        Assert.True(result.SubmittedToPrinter);
+        Assert.Null(result.ErrorMessage);
+        Assert.NotNull(result.Issuance);
+        Assert.Equal(CalculationIssuanceStatus.Submitted, result.Issuance.Status);
+        Assert.Equal("Office_LaserJet", result.Issuance.Destination);
+        Assert.StartsWith("ISS-2025-2026-", result.Issuance.IssuanceKey);
+
+        // Verify stored record properties
+        CalculationIssuanceRecord record = Assert.Single(store.Records);
+        Assert.Equal(15.25, record.GeneralAverage);
+        Assert.Equal(14.5, record.Term1Average);
+        Assert.Equal(16.0, record.Term2Average);
+        Assert.Equal(2, record.RuleRevision);
+        Assert.Equal(10, record.RuleSetId);
+        Assert.Equal("default", record.Algorithm);
+        Assert.Equal("ناجح", record.PassingText);
+        Assert.Equal("حسن جدا", record.Mention);
+        Assert.Equal("ST_M42", record.StudentCode);
+        Assert.Equal("2025/2026", record.DocumentSchoolYear);
+        Assert.Equal("2025/2026", record.DataSchoolYear);
+        Assert.Equal(CycleCodes.Qualifiant, record.CycleCode);
+        Assert.Equal(new DateOnly(2026, 6, 30), record.ReferenceDate);
+        Assert.Equal("explicit", record.ReferenceDateSource);
+        Assert.Equal("2026-06-30 (تاريخ محدد)", record.ReferenceDateLabel);
+
+        // Verify academic snapshot JSON and hash
+        Assert.False(string.IsNullOrWhiteSpace(record.GradingSnapshotHash));
+        Assert.Contains("\"generalAverage\":15.25", record.GradingSnapshotJson, StringComparison.Ordinal);
+        Assert.Contains("\"الرياضيات\":17", record.GradingSnapshotJson, StringComparison.Ordinal);
+
+        // Strict data minimization check: sensitive tabs and text must NOT exist in snapshot
+        Assert.DoesNotContain("ملاحظة صحية سرية", record.GradingSnapshotJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("ملاحظة نفسية خاصة", record.GradingSnapshotJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("وضع اقتصادي حرج", record.GradingSnapshotJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("وضع أسري حساس", record.GradingSnapshotJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("خطة متابعة", record.GradingSnapshotJson, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task BlankTemplateBypassesCalculationIssuanceRecord()
+    {
+        InMemoryIssuanceStore store = new();
+        FakeActorProvider actor = new(1, CycleCodes.Collegial);
+        FakeSchoolYearProvider years = new("2025/2026");
+        FakePrinterAdapter printer = new();
+        StudentProfilePrintCoordinator coordinator = new(store, actor, printer, years);
+
+        StudentProfileDto profile = CreateSeededProfile();
+        StudentProfilePrintRequest request = new(profile, "2025/2026", SensitiveTabs, null, null, Blank: true);
+        FlowDocument document = WpfTestApp.Run(() => StudentProfilePrintService.BuildDocument(request, SchoolIdentity.Defaults));
+        ProfilePrintContext context = new("1", CycleCodes.Collegial, "2025/2026", "M42");
+
+        ProfilePrintSubmissionResult result = await WpfTestApp.Run(() => coordinator.ExecutePrintSubmissionAsync(document, request, context));
+
+        Assert.True(result.SubmittedToPrinter);
+        Assert.Null(result.Issuance); // Blank template has no calculation issuance record
+        Assert.Empty(store.Records);   // No record written to store
+        Assert.True(printer.PrintDocumentCalled);
+    }
+
+    [Fact]
+    public async Task BlankTemplateCancelledDialogDoesNotPrint()
+    {
+        InMemoryIssuanceStore store = new();
+        FakeActorProvider actor = new(1, CycleCodes.Collegial);
+        FakeSchoolYearProvider years = new("2025/2026");
+        FakePrinterAdapter printer = new() { DialogConfirmed = false };
+        StudentProfilePrintCoordinator coordinator = new(store, actor, printer, years);
+
+        StudentProfileDto profile = CreateSeededProfile();
+        StudentProfilePrintRequest request = new(profile, "2025/2026", SensitiveTabs, null, null, Blank: true);
+        FlowDocument document = WpfTestApp.Run(() => StudentProfilePrintService.BuildDocument(request, SchoolIdentity.Defaults));
+        ProfilePrintContext context = new("1", CycleCodes.Collegial, "2025/2026", "M42");
+
+        ProfilePrintSubmissionResult result = await WpfTestApp.Run(() => coordinator.ExecutePrintSubmissionAsync(document, request, context));
+
+        Assert.False(result.SubmittedToPrinter);
+        Assert.Null(result.Issuance);
+        Assert.Empty(store.Records);
+        Assert.False(printer.PrintDocumentCalled);
+    }
+
+    [Fact]
+    public async Task DialogCancellationRecordsCancelledStateNoSubmitted()
+    {
+        InMemoryIssuanceStore store = new();
+        FakeActorProvider actor = new(10, CycleCodes.Qualifiant);
+        FakeSchoolYearProvider years = new("2025/2026");
+        FakePrinterAdapter printer = new() { DialogConfirmed = false };
+        StudentProfilePrintCoordinator coordinator = new(store, actor, printer, years);
+
+        StudentProfileDto profile = CreateSeededProfile();
+        StudentProfilePrintRequest request = new(profile, "2025/2026", SensitiveTabs, null, null, Blank: false);
+        FlowDocument document = WpfTestApp.Run(() => StudentProfilePrintService.BuildDocument(request, SchoolIdentity.Defaults));
+        ProfilePrintContext context = new("10", CycleCodes.Qualifiant, "2025/2026", "M42");
+
+        ProfilePrintSubmissionResult result = await WpfTestApp.Run(() => coordinator.ExecutePrintSubmissionAsync(document, request, context));
+
+        Assert.False(result.SubmittedToPrinter);
+        Assert.NotNull(result.Issuance);
+        Assert.False(printer.PrintDocumentCalled);
+
+        // Record in store must be Cancelled, NOT Submitted
+        CalculationIssuanceRecord record = Assert.Single(store.Records);
+        Assert.Equal(CalculationIssuanceStatus.Cancelled, record.Status);
+        Assert.Null(record.SubmittedAt);
+    }
+
+    [Fact]
+    public async Task PrinterExceptionRecordsFailedStateAndReturnsFailure()
+    {
+        InMemoryIssuanceStore store = new();
+        FakeActorProvider actor = new(10, CycleCodes.Qualifiant);
+        FakeSchoolYearProvider years = new("2025/2026");
+        FakePrinterAdapter printer = new() { ShouldThrowOnPrintDocument = true };
+        StudentProfilePrintCoordinator coordinator = new(store, actor, printer, years);
+
+        StudentProfileDto profile = CreateSeededProfile();
+        StudentProfilePrintRequest request = new(profile, "2025/2026", SensitiveTabs, null, null, Blank: false);
+        FlowDocument document = WpfTestApp.Run(() => StudentProfilePrintService.BuildDocument(request, SchoolIdentity.Defaults));
+        ProfilePrintContext context = new("10", CycleCodes.Qualifiant, "2025/2026", "M42");
+
+        ProfilePrintSubmissionResult result = await WpfTestApp.Run(() => coordinator.ExecutePrintSubmissionAsync(document, request, context));
+
+        Assert.False(result.SubmittedToPrinter);
+        Assert.Contains("Paper jam", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+
+        CalculationIssuanceRecord record = Assert.Single(store.Records);
+        Assert.Equal(CalculationIssuanceStatus.Failed, record.Status);
+        Assert.Contains("Paper jam", record.FailureReason, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task DbFailureBeforePreparationPreventsPrinterHandoff()
+    {
+        InMemoryIssuanceStore store = new() { ShouldThrowOnPrepare = true };
+        FakeActorProvider actor = new(10, CycleCodes.Qualifiant);
+        FakeSchoolYearProvider years = new("2025/2026");
+        FakePrinterAdapter printer = new();
+        StudentProfilePrintCoordinator coordinator = new(store, actor, printer, years);
+
+        StudentProfileDto profile = CreateSeededProfile();
+        StudentProfilePrintRequest request = new(profile, "2025/2026", SensitiveTabs, null, null, Blank: false);
+        FlowDocument document = WpfTestApp.Run(() => StudentProfilePrintService.BuildDocument(request, SchoolIdentity.Defaults));
+        ProfilePrintContext context = new("10", CycleCodes.Qualifiant, "2025/2026", "M42");
+
+        ProfilePrintSubmissionResult result = await WpfTestApp.Run(() => coordinator.ExecutePrintSubmissionAsync(document, request, context));
+
+        Assert.False(result.SubmittedToPrinter);
+        Assert.Contains("فشل حفظ تجهيز سجل الإصدار", result.ErrorMessage, StringComparison.Ordinal);
+        Assert.Equal(0, printer.ShowPrintDialogCallCount);
+        Assert.False(printer.PrintDocumentCalled);
+    }
+
+    [Fact]
+    public async Task PostSubmitRecordingDbFailureDoesNotUndoPhysicalSubmission()
+    {
+        InMemoryIssuanceStore store = new() { ShouldThrowOnMarkSubmitted = true };
+        FakeActorProvider actor = new(10, CycleCodes.Qualifiant);
+        FakeSchoolYearProvider years = new("2025/2026");
+        FakePrinterAdapter printer = new();
+        StudentProfilePrintCoordinator coordinator = new(store, actor, printer, years);
+
+        StudentProfileDto profile = CreateSeededProfile();
+        StudentProfilePrintRequest request = new(profile, "2025/2026", SensitiveTabs, null, null, Blank: false);
+        FlowDocument document = WpfTestApp.Run(() => StudentProfilePrintService.BuildDocument(request, SchoolIdentity.Defaults));
+        ProfilePrintContext context = new("10", CycleCodes.Qualifiant, "2025/2026", "M42");
+
+        ProfilePrintSubmissionResult result = await WpfTestApp.Run(() => coordinator.ExecutePrintSubmissionAsync(document, request, context));
+
+        // Physical submission happened: SubmittedToPrinter is true!
+        Assert.True(result.SubmittedToPrinter);
+        Assert.True(result.PostSubmitDbFailure);
+        Assert.Contains("تم إرسال المستند إلى الطابعة بنجاح، لكن تعذر تسجيل", result.ErrorMessage, StringComparison.Ordinal);
+
+        // Preparation remains in DB with honest Prepared status, not rolled back and not pretending success
+        CalculationIssuanceRecord record = Assert.Single(store.Records);
+        Assert.Equal(CalculationIssuanceStatus.Prepared, record.Status);
+    }
+
+    [Fact]
+    public async Task StaleSessionOrActorOrCycleContextAbortsSubmission()
+    {
+        InMemoryIssuanceStore store = new();
+        // Current actor has id 99, but preview was opened when actor was 42
+        FakeActorProvider actor = new(99, CycleCodes.Qualifiant);
+        FakeSchoolYearProvider years = new("2025/2026");
+        FakePrinterAdapter printer = new();
+        StudentProfilePrintCoordinator coordinator = new(store, actor, printer, years);
+
+        StudentProfileDto profile = CreateSeededProfile();
+        StudentProfilePrintRequest request = new(profile, "2025/2026", SensitiveTabs, null, null, Blank: false);
+        FlowDocument document = WpfTestApp.Run(() => StudentProfilePrintService.BuildDocument(request, SchoolIdentity.Defaults));
+        ProfilePrintContext staleContext = new("42", CycleCodes.Qualifiant, "2025/2026", "M42");
+
+        ProfilePrintSubmissionResult result = await WpfTestApp.Run(() => coordinator.ExecutePrintSubmissionAsync(document, request, staleContext));
+
+        Assert.False(result.SubmittedToPrinter);
+        Assert.Contains("تغير المستخدم", result.ErrorMessage, StringComparison.Ordinal);
+        Assert.Empty(store.Records);
+        Assert.Equal(0, printer.ShowPrintDialogCallCount);
+        Assert.False(printer.PrintDocumentCalled);
+    }
+
+    [Fact]
+    public async Task LaterPrintGetsNewIdentityAndPreservesOldEvidence()
+    {
+        InMemoryIssuanceStore store = new();
+        FakeActorProvider actor = new(10, CycleCodes.Qualifiant);
+        FakeSchoolYearProvider years = new("2025/2026");
+        FakePrinterAdapter printer = new();
+        StudentProfilePrintCoordinator coordinator = new(store, actor, printer, years);
+
+        StudentProfileDto profile = CreateSeededProfile();
+        StudentProfilePrintRequest request = new(profile, "2025/2026", SensitiveTabs, null, null, Blank: false);
+        FlowDocument document = WpfTestApp.Run(() => StudentProfilePrintService.BuildDocument(request, SchoolIdentity.Defaults));
+        ProfilePrintContext context = new("10", CycleCodes.Qualifiant, "2025/2026", "M42");
+
+        // First print
+        ProfilePrintSubmissionResult result1 = await WpfTestApp.Run(() => coordinator.ExecutePrintSubmissionAsync(document, request, context));
+        Assert.True(result1.SubmittedToPrinter);
+
+        // Second print (later)
+        ProfilePrintSubmissionResult result2 = await WpfTestApp.Run(() => coordinator.ExecutePrintSubmissionAsync(document, request, context));
+        Assert.True(result2.SubmittedToPrinter);
+
+        Assert.Equal(2, store.Records.Count);
+        Assert.NotEqual(store.Records[0].IssuanceKey, store.Records[1].IssuanceKey);
+        Assert.Equal(CalculationIssuanceStatus.Submitted, store.Records[0].Status);
+        Assert.Equal(CalculationIssuanceStatus.Submitted, store.Records[1].Status);
+    }
+}

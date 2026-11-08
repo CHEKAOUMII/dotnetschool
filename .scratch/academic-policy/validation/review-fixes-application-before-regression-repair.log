@@ -1,0 +1,254 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  Pencil2.Domain -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Domain\bin\Release\net10.0\Pencil2.Domain.dll
+  Pencil2.Application -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\bin\Release\net10.0\Pencil2.Application.dll
+  Pencil2.Application.Tests -> D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:02.40]     Pencil2.Application.Tests.Students.StudentCommandStatusValidationTests.UpdateStatusWithInactiveOrInvalidCodeReturnsInvalidStatusFailure [FAIL]
+  Failed Pencil2.Application.Tests.Students.StudentCommandStatusValidationTests.UpdateStatusWithInactiveOrInvalidCodeReturnsInvalidStatusFailure [17 ms]
+  Error Message:
+   Pencil2.Domain.Common.BusinessRuleException : لا يسمح بتعديل سنة غير السنة الدراسية الحالية دون تصحيح مصرح به.
+  Stack Trace:
+     at Pencil2.Application.Auth.AcademicWriteGuard.Require(AcademicWriteIntent intent) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\AcademicWriteGuard.cs:line 238
+   at Pencil2.Application.Students.StudentCommandService.UpdateCoreAsync(Int64 id, IReadOnlyDictionary`2 fields, Nullable`1 expectedUpdatedAt, String operation, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Students\StudentCommands.cs:line 244
+   at Pencil2.Application.Tests.Students.StudentCommandStatusValidationTests.UpdateStatusWithInactiveOrInvalidCodeReturnsInvalidStatusFailure() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Students\StudentCommandStatusValidationTests.cs:line 95
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:02.42]     Pencil2.Application.Tests.Students.StudentMovementCommandTests.DepartureMarksTheStudentInactive [FAIL]
+  Failed Pencil2.Application.Tests.Students.StudentMovementCommandTests.DepartureMarksTheStudentInactive [27 ms]
+  Error Message:
+   Pencil2.Domain.Common.BusinessRuleException : لا يسمح بتعديل سنة غير السنة الدراسية الحالية دون تصحيح مصرح به.
+  Stack Trace:
+     at Pencil2.Application.Auth.AcademicWriteGuard.Require(AcademicWriteIntent intent) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\AcademicWriteGuard.cs:line 238
+   at Pencil2.Application.Students.StudentCommandService.AddMovementAsync(AddMovementRequest request, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Students\StudentCommands.cs:line 403
+   at Pencil2.Application.Tests.Students.StudentMovementCommandTests.DepartureMarksTheStudentInactive() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Students\StudentMovementCommandTests.cs:line 44
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:02.43]     Pencil2.Application.Tests.Students.StudentMovementCommandTests.YearClearRunsInsideTheUnit [FAIL]
+[xUnit.net 00:00:02.45]     Pencil2.Application.Tests.Students.StudentMovementCommandTests.ArrivalReactivatesTheStudent [FAIL]
+  Failed Pencil2.Application.Tests.Students.StudentMovementCommandTests.YearClearRunsInsideTheUnit [3 ms]
+  Error Message:
+   Pencil2.Domain.Common.BusinessRuleException : لا يسمح بتعديل سنة غير السنة الدراسية الحالية دون تصحيح مصرح به.
+  Stack Trace:
+     at Pencil2.Application.Auth.AcademicWriteGuard.Require(AcademicWriteIntent intent) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\AcademicWriteGuard.cs:line 238
+   at Pencil2.Application.Students.StudentCommandService.DeleteByYearAsync(String schoolYear, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Students\StudentCommands.cs:line 358
+   at Pencil2.Application.Tests.Students.StudentMovementCommandTests.YearClearRunsInsideTheUnit() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Students\StudentMovementCommandTests.cs:line 98
+--- End of stack trace from previous location ---
+  Failed Pencil2.Application.Tests.Students.StudentMovementCommandTests.ArrivalReactivatesTheStudent [1 ms]
+  Error Message:
+   Pencil2.Domain.Common.BusinessRuleException : لا يسمح بتعديل سنة غير السنة الدراسية الحالية دون تصحيح مصرح به.
+  Stack Trace:
+     at Pencil2.Application.Auth.AcademicWriteGuard.Require(AcademicWriteIntent intent) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\AcademicWriteGuard.cs:line 238
+   at Pencil2.Application.Students.StudentCommandService.AddMovementAsync(AddMovementRequest request, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Students\StudentCommands.cs:line 403
+   at Pencil2.Application.Tests.Students.StudentMovementCommandTests.ArrivalReactivatesTheStudent() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Students\StudentMovementCommandTests.cs:line 57
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:02.46]     Pencil2.Application.Tests.Students.StudentMovementCommandTests.UnknownCodeIsAValidationError [FAIL]
+[xUnit.net 00:00:02.46]     Pencil2.Application.Tests.Students.StudentMovementCommandTests.ForeignCycleStudentIsRejectedBeforeAnyWrite [FAIL]
+  Failed Pencil2.Application.Tests.Students.StudentMovementCommandTests.UnknownCodeIsAValidationError [5 ms]
+  Error Message:
+   Assert.Throws() Failure: Exception type was not an exact match
+Expected: typeof(Pencil2.Domain.Students.StudentValidationException)
+Actual:   typeof(Pencil2.Domain.Common.BusinessRuleException)
+---- Pencil2.Domain.Common.BusinessRuleException : لا يسمح بتعديل سنة غير السنة الدراسية الحالية دون تصحيح مصرح به.
+  Stack Trace:
+     at Pencil2.Application.Tests.Students.StudentMovementCommandTests.UnknownCodeIsAValidationError() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Students\StudentMovementCommandTests.cs:line 84
+--- End of stack trace from previous location ---
+----- Inner Stack Trace -----
+   at Pencil2.Application.Auth.AcademicWriteGuard.Require(AcademicWriteIntent intent) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\AcademicWriteGuard.cs:line 238
+   at Pencil2.Application.Students.StudentCommandService.AddMovementAsync(AddMovementRequest request, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Students\StudentCommands.cs:line 403
+  Failed Pencil2.Application.Tests.Students.StudentMovementCommandTests.ForeignCycleStudentIsRejectedBeforeAnyWrite [2 ms]
+  Error Message:
+   Assert.Throws() Failure: Exception type was not an exact match
+Expected: typeof(Pencil2.Application.Auth.AuthorizationException)
+Actual:   typeof(Pencil2.Domain.Common.BusinessRuleException)
+---- Pencil2.Domain.Common.BusinessRuleException : لا يسمح بتعديل سنة غير السنة الدراسية الحالية دون تصحيح مصرح به.
+  Stack Trace:
+     at Pencil2.Application.Tests.Students.StudentMovementCommandTests.ForeignCycleStudentIsRejectedBeforeAnyWrite() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Students\StudentMovementCommandTests.cs:line 70
+--- End of stack trace from previous location ---
+----- Inner Stack Trace -----
+   at Pencil2.Application.Auth.AcademicWriteGuard.Require(AcademicWriteIntent intent) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\AcademicWriteGuard.cs:line 238
+   at Pencil2.Application.Students.StudentCommandService.AddMovementAsync(AddMovementRequest request, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Students\StudentCommands.cs:line 403
+[xUnit.net 00:00:02.47]     Pencil2.Application.Tests.Students.StudentMovementCommandTests.InternalMovementInsertsTheMovementAndMovesTheSection [FAIL]
+  Failed Pencil2.Application.Tests.Students.StudentMovementCommandTests.InternalMovementInsertsTheMovementAndMovesTheSection [1 ms]
+  Error Message:
+   Pencil2.Domain.Common.BusinessRuleException : لا يسمح بتعديل سنة غير السنة الدراسية الحالية دون تصحيح مصرح به.
+  Stack Trace:
+     at Pencil2.Application.Auth.AcademicWriteGuard.Require(AcademicWriteIntent intent) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\AcademicWriteGuard.cs:line 238
+   at Pencil2.Application.Students.StudentCommandService.AddMovementAsync(AddMovementRequest request, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Students\StudentCommands.cs:line 403
+   at Pencil2.Application.Tests.Students.StudentMovementCommandTests.InternalMovementInsertsTheMovementAndMovesTheSection() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Students\StudentMovementCommandTests.cs:line 26
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:03.09]     Pencil2.Application.Tests.Teachers.TeachersClockTests.UpdatingATeacherUsesTheInjectedClock [FAIL]
+  Failed Pencil2.Application.Tests.Teachers.TeachersClockTests.UpdatingATeacherUsesTheInjectedClock [2 ms]
+  Error Message:
+   Pencil2.Domain.Common.BusinessRuleException : لا يسمح بتعديل سنة غير السنة الدراسية الحالية دون تصحيح مصرح به.
+  Stack Trace:
+     at Pencil2.Application.Auth.AcademicWriteGuard.Require(AcademicWriteIntent intent) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\AcademicWriteGuard.cs:line 238
+   at Pencil2.Application.Teachers.TeacherService.Update(Int32 id, TeacherUpsert upsert, Nullable`1 expectedUpdatedAt, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Teachers\TeacherService.cs:line 174
+   at Pencil2.Application.Teachers.TeacherService.Update(Int32 id, TeacherUpsert upsert, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Teachers\TeacherService.cs:line 205
+   at Pencil2.Application.Tests.Teachers.TeachersClockTests.UpdatingATeacherUsesTheInjectedClock() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Teachers\TeachersClockTests.cs:line 104
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:03.10]     Pencil2.Application.Tests.Teachers.TeachersClockTests.AddingATeacherUsesTheInjectedClock [FAIL]
+  Failed Pencil2.Application.Tests.Teachers.TeachersClockTests.AddingATeacherUsesTheInjectedClock [< 1 ms]
+  Error Message:
+   Pencil2.Domain.Common.BusinessRuleException : لا يسمح بتعديل سنة غير السنة الدراسية الحالية دون تصحيح مصرح به.
+  Stack Trace:
+     at Pencil2.Application.Auth.AcademicWriteGuard.Require(AcademicWriteIntent intent) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\AcademicWriteGuard.cs:line 238
+   at Pencil2.Application.Teachers.TeacherService.Add(TeacherUpsert upsert, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Teachers\TeacherService.cs:line 149
+   at Pencil2.Application.Tests.Teachers.TeachersClockTests.AddingATeacherUsesTheInjectedClock() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Teachers\TeachersClockTests.cs:line 82
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:03.15]     Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.CancelledCommitCanBeRetriedBeforeExpiry [FAIL]
+  Failed Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.CancelledCommitCanBeRetriedBeforeExpiry [8 ms]
+  Error Message:
+   Assert.NotNull() Failure: Value is null
+  Stack Trace:
+     at Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.CancelledCommitCanBeRetriedBeforeExpiry() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\ImportCenter\ImportStageTokenTests.cs:line 294
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:03.17]     Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.CommitRejectedWhenActorCycleDiffersFromStage [FAIL]
+  Failed Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.CommitRejectedWhenActorCycleDiffersFromStage [4 ms]
+  Error Message:
+   Assert.NotNull() Failure: Value is null
+  Stack Trace:
+     at Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.CommitRejectedWhenActorCycleDiffersFromStage() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\ImportCenter\ImportStageTokenTests.cs:line 397
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:03.18]     Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.ContextChangeDuringCancelledCommitPreventsRetryOfOldToken [FAIL]
+  Failed Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.ContextChangeDuringCancelledCommitPreventsRetryOfOldToken [13 ms]
+  Error Message:
+   Assert.NotNull() Failure: Value is null
+  Stack Trace:
+     at Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.ContextChangeDuringCancelledCommitPreventsRetryOfOldToken() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\ImportCenter\ImportStageTokenTests.cs:line 473
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:03.18]     Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.CommitRejectedWhenActorUserIdDiffersFromStage [FAIL]
+  Failed Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.CommitRejectedWhenActorUserIdDiffersFromStage [4 ms]
+  Error Message:
+   Assert.NotNull() Failure: Value is null
+  Stack Trace:
+     at Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.CommitRejectedWhenActorUserIdDiffersFromStage() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\ImportCenter\ImportStageTokenTests.cs:line 365
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:03.19]     Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.InvalidatePendingPreventsReplayAfterSwitchingAwayAndBack [FAIL]
+  Failed Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.InvalidatePendingPreventsReplayAfterSwitchingAwayAndBack [4 ms]
+  Error Message:
+   Assert.NotNull() Failure: Value is null
+  Stack Trace:
+     at Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.InvalidatePendingPreventsReplayAfterSwitchingAwayAndBack() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\ImportCenter\ImportStageTokenTests.cs:line 429
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:06.16]     Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.EveryWriteServiceSourceNamesACapability [FAIL]
+  Failed Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.EveryWriteServiceSourceNamesACapability [3 s]
+  Error Message:
+   These write services do not name a specific Capability: Pencil2.Application.ImportCenter.Fet.NullFetMappingCorrectionPlanScope
+  Stack Trace:
+     at Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.EveryWriteServiceSourceNamesACapability() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Architecture\ApplicationAuthorizationArchitectureTests.cs:line 180
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:07.68]     Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.EveryAuthorizationCallNamesASpecificCapability [FAIL]
+  Failed Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.EveryAuthorizationCallNamesASpecificCapability [1 s]
+  Error Message:
+   Every AccessPolicy call must name a specific Capability:
+src/Pencil2.Application/Auth/CorrectionExecution.cs:46: AccessPolicy.Require(actor, operation.Capability);
+src/Pencil2.Application/Auth/CorrectionExecution.cs:121: || !AccessPolicy.IsAllowed(actor, Operation.Capability))
+  Stack Trace:
+     at Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.EveryAuthorizationCallNamesASpecificCapability() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Architecture\ApplicationAuthorizationArchitectureTests.cs:line 159
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:08.30]     Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.EveryApplicationWriteMethodCallsAuthorizationGuardOrIsJustified [FAIL]
+[xUnit.net 00:00:08.30]     Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.EveryWriteServiceEitherInjectsTheActorProviderOrIsJustified [FAIL]
+  Failed Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.EveryApplicationWriteMethodCallsAuthorizationGuardOrIsJustified [619 ms]
+  Error Message:
+   Every Application write method must call AccessPolicy.Require, AcademicWriteGuard.Require, or an allowed private helper:
+AffiliationService.CaptureCorrectionAsync
+TeacherService.CaptureCorrectionAsync
+StudentMovementCorrectionService.ReadSnapshotAsync
+FetSectionMappingService.CaptureCorrectionAsync
+FetTeacherMappingService.CaptureCorrectionAsync
+NullFetMappingCorrectionPlanScope.EnterTeacherPlan
+NullFetMappingCorrectionPlanScope.EnterSectionPlan
+NullFetMappingCorrectionPlanScope.ExecuteAtomicallyAsync
+NullFetMappingCorrectionPlanScope.RequireCompletedAsync
+PendingCorrection.Confirm
+PendingCorrection.Dispose
+ConfirmedCorrection.Matches
+ConfirmedCorrection.ExecuteAsync
+ConfirmedCorrection.ExecuteAsync
+ConfirmedCorrection.Dispose
+  Stack Trace:
+     at Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.EveryApplicationWriteMethodCallsAuthorizationGuardOrIsJustified() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Architecture\ApplicationAuthorizationArchitectureTests.cs:line 226
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.EveryWriteServiceEitherInjectsTheActorProviderOrIsJustified [4 ms]
+  Error Message:
+   Convert these write services to IActorProvider or justify them in the allowlist: Pencil2.Application.Auth.ConfirmedCorrection, Pencil2.Application.Auth.CorrectionExecution, Pencil2.Application.Auth.PendingCorrection, Pencil2.Application.ImportCenter.Fet.NullFetMappingCorrectionPlanScope
+  Stack Trace:
+     at Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.EveryWriteServiceEitherInjectsTheActorProviderOrIsJustified() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Architecture\ApplicationAuthorizationArchitectureTests.cs:line 111
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:12.52]     Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.ContextChangeDuringPreviewPreventsLateTokenFromBeingCommitted [FAIL]
+  Failed Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.ContextChangeDuringPreviewPreventsLateTokenFromBeingCommitted [10 s]
+  Error Message:
+   System.TimeoutException : The operation has timed out.
+  Stack Trace:
+     at Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.ContextChangeDuringPreviewPreventsLateTokenFromBeingCommitted() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\ImportCenter\ImportStageTokenTests.cs:line 498
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:12.52]     Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.ActiveCommitSurvivesExpiryCleanupAndRejectsConcurrentCommit [FAIL]
+[xUnit.net 00:00:12.54]     Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.DiscardDuringCommitDoesNotEraseCompletedStage [FAIL]
+[xUnit.net 00:00:12.54]     Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.InvalidatePendingPreservesClaimedInFlightCommits [FAIL]
+[xUnit.net 00:00:12.55]     Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.CommitRevalidatesAndDropsRowsTheSecondReviewRejects [FAIL]
+[xUnit.net 00:00:12.56]     Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.FileChangedAfterPreviewIsRejectedWithSourceChanged [FAIL]
+[xUnit.net 00:00:12.56]     Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.DoubleCommitReturnsAlreadyCommittedAndWritesOneAuditRow [FAIL]
+[xUnit.net 00:00:12.56]     Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.ExpiredTokenIsRejectedWithoutCommitting [FAIL]
+  Failed Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.ActiveCommitSurvivesExpiryCleanupAndRejectsConcurrentCommit [3 ms]
+  Error Message:
+   Assert.NotNull() Failure: Value is null
+  Stack Trace:
+     at Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.ActiveCommitSurvivesExpiryCleanupAndRejectsConcurrentCommit() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\ImportCenter\ImportStageTokenTests.cs:line 271
+--- End of stack trace from previous location ---
+  Failed Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.DiscardDuringCommitDoesNotEraseCompletedStage [2 ms]
+  Error Message:
+   Assert.NotNull() Failure: Value is null
+  Stack Trace:
+     at Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.DiscardDuringCommitDoesNotEraseCompletedStage() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\ImportCenter\ImportStageTokenTests.cs:line 314
+--- End of stack trace from previous location ---
+  Failed Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.InvalidatePendingPreservesClaimedInFlightCommits [2 ms]
+  Error Message:
+   Assert.NotNull() Failure: Value is null
+  Stack Trace:
+     at Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.InvalidatePendingPreservesClaimedInFlightCommits() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\ImportCenter\ImportStageTokenTests.cs:line 450
+--- End of stack trace from previous location ---
+  Failed Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.CommitRevalidatesAndDropsRowsTheSecondReviewRejects [2 ms]
+  Error Message:
+   System.ArgumentNullException : Value cannot be null. (Parameter 'token')
+  Stack Trace:
+     at System.ArgumentNullException.Throw(String paramName)
+   at System.ArgumentNullException.ThrowIfNull(Object argument, String paramName)
+   at Pencil2.Application.ImportCenter.ImportPipeline.CommitAsync(ImportStageToken token, Boolean changesConfirmed, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 719
+   at Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.CommitRevalidatesAndDropsRowsTheSecondReviewRejects() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\ImportCenter\ImportStageTokenTests.cs:line 341
+--- End of stack trace from previous location ---
+  Failed Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.FileChangedAfterPreviewIsRejectedWithSourceChanged [4 ms]
+  Error Message:
+   System.ArgumentNullException : Value cannot be null. (Parameter 'token')
+  Stack Trace:
+     at System.ArgumentNullException.Throw(String paramName)
+   at System.ArgumentNullException.ThrowIfNull(Object argument, String paramName)
+   at Pencil2.Application.ImportCenter.ImportPipeline.CommitAsync(ImportStageToken token, Boolean changesConfirmed, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 719
+   at Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.FileChangedAfterPreviewIsRejectedWithSourceChanged() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\ImportCenter\ImportStageTokenTests.cs:line 201
+--- End of stack trace from previous location ---
+  Failed Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.DoubleCommitReturnsAlreadyCommittedAndWritesOneAuditRow [2 ms]
+  Error Message:
+   Assert.NotNull() Failure: Value is null
+  Stack Trace:
+     at Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.DoubleCommitReturnsAlreadyCommittedAndWritesOneAuditRow() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\ImportCenter\ImportStageTokenTests.cs:line 175
+--- End of stack trace from previous location ---
+  Failed Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.ExpiredTokenIsRejectedWithoutCommitting [2 ms]
+  Error Message:
+   System.ArgumentNullException : Value cannot be null. (Parameter 'token')
+  Stack Trace:
+     at System.ArgumentNullException.Throw(String paramName)
+   at System.ArgumentNullException.ThrowIfNull(Object argument, String paramName)
+   at Pencil2.Application.ImportCenter.ImportPipeline.CommitAsync(ImportStageToken token, Boolean changesConfirmed, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\ImportCenter\ImportPipeline.cs:line 719
+   at Pencil2.Application.Tests.ImportCenter.ImportStageTokenTests.ExpiredTokenIsRejectedWithoutCommitting() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\ImportCenter\ImportStageTokenTests.cs:line 223
+--- End of stack trace from previous location ---
+Results File: D:\Projects\dotnetschool\.scratch\academic-policy\validation\review-fixes-tests\review-fixes-application-before-regression-repair.trx
+
+Failed!  - Failed:    26, Passed:  1956, Skipped:     0, Total:  1982, Duration: 10 s - Pencil2.Application.Tests.dll (net10.0)

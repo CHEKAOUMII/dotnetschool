@@ -72,6 +72,76 @@ public sealed class TimetableTeacherInteractionTests
     }
 
     [Fact]
+    public void RepeatedHoverOverTheSameSlotRaisesNoFurtherChanges()
+    {
+        TimetableWorkspace workspace = CreateWorkspace();
+        using TimetableTeacherTabViewModel tab = new(workspace, canWrite: true) { IsEditMode = true };
+        tab.StartDrag(workspace.GetTeacherLessons("T1")[0]);
+        TimetableMovePreviewResult first = tab.HoverMoveTarget(TimetableDays.Tuesday, DayPeriod.Morning, "H4")!;
+        List<string?> changes = [];
+        tab.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+
+        TimetableMovePreviewResult second = tab.HoverMoveTarget(TimetableDays.Tuesday, DayPeriod.Morning, "H4")!;
+
+        Assert.Same(first, second);
+        Assert.Empty(changes);
+    }
+
+    [Fact]
+    public void RejectedDragKeepsItsReasonAfterNativeCleanupWithoutChangingTheDraft()
+    {
+        TimetableWorkspace workspace = CreateWorkspace();
+        using TimetableTeacherTabViewModel tab = new(workspace, canWrite: true) { IsEditMode = true };
+        TimetableActivity source = workspace.GetTeacherLessons("T1")[0];
+        tab.StartDrag(source);
+        TimetableMovePreviewResult preview = tab.HoverMoveTarget(TimetableDays.Tuesday, DayPeriod.Morning, "H4")!;
+        Assert.False(preview.IsAllowed);
+
+        tab.RecordDragRelease();
+        tab.LeaveDragTarget();
+        tab.FinishDrag();
+
+        Assert.True(tab.HasDragRejection);
+        Assert.Contains(preview.ErrorMessage!, tab.DragRejectionMessage);
+        Assert.False(tab.IsDragging);
+        Assert.False(tab.IsMoving);
+        Assert.All(tab.GridCells, cell => Assert.Null(cell.CanAcceptMove));
+        Assert.False(workspace.IsDirty);
+        Assert.Empty(workspace.PendingOperations);
+        Assert.Equal(source.Span, workspace.GetTeacherLessons("T1")[0].Span);
+
+        tab.StartDrag(source);
+        Assert.False(tab.HasDragRejection);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CancelledDragDoesNotShowTheLastHoveredRejection(bool escapePressed)
+    {
+        TimetableWorkspace workspace = CreateWorkspace();
+        using TimetableTeacherTabViewModel tab = new(workspace, canWrite: true) { IsEditMode = true };
+        tab.StartDrag(workspace.GetTeacherLessons("T1")[0]);
+        Assert.False(tab.HoverMoveTarget(TimetableDays.Tuesday, DayPeriod.Morning, "H4")!.IsAllowed);
+
+        if (escapePressed)
+        {
+            tab.CancelMove();
+        }
+        else
+        {
+            tab.LeaveDragTarget();
+            tab.RecordDragRelease();
+        }
+        tab.FinishDrag();
+
+        Assert.False(tab.HasDragRejection);
+        Assert.Null(tab.DragRejectionMessage);
+        Assert.False(tab.IsMoving);
+        Assert.False(workspace.IsDirty);
+    }
+
+    [Fact]
     public void ReadOnlyTeacherTabCannotEnterEditModeOrChangeLessons()
     {
         TimetableWorkspace workspace = CreateWorkspace();
@@ -147,6 +217,220 @@ public sealed class TimetableTeacherInteractionTests
         Assert.Equal("R3", target.Lesson?.Room.OriginalLabel);
         Assert.Equal("R1", Assert.Single(workspace.GetTeacherLessons("T1")).Room.OriginalLabel);
         Assert.True(workspace.IsDirty);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RoomCheckToggleRevalidatesPendingMoveAcrossItsWholeDuration(bool bookingInOtherCycle)
+    {
+        var source = new TimetableActivity("moving", "T1", new SubjectIdentity("MATH", "Math"),
+            "C1", RoomIdentity.Create("R1"),
+            TimetableSpan.Create(TimetableDays.Monday, DayPeriod.Morning, "H1", 2),
+            teacher: new TeacherIdentity("T1", 1, "Teacher 1"));
+        var booking = new TimetableActivity("booking", "T2", source.Subject, "C2", source.Room,
+            TimetableSpan.Create(TimetableDays.Tuesday, DayPeriod.Morning, "H3", 1),
+            teacher: new TeacherIdentity("T2", 2, "Teacher 2"));
+        var document = new TimetableDocument { Activities = bookingInOtherCycle ? [source] : [source, booking] };
+        OtherCycleOccupancy otherCycles = bookingInOtherCycle
+            ? OtherCycleOccupancy.FromDocuments([("COLLEGIAL", new TimetableDocument { Activities = [booking] })])
+            : OtherCycleOccupancy.Empty;
+        TimetableWorkspace workspace = new(new TimetableValidator(), "2026/2027", "QUALIFIANT");
+        workspace.Initialize(document, 1, "generation", otherCycles: otherCycles);
+        using TimetableTeacherTabViewModel tab = new(workspace, canWrite: true) { IsEditMode = true };
+        tab.StartMove(source);
+        Assert.True(tab.HoverMoveTarget(TimetableDays.Tuesday, DayPeriod.Morning, "H2")?.IsAllowed);
+
+        workspace.UpdatePolicy(workspace.Policy with { StrictRooms = true });
+
+        Assert.False(tab.MovePreview?.IsAllowed);
+        Assert.Contains(tab.MovePreview!.Violations, violation => violation.Kind == TimetableViolationKind.RoomOverlap
+            && violation.SlotKey == "H3" && violation.Severity == ViolationSeverity.Blocking);
+        Assert.False(tab.ConfirmMoveCommand.CanExecute(null));
+        Assert.False(tab.ConfirmMove(TimetableDays.Tuesday, DayPeriod.Morning, "H2")?.Success);
+        Assert.False(workspace.IsDirty);
+
+        workspace.UpdatePolicy(workspace.Policy with { StrictRooms = false });
+
+        Assert.True(tab.CanConfirmMove);
+        Assert.Contains(tab.MovePreview!.Violations, violation => violation.Kind == TimetableViolationKind.RoomOverlap
+            && violation.Severity == ViolationSeverity.Warning);
+        tab.ConfirmMoveCommand.Execute(null);
+        TimetableActivity moved = Assert.Single(workspace.GetTeacherLessons("T1"));
+        Assert.Equal(TimetableDays.Tuesday, moved.Span.Day);
+        Assert.Equal("H2", moved.Span.StartSlot);
+        Assert.Equal(2, moved.Span.Duration);
+    }
+
+    [Fact]
+    public void DragPreviewDoesNotFloodTheBannerWithOtherLessonsRoomWarnings()
+    {
+        var source = new TimetableActivity("moving", "T1", new SubjectIdentity("MATH", "Math"),
+            "C1", RoomIdentity.Create("R1"),
+            TimetableSpan.Create(TimetableDays.Monday, DayPeriod.Morning, "H1", 1),
+            teacher: new TeacherIdentity("T1", 1, "Teacher 1"));
+        TimetableActivity[] unrelated = Enumerable.Range(2, 40).Select(index =>
+            new TimetableActivity($"unrelated-{index}", $"T{index}", source.Subject, $"C{index}",
+                RoomIdentity.Create($"R{index}"), source.Span,
+                teacher: new TeacherIdentity($"T{index}", index, $"Teacher {index}"))).ToArray();
+        var otherDocument = new TimetableDocument
+        {
+            Activities = unrelated.Select(lesson => new TimetableActivity($"other-{lesson.Id}",
+                $"other-{lesson.TeacherKey}", source.Subject, $"other-{lesson.StudentsLabel}",
+                lesson.Room, lesson.Span,
+                teacher: new TeacherIdentity($"other-{lesson.TeacherKey}", 1000 + lesson.Teacher!.TeacherId, "Other teacher"))).ToArray(),
+        };
+        TimetableWorkspace workspace = new(new TimetableValidator(), "2026/2027", "QUALIFIANT");
+        workspace.Initialize(new TimetableDocument { Activities = [source, .. unrelated.Take(20)] },
+            1, "generation", otherCycles: OtherCycleOccupancy.FromDocuments([("COLLEGIAL", otherDocument)]));
+        foreach (TimetableActivity lesson in unrelated.Skip(20))
+        {
+            Assert.True(workspace.AddLesson(lesson).Success);
+        }
+        using TimetableTeacherTabViewModel tab = new(workspace, canWrite: true) { IsEditMode = true };
+        tab.StartMove(source);
+
+        TimetableMovePreviewResult preview = tab.HoverMoveTarget(TimetableDays.Tuesday, DayPeriod.Morning, "H1")!;
+
+        Assert.True(preview.IsAllowed);
+        Assert.Equal(unrelated.Length, preview.Violations.Count(violation => violation.Kind == TimetableViolationKind.RoomOverlap));
+        Assert.Empty(preview.WarningReasons);
+        Assert.True(tab.MoveStatusMessage!.Length < 200, "Dragging must leave the grid visible below a compact move banner.");
+    }
+
+    [Fact]
+    public void ManyRelevantRoomWarningsStayOutsideTheMoveStatusLine()
+    {
+        TimetableWorkspace workspace = CreateWorkspace();
+        OtherCycleRoomSlot[] bookings = Enumerable.Range(1, 40).Select(index => new OtherCycleRoomSlot(
+            $"cycle-{index}", TimetableDays.Tuesday, DayPeriod.Morning, "H1", "r1", "R1")).ToArray();
+        workspace.UpdateOtherCycles(new OtherCycleOccupancy([], bookings));
+        using TimetableTeacherTabViewModel tab = new(workspace, canWrite: true) { IsEditMode = true };
+        tab.StartMove(workspace.GetTeacherLessons("T1")[0]);
+
+        TimetableMovePreviewResult preview = tab.HoverMoveTarget(TimetableDays.Tuesday, DayPeriod.Morning, "H1")!;
+
+        Assert.True(preview.IsAllowed);
+        Assert.Equal(bookings.Length, preview.WarningReasons.Count);
+        Assert.True(tab.MoveStatusMessage!.Length < 200, "Warning details must not expand the move status line.");
+        Assert.DoesNotContain(preview.WarningReasons[0], tab.MoveStatusMessage);
+    }
+
+    [Fact]
+    public void DragColorsOnlyEmptyDestinationsAndHonorsClassRoomAndDuration()
+    {
+        var source = new TimetableActivity("source", "T1", new SubjectIdentity("MATH", "Math"),
+            "C1", RoomIdentity.Create("R1"), TimetableSpan.Create(TimetableDays.Monday, DayPeriod.Morning, "H1", 2));
+        var teacherBusy = new TimetableActivity("teacher-busy", "T1", source.Subject, "C2", RoomIdentity.Create("R2"),
+            TimetableSpan.Create(TimetableDays.Tuesday, DayPeriod.Morning, "H3", 1));
+        var classBusy = new TimetableActivity("class-busy", "T2", source.Subject, "C1", RoomIdentity.Create("R2"),
+            TimetableSpan.Create(TimetableDays.Wednesday, DayPeriod.Morning, "H3", 1));
+        var roomBusy = new TimetableActivity("room-busy", "T3", source.Subject, "C3", source.Room,
+            TimetableSpan.Create(TimetableDays.Thursday, DayPeriod.Morning, "H3", 1));
+        TimetableWorkspace workspace = new(new TimetableValidator());
+        workspace.Initialize(new TimetableDocument { Activities = [source, teacherBusy, classBusy, roomBusy] }, 1, "generation");
+        using TimetableTeacherTabViewModel tab = new(workspace, canWrite: true) { IsEditMode = true };
+
+        tab.StartDrag(source);
+
+        Assert.True(tab.IsDragging);
+        Assert.False(tab.ShowMoveBanner);
+        Assert.Null(tab.GetCell(TimetableDays.Monday, DayPeriod.Morning, "H1")!.CanAcceptMove);
+        Assert.Null(tab.GetCell(TimetableDays.Tuesday, DayPeriod.Morning, "H3")!.CanAcceptMove);
+        Assert.False(tab.GetCell(TimetableDays.Tuesday, DayPeriod.Morning, "H2")!.CanAcceptMove);
+        Assert.False(tab.GetCell(TimetableDays.Wednesday, DayPeriod.Morning, "H2")!.CanAcceptMove);
+        Assert.False(tab.GetCell(TimetableDays.Friday, DayPeriod.Morning, "H4")!.CanAcceptMove);
+        Assert.True(tab.GetCell(TimetableDays.Friday, DayPeriod.Morning, "H1")!.CanAcceptMove);
+        Assert.True(tab.GetCell(TimetableDays.Thursday, DayPeriod.Morning, "H2")!.CanAcceptMove);
+
+        workspace.UpdatePolicy(workspace.Policy with { StrictRooms = true });
+
+        Assert.False(tab.GetCell(TimetableDays.Thursday, DayPeriod.Morning, "H2")!.CanAcceptMove);
+        Assert.False(tab.ConfirmMove(TimetableDays.Tuesday, DayPeriod.Morning, "H3")?.Success);
+        Assert.False(workspace.IsDirty);
+        Assert.True(tab.ConfirmMove(TimetableDays.Friday, DayPeriod.Morning, "H1")?.Success);
+        tab.FinishDrag();
+        Assert.False(tab.HasDragRejection);
+        Assert.False(tab.IsMoving);
+        Assert.All(tab.GridCells, cell => Assert.Null(cell.CanAcceptMove));
+        Assert.Single(workspace.PendingOperations);
+        Assert.True(workspace.Undo());
+        Assert.Equal(TimetableDays.Monday, workspace.GetTeacherLessons("T1").Single(a => a.Id == source.Id).Span.Day);
+    }
+
+    [Fact]
+    public void MovingSelfOverlappingTwoSlotActivitySucceedsAndUndoesAsOneEdit()
+    {
+        SubjectIdentity subject = new("MATH", "Math");
+        var movingLesson = new TimetableActivity("lesson-h2", "T1", subject, "C1", RoomIdentity.Create("R1"),
+            TimetableSpan.Create(TimetableDays.Monday, DayPeriod.Morning, "H2", 2),
+            teacher: new TeacherIdentity("T1", 1, "Teacher 1"));
+        TimetableDocument doc = new() { Activities = [movingLesson] };
+        TimetableWorkspace workspace = new(new TimetableValidator(), "2026/2027", "QUALIFIANT");
+        workspace.Initialize(doc, 1, "test-generation");
+
+        using TimetableTeacherTabViewModel tab = new(workspace, canWrite: true);
+        tab.SelectedTeacher = workspace.DraftDocument.ResolveTeacher("T1");
+        tab.IsEditMode = true;
+
+        TimetableGridCellViewModel cellH2 = tab.GetCell(TimetableDays.Monday, DayPeriod.Morning, "H2")!;
+        tab.SelectCell(cellH2);
+        Assert.True(tab.StartMoveCommand.CanExecute(null));
+        tab.StartMoveCommand.Execute(null);
+
+        // Target H1: span is Monday H1-H2 (duration 2). Slot H2 was occupied by movingLesson itself.
+        TimetableMovePreviewResult? preview = tab.HoverMoveTarget(TimetableDays.Monday, DayPeriod.Morning, "H1");
+        Assert.NotNull(preview);
+        Assert.True(preview.IsAllowed);
+        Assert.True(tab.GetCell(TimetableDays.Monday, DayPeriod.Morning, "H1")!.CanAcceptMove);
+        Assert.True(tab.ConfirmMoveCommand.CanExecute(null));
+        tab.ConfirmMoveCommand.Execute(null);
+
+        Assert.False(tab.IsMoving);
+        Assert.True(workspace.IsDirty);
+        TimetableActivity moved = Assert.Single(workspace.GetTeacherLessons("T1"));
+        Assert.Equal(TimetableDays.Monday, moved.Span.Day);
+        Assert.Equal("H1", moved.Span.StartSlot);
+        Assert.Equal(2, moved.Span.Duration);
+        Assert.Single(workspace.PendingOperations);
+
+        Assert.True(workspace.Undo());
+        TimetableActivity undone = Assert.Single(workspace.GetTeacherLessons("T1"));
+        Assert.Equal("H2", undone.Span.StartSlot);
+        Assert.Equal(2, undone.Span.Duration);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TargetSpanOccupiedByAnotherActivityRejectsMove(bool mixedOccupancy)
+    {
+        SubjectIdentity subject = new("MATH", "Math");
+        var movingLesson = new TimetableActivity("moving", "T1", subject, "C1", RoomIdentity.Create("R1"),
+            TimetableSpan.Create(TimetableDays.Monday, DayPeriod.Morning, mixedOccupancy ? "H2" : "H3", 2),
+            teacher: new TeacherIdentity("T1", 1, "Teacher 1"));
+        var otherLesson = new TimetableActivity("other", "T1", subject, "C2", RoomIdentity.Create("R2"),
+            TimetableSpan.Create(TimetableDays.Monday, DayPeriod.Morning, "H2", 1),
+            teacher: new TeacherIdentity("T1", 1, "Teacher 1"));
+
+        TimetableDocument doc = new() { Activities = [movingLesson, otherLesson] };
+        TimetableWorkspace workspace = new(new TimetableValidator(), "2026/2027", "QUALIFIANT");
+        workspace.Initialize(doc, 1, "test-generation");
+
+        using TimetableTeacherTabViewModel tab = new(workspace, canWrite: true);
+        tab.SelectedTeacher = workspace.DraftDocument.ResolveTeacher("T1");
+        tab.IsEditMode = true;
+
+        tab.StartMove(movingLesson);
+
+        // Attempt move to Monday H1 (span H1-H2). Slot H1 is empty, but H2 has otherLesson (either alone or mixed with movingLesson).
+        TimetableMovePreviewResult? preview = tab.HoverMoveTarget(TimetableDays.Monday, DayPeriod.Morning, "H1");
+        Assert.NotNull(preview);
+        Assert.False(preview.IsAllowed);
+        Assert.Contains("تحتاج الحصة إلى خانات فارغة متتالية طوال مدتها", preview.ErrorMessage!);
+        Assert.False(tab.ConfirmMoveCommand.CanExecute(null));
+        Assert.False(workspace.IsDirty);
+        Assert.Empty(workspace.PendingOperations);
     }
 
     private static TimetableWorkspace CreateWorkspace()

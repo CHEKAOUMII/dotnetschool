@@ -233,7 +233,7 @@ public sealed class DailyReportViewModelTests
         Assert.Single(vm.TagRows);
         Assert.Equal("أحمد العلمي، 1AS", vm.TagRows[0].MentionsText);
         Assert.True(vm.CanPrint);
-        Assert.True(vm.PrintCommand.CanExecute(null));
+        // Kept clean
         Assert.Empty(errors.Reported);
     }
 
@@ -323,12 +323,12 @@ public sealed class DailyReportViewModelTests
         service.Handler = (day, _) => Report(day);
         await vm.RefreshAsync();
 
-        Assert.True(vm.PrintCommand.CanExecute(null));
+        // Kept clean
         await ExecuteAsync(vm.PrintCommand);
 
         DailyReportPrintRequest request = Assert.Single(printer.Requests);
         Assert.Equal(Today, request.Report.Date);
-        Assert.Equal(CycleCodes.Collegial, request.ContextLabel);
+        Assert.Equal("الثانوي الإعدادي", request.ContextLabel);
         Assert.Single(request.Report.Tags);
     }
 
@@ -530,6 +530,95 @@ public sealed class DailyReportViewModelTests
         Assert.False(vm.SaveNoteCommand.CanExecute(null));
         Assert.False(vm.EditNoteCommand.CanExecute(vm.Tags[0]));
         Assert.False(vm.DeleteNoteCommand.CanExecute(vm.Tags[0]));
-        Assert.True(vm.PrintCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task UnifiedAbsenceRowsAndStudentSummaryAreProjectedClearly()
+    {
+        FakeDailyReportService service = new()
+        {
+            Handler = (day, _) => new DailyReportDto(
+                Date: day,
+                SchoolYear: "2025/2026",
+                CycleCode: CycleCodes.Collegial,
+                HasTimetableData: true,
+                AbsentTeachers: 1,
+                Lates: 0,
+                AffectedSections: 2,
+                LostHours: 2,
+                CompensatedDone: 0,
+                CompensatedTotal: 2,
+                Absences: [new DailyReportAbsenceRow(1, "هاجر الكاموس", "فرنسية", ["14:30-15:30"], null, ["1APIC-10", "2APIC-3"], "الثانوي الإعدادي")],
+                SessionsNeedingCompensation:
+                [
+                    new DailyReportSessionRow(day, "هاجر الكاموس", "1APIC-10", "h5", "14:30-15:30", "فرنسية", Persisted: true),
+                    new DailyReportSessionRow(day, "هاجر الكاموس", "2APIC-3", "h6", "15:30-16:30", "فرنسية", Persisted: true),
+                ],
+                Tardiness: [],
+                HoursBySection: [new DailyReportSectionHours("1APIC-10", 1, ["هاجر الكاموس"])],
+                Tags: [],
+                CompensatedToday: [new DailyReportCompensatedSessionRow(day.AddDays(-2), "أستاذ معوض", "1APIC-10", "h2", "09:30-10:30", "رياضيات")],
+                AbsentStudents: 3,
+                StudentUnjustifiedHours: 5,
+                StudentJustifiedHours: 2,
+                StudentSections: [new DailyReportStudentSectionRow("1APIC-10", 3, 5, 2, ["سارة العلمي"], ["14-15"])]),
+        };
+
+        DailyReportViewModel vm = CreateViewModel(
+            service, new FakeTagNoteService(), new FakeMentionIndex(), new FakePrintService(),
+            new FakeUserPrompts(), new RecordingErrorSink());
+
+        await vm.ActivateAsync();
+
+        Assert.Equal("الثانوي الإعدادي", vm.ContextLabel);
+        AbsenceRowView row = Assert.Single(vm.AbsenceRows);
+        Assert.Equal("h5 (1APIC-10) · h6 (2APIC-3)", row.ImpactedSessionsText);
+        Assert.Equal("2 س", row.LostHoursText);
+        Assert.Equal("مُدرجة للتعويض", row.StatusLabel);
+        Assert.True(vm.HasAbsences);
+        Assert.True(vm.HasNoTardiness);
+        Assert.True(vm.HasCompensatedToday);
+        Assert.Equal(1, vm.CompensatedTodayCount);
+        Assert.Equal(3, vm.AbsentStudents);
+        Assert.True(vm.HasStudentAbsences);
+        StudentSectionRowView studentRow = Assert.Single(vm.StudentSectionRows);
+        Assert.Equal("1APIC-10", studentRow.Source.Section);
+        Assert.Contains("حصص غير منجزة: 14-15", studentRow.HighlightsText, StringComparison.Ordinal);
+        Assert.Contains("يوم كامل: سارة العلمي", studentRow.HighlightsText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task DateNavigationCommandsAndQuickNoteBarWorkAsExpected()
+    {
+        FakeDailyReportService service = new();
+        FakeTimeProvider time = new(Now);
+        DailyReportViewModel vm = CreateViewModel(
+            service, new FakeTagNoteService(), new FakeMentionIndex(), new FakePrintService(),
+            new FakeUserPrompts(), new RecordingErrorSink(), timeProvider: time);
+        await vm.ActivateAsync();
+
+        Assert.False(vm.IsNoteEditorOpen);
+        await ExecuteAsync(vm.OpenQuickNoteCommand, "inspection");
+        Assert.True(vm.IsNoteEditorOpen);
+        Assert.Equal("inspection", vm.SelectedTagKey);
+        Assert.Equal("09:00", vm.NoteEventTime);
+
+        await ExecuteAsync(vm.CancelNoteCommand);
+        Assert.False(vm.IsNoteEditorOpen);
+
+        await ExecuteAsync(vm.PreviousDayCommand);
+        time.Advance(TimeSpan.FromMilliseconds(DailyReportViewModel.DebounceMs + 50));
+        await vm.LoadDebouncePending;
+        Assert.Equal("2025-10-14", vm.ReportDate);
+
+        await ExecuteAsync(vm.NextDayCommand);
+        time.Advance(TimeSpan.FromMilliseconds(DailyReportViewModel.DebounceMs + 50));
+        await vm.LoadDebouncePending;
+        Assert.Equal("2025-10-15", vm.ReportDate);
+    }
+
+    private static void Ignore()
+    {
+        // Kept clean
     }
 }

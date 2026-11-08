@@ -1,0 +1,284 @@
+// M1 Students — register/edit viewmodel (students-register page).
+// Edit exists wherever Add exists (per-module DoD); dirty tracking drives the
+// navigation guard; every async result ends in a toast.
+
+using System.Windows.Input;
+using Pencil2.App.Common.Mvvm;
+using Pencil2.Application.Students;
+using Pencil2.Domain.Common;
+using Pencil2.Domain.Students;
+
+namespace Pencil2.App.Students;
+
+/// <summary>Value/label pair for fixed-vocabulary editor dropdowns.</summary>
+public sealed record FormChoice(string Value, string Label);
+
+public sealed class StudentEditorViewModel : PageViewModel
+{
+    private readonly StudentQueryService _queries;
+    private readonly StudentCommandService _commands;
+    private readonly IUserPrompts _prompts;
+    private long? _editingId;
+    private DateTime? _loadedUpdatedAt;
+    private string? _conflictMessage;
+
+    public StudentEditorViewModel(
+        StudentQueryService queries, StudentCommandService commands, IUserPrompts prompts,
+        ICommandErrorSink errors)
+        : base(errors)
+    {
+        _queries = queries;
+        _commands = commands;
+        _prompts = prompts;
+        SaveCommand = GuardedCommand(ct => SaveAsync(ct));
+        NewCommand = GuardedCommand(_ => { BeginNew(SchoolYear); return Task.CompletedTask; });
+        ReloadCommand = GuardedCommand(ct => _editingId.HasValue ? BeginEditAsync(_editingId.Value, ct) : Task.CompletedTask, () => !IsBusy && _editingId.HasValue);
+    }
+
+    public ICommand SaveCommand { get; }
+    public ICommand NewCommand { get; }
+    public ICommand ReloadCommand { get; }
+
+    public string? ConflictMessage
+    {
+        get => _conflictMessage;
+        private set
+        {
+            if (SetProperty(ref _conflictMessage, value))
+            {
+                OnPropertyChanged(nameof(HasConflict));
+            }
+        }
+    }
+
+    public bool HasConflict => !string.IsNullOrEmpty(_conflictMessage);
+
+    public bool IsNew => _editingId is null;
+
+    /// <summary>Gender dropdown: blank + M/F (labels via the gender.js port).</summary>
+    public IReadOnlyList<FormChoice> GenderChoices { get; } =
+    [
+        new(string.Empty, "—"),
+        new("M", "ذكر"),
+        new("F", "أنثى"),
+    ];
+
+    /// <summary>Status dropdown labels verbatim from students-status.html.</summary>
+    public IReadOnlyList<FormChoice> StatusChoices { get; } =
+    [
+        new(string.Empty, "—"),
+        new(StudentStatusCodes.Active, "نشط (عودة للدراسة)"),
+        new(StudentStatusCodes.Dropout, "منقطع عن الدراسة"),
+        new(StudentStatusCodes.Expelled, "مفصول"),
+        new(StudentStatusCodes.NotEnrolled, "غير ملتحق"),
+        new(StudentStatusCodes.TransferredIn, "وافد"),
+    ];
+
+    private string _title = "تسجيل تلميذ";
+    public string Title { get => _title; private set => SetProperty(ref _title, value); }
+
+    private string? _validationError;
+    public string? ValidationError
+    {
+        get => _validationError;
+        private set => SetProperty(ref _validationError, value);
+    }
+
+    private string _schoolYear = string.Empty;
+    public string SchoolYear { get => _schoolYear; set => SetTracked(ref _schoolYear, value); }
+
+    private string _code = string.Empty;
+    public string Code { get => _code; set => SetTracked(ref _code, value); }
+
+    private string _fullName = string.Empty;
+    public string FullName { get => _fullName; set => SetTracked(ref _fullName, value); }
+
+    private string? _familyName;
+    public string? FamilyName { get => _familyName; set => SetTracked(ref _familyName, value); }
+
+    private string? _birthDate;
+    public string? BirthDate { get => _birthDate; set => SetTracked(ref _birthDate, value); }
+
+    private string? _birthPlace;
+    public string? BirthPlace { get => _birthPlace; set => SetTracked(ref _birthPlace, value); }
+
+    private string? _gender;
+    public string? Gender { get => _gender; set => SetTracked(ref _gender, value); }
+
+    private string? _section;
+    public string? Section { get => _section; set => SetTracked(ref _section, value); }
+
+    private string? _level;
+    public string? Level { get => _level; set => SetTracked(ref _level, value); }
+
+    private string? _schoolName;
+    public string? SchoolName { get => _schoolName; set => SetTracked(ref _schoolName, value); }
+
+    private string? _status;
+    public string? Status { get => _status; set => SetTracked(ref _status, value); }
+
+    private string? _registrationType;
+    public string? RegistrationType { get => _registrationType; set => SetTracked(ref _registrationType, value); }
+
+    private void SetTracked<T>(ref T field, T value, [System.Runtime.CompilerServices.CallerMemberName] string? name = null)
+    {
+        if (SetProperty(ref field, value, name))
+        {
+            MarkDirty();
+        }
+    }
+
+    /// <summary>
+    /// Client-side validation mirroring the Application contracts (required
+    /// code/full_name/school_year, year + birth-date shapes, known gender and
+    /// status codes). The Application layer re-validates; this only surfaces
+    /// errors inline before the round trip.
+    /// </summary>
+    public bool Validate()
+    {
+        string? error = null;
+        try
+        {
+            var fields = new Dictionary<string, object?>
+            {
+                ["code"] = Code, ["full_name"] = FullName, ["school_year"] = SchoolYear,
+            };
+            StudentValidation.RequireFields(fields, "code", "full_name", "school_year");
+            StudentValidation.RequireSchoolYear(SchoolYear);
+            StudentValidation.OptionalDate("birth_date", BirthDate);
+            if (Gender is { Length: > 0 } gender && StudentGender.Label(gender) == "-")
+            {
+                throw new StudentValidationException("الجنس يجب أن يكون ذكراً أو أنثى");
+            }
+
+            if (Status is { Length: > 0 } status && !StudentStatusCodes.IsValid(status))
+            {
+                throw new StudentValidationException("وضعية التلميذ غير صالحة");
+            }
+        }
+        catch (StudentValidationException sve)
+        {
+            error = sve.Message;
+        }
+
+        ValidationError = error;
+        return error is null;
+    }
+
+    public void BeginNew(string schoolYear)
+    {
+        _editingId = null;
+        _loadedUpdatedAt = null;
+        ConflictMessage = null;
+        SchoolYear = schoolYear;
+        Code = FullName = string.Empty;
+        FamilyName = BirthDate = BirthPlace = Gender = Section = Level = SchoolName = Status = RegistrationType = null;
+        Title = "تسجيل تلميذ";
+        ValidationError = null;
+        MarkClean();
+    }
+
+    public async Task BeginEditAsync(long id, CancellationToken ct = default)
+    {
+        using IDisposable busy = BeginBusy();
+        try
+        {
+            var rows = await _queries.ListCodeIndexAsync(SchoolYear, ct);
+            var entry = rows.FirstOrDefault(r => r.Id == id);
+            if (entry is null)
+            {
+                _prompts.Toast("التلميذ غير موجود", isError: true);
+                return;
+            }
+
+            var student = await _queries.GetByCodeAsync(entry.Code, SchoolYear, ct);
+            if (student is null)
+            {
+                _prompts.Toast("التلميذ غير موجود", isError: true);
+                return;
+            }
+
+            _editingId = id;
+            _loadedUpdatedAt = student.UpdatedAt;
+            ConflictMessage = null;
+            Code = student.Code;
+            FullName = student.FullName;
+            FamilyName = student.FamilyName;
+            BirthDate = student.BirthDate;
+            BirthPlace = student.BirthPlace;
+            Gender = NormalizeGenderCode(student.Gender);
+            Section = student.Section;
+            Level = student.Level;
+            SchoolName = student.SchoolName;
+            Status = student.Status;
+            RegistrationType = student.RegistrationType;
+            Title = "تعديل تلميذ";
+            ValidationError = null;
+            MarkClean();
+        }
+        catch (Exception ex) { ReportError(ex); }
+    }
+
+    public async Task SaveAsync(CancellationToken ct = default)
+    {
+        if (!Validate())
+        {
+            _prompts.Toast(ValidationError ?? "تعذر الحفظ", isError: true);
+            return;
+        }
+
+        using IDisposable busy = BeginBusy();
+        try
+        {
+            if (_editingId is null)
+            {
+                await _commands.CreateAsync(new CreateStudentRequest(
+                    Code.Trim(), FullName.Trim(), BlankToNull(FamilyName), BirthDate,
+                    BlankToNull(BirthPlace), BlankToNull(Gender), BlankToNull(Section),
+                    BlankToNull(Level), BlankToNull(SchoolName), SchoolYear.Trim(),
+                    BlankToNull(Status), BlankToNull(RegistrationType)),
+                    ct);
+                _prompts.Toast("تم تسجيل التلميذ");
+            }
+            else
+            {
+                var fields = new Dictionary<string, object?>
+                {
+                    ["code"] = Code.Trim(), ["full_name"] = FullName.Trim(),
+                    ["family_name"] = BlankToNull(FamilyName), ["birth_date"] = BirthDate,
+                    ["birth_place"] = BlankToNull(BirthPlace), ["gender"] = BlankToNull(Gender),
+                    ["section"] = BlankToNull(Section), ["level"] = BlankToNull(Level),
+                    ["school_name"] = BlankToNull(SchoolName), ["school_year"] = SchoolYear.Trim(),
+                    ["status"] = BlankToNull(Status),
+                    ["registration_type"] = BlankToNull(RegistrationType),
+                };
+                var (success, error, _) = await _commands.UpdateAsync(_editingId.Value, fields, _loadedUpdatedAt, ct);
+                if (!success) { _prompts.Toast(error ?? "تعذر الحفظ", isError: true); return; }
+                _prompts.Toast("تم حفظ التعديلات");
+            }
+            ConflictMessage = null;
+            MarkClean();
+        }
+        catch (BusinessRuleException bre) when (string.Equals(bre.Code, "CONCURRENT_CHANGE", StringComparison.Ordinal))
+        {
+            ConflictMessage = "تم تعديل بيانات التلميذ في جلسة أخرى؛ يرجى إعادة التحميل.";
+            _prompts.Toast("تعذر الحفظ لوجود تعارض في البيانات", isError: true);
+        }
+        catch (Exception ex) { ReportError(ex); }
+    }
+
+    private static string? BlankToNull(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    /// <summary>
+    /// Normalizes any known gender spelling to the M/F editor codes
+    /// (unknown/blank → empty string).
+    /// </summary>
+    private static string NormalizeGenderCode(string? gender) =>
+        StudentGender.Label(gender) switch
+        {
+            "ذكر" => "M",
+            "أنثى" => "F",
+            _ => string.Empty,
+        };
+}

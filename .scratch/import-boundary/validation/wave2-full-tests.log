@@ -1,0 +1,26 @@
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll (.NETCoreApp,Version=v10.0)
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Domain.Tests\bin\Release\net10.0-windows\Pencil2.Domain.Tests.dll (.NETCoreApp,Version=v10.0)
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll (.NETCoreApp,Version=v10.0)
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Release\net10.0-windows\Pencil2.App.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+A total of 1 test files matched the specified pattern.
+A total of 1 test files matched the specified pattern.
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:    85, Skipped:     0, Total:    85, Duration: 645 ms - Pencil2.Domain.Tests.dll (net10.0)
+
+Passed!  - Failed:     0, Passed:  1721, Skipped:     0, Total:  1721, Duration: 11 s - Pencil2.Application.Tests.dll (net10.0)
+[xUnit.net 00:01:14.72]     Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchCrashTests.ChildTerminationBeforeDataCommitLeavesOnlyTheStartedAttempt(scenario: "before-data-commit", detail: "status-written") [FAIL]
+  Failed Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchCrashTests.ChildTerminationBeforeDataCommitLeavesOnlyTheStartedAttempt(scenario: "before-data-commit", detail: "status-written") [1 m 10 s]
+  Error Message:
+   System.TimeoutException : The crash probe 'before-data-commit' did not exit within 30 seconds.
+  Stack Trace:
+     at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchCrashTests.WaitForProbeExitAsync(Process process, String scenario) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchCrashTests.cs:line 183
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchCrashTests.RunProbeAsync(ImportBatchTestDatabase database, String scenario) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchCrashTests.cs:line 119
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchCrashTests.ChildTerminationBeforeDataCommitLeavesOnlyTheStartedAttempt(String scenario, String detail) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchCrashTests.cs:line 49
+   at Pencil2.Infrastructure.Tests.ImportCenter.ImportBatchCrashTests.ChildTerminationBeforeDataCommitLeavesOnlyTheStartedAttempt(String scenario, String detail) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\ImportCenter\ImportBatchCrashTests.cs:line 65
+--- End of stack trace from previous location ---
+
+Failed!  - Failed:     1, Passed:   722, Skipped:     0, Total:   723, Duration: 9 m 12 s - Pencil2.Infrastructure.Tests.dll (net10.0)
+
+Passed!  - Failed:     0, Passed:   870, Skipped:     0, Total:   870, Duration: 9 m 27 s - Pencil2.App.Tests.dll (net10.0)

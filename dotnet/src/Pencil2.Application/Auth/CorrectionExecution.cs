@@ -35,7 +35,7 @@ public sealed class CorrectionExecution(ICorrectionSession session, TimeProvider
         ArgumentException.ThrowIfNullOrWhiteSpace(operation.Target.EntityType);
         ArgumentException.ThrowIfNullOrWhiteSpace(operation.Target.EntityId);
         string year = SchoolYearCalendar.ValidateSchoolYear(operation.SchoolYear);
-        if (string.CompareOrdinal(year, SchoolYearCalendar.FromTimeProvider(clock)) >= 0)
+        if (!CorrectionEligibility.IsHistoricalSchoolYear(year, clock))
         {
             throw new InvalidOperationException("Historical corrections require a previous school year.");
         }

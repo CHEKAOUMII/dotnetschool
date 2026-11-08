@@ -1,0 +1,22 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  Pencil2.Domain -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Domain\bin\Release\net10.0\Pencil2.Domain.dll
+  Pencil2.Application -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\bin\Release\net10.0\Pencil2.Application.dll
+  Pencil2.Application.Tests -> D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Release\net10.0-windows\Pencil2.Application.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.67]     Pencil2.Application.Tests.Calendar.SchoolYearCalendarSnapshotTests.EmptyCalendarFallsBackToDateDerivedSchoolYear(instant: "2026-08-01T00:30:00+00:00", expected: "2026/2027") [FAIL]
+  Failed Pencil2.Application.Tests.Calendar.SchoolYearCalendarSnapshotTests.EmptyCalendarFallsBackToDateDerivedSchoolYear(instant: "2026-08-01T00:30:00+00:00", expected: "2026/2027") [11 ms]
+  Error Message:
+   Assert.Equal() Failure: Strings differ
+              ↓ (pos 3)
+Expected: "2026/2027"
+Actual:   "2025/2026"
+              ↑ (pos 3)
+  Stack Trace:
+     at Pencil2.Application.Tests.Calendar.SchoolYearCalendarSnapshotTests.EmptyCalendarFallsBackToDateDerivedSchoolYear(String instant, String expected) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Calendar\SchoolYearCalendarSnapshotTests.cs:line 18
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+Results File: D:\Projects\dotnetschool\.scratch\ssot-academic-context\validation\parent\regression-fallback.trx
+
+Failed!  - Failed:     1, Passed:     1, Skipped:     0, Total:     2, Duration: 56 ms - Pencil2.Application.Tests.dll (net10.0)

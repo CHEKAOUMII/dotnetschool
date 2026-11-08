@@ -766,6 +766,7 @@ public sealed partial class ImportCenterViewModel
         IsBatchRunning = true;
         List<BatchFileItem> ready = BatchFiles.Where(file => file.CanCommit).ToList();
         int committed = 0;
+        bool wasCancelled = false;
         try
         {
             for (int index = 0; index < ready.Count; index++)
@@ -782,7 +783,7 @@ public sealed partial class ImportCenterViewModel
                 try
                 {
                     var (result, failure) = await _pipeline
-                        .CommitAsync(item.Token!, ChangesConfirmed, ct)
+                        .CommitAsync(item.Token!, ChangesConfirmed, cts.Token)
                         .ConfigureAwait(true);
                     if (result is not null)
                     {
@@ -821,10 +822,12 @@ public sealed partial class ImportCenterViewModel
         }
         catch (OperationCanceledException)
         {
+            wasCancelled = true;
             BatchNotice = _localizer.GetString("Import_Batch_Cancelled");
         }
         finally
         {
+            wasCancelled |= cts.IsCancellationRequested;
             IsBatchRunning = false;
             BatchProgress = 0;
             BatchProgressText = string.Empty;
@@ -845,7 +848,7 @@ public sealed partial class ImportCenterViewModel
             _prompts.Toast(BatchNotice);
             await RefreshStateAsync(ct).ConfigureAwait(true);
         }
-        else if (cts.IsCancellationRequested)
+        else if (wasCancelled)
         {
             BatchNotice = _localizer.GetString("Import_Batch_Cancelled");
             StatusKey = "Import_Idle";

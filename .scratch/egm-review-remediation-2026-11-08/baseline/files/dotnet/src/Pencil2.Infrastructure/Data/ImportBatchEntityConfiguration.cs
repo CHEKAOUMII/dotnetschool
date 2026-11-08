@@ -1,0 +1,43 @@
+// Import-boundary ticket 03: general import-attempt metadata. This is a plain
+// table without payload columns; raw evidence retention is a later, separately
+// gated wave. The status column is the optimistic concurrency token so a
+// terminal outcome can land at most once.
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Pencil2.Domain.Importing;
+
+namespace Pencil2.Infrastructure.Data;
+
+public sealed class ImportBatchEntityConfiguration : IEntityTypeConfiguration<ImportBatch>
+{
+    public void Configure(EntityTypeBuilder<ImportBatch> builder)
+    {
+        builder.ToTable("import_batches");
+        builder.HasKey(e => e.Id);
+        builder.Property(e => e.Id).HasColumnName("id").ValueGeneratedOnAdd();
+        builder.Property(e => e.ActorUserId).HasColumnName("actor_user_id").IsRequired();
+        builder.Property(e => e.Kind).HasColumnName("kind");
+        builder.Property(e => e.SchoolYear).HasColumnName("school_year");
+        builder.Property(e => e.CycleCode).HasColumnName("cycle_code");
+        builder.Property(e => e.SourceFileName).HasColumnName("source_file_name");
+        builder.Property(e => e.SourceSha256).HasColumnName("source_sha256");
+        builder.Property(e => e.ExecutorInstanceId).HasColumnName("executor_instance_id").IsRequired();
+        builder.Property(e => e.StartedAtUtc).HasColumnName("started_at_utc").IsRequired();
+        builder.Property(e => e.FinishedAtUtc).HasColumnName("finished_at_utc");
+        builder.Property(e => e.Status).HasColumnName("status")
+            .HasConversion<string>()
+            .IsRequired()
+            .IsConcurrencyToken();
+        builder.Property(e => e.CommittedCount).HasColumnName("committed_count").IsRequired();
+        builder.Property(e => e.SkippedCount).HasColumnName("skipped_count").IsRequired();
+        builder.Property(e => e.RejectedCount).HasColumnName("rejected_count").IsRequired();
+        builder.Property(e => e.CountUnit).HasColumnName("count_unit");
+        builder.Property(e => e.ErrorCode).HasColumnName("error_code");
+        builder.Property(e => e.GradeBatchId).HasColumnName("grade_batch_id");
+        builder.Property(e => e.RawCoverage).HasColumnName("raw_coverage").IsRequired();
+
+        builder.HasIndex(e => new { e.SchoolYear, e.CycleCode, e.StartedAtUtc })
+            .HasDatabaseName("ix_import_batches_school_year_cycle_code_started_at_utc");
+    }
+}

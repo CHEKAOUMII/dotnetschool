@@ -1,0 +1,49 @@
+  Pencil2.Domain -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Domain\bin\Debug\net10.0\Pencil2.Domain.dll
+  Pencil2.Domain.Tests -> D:\Projects\dotnetschool\dotnet\tests\Pencil2.Domain.Tests\bin\Debug\net10.0-windows\Pencil2.Domain.Tests.dll
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Domain.Tests\bin\Debug\net10.0-windows\Pencil2.Domain.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+Results File: D:\Projects\dotnetschool\.scratch\egm-codebase-review-2026-11-08\test-results\cheka_LEGION052025_2026-11-08_16_19_33_net10.0.trx
+
+Passed!  - Failed:     0, Passed:   239, Skipped:     0, Total:   239, Duration: 270 ms - Pencil2.Domain.Tests.dll (net10.0)
+  Pencil2.Application -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\bin\Debug\net10.0\Pencil2.Application.dll
+  Pencil2.Application.Tests -> D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Debug\net10.0-windows\Pencil2.Application.Tests.dll
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Debug\net10.0-windows\Pencil2.Application.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:02.23]     Pencil2.Application.Tests.Golden.GoldenManifestTests.ManifestPinsEveryFixtureBySha256 [FAIL]
+  Failed Pencil2.Application.Tests.Golden.GoldenManifestTests.ManifestPinsEveryFixtureBySha256 [104 ms]
+  Error Message:
+   student-averages.json hash 0eeee3be48d59304f5a2322d34f883dfc12679987d310e64a5b00dbcf80c6245 does not match the manifest; regenerate the fixtures.
+  Stack Trace:
+     at Pencil2.Application.Tests.Golden.GoldenManifestTests.ManifestPinsEveryFixtureBySha256() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Golden\GoldenManifestTests.cs:line 59
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+Results File: D:\Projects\dotnetschool\.scratch\egm-codebase-review-2026-11-08\test-results\cheka_LEGION052025_2026-11-08_16_19_51_net10.0.trx
+
+Failed!  - Failed:     1, Passed:  2049, Skipped:     0, Total:  2050, Duration: 4 s - Pencil2.Application.Tests.dll (net10.0)
+  Pencil2.Infrastructure -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\bin\Debug\net10.0-windows\Pencil2.Infrastructure.dll
+  ImportBatchCrashProbe -> D:\Projects\dotnetschool\dotnet\tools\ImportBatchCrashProbe\bin\Debug\net10.0-windows\ImportBatchCrashProbe.dll
+  Pencil2.Infrastructure.Tests -> D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Debug\net10.0-windows\Pencil2.Infrastructure.Tests.dll
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Debug\net10.0-windows\Pencil2.Infrastructure.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+Results File: D:\Projects\dotnetschool\.scratch\egm-codebase-review-2026-11-08\test-results\cheka_LEGION052025_2026-11-08_16_20_11_net10.0.trx
+
+Passed!  - Failed:     0, Passed:  1133, Skipped:     0, Total:  1133, Duration: 9 m 58 s - Pencil2.Infrastructure.Tests.dll (net10.0)
+  Pencil2.UI -> D:\Projects\dotnetschool\dotnet\src\Pencil2.UI\bin\Debug\net10.0-windows\Pencil2.UI.dll
+  Pencil2.App -> D:\Projects\dotnetschool\dotnet\src\Pencil2.App\bin\Debug\net10.0-windows\Pencil2.App.dll
+  Pencil2.App.Tests -> D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Debug\net10.0-windows\Pencil2.App.Tests.dll
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Debug\net10.0-windows\Pencil2.App.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:03.04]     Pencil2.App.Tests.Architecture.XamlDesignRulesTests.AppXamlStaysWithinTheDesignRuleAllowlist [FAIL]
+  Failed Pencil2.App.Tests.Architecture.XamlDesignRulesTests.AppXamlStaysWithinTheDesignRuleAllowlist [244 ms]
+  Error Message:
+   
+R6 src/Pencil2.App/Staff/Views/DailyReportView.xaml: 19 unapproved Margin/Padding off the spacing scale(s) (use tokens/styles from Pencil2.UI)
+R6 src/Pencil2.App/Timetable/Views/TimetableView.xaml: 4 unapproved Margin/Padding off the spacing scale(s) (use tokens/styles from Pencil2.UI)
+R7 src/Pencil2.App/Timetable/Views/TimetableView.xaml: 1 unapproved keyed style inside a view(s) (use tokens/styles from Pencil2.UI)
+  Stack Trace:
+     at Pencil2.App.Tests.Architecture.XamlDesignRulesTests.AppXamlStaysWithinTheDesignRuleAllowlist() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Architecture\XamlDesignRulesTests.cs:line 87
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+Results File: D:\Projects\dotnetschool\.scratch\egm-codebase-review-2026-11-08\test-results\cheka_LEGION052025_2026-11-08_16_30_40_net10.0.trx
+
+Failed!  - Failed:     1, Passed:  1212, Skipped:     0, Total:  1213, Duration: 6 m 3 s - Pencil2.App.Tests.dll (net10.0)

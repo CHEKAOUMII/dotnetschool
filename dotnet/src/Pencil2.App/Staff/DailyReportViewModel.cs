@@ -1,10 +1,6 @@
 // M6 staff section: staff-daily-report view-model (rebuild plan §6.5, old plan §5.6).
-// Slice 7a: date + context, 5 stat cards, absences / sessions-needing-compensation /
-// tardiness / compensatory-hours-by-section tables, read-only day log, print with the
-// legacy signature block. Slice 7b: tag-note editor (18 tag types + contextual detail
-// label), event time, @mention autocomplete (teachers 8, inspectors 4, subjects 4, all
-// sections) and group edit/delete. Mentions are resolved by the service from the note
-// text, so a mention removed from the text is not saved.
+// Institutional Daily Report covering Teachers, Students, Activities, and Visits in a
+// 2-column at-a-glance layout without hidden tabs or redundant tables.
 using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common;
@@ -28,7 +24,11 @@ public sealed record AbsenceRowView(
     string ScheduleText,
     string ReasonText,
     string SectionsText,
-    string NotesText);
+    string NotesText,
+    string ImpactedSessionsText = "—",
+    string LostHoursText = "0 س",
+    string StatusLabel = "مُدرجة للتعويض",
+    bool IsPersisted = false);
 
 public sealed record SessionRowView(
     DailyReportSessionRow Source,
@@ -39,12 +39,25 @@ public sealed record SessionRowView(
 
 public sealed record HoursRowView(DailyReportSectionHours Source, string HoursText, string TeachersText);
 
+public sealed record CompensatedSessionRowView(
+    DailyReportCompensatedSessionRow Source,
+    string AbsenceDateText,
+    string SlotAndTimeText,
+    string SubjectText);
+
+public sealed record StudentSectionRowView(
+    DailyReportStudentSectionRow Source,
+    string UnjustifiedText,
+    string JustifiedText,
+    string HighlightsText);
+
 public sealed record TagRowView(
     DailyReportTagRow Source,
     string EventText,
     string TitleText,
     string NoteText,
-    string MentionsText);
+    string MentionsText,
+    string Icon = "📌");
 
 public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisposable
 {
@@ -68,6 +81,10 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
     private readonly IAsyncRelayCommand<DailyReportTagRow> _editNoteCommand;
     private readonly IAsyncRelayCommand<DailyReportTagRow> _deleteNoteCommand;
     private readonly IRelayCommand<MentionSuggestion> _insertMentionCommand;
+    private readonly IRelayCommand _previousDayCommand;
+    private readonly IRelayCommand _nextDayCommand;
+    private readonly IRelayCommand _todayCommand;
+    private readonly IRelayCommand<string> _openQuickNoteCommand;
 
     private bool _isActivated;
     private string _reportDate = string.Empty;
@@ -82,6 +99,7 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
     private string _noteTitle = string.Empty;
     private string _noteText = string.Empty;
     private string? _editingNoteGroup;
+    private bool _isNoteEditorOpen;
     private string? _noteError;
     private IReadOnlyList<MentionSuggestion> _mentionSuggestions = [];
     private readonly IReadOnlyList<SystemTagType> _tagTypeOptions = SystemTagTypes.All;
@@ -133,6 +151,14 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
         DeleteNoteCommand = _deleteNoteCommand;
         _insertMentionCommand = GuardedSyncCommand<MentionSuggestion>(InsertMention);
         InsertMentionCommand = _insertMentionCommand;
+        _previousDayCommand = GuardedSyncCommand(() => ShiftDate(-1), () => !IsBusy);
+        PreviousDayCommand = _previousDayCommand;
+        _nextDayCommand = GuardedSyncCommand(() => ShiftDate(1), () => !IsBusy);
+        NextDayCommand = _nextDayCommand;
+        _todayCommand = GuardedSyncCommand(() => ReportDate = TodayText(), () => !IsBusy);
+        TodayCommand = _todayCommand;
+        _openQuickNoteCommand = GuardedSyncCommand<string>(OpenQuickNote, _ => !IsBusy && CanWrite);
+        OpenQuickNoteCommand = _openQuickNoteCommand;
 
         _reportDate = TodayText();
     }
@@ -148,9 +174,29 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
         get => _reportDate;
         set
         {
-            if (SetProperty(ref _reportDate, value ?? string.Empty) && _isActivated)
+            if (SetProperty(ref _reportDate, value ?? string.Empty))
             {
-                TriggerLoad();
+                OnPropertyChanged(nameof(SelectedDate));
+                if (_isActivated)
+                {
+                    TriggerLoad();
+                }
+            }
+        }
+    }
+
+    /// <summary>DateTime projection for WPF DatePicker two-way binding.</summary>
+    public DateTime? SelectedDate
+    {
+        get => TryParseDate(_reportDate, out DateOnly day)
+            ? day.ToDateTime(TimeOnly.MinValue)
+            : null;
+        set
+        {
+            if (value.HasValue)
+            {
+                ReportDate = DateOnly.FromDateTime(value.Value)
+                    .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             }
         }
     }
@@ -175,14 +221,16 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
         get
         {
             string cycle = _actor.Current.CycleCode?.Trim() ?? string.Empty;
-            return cycle.Length == 0 ? _localizer.GetString("DailyReport.ActiveCycle") : cycle;
+            return cycle.Length == 0
+                ? _localizer.GetString("DailyReport.ActiveCycle")
+                : DailyReportService.FormatCycleLabel(cycle);
         }
     }
 
     public bool CanWrite => AccessPolicy.IsAllowed(_actor.Current, Capability.StaffWrite);
 
     public bool CanPrint => Report is not null
-        && (Absences.Count + Tardiness.Count + Tags.Count + HoursBySection.Count) > 0;
+        && (Absences.Count + Tardiness.Count + Tags.Count + HoursBySection.Count + AbsentStudents + CompensatedTodayCount) > 0;
 
     public string? ErrorMessage
     {
@@ -215,11 +263,14 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
         {
             if (SetProperty(ref _report, value))
             {
+                OnPropertyChanged(nameof(SchoolYear));
                 OnPropertyChanged(nameof(AbsentTeachers));
                 OnPropertyChanged(nameof(Lates));
                 OnPropertyChanged(nameof(AffectedSections));
                 OnPropertyChanged(nameof(LostHours));
                 OnPropertyChanged(nameof(CompensatedText));
+                OnPropertyChanged(nameof(CompensatedTodayCount));
+                OnPropertyChanged(nameof(CompensationSummaryText));
                 OnPropertyChanged(nameof(Absences));
                 OnPropertyChanged(nameof(Sessions));
                 OnPropertyChanged(nameof(Tardiness));
@@ -227,6 +278,19 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
                 OnPropertyChanged(nameof(AbsenceRows));
                 OnPropertyChanged(nameof(SessionRows));
                 OnPropertyChanged(nameof(HoursRows));
+                OnPropertyChanged(nameof(CompensatedTodayRows));
+                OnPropertyChanged(nameof(HasAbsences));
+                OnPropertyChanged(nameof(HasNoAbsences));
+                OnPropertyChanged(nameof(HasTardiness));
+                OnPropertyChanged(nameof(HasNoTardiness));
+                OnPropertyChanged(nameof(HasCompensatedToday));
+                OnPropertyChanged(nameof(AbsentStudents));
+                OnPropertyChanged(nameof(StudentUnjustifiedHours));
+                OnPropertyChanged(nameof(StudentJustifiedHours));
+                OnPropertyChanged(nameof(StudentHoursSummaryText));
+                OnPropertyChanged(nameof(StudentSectionRows));
+                OnPropertyChanged(nameof(HasStudentAbsences));
+                OnPropertyChanged(nameof(HasNoStudentAbsences));
                 OnPropertyChanged(nameof(ShowNoTimetable));
                 OnPropertyChanged(nameof(HasNoData));
                 OnPropertyChanged(nameof(CanPrint));
@@ -251,6 +315,20 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
         }
     }
 
+    public int CompensatedTodayCount => (Report?.CompensatedToday ?? []).Count;
+
+    public string CompensationSummaryText =>
+        $"منجز اليوم: {CompensatedTodayCount} · ضائع: {LostHours:0}";
+
+    public int AbsentStudents => Report?.AbsentStudents ?? 0;
+
+    public double StudentUnjustifiedHours => Report?.StudentUnjustifiedHours ?? 0;
+
+    public double StudentJustifiedHours => Report?.StudentJustifiedHours ?? 0;
+
+    public string StudentHoursSummaryText =>
+        $"غير مبرر: {StudentUnjustifiedHours:0.#} س · مبرر: {StudentJustifiedHours:0.#} س";
+
     public IReadOnlyList<DailyReportAbsenceRow> Absences => Report?.Absences ?? [];
 
     public IReadOnlyList<DailyReportSessionRow> Sessions => Report?.SessionsNeedingCompensation ?? [];
@@ -259,14 +337,49 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
 
     public IReadOnlyList<DailyReportSectionHours> HoursBySection => Report?.HoursBySection ?? [];
 
+    public bool HasAbsences => Absences.Count > 0;
+
+    public bool HasNoAbsences => !HasAbsences;
+
+    public bool HasTardiness => Tardiness.Count > 0;
+
+    public bool HasNoTardiness => !HasTardiness;
+
+    public bool HasCompensatedToday => CompensatedTodayRows.Count > 0;
+
+    public bool HasStudentAbsences => StudentSectionRows.Count > 0;
+
+    public bool HasNoStudentAbsences => !HasStudentAbsences;
+
     public IReadOnlyList<AbsenceRowView> AbsenceRows => Absences
-        .Select(row => new AbsenceRowView(
-            row,
-            string.IsNullOrWhiteSpace(row.Subject) ? "—" : row.Subject,
-            Join(row.ScheduleBlocks),
-            row.Reason ?? "—",
-            Join(row.AffectedSections),
-            row.Notes ?? string.Empty))
+        .Select(row =>
+        {
+            List<DailyReportSessionRow> teacherSessions = Sessions
+                .Where(s => string.Equals(s.TeacherName, row.TeacherName, StringComparison.Ordinal))
+                .ToList();
+            string impactedSummary = teacherSessions.Count > 0
+                ? string.Join(" · ", teacherSessions.Select(s => $"{s.PeriodSlot} ({s.Section})"))
+                : (row.AffectedSections.Count > 0 ? Join(row.AffectedSections) : "—");
+            string lostHoursText = $"{teacherSessions.Count} س";
+            bool anyPersisted = teacherSessions.Any(s => s.Persisted);
+            string statusLabel = IsAdministrative
+                ? "سياق إداري"
+                : (anyPersisted
+                    ? _localizer.GetString("DailyReport.SessionQueued")
+                    : (teacherSessions.Count == 0 ? "بدون حصص" : _localizer.GetString("DailyReport.SessionNotPersisted")));
+
+            return new AbsenceRowView(
+                row,
+                string.IsNullOrWhiteSpace(row.Subject) ? "—" : row.Subject,
+                Join(row.ScheduleBlocks),
+                row.Reason ?? "—",
+                Join(row.AffectedSections),
+                row.Notes ?? string.Empty,
+                impactedSummary,
+                lostHoursText,
+                statusLabel,
+                anyPersisted);
+        })
         .ToList();
 
     public IReadOnlyList<SessionRowView> SessionRows => Sessions
@@ -284,10 +397,41 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
         .Select(row => new HoursRowView(row, $"{row.Hours:0}", Join(row.AbsentTeachers)))
         .ToList();
 
+    public IReadOnlyList<CompensatedSessionRowView> CompensatedTodayRows => (Report?.CompensatedToday ?? [])
+        .Select(row => new CompensatedSessionRowView(
+            row,
+            row.AbsenceDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            string.IsNullOrWhiteSpace(row.PeriodTime) ? row.PeriodSlot : $"{row.PeriodSlot} ({row.PeriodTime})",
+            string.IsNullOrWhiteSpace(row.Subject) ? "—" : row.Subject))
+        .ToList();
+
+    public IReadOnlyList<StudentSectionRowView> StudentSectionRows => (Report?.StudentSections ?? [])
+        .Select(row =>
+        {
+            List<string> highlights = [];
+            if (row.UnheldSlots.Count > 0)
+            {
+                highlights.Add($"حصص غير منجزة: {string.Join("، ", row.UnheldSlots)}");
+            }
+
+            if (row.FullDayStudents.Count > 0)
+            {
+                highlights.Add($"يوم كامل: {string.Join("، ", row.FullDayStudents)}");
+            }
+
+            return new StudentSectionRowView(
+                row,
+                $"{row.UnjustifiedHours:0.#} س",
+                $"{row.JustifiedHours:0.#} س",
+                highlights.Count == 0 ? "—" : string.Join(" | ", highlights));
+        })
+        .ToList();
+
     public bool HasNoData => Report is not null
         && Absences.Count == 0
         && Tardiness.Count == 0
-        && HoursBySection.Count == 0;
+        && HoursBySection.Count == 0
+        && AbsentStudents == 0;
 
     // ── Day log (tags) ──
 
@@ -299,6 +443,8 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
             if (SetProperty(ref _tags, value))
             {
                 OnPropertyChanged(nameof(HasTags));
+                OnPropertyChanged(nameof(HasNoTags));
+                OnPropertyChanged(nameof(TagsCount));
                 OnPropertyChanged(nameof(TagRows));
                 OnPropertyChanged(nameof(CanPrint));
             }
@@ -307,13 +453,18 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
 
     public bool HasTags => Tags.Count > 0;
 
+    public bool HasNoTags => !HasTags;
+
+    public int TagsCount => Tags.Count;
+
     public IReadOnlyList<TagRowView> TagRows => Tags
         .Select(row => new TagRowView(
             row,
             row.EventTime ?? "—",
             row.Title ?? "—",
             row.NoteText ?? string.Empty,
-            Join(row.Mentions)))
+            Join(row.Mentions),
+            SystemTagTypes.Find(row.TagKey)?.Icon ?? "📌"))
         .ToList();
 
     public IReadOnlyList<SystemTagType> TagTypeOptions => _tagTypeOptions;
@@ -331,6 +482,12 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
     }
 
     public bool HasMentionSuggestions => MentionSuggestions.Count > 0;
+
+    public bool IsNoteEditorOpen
+    {
+        get => _isNoteEditorOpen;
+        set => SetProperty(ref _isNoteEditorOpen, value);
+    }
 
     public string SelectedTagKey
     {
@@ -430,6 +587,10 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
     public IRelayCommand<DailyReportTagRow> EditNoteCommand { get; }
     public IRelayCommand<DailyReportTagRow> DeleteNoteCommand { get; }
     public IRelayCommand<MentionSuggestion> InsertMentionCommand { get; }
+    public IRelayCommand PreviousDayCommand { get; }
+    public IRelayCommand NextDayCommand { get; }
+    public IRelayCommand TodayCommand { get; }
+    public IRelayCommand<string> OpenQuickNoteCommand { get; }
 
     // ── Lifecycle ──
 
@@ -464,10 +625,40 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
             _cancelNoteCommand.NotifyCanExecuteChanged();
             _editNoteCommand.NotifyCanExecuteChanged();
             _deleteNoteCommand.NotifyCanExecuteChanged();
+            _previousDayCommand.NotifyCanExecuteChanged();
+            _nextDayCommand.NotifyCanExecuteChanged();
+            _todayCommand.NotifyCanExecuteChanged();
+            _openQuickNoteCommand.NotifyCanExecuteChanged();
         }
     }
 
     // ── Loading ──
+
+    private void ShiftDate(int days)
+    {
+        DateOnly current = ParseDateOrDefault();
+        ReportDate = current.AddDays(days).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    }
+
+    private void OpenQuickNote(string? tagKey)
+    {
+        if (!CanWrite)
+        {
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(tagKey) && SystemTagTypes.Find(tagKey) is not null)
+        {
+            SelectedTagKey = tagKey;
+        }
+
+        if (string.IsNullOrWhiteSpace(NoteEventTime))
+        {
+            NoteEventTime = _clock.GetLocalNow().ToString("HH:mm", CultureInfo.InvariantCulture);
+        }
+
+        IsNoteEditorOpen = true;
+    }
 
     private void TriggerLoad()
     {
@@ -535,11 +726,13 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
     public void ResetNote()
     {
         EditingNoteGroup = null;
+        _isNoteEditorOpen = false;
         _noteEventTime = string.Empty;
         _noteTitle = string.Empty;
         _noteText = string.Empty;
         _noteError = null;
         MentionSuggestions = [];
+        OnPropertyChanged(nameof(IsNoteEditorOpen));
         OnPropertyChanged(nameof(NoteEventTime));
         OnPropertyChanged(nameof(NoteTitle));
         OnPropertyChanged(nameof(NoteText));
@@ -609,6 +802,8 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
         _noteError = null;
         MentionSuggestions = [];
         EditingNoteGroup = row.NoteGroup;
+        _isNoteEditorOpen = true;
+        OnPropertyChanged(nameof(IsNoteEditorOpen));
         OnPropertyChanged(nameof(SelectedTagKey));
         OnPropertyChanged(nameof(TagDetailLabel));
         OnPropertyChanged(nameof(TagDetailPlaceholder));
@@ -680,6 +875,10 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
                     await _mentions.SearchAsync(token, MentionIndex.Inspector, MentionLimits.Inspectors, ct)
                         .ConfigureAwait(true),
                     _localizer.GetString("DailyReport.InspectorEntity")));
+                suggestions.AddRange(ToSuggestions(
+                    await _mentions.SearchAsync(token, MentionIndex.Student, MentionLimits.Students, ct)
+                        .ConfigureAwait(true),
+                    _localizer.GetString("DailyReport.StudentEntity")));
                 suggestions.AddRange(ToSuggestions(
                     await _mentions.SearchAsync(token, MentionIndex.Subject, MentionLimits.Subjects, ct)
                         .ConfigureAwait(true),

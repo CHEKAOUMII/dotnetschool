@@ -164,7 +164,7 @@ public sealed class AbsenceWeeklyViewModel : PageViewModel, IPageActivation
         string? section = string.IsNullOrWhiteSpace(ClassName) ? null : ClassName.Trim();
         if (_absenceRepo is not null)
         {
-            dayRows = await _absenceRepo.ListDaysAsync(year, _cycleCode, section, null, ct).ConfigureAwait(true);
+            dayRows = await _absenceRepo.ListDaysInRangeAsync(year, _cycleCode, section, WeekStart, weekEnd, ct).ConfigureAwait(true);
         }
         else if (_absences is not null)
         {

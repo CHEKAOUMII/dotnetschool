@@ -50,37 +50,115 @@ public sealed class GradesValidator : IKindImportValidator
         ArgumentNullException.ThrowIfNull(context);
         metadata ??= EmptyMetadata;
 
-        NotesCcSubjectResolution subject = NotesCcSubjectResolver.Resolve(metadata);
-        string? semester = NotesCcSemester.Resolve(Value(metadata, NotesCcMetadataKeys.Session));
-        var columns = ResolveAssessmentColumns(metadata, out bool hasUnknownMarker);
-        if (!subject.IsResolved || semester is null || hasUnknownMarker || columns.Count == 0)
+        if (!TryResolveMetadataHeader(
+                metadata,
+                out NotesCcSubjectResolution subject,
+                out string? semester,
+                out List<(NotesCcAssessmentColumn Column, NotesCcAssessment Assessment)> columns,
+                out string? preflightCode,
+                out string? preflightMessage))
         {
-            string code = !subject.IsResolved
-                ? ImportErrorCodes.SubjectUnresolved
-                : semester is null
-                    ? ImportErrorCodes.SemesterUnresolved
-                    : ImportErrorCodes.AssessmentUnresolved;
-            string message = code switch
-            {
-                ImportErrorCodes.SubjectUnresolved => "تعذر تحديد المادة من بيانات الملف.",
-                ImportErrorCodes.SemesterUnresolved => "تعذر تحديد الدورة من بيانات الملف.",
-                _ => "تعذر تحديد أعمدة التقييم من بيانات الملف.",
-            };
             return new ImportReviewReport(
                 Kind,
                 fileName,
                 rows.Count,
                 0,
-                new[] { new RowReject(0, code, message) },
-                Array.Empty<string>(),
+                [new RowReject(0, preflightCode!, preflightMessage!)],
+                [],
                 CanCommit: false);
         }
 
+        ValidationLookupState lookup = await LoadLookupStateAsync(
+            subject, semester!, columns, context, metadata, ct).ConfigureAwait(false);
+
+        RowValidationAccumulator rowAcc = new();
+        EvaluateRowHeaders(rows, context, lookup, rowAcc);
+
+        Dictionary<string, Dictionary<string, GradeImportCell>> storedByStudent =
+            await LoadStoredCellsAsync(lookup, rowAcc.LastRowByCode, context, ct).ConfigureAwait(false);
+
+        CellValidationAccumulator cellAcc = new();
+        EvaluateCells(lookup, rowAcc.LastRowByCode, storedByStudent, rowAcc.Rejects, cellAcc);
+
+        return BuildSummary(fileName, rows.Count, metadata, context, lookup, rowAcc, cellAcc);
+    }
+
+    private sealed record ValidationLookupState(
+        NotesCcSubjectResolution Subject,
+        string Semester,
+        List<(NotesCcAssessmentColumn Column, NotesCcAssessment Assessment)> Columns,
+        IReadOnlyList<Student> Students,
+        Dictionary<string, Student> StudentByCode,
+        HashSet<string> KnownSections,
+        string FileSection,
+        string NormalizedFileSection);
+
+    private sealed class RowValidationAccumulator
+    {
+        public List<RowReject> Rejects { get; } = [];
+        public List<RowReject> Warnings { get; } = [];
+        public List<string> Unmappable { get; } = [];
+        public Dictionary<string, ImportRow> LastRowByCode { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, int> Seen { get; } = new(StringComparer.OrdinalIgnoreCase);
+    }
+
+    private sealed class CellValidationAccumulator
+    {
+        public int NewCount { get; set; }
+        public int ChangedCount { get; set; }
+        public int UnchangedCount { get; set; }
+        public int KeptCount { get; set; }
+        public int RejectedCells { get; set; }
+        public List<GradeChange> Changes { get; } = [];
+    }
+
+    private static bool TryResolveMetadataHeader(
+        IReadOnlyDictionary<string, string?> metadata,
+        out NotesCcSubjectResolution subject,
+        out string? semester,
+        out List<(NotesCcAssessmentColumn Column, NotesCcAssessment Assessment)> columns,
+        out string? errorCode,
+        out string? errorMessage)
+    {
+        subject = NotesCcSubjectResolver.Resolve(metadata);
+        semester = NotesCcSemester.Resolve(Value(metadata, NotesCcMetadataKeys.Session));
+        columns = ResolveAssessmentColumns(metadata, out bool hasUnknownMarker);
+
+        if (!subject.IsResolved || semester is null || hasUnknownMarker || columns.Count == 0)
+        {
+            errorCode = !subject.IsResolved
+                ? ImportErrorCodes.SubjectUnresolved
+                : semester is null
+                    ? ImportErrorCodes.SemesterUnresolved
+                    : ImportErrorCodes.AssessmentUnresolved;
+            errorMessage = errorCode switch
+            {
+                ImportErrorCodes.SubjectUnresolved => "تعذر تحديد المادة من بيانات الملف.",
+                ImportErrorCodes.SemesterUnresolved => "تعذر تحديد الدورة من بيانات الملف.",
+                _ => "تعذر تحديد أعمدة التقييم من بيانات الملف.",
+            };
+            return false;
+        }
+
+        errorCode = null;
+        errorMessage = null;
+        return true;
+    }
+
+    private async Task<ValidationLookupState> LoadLookupStateAsync(
+        NotesCcSubjectResolution subject,
+        string semester,
+        List<(NotesCcAssessmentColumn Column, NotesCcAssessment Assessment)> columns,
+        ImportContext context,
+        IReadOnlyDictionary<string, string?> metadata,
+        CancellationToken ct)
+    {
         IReadOnlyList<Student> students = await _students
             .ListByYearAsync(context.SchoolYear, context.CycleCode, ct)
             .ConfigureAwait(false);
-        var studentByCode = new Dictionary<string, Student>(StringComparer.OrdinalIgnoreCase);
-        var knownSections = new HashSet<string>(StringComparer.Ordinal);
+
+        Dictionary<string, Student> studentByCode = new(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> knownSections = new(StringComparer.Ordinal);
         foreach (Student student in students)
         {
             studentByCode.TryAdd(ImportNormalizer.NormalizeStudentCode(student.Code), student);
@@ -91,34 +169,49 @@ public sealed class GradesValidator : IKindImportValidator
             }
         }
 
-        var rejects = new List<RowReject>();
-        var warnings = new List<RowReject>();
-        var unmappable = new List<string>();
-        var lastRowByCode = new Dictionary<string, ImportRow>(StringComparer.OrdinalIgnoreCase);
-        var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         string fileSection = Value(metadata, NotesCcMetadataKeys.Section) ?? string.Empty;
         string normalizedFileSection = ImportNormalizer.NormalizeKey(fileSection);
-        if (normalizedFileSection.Length > 0 && !knownSections.Contains(normalizedFileSection))
+
+        return new ValidationLookupState(
+            subject,
+            semester,
+            columns,
+            students,
+            studentByCode,
+            knownSections,
+            fileSection,
+            normalizedFileSection);
+    }
+
+    private void EvaluateRowHeaders(
+        IReadOnlyList<ImportRow> rows,
+        ImportContext context,
+        ValidationLookupState lookup,
+        RowValidationAccumulator acc)
+    {
+        if (lookup.NormalizedFileSection.Length > 0 && !lookup.KnownSections.Contains(lookup.NormalizedFileSection))
         {
-            warnings.Add(new RowReject(
+            acc.Warnings.Add(new RowReject(
                 0,
                 ImportErrorCodes.SectionUnknown,
-                $"القسم «{fileSection}» غير معروف في السنة والسلك النشطين."));
+                $"القسم «{lookup.FileSection}» غير معروف في السنة والسلك النشطين."));
         }
 
         foreach (ImportRow row in rows)
         {
             string code = ImportNormalizer.NormalizeStudentCode(
                 row.Values.TryGetValue("code", out string? rawCode) ? rawCode : null);
-            if (code.Length == 0 || !studentByCode.TryGetValue(code, out Student? student))
+
+            if (code.Length == 0 || !lookup.StudentByCode.TryGetValue(code, out Student? student))
             {
-                rejects.Add(new RowReject(
+                acc.Rejects.Add(new RowReject(
                     row.RowNumber,
                     ImportErrorCodes.UnknownStudentCodes,
                     $"التلميذ «{code}» غير موجود في السنة والسلك النشطين."));
+
                 if (code.Length > 0)
                 {
-                    unmappable.Add(code);
+                    acc.Unmappable.Add(code);
                 }
 
                 continue;
@@ -129,11 +222,11 @@ public sealed class GradesValidator : IKindImportValidator
                 AcademicWriteDecision decision = _guard.Evaluate(AcademicWriteIntent.ForGrade(
                     context.SchoolYear,
                     section: student?.Section,
-                    subjectCode: subject.Code,
-                    termCode: semester));
+                    subjectCode: lookup.Subject.Code,
+                    termCode: lookup.Semester));
                 if (decision.IsRefused)
                 {
-                    rejects.Add(new RowReject(
+                    acc.Rejects.Add(new RowReject(
                         row.RowNumber,
                         decision.Code ?? AcademicWriteGuardErrorCodes.YearClosed,
                         decision.Reason ?? AcademicWriteGuard.DefaultYearClosedReason));
@@ -141,91 +234,101 @@ public sealed class GradesValidator : IKindImportValidator
                 }
             }
 
-            if (seen.TryGetValue(code, out _))
+            if (acc.Seen.TryGetValue(code, out _))
             {
-                warnings.Add(new RowReject(
+                acc.Warnings.Add(new RowReject(
                     row.RowNumber,
                     ImportErrorCodes.DuplicateGrade,
                     "رمز التلميذ مكرر في الملف؛ سيتم اعتماد آخر صف."));
             }
 
-            seen[code] = row.RowNumber;
-            lastRowByCode[code] = row;
+            acc.Seen[code] = row.RowNumber;
+            acc.LastRowByCode[code] = row;
 
             row.Values.TryGetValue("full_name", out string? fileNameValue);
             if (!NamesMatch(fileNameValue, student!.FullName))
             {
-                warnings.Add(new RowReject(
+                acc.Warnings.Add(new RowReject(
                     row.RowNumber,
                     ImportErrorCodes.StudentNameMismatch,
                     "اسم التلميذ في الملف يختلف عن الاسم المحفوظ."));
             }
 
-            if (normalizedFileSection.Length > 0
+            if (lookup.NormalizedFileSection.Length > 0
                 && !string.Equals(
-                    normalizedFileSection,
+                    lookup.NormalizedFileSection,
                     ImportNormalizer.NormalizeKey(student.Section),
                     StringComparison.Ordinal))
             {
-                warnings.Add(new RowReject(
+                acc.Warnings.Add(new RowReject(
                     row.RowNumber,
                     ImportErrorCodes.StudentSectionMismatch,
-                    $"القسم في الملف «{fileSection}» يختلف عن قسم التلميذ المحفوظ «{student.Section}»."));
+                    $"القسم في الملف «{lookup.FileSection}» يختلف عن قسم التلميذ المحفوظ «{student.Section}»."));
+            }
+        }
+    }
+
+    private async Task<Dictionary<string, Dictionary<string, GradeImportCell>>> LoadStoredCellsAsync(
+        ValidationLookupState lookup,
+        Dictionary<string, ImportRow> lastRowByCode,
+        ImportContext context,
+        CancellationToken ct)
+    {
+        Dictionary<string, Dictionary<string, GradeImportCell>> storedByStudent = new(StringComparer.OrdinalIgnoreCase);
+        if (lastRowByCode.Count == 0)
+        {
+            return storedByStudent;
+        }
+
+        List<string> codes = lastRowByCode.Keys.ToList();
+        IReadOnlyList<GradeImportCell> stored = await _grades.ListImportCellsAsync(
+            context.SchoolYear,
+            context.CycleCode,
+            codes,
+            lookup.Subject.Code!,
+            lookup.Semester,
+            ct).ConfigureAwait(false);
+
+        foreach (GradeImportCell cell in stored)
+        {
+            string code = ImportNormalizer.NormalizeStudentCode(cell.StudentCode);
+            if (!storedByStudent.TryGetValue(code, out Dictionary<string, GradeImportCell>? byAssessment))
+            {
+                storedByStudent[code] = byAssessment = new Dictionary<string, GradeImportCell>(StringComparer.Ordinal);
+            }
+
+            if (!byAssessment.TryGetValue(cell.Assessment, out GradeImportCell? existing)
+                || cell.GradeId >= existing.GradeId)
+            {
+                byAssessment[cell.Assessment] = cell;
             }
         }
 
+        return storedByStudent;
+    }
+
+    private static void EvaluateCells(
+        ValidationLookupState lookup,
+        Dictionary<string, ImportRow> lastRowByCode,
+        Dictionary<string, Dictionary<string, GradeImportCell>> storedByStudent,
+        List<RowReject> cellRejects,
+        CellValidationAccumulator acc)
+    {
         List<ImportRow> orderedRows = lastRowByCode.Values
             .OrderBy(row => row.RowNumber)
             .ToList();
-        var storedByStudent = new Dictionary<string, Dictionary<string, GradeImportCell>>(
-            StringComparer.OrdinalIgnoreCase);
-        if (orderedRows.Count > 0)
-        {
-            List<string> codes = lastRowByCode.Keys.ToList();
-            IReadOnlyList<GradeImportCell> stored = await _grades.ListImportCellsAsync(
-                context.SchoolYear,
-                context.CycleCode,
-                codes,
-                subject.Code!,
-                semester!,
-                ct).ConfigureAwait(false);
-            foreach (GradeImportCell cell in stored)
-            {
-                string code = ImportNormalizer.NormalizeStudentCode(cell.StudentCode);
-                if (!storedByStudent.TryGetValue(code, out Dictionary<string, GradeImportCell>? byAssessment))
-                {
-                    storedByStudent[code] = byAssessment =
-                        new Dictionary<string, GradeImportCell>(StringComparer.Ordinal);
-                }
-
-                // Stored duplicates are rare (the backfill normally merges them);
-                // the latest id wins, mirroring the "last row wins" rule.
-                if (!byAssessment.TryGetValue(cell.Assessment, out GradeImportCell? existing)
-                    || cell.GradeId >= existing.GradeId)
-                {
-                    byAssessment[cell.Assessment] = cell;
-                }
-            }
-        }
-
-        int newCount = 0;
-        int changedCount = 0;
-        int unchangedCount = 0;
-        int keptCount = 0;
-        int rejectedCells = 0;
-        var changes = new List<GradeChange>();
 
         foreach (ImportRow row in orderedRows)
         {
             string code = ImportNormalizer.NormalizeStudentCode(
                 row.Values.TryGetValue("code", out string? rawCode) ? rawCode : null);
-            Student student = studentByCode[code];
+            Student student = lookup.StudentByCode[code];
             Dictionary<string, GradeImportCell>? storedByAssessment =
                 storedByStudent.TryGetValue(code, out Dictionary<string, GradeImportCell>? found)
                     ? found
                     : null;
 
-            foreach ((NotesCcAssessmentColumn column, NotesCcAssessment assessment) in columns)
+            foreach ((NotesCcAssessmentColumn _, NotesCcAssessment assessment) in lookup.Columns)
             {
                 row.Values.TryGetValue($"mark.{assessment.Code}", out string? markText);
                 row.Values.TryGetValue($"mark.{assessment.Code}.raw", out string? rawMark);
@@ -252,34 +355,34 @@ public sealed class GradesValidator : IKindImportValidator
 
                 if (invalidMark)
                 {
-                    rejects.Add(CellReject(
+                    cellRejects.Add(CellReject(
                         row.RowNumber,
                         assessment,
                         ImportErrorCodes.InvalidGrade,
                         $"نقطة {assessment.HeaderAr} غير صالحة؛ يجب أن تكون رقماً بين 0 و20."));
-                    rejectedCells++;
+                    acc.RejectedCells++;
                     continue;
                 }
 
                 if (invalidAbsence)
                 {
-                    rejects.Add(CellReject(
+                    cellRejects.Add(CellReject(
                         row.RowNumber,
                         assessment,
                         ImportErrorCodes.InvalidAbsence,
                         $"قيمة الغياب في {assessment.HeaderAr} غير صالحة؛ المسموح فارغ أو «مبرر»."));
-                    rejectedCells++;
+                    acc.RejectedCells++;
                     continue;
                 }
 
                 if (mark.HasValue && justified)
                 {
-                    rejects.Add(CellReject(
+                    cellRejects.Add(CellReject(
                         row.RowNumber,
                         assessment,
                         ImportErrorCodes.AbsenceWithMark,
                         $"لا يمكن تسجيل غياب مبرر مع نقطة في {assessment.HeaderAr}."));
-                    rejectedCells++;
+                    acc.RejectedCells++;
                     continue;
                 }
 
@@ -295,7 +398,7 @@ public sealed class GradesValidator : IKindImportValidator
                 {
                     if (stored is not null && (stored.Grade is not null || stored.Absence is not null))
                     {
-                        keptCount++;
+                        acc.KeptCount++;
                     }
 
                     continue;
@@ -305,20 +408,20 @@ public sealed class GradesValidator : IKindImportValidator
                 string? newAbsence = writesAbsence ? GradeValues.JustifiedAbsence : null;
                 if (stored is null)
                 {
-                    newCount++;
+                    acc.NewCount++;
                 }
                 else if (stored.Grade == newGrade
                     && string.Equals(stored.Absence, newAbsence, StringComparison.Ordinal))
                 {
-                    unchangedCount++;
+                    acc.UnchangedCount++;
                     continue;
                 }
                 else
                 {
-                    changedCount++;
+                    acc.ChangedCount++;
                 }
 
-                changes.Add(new GradeChange(
+                acc.Changes.Add(new GradeChange(
                     row.RowNumber,
                     code,
                     student.FullName,
@@ -329,27 +432,37 @@ public sealed class GradesValidator : IKindImportValidator
                     newAbsence));
             }
         }
+    }
 
-        var diff = new GradeDiff(
-            Destination(metadata, context, subject, semester),
-            columns.Select(item => item.Assessment.HeaderAr).ToList(),
-            newCount,
-            changedCount,
-            unchangedCount,
-            keptCount,
-            rejectedCells,
-            changes);
+    private static ImportReviewReport BuildSummary(
+        string fileName,
+        int totalRowCount,
+        IReadOnlyDictionary<string, string?> metadata,
+        ImportContext context,
+        ValidationLookupState lookup,
+        RowValidationAccumulator rowAcc,
+        CellValidationAccumulator cellAcc)
+    {
+        GradeDiff diff = new(
+            Destination(metadata, context, lookup.Subject, lookup.Semester),
+            lookup.Columns.Select(item => item.Assessment.HeaderAr).ToList(),
+            cellAcc.NewCount,
+            cellAcc.ChangedCount,
+            cellAcc.UnchangedCount,
+            cellAcc.KeptCount,
+            cellAcc.RejectedCells,
+            cellAcc.Changes);
 
         return new ImportReviewReport(
-            Kind,
+            ImportKind.Grades,
             fileName,
-            rows.Count,
-            lastRowByCode.Count,
-            rejects,
-            unmappable,
-            CanCommit: newCount + changedCount > 0)
+            totalRowCount,
+            rowAcc.LastRowByCode.Count,
+            rowAcc.Rejects,
+            rowAcc.Unmappable,
+            CanCommit: cellAcc.NewCount + cellAcc.ChangedCount > 0)
         {
-            Warnings = warnings,
+            Warnings = rowAcc.Warnings,
             Diff = diff,
         };
     }
@@ -416,7 +529,6 @@ public sealed class GradesValidator : IKindImportValidator
             return true;
         }
 
-        // Massar sometimes exports the family/personal name in the other order.
         string[] fileParts = file.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         string[] storedParts = stored.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         return fileParts.Length == storedParts.Length

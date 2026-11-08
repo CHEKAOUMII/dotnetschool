@@ -443,7 +443,7 @@ public sealed class ShellViewModelTests
         AppSession session = new(
             sessionContext,
             _ => Task.FromResult<IReadOnlyList<string>>([]),
-            () => store,
+
             studentRepoFactory: null,
             clock: clock);
         await session.InitializeAfterLoginAsync();

@@ -4,7 +4,10 @@
 // - every row of one note shares note_group + note_text + details;
 // - details keep the legacy "time::HH:MM|title" encoding for import compatibility;
 // - edit replaces the whole group; delete is a hard delete of the group (annotations,
-//   audited through the audit interceptor).
+//   audited through the audit interceptor);
+// - inspection notes that mention an @inspector automatically update Inspector.LastVisitDate
+//   when the report date is newer.
+using System.Globalization;
 using Pencil2.Application.Auth;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Teachers;
@@ -17,12 +20,14 @@ public sealed class TagNoteService : ITagNoteService
     private readonly IMentionIndex _mentions;
     private readonly IActorProvider _actor;
     private readonly ISchoolYearProvider _schoolYears;
+    private readonly IInspectorRepository? _inspectors;
 
     public TagNoteService(
         ITagNoteRepository repo,
         IMentionIndex mentions,
         IActorProvider actor,
-        ISchoolYearProvider schoolYears)
+        ISchoolYearProvider schoolYears,
+        IInspectorRepository? inspectors = null)
     {
         ArgumentNullException.ThrowIfNull(repo);
         ArgumentNullException.ThrowIfNull(mentions);
@@ -32,13 +37,14 @@ public sealed class TagNoteService : ITagNoteService
         _mentions = mentions;
         _actor = actor;
         _schoolYears = schoolYears;
+        _inspectors = inspectors;
     }
 
     public async Task SaveAsync(TagNoteSaveRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         AccessPolicy.Require(_actor.Current, Capability.StaffWrite);
-        string year = await RequireSchoolYearAsync(ct).ConfigureAwait(false);
+        string year = await _schoolYears.RequireActiveAsync(ct).ConfigureAwait(false);
         SystemTagType type = Validate(request);
         IReadOnlyList<MentionCandidate> mentions =
             await _mentions.ResolveAsync(request.NoteText, ct).ConfigureAwait(false);
@@ -46,6 +52,7 @@ public sealed class TagNoteService : ITagNoteService
 
         await _repo.AddGroupAsync(
             BuildRows(group, request, year, type, mentions), ct).ConfigureAwait(false);
+        await UpdateInspectorVisitDatesAsync(request, year, type, mentions, ct).ConfigureAwait(false);
     }
 
     public async Task UpdateAsync(
@@ -54,13 +61,14 @@ public sealed class TagNoteService : ITagNoteService
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(noteGroup);
         AccessPolicy.Require(_actor.Current, Capability.StaffWrite);
-        string year = await RequireSchoolYearAsync(ct).ConfigureAwait(false);
+        string year = await _schoolYears.RequireActiveAsync(ct).ConfigureAwait(false);
         SystemTagType type = Validate(request);
         IReadOnlyList<MentionCandidate> mentions =
             await _mentions.ResolveAsync(request.NoteText, ct).ConfigureAwait(false);
 
         await _repo.ReplaceGroupAsync(
             noteGroup, BuildRows(noteGroup, request, year, type, mentions), ct).ConfigureAwait(false);
+        await UpdateInspectorVisitDatesAsync(request, year, type, mentions, ct).ConfigureAwait(false);
     }
 
     public Task DeleteAsync(string noteGroup, CancellationToken ct = default)
@@ -73,7 +81,7 @@ public sealed class TagNoteService : ITagNoteService
     public async Task<IReadOnlyList<TagNoteGroup>> ListByDateAsync(
         DateOnly day, CancellationToken ct = default)
     {
-        string year = await RequireSchoolYearAsync(ct).ConfigureAwait(false);
+        string year = await _schoolYears.RequireActiveAsync(ct).ConfigureAwait(false);
         IReadOnlyList<SystemTag> rows =
             await _repo.ListByDateAsync(day, year, ct).ConfigureAwait(false);
 
@@ -115,6 +123,52 @@ public sealed class TagNoteService : ITagNoteService
         }
 
         return groups;
+    }
+
+    private async Task UpdateInspectorVisitDatesAsync(
+        TagNoteSaveRequest request,
+        string year,
+        SystemTagType type,
+        IReadOnlyList<MentionCandidate> mentions,
+        CancellationToken ct)
+    {
+        if (_inspectors is null || !string.Equals(type.Key, "inspection", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        List<int> inspectorIds = mentions
+            .Where(m => string.Equals(m.Type, MentionIndex.Inspector, StringComparison.Ordinal) && m.Id is > 0)
+            .Select(m => m.Id!.Value)
+            .Distinct()
+            .ToList();
+        if (inspectorIds.Count == 0 && string.IsNullOrWhiteSpace(request.Title))
+        {
+            return;
+        }
+
+        string dateText = request.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        IReadOnlyList<Inspector> allInspectors = await _inspectors.ListAsync(year, ct).ConfigureAwait(false);
+
+        foreach (Inspector inspector in allInspectors)
+        {
+            bool matchedById = inspectorIds.Contains(inspector.Id);
+            bool matchedByTitle = !matchedById
+                && !string.IsNullOrWhiteSpace(request.Title)
+                && string.Equals(inspector.FullName?.Trim(), request.Title.Trim(), StringComparison.OrdinalIgnoreCase);
+
+            if (!matchedById && !matchedByTitle)
+            {
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(inspector.LastVisitDate)
+                || string.CompareOrdinal(dateText, inspector.LastVisitDate.Trim()) > 0)
+            {
+                inspector.LastVisitDate = dateText;
+                await _inspectors.UpdateAsync(inspector, ct).ConfigureAwait(false);
+            }
+        }
     }
 
     private static SystemTagType Validate(TagNoteSaveRequest request)
@@ -185,15 +239,4 @@ public sealed class TagNoteService : ITagNoteService
             NoteGroup = noteGroup,
             NoteText = noteText,
         };
-
-    private async Task<string> RequireSchoolYearAsync(CancellationToken ct)
-    {
-        string? year = await _schoolYears.GetActiveAsync(ct).ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(year))
-        {
-            throw new BusinessRuleException("الموسم الدراسي مطلوب");
-        }
-
-        return year.Trim();
-    }
 }

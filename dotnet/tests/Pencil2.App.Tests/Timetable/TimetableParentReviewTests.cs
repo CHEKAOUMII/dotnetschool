@@ -19,6 +19,136 @@ namespace Pencil2.App.Tests.Timetable;
 public sealed class TimetableParentReviewTests
 {
     [Fact]
+    public void PressedLessonCapturesMouseUntilReleaseForFastDrags()
+    {
+        WpfTestApp.Run(() =>
+        {
+            TimetableActivity lesson = Lesson("source", "T1", "Math", "H1", 1);
+            var document = new TimetableDocument { Activities = [lesson] };
+            var workspace = new TimetableWorkspace(new TimetableValidator());
+            workspace.Initialize(document, 1, "generation");
+            using var tab = new TimetableTeacherTabViewModel(workspace, canWrite: true) { IsEditMode = true };
+            var grid = new WeeklyTimetableGrid
+            {
+                GridModel = TimetableGridModel.FromTeacher([lesson], document), TeacherTab = tab,
+            };
+            using var source = new HwndSource(new HwndSourceParameters("Fast timetable drag regression")
+                { Width = 1400, Height = 900, WindowStyle = unchecked((int)0x90000000) });
+            source.RootVisual = grid;
+            grid.Measure(new Size(1400, 900));
+            grid.Arrange(new Rect(0, 0, 1400, 900));
+            grid.UpdateLayout();
+            Border card = Descendants(grid).OfType<Border>().Single(border => border.Name == "CellCard");
+            try
+            {
+                card.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+                    { RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent });
+                Assert.True(card.IsMouseCaptured);
+                card.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+                    { RoutedEvent = UIElement.PreviewMouseLeftButtonUpEvent });
+                Assert.False(card.IsMouseCaptured);
+                Assert.False(workspace.IsDirty);
+            }
+            finally
+            {
+                Mouse.Capture(null);
+            }
+        });
+    }
+
+    [Fact]
+    public void DragShowsGreenAndRedOnlyOnEmptySlotsAndCancellationClearsTheColors()
+    {
+        WpfTestApp.Run(() =>
+        {
+            TimetableActivity source = Lesson("source", "T1", "Math", "H1", 2);
+            var document = new TimetableDocument { Activities = [source] };
+            var workspace = new TimetableWorkspace(new TimetableValidator());
+            workspace.Initialize(document, 1, "generation");
+            using var tab = new TimetableTeacherTabViewModel(workspace, canWrite: true) { IsEditMode = true };
+            var grid = new WeeklyTimetableGrid
+            {
+                GridModel = TimetableGridModel.FromTeacher([source], document), TeacherTab = tab,
+            };
+            grid.Measure(new Size(1400, 900));
+            grid.Arrange(new Rect(0, 0, 1400, 900));
+            grid.UpdateLayout();
+            var master = (Grid)grid.FindName("MasterGrid");
+            Border Slot(string slot) => master.Children.OfType<Border>()
+                .Single(border => Equals(border.Tag, $"{TimetableDays.Tuesday}|Morning|{slot}"));
+            Border card = Descendants(grid).OfType<Border>().Single(border => border.Name == "CellCard");
+            Brush cardBackground = card.Background;
+
+            tab.StartDrag(source);
+
+            Assert.Equal(((SolidColorBrush)grid.FindResource("Pencil.SuccessSoft")).Color, ((SolidColorBrush)Slot("H1").Background).Color);
+            Assert.Equal(((SolidColorBrush)grid.FindResource("Pencil.DangerSoft")).Color, ((SolidColorBrush)Slot("H4").Background).Color);
+            Assert.False(card.AllowDrop);
+            Assert.Same(cardBackground, card.Background);
+            Assert.Contains("يمكن نقل الحصة", System.Windows.Automation.AutomationProperties.GetName(Slot("H1")));
+            tab.CancelMove();
+            Assert.Equal(((SolidColorBrush)grid.FindResource("Pencil.Background")).Color, ((SolidColorBrush)Slot("H1").Background).Color);
+            Assert.False(workspace.IsDirty);
+        });
+    }
+
+    [Theory]
+    [InlineData(TimetableTab.Teachers, 800)]
+    [InlineData(TimetableTab.Teachers, 1800)]
+    [InlineData(TimetableTab.Students, 800)]
+    [InlineData(TimetableTab.Students, 1800)]
+    [InlineData(TimetableTab.Rooms, 800)]
+    [InlineData(TimetableTab.Rooms, 1800)]
+    public void LessonCardsStayInsideTheirDayAndPeriodCells(TimetableTab tab, int width)
+    {
+        WpfTestApp.Run(() =>
+        {
+            var lessons = new[]
+            {
+                Lesson("first", "T1", "عربية", "H1", 2),
+                Lesson("last", "T1", "عربية", "H4", 1),
+                new TimetableActivity("afternoon", "T1", new SubjectIdentity("ARAB", "عربية"),
+                    "TCLSH-4", new RoomIdentity("S-2"),
+                    new TimetableSpan(TimetableDays.Wednesday, DayPeriod.Afternoon, "H1", 1)),
+            };
+            var document = new TimetableDocument { Activities = lessons };
+            var validation = new TimetableValidationResult(lessons.SelectMany(lesson => new[]
+            {
+                new TimetableViolation(TimetableViolationKind.TeacherOverlap, ViolationSeverity.Blocking,
+                    "Overlap badge", activityId: lesson.Id),
+                new TimetableViolation(TimetableViolationKind.UnresolvedIdentity, ViolationSeverity.Warning,
+                    "Notice badge", activityId: lesson.Id),
+            }).ToList(), []);
+            var model = tab switch
+            {
+                TimetableTab.Teachers => TimetableGridModel.FromTeacher(lessons, document, validation),
+                TimetableTab.Students => TimetableGridModel.FromClass(lessons, document, validation),
+                _ => TimetableGridModel.FromRoom(lessons, document, validation),
+            };
+            var view = new WeeklyTimetableGrid { GridModel = model };
+            view.Measure(new Size(width, 1000));
+            view.Arrange(new Rect(0, 0, width, 1000));
+            view.UpdateLayout();
+            var master = (Grid)view.FindName("MasterGrid");
+            Border[] cards = Descendants(view).OfType<Border>().Where(border => border.Name == "CellCard").ToArray();
+            Assert.Equal(lessons.Length, cards.Length);
+            foreach (Border card in cards)
+            {
+                var cell = Assert.IsType<TimetableGridCell>(card.DataContext);
+                double left = master.ColumnDefinitions.Take(cell.GridColumn).Sum(column => column.ActualWidth);
+                double cellWidth = master.ColumnDefinitions.Skip(cell.GridColumn).Take(cell.ColumnSpan).Sum(column => column.ActualWidth);
+                double top = master.RowDefinitions.Take(cell.GridRow).Sum(row => row.ActualHeight);
+                var expected = new Rect(left, top, cellWidth, master.RowDefinitions[cell.GridRow].ActualHeight);
+                Rect actual = card.TransformToAncestor(master).TransformBounds(new Rect(card.RenderSize));
+                Assert.True(actual.Left >= expected.Left - 1 && actual.Right <= expected.Right + 1
+                    && actual.Top >= expected.Top - 1 && actual.Bottom <= expected.Bottom + 1,
+                    $"{tab}, width {width}, {cell.Period}/{cell.StartSlot}: card {actual} crosses cell {expected}.");
+                Assert.True(actual.Width >= expected.Width - 8, "Lesson must fill its period span.");
+            }
+        });
+    }
+
+    [Fact]
     public void TimetablePageLoadsWithTheApplicationThemeResources()
     {
         WpfTestApp.Run(() =>

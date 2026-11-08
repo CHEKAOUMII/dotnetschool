@@ -66,12 +66,13 @@ public sealed partial class StudentProfileViewModel
             try
             {
                 ActorContext actor = _correctionSession.Current;
-                string year = SchoolYearCalendar.ValidateSchoolYear(_loadedSchoolYear ?? SchoolYear);
-                return string.CompareOrdinal(year, SchoolYearCalendar.FromTimeProvider(_clock)) < 0
+                string year = _loadedSchoolYear ?? SchoolYear;
+                return CorrectionEligibility.CanCorrectHistoricalYear(
+                        actor,
+                        AcademicWriteIntent.ForYear(Capability.ProfileWrite, year),
+                        _clock)
                     && actor.CycleCode == (_loadedCycle ?? actor.CycleCode)
-                    && _correctionSession.CorrectionStamp.SelectedYear == year
-                    && AccessPolicy.IsAllowed(actor, Capability.YearReopen)
-                    && AccessPolicy.IsAllowed(actor, Capability.ProfileWrite);
+                    && _correctionSession.CorrectionStamp.SelectedYear == year?.Trim();
             }
             catch (Exception ex) when (ex is AuthorizationException or ArgumentException)
             {

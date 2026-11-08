@@ -1206,12 +1206,7 @@ public sealed class FetTeacherMappingService
 
     private static int? ReadNullableTeacherId(JsonObject metadata)
     {
-        if (!metadata.TryGetPropertyValue("teacherId", out JsonNode? node))
-        {
-            throw new InvalidDataException("Saved FET teacher metadata is missing teacherId.");
-        }
-
-        if (node is null)
+        if (!metadata.TryGetPropertyValue("teacherId", out JsonNode? node) || node is null)
         {
             return null;
         }

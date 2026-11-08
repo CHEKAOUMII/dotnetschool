@@ -1,0 +1,66 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  Pencil2.Domain -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Domain\bin\Release\net10.0\Pencil2.Domain.dll
+  Pencil2.Application -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\bin\Release\net10.0\Pencil2.Application.dll
+  Pencil2.Infrastructure -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\bin\Release\net10.0-windows\Pencil2.Infrastructure.dll
+  ImportBatchCrashProbe -> D:\Projects\dotnetschool\dotnet\tools\ImportBatchCrashProbe\bin\Release\net10.0-windows\ImportBatchCrashProbe.dll
+  Pencil2.Infrastructure.Tests -> D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:11.18]     Pencil2.Infrastructure.Tests.Data.ProfileCorrectionIntegrationTests.EnrollmentMutationAfterProfileCorrectionRefusesFinalCommitAndRollsBack(hostileSql: "UPDATE students SET status = {0} WHERE id = {1}", changedValue: "inactive") [FAIL]
+  Failed Pencil2.Infrastructure.Tests.Data.ProfileCorrectionIntegrationTests.EnrollmentMutationAfterProfileCorrectionRefusesFinalCommitAndRollsBack(hostileSql: "UPDATE students SET status = {0} WHERE id = {1}", changedValue: "inactive") [9 s]
+  Error Message:
+   Assert.Throws() Failure: No exception was thrown
+Expected: typeof(System.InvalidOperationException)
+  Stack Trace:
+     at Pencil2.Infrastructure.Tests.Data.ProfileCorrectionIntegrationTests.EnrollmentMutationAfterProfileCorrectionRefusesFinalCommitAndRollsBack(String hostileSql, String changedValue) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\ProfileCorrectionIntegrationTests.cs:line 432
+   at Pencil2.Infrastructure.Tests.Data.ProfileCorrectionIntegrationTests.EnrollmentMutationAfterProfileCorrectionRefusesFinalCommitAndRollsBack(String hostileSql, String changedValue) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\ProfileCorrectionIntegrationTests.cs:line 454
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:13.94]     Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects(hostileSql: "UPDATE student_movements SET created_at = {0} WHER"···, changedValue: "2024-08-20T08:00:00.000Z") [FAIL]
+  Failed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects(hostileSql: "UPDATE student_movements SET created_at = {0} WHER"···, changedValue: "2024-08-20T08:00:00.000Z") [12 s]
+  Error Message:
+   Assert.Throws() Failure: No exception was thrown
+Expected: typeof(System.InvalidOperationException)
+  Stack Trace:
+     at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects(String hostileSql, String changedValue) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs:line 822
+   at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects(String hostileSql, String changedValue) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs:line 827
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:15.96]     Pencil2.Infrastructure.Tests.Data.ProfileCorrectionIntegrationTests.EnrollmentMutationAfterProfileCorrectionRefusesFinalCommitAndRollsBack(hostileSql: "UPDATE students SET deleted_at = {0} WHERE id = {1"···, changedValue: "2026-11-06T08:00:00.000Z") [FAIL]
+  Failed Pencil2.Infrastructure.Tests.Data.ProfileCorrectionIntegrationTests.EnrollmentMutationAfterProfileCorrectionRefusesFinalCommitAndRollsBack(hostileSql: "UPDATE students SET deleted_at = {0} WHERE id = {1"···, changedValue: "2026-11-06T08:00:00.000Z") [4 s]
+  Error Message:
+   Assert.Throws() Failure: No exception was thrown
+Expected: typeof(System.InvalidOperationException)
+  Stack Trace:
+     at Pencil2.Infrastructure.Tests.Data.ProfileCorrectionIntegrationTests.EnrollmentMutationAfterProfileCorrectionRefusesFinalCommitAndRollsBack(String hostileSql, String changedValue) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\ProfileCorrectionIntegrationTests.cs:line 432
+   at Pencil2.Infrastructure.Tests.Data.ProfileCorrectionIntegrationTests.EnrollmentMutationAfterProfileCorrectionRefusesFinalCommitAndRollsBack(String hostileSql, String changedValue) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\ProfileCorrectionIntegrationTests.cs:line 454
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:20.92]     Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects(hostileSql: "UPDATE student_movements SET updated_at = {0} WHER"···, changedValue: "2026-11-06T08:00:00.000Z") [FAIL]
+  Failed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects(hostileSql: "UPDATE student_movements SET updated_at = {0} WHER"···, changedValue: "2026-11-06T08:00:00.000Z") [6 s]
+  Error Message:
+   Assert.Throws() Failure: No exception was thrown
+Expected: typeof(System.InvalidOperationException)
+  Stack Trace:
+     at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects(String hostileSql, String changedValue) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs:line 822
+   at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects(String hostileSql, String changedValue) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs:line 827
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:27.70]     Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects(hostileSql: "UPDATE student_movements SET notes = {0} WHERE id "···, changedValue: "") [FAIL]
+  Failed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects(hostileSql: "UPDATE student_movements SET notes = {0} WHERE id "···, changedValue: "") [6 s]
+  Error Message:
+   Assert.Throws() Failure: No exception was thrown
+Expected: typeof(System.InvalidOperationException)
+  Stack Trace:
+     at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects(String hostileSql, String changedValue) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs:line 822
+   at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects(String hostileSql, String changedValue) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs:line 827
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:32.92]     Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.ContradictoryExpectedStatusRefusesCorrectionWithoutMovementOrAuditEffects [FAIL]
+  Failed Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.ContradictoryExpectedStatusRefusesCorrectionWithoutMovementOrAuditEffects [5 s]
+  Error Message:
+   Assert.Throws() Failure: No exception was thrown
+Expected: typeof(System.InvalidOperationException)
+  Stack Trace:
+     at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.ContradictoryExpectedStatusRefusesCorrectionWithoutMovementOrAuditEffects() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs:line 778
+   at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.ContradictoryExpectedStatusRefusesCorrectionWithoutMovementOrAuditEffects() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs:line 783
+--- End of stack trace from previous location ---
+Results File: D:\Projects\dotnetschool\.scratch\academic-policy\validation\claims-verification-tests\claims-verification-regressions.trx
+
+Failed!  - Failed:     6, Passed:     5, Skipped:     0, Total:    11, Duration: 41 s - Pencil2.Infrastructure.Tests.dll (net10.0)

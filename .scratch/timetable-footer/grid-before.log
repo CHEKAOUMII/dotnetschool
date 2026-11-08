@@ -1,0 +1,98 @@
+Discovered 6 timetable cases.
+FAIL Pencil2.App.Tests.Timetable.TimetableParentReviewTests.LessonCardsStayInsideTheirDayAndPeriodCells(tab: Students, width: 1800)
+Students, width 1800, Morning/H1: card 106,47,408.75,74 crosses cell 108.10266666666666,46,409.19866666666667,76.
+   at Xunit.Assert.True(Nullable`1 condition, String userMessage) in /_/src/xunit.assert/Asserts/BooleanAsserts.cs:line 141
+   at Xunit.Assert.True(Boolean condition, String userMessage) in /_/src/xunit.assert/Asserts/BooleanAsserts.cs:line 123
+   at Pencil2.App.Tests.Timetable.TimetableParentReviewTests.<>c__DisplayClass0_0.<LessonCardsStayInsideTheirDayAndPeriodCells>b__0() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Timetable\TimetableParentReviewTests.cs:line 69
+   at System.Windows.Threading.DispatcherOperation.InvokeDelegateCore()
+   at System.Windows.Threading.DispatcherOperation.InvokeImpl()
+--- End of stack trace from previous location ---
+   at System.Windows.Threading.DispatcherOperation.Wait(TimeSpan timeout)
+   at System.Windows.Threading.Dispatcher.InvokeImpl(DispatcherOperation operation, CancellationToken cancellationToken, TimeSpan timeout)
+   at System.Windows.Threading.Dispatcher.Invoke(Action callback, DispatcherPriority priority, CancellationToken cancellationToken, TimeSpan timeout)
+   at System.Windows.Threading.Dispatcher.Invoke(Action callback)
+   at Pencil2.App.Tests.TestSupport.WpfTestApp.Run(Action action) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestSupport\WpfTestApp.cs:line 16
+   at Pencil2.App.Tests.Timetable.TimetableParentReviewTests.LessonCardsStayInsideTheirDayAndPeriodCells(TimetableTab tab, Int32 width) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Timetable\TimetableParentReviewTests.cs:line 30
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+FAIL Pencil2.App.Tests.Timetable.TimetableParentReviewTests.LessonCardsStayInsideTheirDayAndPeriodCells(tab: Teachers, width: 800)
+Teachers, width 800, Morning/H1: card 106,47,228,74 crosses cell 111.197,46,242.394,76.
+   at Xunit.Assert.True(Nullable`1 condition, String userMessage) in /_/src/xunit.assert/Asserts/BooleanAsserts.cs:line 141
+   at Xunit.Assert.True(Boolean condition, String userMessage) in /_/src/xunit.assert/Asserts/BooleanAsserts.cs:line 123
+   at Pencil2.App.Tests.Timetable.TimetableParentReviewTests.<>c__DisplayClass0_0.<LessonCardsStayInsideTheirDayAndPeriodCells>b__0() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Timetable\TimetableParentReviewTests.cs:line 69
+   at System.Windows.Threading.DispatcherOperation.InvokeDelegateCore()
+   at System.Windows.Threading.DispatcherOperation.InvokeImpl()
+--- End of stack trace from previous location ---
+   at System.Windows.Threading.DispatcherOperation.Wait(TimeSpan timeout)
+   at System.Windows.Threading.Dispatcher.InvokeImpl(DispatcherOperation operation, CancellationToken cancellationToken, TimeSpan timeout)
+   at System.Windows.Threading.Dispatcher.Invoke(Action callback, DispatcherPriority priority, CancellationToken cancellationToken, TimeSpan timeout)
+   at System.Windows.Threading.Dispatcher.Invoke(Action callback)
+   at Pencil2.App.Tests.TestSupport.WpfTestApp.Run(Action action) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestSupport\WpfTestApp.cs:line 16
+   at Pencil2.App.Tests.Timetable.TimetableParentReviewTests.LessonCardsStayInsideTheirDayAndPeriodCells(TimetableTab tab, Int32 width) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Timetable\TimetableParentReviewTests.cs:line 30
+   at InvokeStub_TimetableParentReviewTests.LessonCardsStayInsideTheirDayAndPeriodCells(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+FAIL Pencil2.App.Tests.Timetable.TimetableParentReviewTests.LessonCardsStayInsideTheirDayAndPeriodCells(tab: Rooms, width: 1800)
+Rooms, width 1800, Morning/H1: card 106,47,408.7500000000001,74 crosses cell 111.197,46,407.65150000000006,76.
+   at Xunit.Assert.True(Nullable`1 condition, String userMessage) in /_/src/xunit.assert/Asserts/BooleanAsserts.cs:line 141
+   at Xunit.Assert.True(Boolean condition, String userMessage) in /_/src/xunit.assert/Asserts/BooleanAsserts.cs:line 123
+   at Pencil2.App.Tests.Timetable.TimetableParentReviewTests.<>c__DisplayClass0_0.<LessonCardsStayInsideTheirDayAndPeriodCells>b__0() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Timetable\TimetableParentReviewTests.cs:line 69
+   at System.Windows.Threading.DispatcherOperation.InvokeDelegateCore()
+   at System.Windows.Threading.DispatcherOperation.InvokeImpl()
+--- End of stack trace from previous location ---
+   at System.Windows.Threading.DispatcherOperation.Wait(TimeSpan timeout)
+   at System.Windows.Threading.Dispatcher.InvokeImpl(DispatcherOperation operation, CancellationToken cancellationToken, TimeSpan timeout)
+   at System.Windows.Threading.Dispatcher.Invoke(Action callback, DispatcherPriority priority, CancellationToken cancellationToken, TimeSpan timeout)
+   at System.Windows.Threading.Dispatcher.Invoke(Action callback)
+   at Pencil2.App.Tests.TestSupport.WpfTestApp.Run(Action action) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestSupport\WpfTestApp.cs:line 16
+   at Pencil2.App.Tests.Timetable.TimetableParentReviewTests.LessonCardsStayInsideTheirDayAndPeriodCells(TimetableTab tab, Int32 width) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Timetable\TimetableParentReviewTests.cs:line 30
+   at InvokeStub_TimetableParentReviewTests.LessonCardsStayInsideTheirDayAndPeriodCells(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+FAIL Pencil2.App.Tests.Timetable.TimetableParentReviewTests.LessonCardsStayInsideTheirDayAndPeriodCells(tab: Rooms, width: 800)
+Rooms, width 800, Morning/H1: card 106,47,228,74 crosses cell 111.197,46,242.394,76.
+   at Xunit.Assert.True(Nullable`1 condition, String userMessage) in /_/src/xunit.assert/Asserts/BooleanAsserts.cs:line 141
+   at Xunit.Assert.True(Boolean condition, String userMessage) in /_/src/xunit.assert/Asserts/BooleanAsserts.cs:line 123
+   at Pencil2.App.Tests.Timetable.TimetableParentReviewTests.<>c__DisplayClass0_0.<LessonCardsStayInsideTheirDayAndPeriodCells>b__0() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Timetable\TimetableParentReviewTests.cs:line 69
+   at System.Windows.Threading.DispatcherOperation.InvokeDelegateCore()
+   at System.Windows.Threading.DispatcherOperation.InvokeImpl()
+--- End of stack trace from previous location ---
+   at System.Windows.Threading.DispatcherOperation.Wait(TimeSpan timeout)
+   at System.Windows.Threading.Dispatcher.InvokeImpl(DispatcherOperation operation, CancellationToken cancellationToken, TimeSpan timeout)
+   at System.Windows.Threading.Dispatcher.Invoke(Action callback, DispatcherPriority priority, CancellationToken cancellationToken, TimeSpan timeout)
+   at System.Windows.Threading.Dispatcher.Invoke(Action callback)
+   at Pencil2.App.Tests.TestSupport.WpfTestApp.Run(Action action) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestSupport\WpfTestApp.cs:line 16
+   at Pencil2.App.Tests.Timetable.TimetableParentReviewTests.LessonCardsStayInsideTheirDayAndPeriodCells(TimetableTab tab, Int32 width) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Timetable\TimetableParentReviewTests.cs:line 30
+   at InvokeStub_TimetableParentReviewTests.LessonCardsStayInsideTheirDayAndPeriodCells(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+FAIL Pencil2.App.Tests.Timetable.TimetableParentReviewTests.LessonCardsStayInsideTheirDayAndPeriodCells(tab: Students, width: 800)
+Students, width 800, Morning/H1: card 106,47,228,74 crosses cell 108.10266666666666,46,236.20533333333333,76.
+   at Xunit.Assert.True(Nullable`1 condition, String userMessage) in /_/src/xunit.assert/Asserts/BooleanAsserts.cs:line 141
+   at Xunit.Assert.True(Boolean condition, String userMessage) in /_/src/xunit.assert/Asserts/BooleanAsserts.cs:line 123
+   at Pencil2.App.Tests.Timetable.TimetableParentReviewTests.<>c__DisplayClass0_0.<LessonCardsStayInsideTheirDayAndPeriodCells>b__0() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Timetable\TimetableParentReviewTests.cs:line 69
+   at System.Windows.Threading.DispatcherOperation.InvokeDelegateCore()
+   at System.Windows.Threading.DispatcherOperation.InvokeImpl()
+--- End of stack trace from previous location ---
+   at System.Windows.Threading.DispatcherOperation.Wait(TimeSpan timeout)
+   at System.Windows.Threading.Dispatcher.InvokeImpl(DispatcherOperation operation, CancellationToken cancellationToken, TimeSpan timeout)
+   at System.Windows.Threading.Dispatcher.Invoke(Action callback, DispatcherPriority priority, CancellationToken cancellationToken, TimeSpan timeout)
+   at System.Windows.Threading.Dispatcher.Invoke(Action callback)
+   at Pencil2.App.Tests.TestSupport.WpfTestApp.Run(Action action) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestSupport\WpfTestApp.cs:line 16
+   at Pencil2.App.Tests.Timetable.TimetableParentReviewTests.LessonCardsStayInsideTheirDayAndPeriodCells(TimetableTab tab, Int32 width) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Timetable\TimetableParentReviewTests.cs:line 30
+   at InvokeStub_TimetableParentReviewTests.LessonCardsStayInsideTheirDayAndPeriodCells(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+FAIL Pencil2.App.Tests.Timetable.TimetableParentReviewTests.LessonCardsStayInsideTheirDayAndPeriodCells(tab: Teachers, width: 1800)
+Teachers, width 1800, Morning/H1: card 106,47,408.7500000000001,74 crosses cell 111.197,46,407.65150000000006,76.
+   at Xunit.Assert.True(Nullable`1 condition, String userMessage) in /_/src/xunit.assert/Asserts/BooleanAsserts.cs:line 141
+   at Xunit.Assert.True(Boolean condition, String userMessage) in /_/src/xunit.assert/Asserts/BooleanAsserts.cs:line 123
+   at Pencil2.App.Tests.Timetable.TimetableParentReviewTests.<>c__DisplayClass0_0.<LessonCardsStayInsideTheirDayAndPeriodCells>b__0() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Timetable\TimetableParentReviewTests.cs:line 69
+   at System.Windows.Threading.DispatcherOperation.InvokeDelegateCore()
+   at System.Windows.Threading.DispatcherOperation.InvokeImpl()
+--- End of stack trace from previous location ---
+   at System.Windows.Threading.DispatcherOperation.Wait(TimeSpan timeout)
+   at System.Windows.Threading.Dispatcher.InvokeImpl(DispatcherOperation operation, CancellationToken cancellationToken, TimeSpan timeout)
+   at System.Windows.Threading.Dispatcher.Invoke(Action callback, DispatcherPriority priority, CancellationToken cancellationToken, TimeSpan timeout)
+   at System.Windows.Threading.Dispatcher.Invoke(Action callback)
+   at Pencil2.App.Tests.TestSupport.WpfTestApp.Run(Action action) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestSupport\WpfTestApp.cs:line 16
+   at Pencil2.App.Tests.Timetable.TimetableParentReviewTests.LessonCardsStayInsideTheirDayAndPeriodCells(TimetableTab tab, Int32 width) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Timetable\TimetableParentReviewTests.cs:line 30
+   at InvokeStub_TimetableParentReviewTests.LessonCardsStayInsideTheirDayAndPeriodCells(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+Passed 0; Failed 6; Skipped 0

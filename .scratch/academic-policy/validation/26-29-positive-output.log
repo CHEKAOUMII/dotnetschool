@@ -1,0 +1,7 @@
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:07.38]     Pencil2.Infrastructure.Tests.Data.AffiliationCorrectionIntegrationTests.CreateManualAffiliationPersistsExactRowAndAudit [FAIL]
+[xUnit.net 00:00:07.40]     Pencil2.Infrastructure.Tests.Data.AssignmentCorrectionIntegrationTests.ModifyDecisionUpdatesDecisionAndAuditsSingleEntry [FAIL]
+Results File: D:\Projects\dotnetschool\.scratch\academic-policy\validation\test-results\26-29-positive-reviewed.trx
+
+Failed!  - Failed:     2, Passed:     3, Skipped:     0, Total:     5, Duration: 19 s - Pencil2.Infrastructure.Tests.dll (net10.0)

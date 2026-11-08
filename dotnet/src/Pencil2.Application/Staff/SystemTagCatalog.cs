@@ -81,6 +81,7 @@ public static class MentionLimits
     public const int Teachers = 8;
     public const int Inspectors = 4;
     public const int Subjects = 4;
+    public const int Students = 6;
 
     /// <summary>Legacy saves every section.</summary>
     public const int Sections = int.MaxValue;

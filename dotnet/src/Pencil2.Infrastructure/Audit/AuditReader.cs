@@ -1,5 +1,6 @@
-// F15: admin audit viewer queries + generic restore-deleted (works for any soft-deletable
-// entity type by resolving it from the EF model; the restore itself is audited as Restored).
+// F15: admin audit viewer queries + generic restore-deleted (supports soft-deletable entity
+// types with single-column string/numeric primary keys; unsupported composite keys return false;
+// audited entity types record the restoration as Restored).
 
 using System.Globalization;
 using System.Linq.Expressions;
@@ -35,7 +36,10 @@ public interface IAuditReader
         AuditAction? action = null,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Clears DeletedAt on a soft-deleted row. Returns false when not found or not deleted.</summary>
+    /// <summary>
+    /// Clears DeletedAt on a soft-deleted entity with a single-column string or numeric primary key.
+    /// Returns false when not found, not deleted, or when the entity uses an unsupported primary key (such as composite keys).
+    /// </summary>
     Task<bool> RestoreAsync(string entityType, string entityId, string? reason, CancellationToken cancellationToken = default);
 }
 

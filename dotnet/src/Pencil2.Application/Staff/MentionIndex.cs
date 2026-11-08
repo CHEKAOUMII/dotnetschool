@@ -1,12 +1,13 @@
 // Shared staff/students reconstruction (§5.6 / rebuild plan §6.5b): @mention index for
 // the daily-report note box. Legacy sources: staff-daily-report.js mention caches
 // (teachers, inspectors, subjects, all sections) with caps 8/4/4 and no cap on
-// sections; a mention is saved only when "@name" is still present in the note text.
-// Entity types match the system_tags check constraint: teacher | inspector | subject | section.
+// sections; extended with students (cap 6) for disciplinary/incident/activity mentions.
+// A mention is saved only when "@name" is still present in the note text.
 using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
 using Pencil2.Application.Teachers;
 using Pencil2.Domain.Grading;
+using Pencil2.Domain.Students;
 using Pencil2.Domain.Teachers;
 
 namespace Pencil2.Application.Staff;
@@ -48,7 +49,7 @@ public interface IMentionIndex
         string query, string? type, int limit, CancellationToken ct = default);
 
     /// <summary>Mentions still present as "@name" in the text (a removed mention is not
-    /// returned). Caps: teachers 8, inspectors 4, subjects 4, all sections.</summary>
+    /// returned). Caps: teachers 8, inspectors 4, subjects 4, students 6, all sections.</summary>
     Task<IReadOnlyList<MentionCandidate>> ResolveAsync(string text, CancellationToken ct = default);
 }
 
@@ -58,19 +59,22 @@ public sealed class MentionIndex : IMentionIndex
     public const string Inspector = "inspector";
     public const string Subject = "subject";
     public const string Section = "section";
+    public const string Student = "student";
 
     private readonly ITeacherRepository _teachers;
     private readonly IInspectorRepository _inspectors;
     private readonly IStaffSectionCatalog _sections;
     private readonly IActorProvider _actor;
     private readonly ISchoolYearProvider _schoolYears;
+    private readonly IStudentRepository? _students;
 
     public MentionIndex(
         ITeacherRepository teachers,
         IInspectorRepository inspectors,
         IStaffSectionCatalog sections,
         IActorProvider actor,
-        ISchoolYearProvider schoolYears)
+        ISchoolYearProvider schoolYears,
+        IStudentRepository? students = null)
     {
         ArgumentNullException.ThrowIfNull(teachers);
         ArgumentNullException.ThrowIfNull(inspectors);
@@ -82,6 +86,7 @@ public sealed class MentionIndex : IMentionIndex
         _sections = sections;
         _actor = actor;
         _schoolYears = schoolYears;
+        _students = students;
     }
 
     public async Task<IReadOnlyList<MentionCandidate>> SearchAsync(
@@ -114,6 +119,12 @@ public sealed class MentionIndex : IMentionIndex
             await BuildAsync(Subject, ct).ConfigureAwait(false), text, MentionLimits.Subjects));
         resolved.AddRange(ResolveType(
             await BuildAsync(Section, ct).ConfigureAwait(false), text, MentionLimits.Sections));
+        if (_students is not null)
+        {
+            resolved.AddRange(ResolveType(
+                await BuildAsync(Student, ct).ConfigureAwait(false), text, MentionLimits.Students));
+        }
+
         return resolved;
     }
 
@@ -193,12 +204,28 @@ public sealed class MentionIndex : IMentionIndex
             case Section:
                 return [];
 
+            case Student when _students is not null && cycle.Length > 0:
+                IReadOnlyList<Pencil2.Domain.Students.Student> students =
+                    await _students.ListByYearAsync(year, cycle, ct).ConfigureAwait(false);
+                return students
+                    .Where(student => student.DeletedAt is null && student.Status == StudentStatus.Active)
+                    .Select(student => new MentionCandidate(
+                        Student, (int)student.Id, student.FullName?.Trim() ?? string.Empty))
+                    .Where(candidate => candidate.Name.Length > 0)
+                    .DistinctBy(candidate => candidate.Name, StringComparer.Ordinal)
+                    .OrderBy(candidate => candidate.Name, StringComparer.Ordinal)
+                    .ToList();
+
+            case Student:
+                return [];
+
             default:
                 List<MentionCandidate> all = [];
                 all.AddRange(await BuildAsync(Teacher, ct).ConfigureAwait(false));
                 all.AddRange(await BuildAsync(Inspector, ct).ConfigureAwait(false));
                 all.AddRange(await BuildAsync(Subject, ct).ConfigureAwait(false));
                 all.AddRange(await BuildAsync(Section, ct).ConfigureAwait(false));
+                all.AddRange(await BuildAsync(Student, ct).ConfigureAwait(false));
                 return all
                     .OrderBy(candidate => candidate.Name, StringComparer.Ordinal)
                     .ToList();

@@ -1,4 +1,4 @@
-using Pencil2.Application.Auth;
+﻿using Pencil2.Application.Auth;
 using Pencil2.Application.Teachers;
 using Pencil2.Application.Tests.Auth;
 using Pencil2.Domain.Common;
@@ -40,20 +40,6 @@ public sealed class TeachersClockTests
         public int SoftDeleteByYear(string schoolYear, CancellationToken ct = default) => 0;
     }
 
-    private sealed class CapturingDomainRepository : ISmallDomainRepository
-    {
-        public Notification? Added { get; private set; }
-
-        public IReadOnlyList<SchoolEvent> ListEvents(string schoolYear, CancellationToken ct = default) => [];
-        public void UpsertEvent(SchoolEvent schoolEvent, CancellationToken ct = default) { }
-        public void DeleteEvent(int id, CancellationToken ct = default) { }
-        public IReadOnlyList<Notification> ListNotifications(bool unreadOnly, CancellationToken ct = default) => [];
-
-        public void AddNotification(Notification notification, CancellationToken ct = default) =>
-            Added = notification;
-
-        public void MarkRead(int id, CancellationToken ct = default) { }
-    }
 
     // FixedNow is in January 2030, whose current school year is 2029/2030.
     // The fixture year must match the injected clock's year or the
@@ -121,15 +107,4 @@ public sealed class TeachersClockTests
         Assert.Null(repo.Added);
     }
 
-    [Fact]
-    public void NotificationsUseTheInjectedClock()
-    {
-        var repo = new CapturingDomainRepository();
-        var service = new SmallDomainService(repo, new StubActorProvider(Writer), FixedClock());
-
-        service.Notify("title", null, null, null);
-
-        Assert.NotNull(repo.Added);
-        Assert.Equal(FixedNow.UtcDateTime, repo.Added.CreatedAt);
-    }
 }

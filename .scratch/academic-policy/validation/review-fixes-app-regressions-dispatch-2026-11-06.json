@@ -1,0 +1,34 @@
+{
+  "delegation": {
+    "taskId": "node:delegated-task:command%3Amcp%3A9e952890-975b-4bad-8da4-555947b0426f%3Adelegate-task%3Ad5870e11-cbf9-47fe-a42c-5cceb1cb495d",
+    "childThreadId": "thread:delegated-task:command%3Amcp%3A9e952890-975b-4bad-8da4-555947b0426f%3Adelegate-task%3Ad5870e11-cbf9-47fe-a42c-5cceb1cb495d",
+    "link": "<t3-thread://v2/a7f0d9de-d269-4786-8d43-dc5d033c6c5f/thread:delegated-task:command%3Amcp%3A9e952890-975b-4bad-8da4-555947b0426f%3Adelegate-task%3Ad5870e11-cbf9-47fe-a42c-5cceb1cb495d>",
+    "childRunId": "run:thread:thread%3Adelegated-task%3Acommand%253Amcp%253A9e952890-975b-4bad-8da4-555947b0426f%253Adelegate-task%253Ad5870e11-cbf9-47fe-a42c-5cceb1cb495d:ordinal:1",
+    "childNodeId": "node:delegated-task:command%3Amcp%3A9e952890-975b-4bad-8da4-555947b0426f%3Adelegate-task%3Ad5870e11-cbf9-47fe-a42c-5cceb1cb495d",
+    "status": "running",
+    "workState": "working",
+    "hasPendingChildRuns": false,
+    "latestTerminalRunId": null,
+    "latestTerminalStatus": null,
+    "latestTerminalSummary": null,
+    "latestTerminalResultContextTransferId": null,
+    "providerInstanceId": "opencode",
+    "model": "opencode/crouton-alpha-free",
+    "options": [
+      {
+        "id": "variant",
+        "value": "max"
+      }
+    ],
+    "summary": null,
+    "resultContextTransferId": null,
+    "hasPendingQuestion": false,
+    "pendingApproval": null,
+    "waitTimedOut": false,
+    "next": "Completion wakes this thread, so end your turn. Do not wait on it or poll it."
+  },
+  "checkpoint": ".scratch/academic-policy/checkpoints/review-fixes-app-runtime-start-20261106-180835",
+  "parentFullAppSession": 34472,
+  "focusedUi": "69 passed, 0 failed, 0 skipped",
+  "liveLog": ".scratch/academic-policy/validation/review-fixes-app.log"
+}

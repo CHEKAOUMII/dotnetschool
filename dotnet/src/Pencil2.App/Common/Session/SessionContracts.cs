@@ -22,10 +22,14 @@ public interface ICycleProvider
 }
 
 /// <summary>Active school-year source; shell and import center consume it.</summary>
-public interface ISchoolYearProvider
+public interface ISchoolYearProvider : Application.Staff.ISchoolYearProvider
 {
     Task<IReadOnlyList<string>> ListAsync(CancellationToken ct = default);
-    Task<string?> GetActiveAsync(CancellationToken ct = default);
+    new Task<string?> GetActiveAsync(CancellationToken ct = default);
+
+    Task<string?> Application.Staff.ISchoolYearProvider.GetActiveAsync(CancellationToken ct) =>
+        GetActiveAsync(ct);
+
     Task SetActiveAsync(string schoolYear, CancellationToken ct = default);
     event Action<string>? ActiveYearChanged;
 }

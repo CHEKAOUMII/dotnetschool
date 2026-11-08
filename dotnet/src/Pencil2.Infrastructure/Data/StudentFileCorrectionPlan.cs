@@ -10,7 +10,7 @@ using Pencil2.Infrastructure.Audit;
 
 namespace Pencil2.Infrastructure.Data;
 
-internal sealed class StudentFileCorrectionPlan : IDisposable
+internal sealed class StudentFileCorrectionPlan : IDisposable, ICorrectionPlan
 {
     private static readonly AsyncLocal<StudentFileCorrectionPlan?> Ambient = new();
 
@@ -255,7 +255,7 @@ internal sealed class StudentFileCorrectionPlan : IDisposable
             priorAuditList,
             studentBaseline);
 
-        context.StudentFileCorrectionPlans.Add(plan);
+        context.CorrectionPlans.Add(plan);
         return plan;
     }
 
@@ -758,7 +758,7 @@ internal sealed class StudentFileCorrectionPlan : IDisposable
         }
     }
 
-    internal void RequireFinalCommit()
+    public void RequireFinalCommit()
     {
         confirmation.RequireValid();
 
@@ -827,7 +827,7 @@ internal sealed class StudentFileCorrectionPlan : IDisposable
 
         if (!completed)
         {
-            context.StudentFileCorrectionPlans.Remove(this);
+            context.CorrectionPlans.Remove(this);
         }
     }
 }

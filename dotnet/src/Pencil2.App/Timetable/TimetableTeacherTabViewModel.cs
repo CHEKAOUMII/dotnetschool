@@ -28,6 +28,12 @@ public sealed partial class TimetableTeacherTabViewModel : ObservableObject, IDi
     private TimetableActivity? _movingActivity;
     private TimetableMovePreviewResult? _movePreview;
     private string? _moveStatusMessage;
+    private string? _dragRejectionMessage;
+    private string? _releasedDragRejection;
+    private bool _isDragging;
+    private static readonly TimetableMovePreviewResult _notEmptyTargetPreview =
+        TimetableMovePreviewResult.Blocked("اختر خانة فارغة لنقل الحصة إليها.");
+    private readonly Dictionary<string, TimetableMovePreviewResult> _moveTargets = new(StringComparer.Ordinal);
 
     public ITimetableWorkspace Workspace => _workspace;
     public bool CanWrite { get; }
@@ -102,6 +108,7 @@ public sealed partial class TimetableTeacherTabViewModel : ObservableObject, IDi
         {
             if (SetProperty(ref _isMoving, value))
             {
+                OnPropertyChanged(nameof(ShowMoveBanner));
                 OnPropertyChanged(nameof(CanConfirmMove));
                 NotifyEditingCommandsCanExecute();
             }
@@ -134,6 +141,30 @@ public sealed partial class TimetableTeacherTabViewModel : ObservableObject, IDi
     }
 
     public bool CanEdit => CanWrite && IsEditMode && !_workspace.IsSaving;
+    public string? DragRejectionMessage
+    {
+        get => _dragRejectionMessage;
+        private set
+        {
+            if (SetProperty(ref _dragRejectionMessage, value))
+            {
+                OnPropertyChanged(nameof(HasDragRejection));
+            }
+        }
+    }
+    public bool HasDragRejection => !string.IsNullOrWhiteSpace(DragRejectionMessage);
+    public bool IsDragging
+    {
+        get => _isDragging;
+        private set
+        {
+            if (SetProperty(ref _isDragging, value))
+            {
+                OnPropertyChanged(nameof(ShowMoveBanner));
+            }
+        }
+    }
+    public bool ShowMoveBanner => IsMoving && !IsDragging;
     public bool CanConfirmMove => CanEdit && IsMoving && _movePreview?.IsAllowed == true;
     public bool HasSelectedCells => SelectedCells.Count > 0;
     public bool CanClearSelectedLessons => CanEdit && _selectedActivityIds.Count > 0;
@@ -338,54 +369,31 @@ public sealed partial class TimetableTeacherTabViewModel : ObservableObject, IDi
 
         foreach (var cell in model.Cells)
         {
-            var matching = GridCells.FirstOrDefault(c =>
-                string.Equals(c.Day, cell.DayName, StringComparison.Ordinal)
-                && c.Period == cell.Period
-                && string.Equals(c.SlotKey, cell.StartSlot, StringComparison.OrdinalIgnoreCase));
-
             bool isSource = MovingActivity is not null && cell.Lessons.Any(l => l.ActivityId == MovingActivity.Id);
-
-            bool isTarget = false;
-            bool isBlocked = false;
-            if (MovePreview?.TargetSpan is { } target)
-            {
-                if (string.Equals(cell.DayName, target.Day, StringComparison.Ordinal)
-                    && cell.Period == target.Period)
-                {
-                    int cellStart = PeriodToSlotIndex(cell.StartSlot);
-                    int cellEnd = cellStart + cell.ColumnSpan - 1;
-                    int targetStart = target.StartPeriodIndex;
-                    int targetEnd = target.StartPeriodIndex + target.Duration - 1;
-                    if (Math.Max(cellStart, targetStart) <= Math.Min(cellEnd, targetEnd))
-                    {
-                        isTarget = true;
-                        isBlocked = !MovePreview.IsAllowed;
-                    }
-                }
-            }
-
             cell.IsSelected = cell.Lessons.Any(lesson => _selectedActivityIds.Contains(lesson.ActivityId));
             cell.IsMoveSource = isSource;
-            cell.IsMoveTarget = isTarget || (matching?.IsMoveTarget == true);
-            cell.IsMoveBlocked = isBlocked || (matching?.IsMoveBlocked == true);
+            cell.IsMoveTarget = false;
+            cell.IsMoveBlocked = false;
         }
     }
-
-    private static int PeriodToSlotIndex(string slot) =>
-        slot switch
-        {
-            "H1" => 1,
-            "H2" => 2,
-            "H3" => 3,
-            "H4" => 4,
-            _ => 1
-        };
 
     private void OnWorkspaceDraftChanged(object? sender, TimetableDraftChangedEventArgs e)
     {
         _uiDispatcher.Refresh(() =>
         {
             RefreshGrid();
+            if (MovingActivity is { } moving && !_workspace.DraftDocument.Activities.Any(a => a.Id == moving.Id))
+            {
+                CancelMove();
+            }
+            else if (IsMoving)
+            {
+                RefreshMoveTargets();
+            }
+            if (IsMoving && MovePreview?.TargetSpan is { } target)
+            {
+                HoverMoveTarget(target.Day, target.Period, target.StartSlot);
+            }
             NotifyEditingCommandsCanExecute();
         });
     }
@@ -451,8 +459,8 @@ public sealed partial class TimetableTeacherTabViewModel : ObservableObject, IDi
         SelectedCells.Clear();
         foreach (var selected in _workspace.DraftDocument.Activities.Where(lesson => _selectedActivityIds.Contains(lesson.Id)))
         {
-            var cell = GetCell(selected.Span.Day, selected.Span.Period, selected.Span.StartSlot)!;
-            if (!SelectedCells.Contains(cell))
+            var cell = GetCell(selected.Span.Day, selected.Span.Period, selected.Span.StartSlot);
+            if (cell is not null && !SelectedCells.Contains(cell))
             {
                 SelectedCells.Add(cell);
             }
@@ -463,6 +471,7 @@ public sealed partial class TimetableTeacherTabViewModel : ObservableObject, IDi
 
     public void ClearSelection()
     {
+        DragRejectionMessage = null;
         foreach (TimetableGridCellViewModel cell in GridCells)
         {
             cell.IsSelected = false;
@@ -513,8 +522,14 @@ public sealed partial class TimetableTeacherTabViewModel : ObservableObject, IDi
             return;
         }
 
-        MovingActivity = activity;
-        IsMoving = true;
+        DragRejectionMessage = null;
+        MovingActivity = _workspace.DraftDocument.Activities.FirstOrDefault(a => a.Id == activity.Id);
+        if (MovingActivity is null)
+        {
+            CancelMove();
+            return;
+        }
+        MovePreview = null;
         MoveStatusMessage = $"اختر خانة الوجهة لنقل حصة {activity.Subject.SubjectName} ({activity.Span.Duration} س)...";
 
         foreach (TimetableGridCellViewModel c in GridCells)
@@ -525,6 +540,83 @@ public sealed partial class TimetableTeacherTabViewModel : ObservableObject, IDi
                 c.IsMoveSource = true;
             }
         }
+        RefreshMoveTargets();
+        IsMoving = true;
+    }
+
+    public void StartDrag(TimetableActivity activity)
+    {
+        if (!CanEdit)
+        {
+            return;
+        }
+        IsDragging = true;
+        _releasedDragRejection = null;
+        StartMove(activity);
+    }
+
+    public void LeaveDragTarget()
+    {
+        if (!IsDragging)
+        {
+            return;
+        }
+        MovePreview = null;
+        MoveStatusMessage = null;
+        foreach (TimetableGridCellViewModel cell in GridCells)
+        {
+            cell.IsMoveTarget = false;
+            cell.IsMoveBlocked = false;
+        }
+    }
+
+    public void RecordDragRelease()
+    {
+        // A blocked destination can end the native drag without raising Drop.
+        _releasedDragRejection = IsDragging && MovePreview?.IsAllowed == false ? MoveStatusMessage : null;
+    }
+
+    public void FinishDrag()
+    {
+        string? rejection = _releasedDragRejection;
+        CancelMove();
+        DragRejectionMessage = rejection;
+    }
+
+    private void RefreshMoveTargets()
+    {
+        _moveTargets.Clear();
+        foreach (TimetableGridCellViewModel cell in GridCells)
+        {
+            cell.CanAcceptMove = null;
+            if (cell.IsOccupied)
+            {
+                continue;
+            }
+            var preview = PreviewEmptyTarget(cell);
+            _moveTargets[cell.CellKey] = preview;
+            cell.CanAcceptMove = preview.IsAllowed;
+        }
+        OnPropertyChanged(nameof(GridCells));
+    }
+
+    private TimetableMovePreviewResult PreviewEmptyTarget(TimetableGridCellViewModel cell)
+    {
+        var preview = _workspace.PreviewMove(MovingActivity!, cell.Day, cell.Period, cell.SlotKey);
+        if (preview.TargetSpan is { } span && GridCells.Any(cell => cell.Day == span.Day
+            && span.ContainsSlot(cell.Period, cell.SlotKey)
+            && cell.Lessons.Any(lesson => lesson.Id != MovingActivity!.Id)))
+        {
+            return TimetableMovePreviewResult.Blocked("تحتاج الحصة إلى خانات فارغة متتالية طوال مدتها.", span);
+        }
+        string[] clashes = preview.Violations.Where(v => v.Severity == ViolationSeverity.Blocking
+            && (v.ActivityId == MovingActivity!.Id || v.ConflictingActivityId == MovingActivity.Id)
+            && v.Kind is TimetableViolationKind.TeacherOverlap or TimetableViolationKind.StudentGroupOverlap or TimetableViolationKind.RoomOverlap)
+            .Select(v => v.Message).Distinct(StringComparer.Ordinal).ToArray();
+        return preview.IsAllowed && clashes.Length > 0
+            ? TimetableMovePreviewResult.Blocked(preview.TargetSpan, preview.TargetActivity, clashes,
+                preview.WarningReasons, preview.Violations, preview.Diagnostics, preview.ConflictingActivities)
+            : preview;
     }
 
     public TimetableMovePreviewResult? HoverMoveTarget(string targetDay, DayPeriod targetPeriod, string targetStartSlot)
@@ -534,7 +626,14 @@ public sealed partial class TimetableTeacherTabViewModel : ObservableObject, IDi
             return null;
         }
 
-        var preview = _workspace.PreviewMove(MovingActivity, targetDay, targetPeriod, targetStartSlot);
+        var cell = GetCell(targetDay, targetPeriod, targetStartSlot);
+        var preview = cell is not null && _moveTargets.TryGetValue(cell.CellKey, out var destination)
+            ? destination : _notEmptyTargetPreview;
+        if (ReferenceEquals(MovePreview, preview))
+        {
+            // DragOver repeats while the pointer rests on one slot; nothing changed.
+            return preview;
+        }
         MovePreview = preview;
 
         foreach (TimetableGridCellViewModel c in GridCells)
@@ -562,7 +661,8 @@ public sealed partial class TimetableTeacherTabViewModel : ObservableObject, IDi
         }
         else
         {
-            MoveStatusMessage = "نقل صالح. اضغط تأكيد النقل لتطبيقه. " + string.Join("؛ ", preview.WarningReasons);
+            MoveStatusMessage = "نقل صالح. اضغط تأكيد النقل لتطبيقه."
+                + (preview.WarningReasons.Count > 0 ? $" تنبيهات مرتبطة بالنقل: {preview.WarningReasons.Count}." : string.Empty);
         }
 
         return preview;
@@ -575,6 +675,11 @@ public sealed partial class TimetableTeacherTabViewModel : ObservableObject, IDi
             return null;
         }
 
+        var preview = HoverMoveTarget(targetDay, targetPeriod, targetStartSlot)!;
+        if (!preview.IsAllowed)
+        {
+            return TimetableApplyResult.Rejected(new TimetableValidationResult(preview.Violations, preview.Diagnostics), preview.ErrorMessage!);
+        }
         var result = _workspace.MoveActivity(MovingActivity, targetDay, targetPeriod, targetStartSlot);
         if (result.Success)
         {
@@ -583,6 +688,10 @@ public sealed partial class TimetableTeacherTabViewModel : ObservableObject, IDi
         else
         {
             MoveStatusMessage = $"فشل النقل: {result.ErrorMessage}";
+            if (IsDragging)
+            {
+                _releasedDragRejection = MoveStatusMessage;
+            }
         }
 
         return result;
@@ -591,8 +700,12 @@ public sealed partial class TimetableTeacherTabViewModel : ObservableObject, IDi
     [RelayCommand(CanExecute = nameof(IsMoving))]
     public void CancelMove()
     {
+        _releasedDragRejection = null;
+        DragRejectionMessage = null;
         MovingActivity = null;
         IsMoving = false;
+        IsDragging = false;
+        _moveTargets.Clear();
         MovePreview = null;
         MoveStatusMessage = null;
 

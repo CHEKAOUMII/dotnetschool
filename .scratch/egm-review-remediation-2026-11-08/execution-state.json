@@ -1,0 +1,54 @@
+{
+  "workers": [
+    {
+      "id": "W1",
+      "status": "completed",
+      "model": "gemini-3.8-flash",
+      "provider": "antigravity_antiedar5",
+      "link": "<t3-thread://v2/a7f0d9de-d269-4786-8d43-dc5d033c6c5f/thread:delegated-task:command%3Amcp%3Aedde4a70-7f4e-411d-adfa-cf862ee61142%3Adelegate-task%3A25a06b53-5f16-42d0-9355-ec201793ddcc>"
+    },
+    {
+      "id": "W2",
+      "status": "completed",
+      "model": "gemini-3.8-flash",
+      "provider": "antigravity_antiedar5",
+      "link": "<t3-thread://v2/a7f0d9de-d269-4786-8d43-dc5d033c6c5f/thread:delegated-task:command%3Amcp%3Aedde4a70-7f4e-411d-adfa-cf862ee61142%3Adelegate-task%3Af697de0d-4552-485c-a19c-51b599dd43df>"
+    },
+    {
+      "id": "W3",
+      "status": "completed",
+      "model": "gemini-3.8-flash",
+      "provider": "antigravity_chakaoumi",
+      "link": "<t3-thread://v2/a7f0d9de-d269-4786-8d43-dc5d033c6c5f/thread:delegated-task:command%3Amcp%3Aedde4a70-7f4e-411d-adfa-cf862ee61142%3Adelegate-task%3A8435b411-0f2a-4b14-9f54-6619af3142b0>"
+    },
+    {
+      "id": "W4",
+      "status": "completed",
+      "model": "gemini-3.8-flash",
+      "provider": "antigravity_chakaoumi",
+      "link": "<t3-thread://v2/a7f0d9de-d269-4786-8d43-dc5d033c6c5f/thread:delegated-task:command%3Amcp%3Aedde4a70-7f4e-411d-adfa-cf862ee61142%3Adelegate-task%3A10502372-34bf-41bf-aee4-07c687de844e>"
+    }
+  ],
+  "settings": {
+    "model": "gemini-3.8-flash",
+    "thinking_level": "high"
+  },
+  "validation": {
+    "status": "passed",
+    "completedAtUtc": "2026-11-08T18:12:05.573359+00:00",
+    "results": "D:/Projects/dotnetschool/.scratch/egm-review-remediation-2026-11-08/validation/full-results-final",
+    "summary": "validation/test-summary.json",
+    "totals": {
+      "total": 4652,
+      "executed": 4652,
+      "passed": 4652,
+      "failed": 0,
+      "error": 0,
+      "timeout": 0,
+      "aborted": 0,
+      "notExecuted": 0
+    }
+  },
+  "status": "completed",
+  "completedAtUtc": "2026-11-08T18:12:05.573359+00:00"
+}

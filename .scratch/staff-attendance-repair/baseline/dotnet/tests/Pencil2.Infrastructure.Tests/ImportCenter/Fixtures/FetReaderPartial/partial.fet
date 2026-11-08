@@ -1,0 +1,16 @@
+<fet version="7.10.1">
+  <Mode>Mornings_Afternoons</Mode>
+  <Days_List><Day><Name>lundi_m</Name></Day></Days_List>
+  <Real_Days_List><Day><Name>lundi</Name></Day></Real_Days_List>
+  <Hours_List>
+    <Hour><Name>H1</Name></Hour><Hour><Name>H2</Name></Hour>
+    <Hour><Name>H3</Name></Hour><Hour><Name>H4</Name></Hour>
+  </Hours_List>
+  <Teachers_List><Teacher><Name>Teacher A</Name></Teacher></Teachers_List>
+  <Subjects_List><Subject><Name>0014</Name></Subject></Subjects_List>
+  <Students_List />
+  <Activities_List>
+    <Activity><Id>201</Id><Teacher>Teacher A</Teacher><Subject>0014</Subject><Duration>1</Duration></Activity>
+    <Activity><Id>202</Id><Teacher>Teacher A</Teacher><Subject>0014</Subject><Duration>1</Duration></Activity>
+  </Activities_List>
+</fet>

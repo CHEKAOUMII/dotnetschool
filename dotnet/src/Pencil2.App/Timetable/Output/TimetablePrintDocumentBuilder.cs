@@ -265,10 +265,10 @@ public static class TimetablePrintDocumentBuilder
         switch (request.Kind)
         {
             case TimetableOutputKind.Teacher:
-                AddTeacherSummary(document, activities, totalHours);
+                AddTeacherSummary(document, activities);
                 break;
             case TimetableOutputKind.Class:
-                AddClassSummary(document, activities, request.Document, totalHours);
+                AddClassSummary(document, activities, request.Document);
                 break;
             case TimetableOutputKind.Room:
                 AddRoomSummary(document, activities, request.Document, totalHours);
@@ -276,67 +276,36 @@ public static class TimetablePrintDocumentBuilder
         }
     }
 
-    private static void AddTeacherSummary(FlowDocument document, List<TimetableActivity> activities, int totalHours)
+    private static void AddTeacherSummary(FlowDocument document, List<TimetableActivity> activities)
     {
-        document.Blocks.Add(new Paragraph(new Run("الأقسام والمجموعات المسندة للأستاذ"))
-        {
-            FontWeight = FontWeights.Bold,
-            FontSize = 12,
-            Margin = new Thickness(0, 8, 0, 4),
-        });
-
-        Table table = CreateTable(["القسم والفوج", "المادة", "القاعة", "الحصص الأسبوعية"]);
-        var groups = activities
-            .GroupBy(a => (Class: FormatPrintSections(a), Subject: a.Subject.SubjectName, Room: a.Room.OriginalLabel))
-            .OrderBy(g => g.Key.Class, StringComparer.OrdinalIgnoreCase);
-
-        foreach (var g in groups)
-        {
-            AddRow(table,
-            [
-                g.Key.Class,
-                g.Key.Subject,
-                string.IsNullOrWhiteSpace(g.Key.Room) ? "—" : g.Key.Room,
-                $"{g.Sum(a => a.Span.Duration)} ساعة",
-            ]);
-        }
-
-        AddRow(table, ["المجموع الكلي", string.Empty, string.Empty, $"{totalHours} ساعة"]);
+        Table table = CreateTable([TimetableAssignmentRoster.TeacherHeading]);
+        table.TextAlignment = TextAlignment.Center;
+        AddRow(table, [TimetableAssignmentRoster.AssignedClasses(activities)]);
+        table.RowGroups[0].Rows[1].Cells[0].FlowDirection = FlowDirection.LeftToRight;
         document.Blocks.Add(table);
     }
 
-    private static void AddClassSummary(FlowDocument document, List<TimetableActivity> activities, TimetableDocument doc, int totalHours)
+    private static void AddClassSummary(FlowDocument document, List<TimetableActivity> activities, TimetableDocument doc)
     {
-        document.Blocks.Add(new Paragraph(new Run("توزيع المواد والأساتذة والقاعات للقسم"))
+        document.Blocks.Add(new Paragraph(new Run(TimetableAssignmentRoster.ClassHeading))
         {
             FontWeight = FontWeights.Bold,
             FontSize = 12,
+            TextAlignment = TextAlignment.Center,
+            KeepWithNext = true,
             Margin = new Thickness(0, 8, 0, 4),
         });
 
-        Table table = CreateTable(["المادة", "الأستاذ", "القاعة", "الفوج", "الحصص الأسبوعية"]);
-        var groups = activities
-            .GroupBy(a => (
-                Subject: a.Subject.SubjectName,
-                TeacherKey: a.TeacherKey,
-                Room: a.Room.OriginalLabel,
-                Group: a.StudentGroups.FirstOrDefault(g => !g.IsWholeClass)?.Subgroup ?? "كامل القسم"))
-            .OrderBy(g => g.Key.Subject, StringComparer.OrdinalIgnoreCase);
-
-        foreach (var g in groups)
+        Table table = CreateTable(["المادة", "الأستاذ", "المادة", "الأستاذ", "المادة", "الأستاذ"]);
+        table.TextAlignment = TextAlignment.Center;
+        for (int column = 0; column < table.Columns.Count; column++)
         {
-            string teacher = doc.ResolveTeacher(g.Key.TeacherKey).GetSafeDisplayName();
-            AddRow(table,
-            [
-                g.Key.Subject,
-                teacher,
-                string.IsNullOrWhiteSpace(g.Key.Room) ? "—" : g.Key.Room,
-                g.Key.Group,
-                $"{g.Sum(a => a.Span.Duration)} ساعة",
-            ]);
+            table.Columns[column].Width = new GridLength(column % 2 == 0 ? 1 : 2, GridUnitType.Star);
         }
-
-        AddRow(table, ["المجموع الكلي", string.Empty, string.Empty, string.Empty, $"{totalHours} ساعة"]);
+        foreach (var row in TimetableAssignmentRoster.ClassRows(activities, doc))
+        {
+            AddRow(table, row.SelectMany(assignment => new[] { assignment.Subject, assignment.Teacher }).ToArray());
+        }
         document.Blocks.Add(table);
     }
 

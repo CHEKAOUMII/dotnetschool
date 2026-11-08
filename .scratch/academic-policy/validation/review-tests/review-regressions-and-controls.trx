@@ -1,0 +1,210 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="cfff7198-d81c-423a-bef6-95652190b510" name="cheka@LEGION052025 2026-11-06 14:03:54" runUser="LEGION052025\cheka" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-11-06T14:03:54.6516514+00:00" queuing="2026-11-06T14:03:54.6516518+00:00" start="2026-11-06T14:03:40.7027917+00:00" finish="2026-11-06T14:04:27.6587947+00:00" />
+  <TestSettings name="default" id="77ae0b15-7e2c-40d4-8264-34fd5ab8f88f">
+    <Deployment runDeploymentRoot="cheka_LEGION052025_2026-11-06_14_03_54" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="4e9bef58-a88d-4043-9633-dc2579e897e9" testId="3e1c8037-4319-1265-20f0-bb5140cee109" testName="Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects(hostileSql: &quot;UPDATE student_movements SET created_at = {0} WHER&quot;···, changedValue: &quot;2024-08-20T08:00:00.000Z&quot;)" computerName="LEGION052025" duration="00:00:12.8767085" startTime="2026-11-06T14:03:44.4665289+00:00" endTime="2026-11-06T14:03:57.3412327+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="4e9bef58-a88d-4043-9633-dc2579e897e9">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Throws() Failure: No exception was thrown&#xD;
+Expected: typeof(System.InvalidOperationException)</Message>
+          <StackTrace>   at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects(String hostileSql, String changedValue) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs:line 822&#xD;
+   at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects(String hostileSql, String changedValue) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs:line 827&#xD;
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="671c10e5-bc38-4e59-9f78-b1beb07e2e8f" testId="c942c7fb-1856-bd84-dc86-cfb5af441db0" testName="Pencil2.Infrastructure.Tests.Data.ProfileCorrectionIntegrationTests.EnrollmentMutationAfterProfileCorrectionRefusesFinalCommitAndRollsBack(hostileSql: &quot;UPDATE students SET status = {0} WHERE id = {1}&quot;, changedValue: &quot;inactive&quot;)" computerName="LEGION052025" duration="00:00:10.1171857" startTime="2026-11-06T14:03:44.4645482+00:00" endTime="2026-11-06T14:03:54.5972243+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="671c10e5-bc38-4e59-9f78-b1beb07e2e8f">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Throws() Failure: No exception was thrown&#xD;
+Expected: typeof(System.InvalidOperationException)</Message>
+          <StackTrace>   at Pencil2.Infrastructure.Tests.Data.ProfileCorrectionIntegrationTests.EnrollmentMutationAfterProfileCorrectionRefusesFinalCommitAndRollsBack(String hostileSql, String changedValue) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\ProfileCorrectionIntegrationTests.cs:line 432&#xD;
+   at Pencil2.Infrastructure.Tests.Data.ProfileCorrectionIntegrationTests.EnrollmentMutationAfterProfileCorrectionRefusesFinalCommitAndRollsBack(String hostileSql, String changedValue) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\ProfileCorrectionIntegrationTests.cs:line 454&#xD;
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="ced59c79-35f0-48a1-806a-63ab387e621a" testId="ecbc43d0-c92a-2649-05a4-cc88a3551b40" testName="Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.ContradictoryExpectedStatusRefusesCorrectionWithoutMovementOrAuditEffects" computerName="LEGION052025" duration="00:00:05.6244750" startTime="2026-11-06T14:04:11.2148705+00:00" endTime="2026-11-06T14:04:16.8376996+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ced59c79-35f0-48a1-806a-63ab387e621a">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Throws() Failure: No exception was thrown&#xD;
+Expected: typeof(System.InvalidOperationException)</Message>
+          <StackTrace>   at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.ContradictoryExpectedStatusRefusesCorrectionWithoutMovementOrAuditEffects() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs:line 778&#xD;
+   at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.ContradictoryExpectedStatusRefusesCorrectionWithoutMovementOrAuditEffects() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs:line 783&#xD;
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="ac4cb2b3-fa3a-483f-a310-aaea91979fff" testId="0817aff0-ae0b-522b-20e1-d6dadff24bb8" testName="Pencil2.Infrastructure.Tests.Data.ProfileCorrectionIntegrationTests.EnrollmentMutationAfterProfileCorrectionRefusesFinalCommitAndRollsBack(hostileSql: &quot;UPDATE students SET deleted_at = {0} WHERE id = {1&quot;···, changedValue: &quot;2026-11-06T08:00:00.000Z&quot;)" computerName="LEGION052025" duration="00:00:04.8191096" startTime="2026-11-06T14:03:54.6316090+00:00" endTime="2026-11-06T14:03:59.4167834+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ac4cb2b3-fa3a-483f-a310-aaea91979fff">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Throws() Failure: No exception was thrown&#xD;
+Expected: typeof(System.InvalidOperationException)</Message>
+          <StackTrace>   at Pencil2.Infrastructure.Tests.Data.ProfileCorrectionIntegrationTests.EnrollmentMutationAfterProfileCorrectionRefusesFinalCommitAndRollsBack(String hostileSql, String changedValue) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\ProfileCorrectionIntegrationTests.cs:line 432&#xD;
+   at Pencil2.Infrastructure.Tests.Data.ProfileCorrectionIntegrationTests.EnrollmentMutationAfterProfileCorrectionRefusesFinalCommitAndRollsBack(String hostileSql, String changedValue) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\ProfileCorrectionIntegrationTests.cs:line 454&#xD;
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="c219e93d-02bf-42a2-bd0e-ba409dfd392b" testId="e56c1c78-9d92-f96c-0628-bf8349f70686" testName="Pencil2.Infrastructure.Tests.Data.ProfileCorrectionIntegrationTests.OpenAndClosedYearCorrectionPersistsExactRowAndAudit(closedYear: True)" computerName="LEGION052025" duration="00:00:04.7071255" startTime="2026-11-06T14:03:59.4213529+00:00" endTime="2026-11-06T14:04:04.1253268+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c219e93d-02bf-42a2-bd0e-ba409dfd392b" />
+    <UnitTestResult executionId="104bf4be-d1d2-4770-a38c-0b2d251368b5" testId="1ccbc214-f543-dc83-bbbe-fd9c8cae04bb" testName="Pencil2.Infrastructure.Tests.Data.ProfileCorrectionIntegrationTests.FinalCommitReReadsAndRejectsDatabaseTamper" computerName="LEGION052025" duration="00:00:05.1508307" startTime="2026-11-06T14:04:08.5681248+00:00" endTime="2026-11-06T14:04:13.7181551+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="104bf4be-d1d2-4770-a38c-0b2d251368b5" />
+    <UnitTestResult executionId="280e16de-9947-42ac-bbcf-e6f6590c47ff" testId="c46a89f8-f32a-7382-adaf-7182214d9d02" testName="Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.CorrectRefusesTimelineDriftWithAddedMovement" computerName="LEGION052025" duration="00:00:05.5024996" startTime="2026-11-06T14:04:16.8398130+00:00" endTime="2026-11-06T14:04:22.3406214+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="280e16de-9947-42ac-bbcf-e6f6590c47ff" />
+    <UnitTestResult executionId="815a7acf-3866-4e29-a3bc-25042cd925ea" testId="bbfcea19-94fa-1ee8-954a-02507ff92ed5" testName="Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects(hostileSql: &quot;UPDATE student_movements SET updated_at = {0} WHER&quot;···, changedValue: &quot;2026-11-06T08:00:00.000Z&quot;)" computerName="LEGION052025" duration="00:00:07.0079303" startTime="2026-11-06T14:03:57.3448729+00:00" endTime="2026-11-06T14:04:04.3495565+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="815a7acf-3866-4e29-a3bc-25042cd925ea">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Throws() Failure: No exception was thrown&#xD;
+Expected: typeof(System.InvalidOperationException)</Message>
+          <StackTrace>   at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects(String hostileSql, String changedValue) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs:line 822&#xD;
+   at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects(String hostileSql, String changedValue) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs:line 827&#xD;
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="f5841d91-fb46-4060-9cfe-4e4f01323cde" testId="53e67d13-c65f-ebfd-7101-d5506da079b7" testName="Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.CorrectUpdatesLatestMovementAndStudentWithSingleCompactAudit" computerName="LEGION052025" duration="00:00:05.2220243" startTime="2026-11-06T14:04:22.3412392+00:00" endTime="2026-11-06T14:04:27.5627242+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="f5841d91-fb46-4060-9cfe-4e4f01323cde" />
+    <UnitTestResult executionId="4195b76a-13c0-499b-aef6-4c66e42e84e6" testId="2f7edaa2-74a0-c38a-ae9e-06287fcd4366" testName="Pencil2.Infrastructure.Tests.Data.ProfileCorrectionIntegrationTests.OpenAndClosedYearCorrectionPersistsExactRowAndAudit(closedYear: False)" computerName="LEGION052025" duration="00:00:04.4421393" startTime="2026-11-06T14:04:04.1280932+00:00" endTime="2026-11-06T14:04:08.5672476+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="4195b76a-13c0-499b-aef6-4c66e42e84e6" />
+    <UnitTestResult executionId="3366a981-ad2c-40e3-a557-1cc1bbd151f8" testId="6b8997f4-8573-5b5d-0172-a924b4aed8ea" testName="Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects(hostileSql: &quot;UPDATE student_movements SET notes = {0} WHERE id &quot;···, changedValue: &quot;&quot;)" computerName="LEGION052025" duration="00:00:06.8626782" startTime="2026-11-06T14:04:04.3511858+00:00" endTime="2026-11-06T14:04:11.2127765+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="3366a981-ad2c-40e3-a557-1cc1bbd151f8">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Throws() Failure: No exception was thrown&#xD;
+Expected: typeof(System.InvalidOperationException)</Message>
+          <StackTrace>   at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects(String hostileSql, String changedValue) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs:line 822&#xD;
+   at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects(String hostileSql, String changedValue) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs:line 827&#xD;
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.ProfileCorrectionIntegrationTests.OpenAndClosedYearCorrectionPersistsExactRowAndAudit(closedYear: False)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="2f7edaa2-74a0-c38a-ae9e-06287fcd4366">
+      <Execution id="4195b76a-13c0-499b-aef6-4c66e42e84e6" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.ProfileCorrectionIntegrationTests" name="OpenAndClosedYearCorrectionPersistsExactRowAndAudit" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.CorrectRefusesTimelineDriftWithAddedMovement" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="c46a89f8-f32a-7382-adaf-7182214d9d02">
+      <Execution id="280e16de-9947-42ac-bbcf-e6f6590c47ff" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests" name="CorrectRefusesTimelineDriftWithAddedMovement" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.ProfileCorrectionIntegrationTests.EnrollmentMutationAfterProfileCorrectionRefusesFinalCommitAndRollsBack(hostileSql: &quot;UPDATE students SET status = {0} WHERE id = {1}&quot;, changedValue: &quot;inactive&quot;)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="c942c7fb-1856-bd84-dc86-cfb5af441db0">
+      <Execution id="671c10e5-bc38-4e59-9f78-b1beb07e2e8f" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.ProfileCorrectionIntegrationTests" name="EnrollmentMutationAfterProfileCorrectionRefusesFinalCommitAndRollsBack" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.CorrectUpdatesLatestMovementAndStudentWithSingleCompactAudit" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="53e67d13-c65f-ebfd-7101-d5506da079b7">
+      <Execution id="f5841d91-fb46-4060-9cfe-4e4f01323cde" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests" name="CorrectUpdatesLatestMovementAndStudentWithSingleCompactAudit" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.ContradictoryExpectedStatusRefusesCorrectionWithoutMovementOrAuditEffects" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="ecbc43d0-c92a-2649-05a4-cc88a3551b40">
+      <Execution id="ced59c79-35f0-48a1-806a-63ab387e621a" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests" name="ContradictoryExpectedStatusRefusesCorrectionWithoutMovementOrAuditEffects" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects(hostileSql: &quot;UPDATE student_movements SET notes = {0} WHERE id &quot;···, changedValue: &quot;&quot;)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="6b8997f4-8573-5b5d-0172-a924b4aed8ea">
+      <Execution id="3366a981-ad2c-40e3-a557-1cc1bbd151f8" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests" name="OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects(hostileSql: &quot;UPDATE student_movements SET created_at = {0} WHER&quot;···, changedValue: &quot;2024-08-20T08:00:00.000Z&quot;)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="3e1c8037-4319-1265-20f0-bb5140cee109">
+      <Execution id="4e9bef58-a88d-4043-9633-dc2579e897e9" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests" name="OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.ProfileCorrectionIntegrationTests.OpenAndClosedYearCorrectionPersistsExactRowAndAudit(closedYear: True)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="e56c1c78-9d92-f96c-0628-bf8349f70686">
+      <Execution id="c219e93d-02bf-42a2-bd0e-ba409dfd392b" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.ProfileCorrectionIntegrationTests" name="OpenAndClosedYearCorrectionPersistsExactRowAndAudit" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects(hostileSql: &quot;UPDATE student_movements SET updated_at = {0} WHER&quot;···, changedValue: &quot;2026-11-06T08:00:00.000Z&quot;)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="bbfcea19-94fa-1ee8-954a-02507ff92ed5">
+      <Execution id="815a7acf-3866-4e29-a3bc-25042cd925ea" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests" name="OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.ProfileCorrectionIntegrationTests.FinalCommitReReadsAndRejectsDatabaseTamper" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="1ccbc214-f543-dc83-bbbe-fd9c8cae04bb">
+      <Execution id="104bf4be-d1d2-4770-a38c-0b2d251368b5" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.ProfileCorrectionIntegrationTests" name="FinalCommitReReadsAndRejectsDatabaseTamper" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Data.ProfileCorrectionIntegrationTests.EnrollmentMutationAfterProfileCorrectionRefusesFinalCommitAndRollsBack(hostileSql: &quot;UPDATE students SET deleted_at = {0} WHERE id = {1&quot;···, changedValue: &quot;2026-11-06T08:00:00.000Z&quot;)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\release\net10.0-windows\pencil2.infrastructure.tests.dll" id="0817aff0-ae0b-522b-20e1-d6dadff24bb8">
+      <Execution id="ac4cb2b3-fa3a-483f-a310-aaea91979fff" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Release\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Data.ProfileCorrectionIntegrationTests" name="EnrollmentMutationAfterProfileCorrectionRefusesFinalCommitAndRollsBack" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="3e1c8037-4319-1265-20f0-bb5140cee109" executionId="4e9bef58-a88d-4043-9633-dc2579e897e9" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="c942c7fb-1856-bd84-dc86-cfb5af441db0" executionId="671c10e5-bc38-4e59-9f78-b1beb07e2e8f" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="ecbc43d0-c92a-2649-05a4-cc88a3551b40" executionId="ced59c79-35f0-48a1-806a-63ab387e621a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="0817aff0-ae0b-522b-20e1-d6dadff24bb8" executionId="ac4cb2b3-fa3a-483f-a310-aaea91979fff" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="e56c1c78-9d92-f96c-0628-bf8349f70686" executionId="c219e93d-02bf-42a2-bd0e-ba409dfd392b" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1ccbc214-f543-dc83-bbbe-fd9c8cae04bb" executionId="104bf4be-d1d2-4770-a38c-0b2d251368b5" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="c46a89f8-f32a-7382-adaf-7182214d9d02" executionId="280e16de-9947-42ac-bbcf-e6f6590c47ff" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="bbfcea19-94fa-1ee8-954a-02507ff92ed5" executionId="815a7acf-3866-4e29-a3bc-25042cd925ea" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="53e67d13-c65f-ebfd-7101-d5506da079b7" executionId="f5841d91-fb46-4060-9cfe-4e4f01323cde" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="2f7edaa2-74a0-c38a-ae9e-06287fcd4366" executionId="4195b76a-13c0-499b-aef6-4c66e42e84e6" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="6b8997f4-8573-5b5d-0172-a924b4aed8ea" executionId="3366a981-ad2c-40e3-a557-1cc1bbd151f8" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Failed">
+    <Counters total="11" executed="11" passed="5" failed="6" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.14)&#xD;
+[xUnit.net 00:00:01.28]   Discovering: Pencil2.Infrastructure.Tests&#xD;
+[xUnit.net 00:00:01.57]   Discovered:  Pencil2.Infrastructure.Tests&#xD;
+[xUnit.net 00:00:01.63]   Starting:    Pencil2.Infrastructure.Tests&#xD;
+[xUnit.net 00:00:11.81]       Assert.Throws() Failure: No exception was thrown&#xD;
+[xUnit.net 00:00:11.81]       Expected: typeof(System.InvalidOperationException)&#xD;
+[xUnit.net 00:00:11.81]       Stack Trace:&#xD;
+[xUnit.net 00:00:11.81]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\ProfileCorrectionIntegrationTests.cs(432,0): at Pencil2.Infrastructure.Tests.Data.ProfileCorrectionIntegrationTests.EnrollmentMutationAfterProfileCorrectionRefusesFinalCommitAndRollsBack(String hostileSql, String changedValue)&#xD;
+[xUnit.net 00:00:11.81]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\ProfileCorrectionIntegrationTests.cs(454,0): at Pencil2.Infrastructure.Tests.Data.ProfileCorrectionIntegrationTests.EnrollmentMutationAfterProfileCorrectionRefusesFinalCommitAndRollsBack(String hostileSql, String changedValue)&#xD;
+[xUnit.net 00:00:11.81]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:14.55]       Assert.Throws() Failure: No exception was thrown&#xD;
+[xUnit.net 00:00:14.55]       Expected: typeof(System.InvalidOperationException)&#xD;
+[xUnit.net 00:00:14.55]       Stack Trace:&#xD;
+[xUnit.net 00:00:14.55]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs(822,0): at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects(String hostileSql, String changedValue)&#xD;
+[xUnit.net 00:00:14.55]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs(827,0): at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects(String hostileSql, String changedValue)&#xD;
+[xUnit.net 00:00:14.55]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:16.62]       Assert.Throws() Failure: No exception was thrown&#xD;
+[xUnit.net 00:00:16.62]       Expected: typeof(System.InvalidOperationException)&#xD;
+[xUnit.net 00:00:16.62]       Stack Trace:&#xD;
+[xUnit.net 00:00:16.62]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\ProfileCorrectionIntegrationTests.cs(432,0): at Pencil2.Infrastructure.Tests.Data.ProfileCorrectionIntegrationTests.EnrollmentMutationAfterProfileCorrectionRefusesFinalCommitAndRollsBack(String hostileSql, String changedValue)&#xD;
+[xUnit.net 00:00:16.62]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\ProfileCorrectionIntegrationTests.cs(454,0): at Pencil2.Infrastructure.Tests.Data.ProfileCorrectionIntegrationTests.EnrollmentMutationAfterProfileCorrectionRefusesFinalCommitAndRollsBack(String hostileSql, String changedValue)&#xD;
+[xUnit.net 00:00:16.62]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:21.56]       Assert.Throws() Failure: No exception was thrown&#xD;
+[xUnit.net 00:00:21.56]       Expected: typeof(System.InvalidOperationException)&#xD;
+[xUnit.net 00:00:21.56]       Stack Trace:&#xD;
+[xUnit.net 00:00:21.56]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs(822,0): at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects(String hostileSql, String changedValue)&#xD;
+[xUnit.net 00:00:21.56]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs(827,0): at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects(String hostileSql, String changedValue)&#xD;
+[xUnit.net 00:00:21.56]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:28.42]       Assert.Throws() Failure: No exception was thrown&#xD;
+[xUnit.net 00:00:28.42]       Expected: typeof(System.InvalidOperationException)&#xD;
+[xUnit.net 00:00:28.42]       Stack Trace:&#xD;
+[xUnit.net 00:00:28.42]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs(822,0): at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects(String hostileSql, String changedValue)&#xD;
+[xUnit.net 00:00:28.42]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs(827,0): at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects(String hostileSql, String changedValue)&#xD;
+[xUnit.net 00:00:28.42]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:34.04]       Assert.Throws() Failure: No exception was thrown&#xD;
+[xUnit.net 00:00:34.05]       Expected: typeof(System.InvalidOperationException)&#xD;
+[xUnit.net 00:00:34.05]       Stack Trace:&#xD;
+[xUnit.net 00:00:34.05]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs(778,0): at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.ContradictoryExpectedStatusRefusesCorrectionWithoutMovementOrAuditEffects()&#xD;
+[xUnit.net 00:00:34.05]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\StudentMovementCorrectionIntegrationTests.cs(783,0): at Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.ContradictoryExpectedStatusRefusesCorrectionWithoutMovementOrAuditEffects()&#xD;
+[xUnit.net 00:00:34.05]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:44.77]   Finished:    Pencil2.Infrastructure.Tests&#xD;
+</StdOut>
+    </Output>
+    <RunInfos>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-11-06T14:03:54.6018468+00:00">
+        <Text>[xUnit.net 00:00:11.81]     Pencil2.Infrastructure.Tests.Data.ProfileCorrectionIntegrationTests.EnrollmentMutationAfterProfileCorrectionRefusesFinalCommitAndRollsBack(hostileSql: "UPDATE students SET status = {0} WHERE id = {1}", changedValue: "inactive") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-11-06T14:03:57.3421401+00:00">
+        <Text>[xUnit.net 00:00:14.55]     Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects(hostileSql: "UPDATE student_movements SET created_at = {0} WHER"···, changedValue: "2024-08-20T08:00:00.000Z") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-11-06T14:03:59.4173453+00:00">
+        <Text>[xUnit.net 00:00:16.62]     Pencil2.Infrastructure.Tests.Data.ProfileCorrectionIntegrationTests.EnrollmentMutationAfterProfileCorrectionRefusesFinalCommitAndRollsBack(hostileSql: "UPDATE students SET deleted_at = {0} WHERE id = {1"···, changedValue: "2026-11-06T08:00:00.000Z") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-11-06T14:04:04.3500563+00:00">
+        <Text>[xUnit.net 00:00:21.56]     Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects(hostileSql: "UPDATE student_movements SET updated_at = {0} WHER"···, changedValue: "2026-11-06T08:00:00.000Z") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-11-06T14:04:11.2133067+00:00">
+        <Text>[xUnit.net 00:00:28.42]     Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.OlderMovementScalarDriftRefusesStaleReviewWithoutCorrectionEffects(hostileSql: "UPDATE student_movements SET notes = {0} WHERE id "···, changedValue: "") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-11-06T14:04:16.8380778+00:00">
+        <Text>[xUnit.net 00:00:34.04]     Pencil2.Infrastructure.Tests.Data.StudentMovementCorrectionIntegrationTests.ContradictoryExpectedStatusRefusesCorrectionWithoutMovementOrAuditEffects [FAIL]</Text>
+      </RunInfo>
+    </RunInfos>
+  </ResultSummary>
+</TestRun>

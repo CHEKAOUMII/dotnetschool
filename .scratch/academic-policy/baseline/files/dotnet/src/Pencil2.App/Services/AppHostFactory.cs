@@ -1,0 +1,213 @@
+// F2: Generic Host + Serilog + global exception handlers.
+// The WPF entry point (Program.cs / App.xaml, out of this package's scope)
+// calls AppHostFactory.Create() and AttachGlobalHandlers().
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Pencil2.App.Common;
+using Pencil2.App.Common.Errors;
+using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Startup;
+using Pencil2.Application.Data;
+using Pencil2.Infrastructure.Backup;
+using Pencil2.Infrastructure.Data;
+using Pencil2.Infrastructure.Encryption;
+using Serilog;
+using System.Windows;
+using System.Windows.Threading;
+
+namespace Pencil2.App.Services;
+
+public sealed record Pencil2Options(
+    string DbPath,
+    bool EncryptionEnabled,
+    int BackupKeepCount,
+    int BackupKeepDays = 14,
+    int BackupKeepPreMigration = 3)
+{
+    public static Pencil2Options FromConfiguration(IConfiguration config) => new(
+        config["DbPath"] ?? DefaultDbPath(),
+        config.GetValue("Encryption:Enabled", true),
+        config.GetValue("Backup:Keep", 10),
+        config.GetValue("Backup:KeepDays", 14),
+        config.GetValue("Backup:KeepPreMigration", 3));
+
+    /// <summary>Folder holding the DB, key file and backups (derived from <see cref="DbPath"/>).</summary>
+    public string DataDir => Path.GetDirectoryName(Path.GetFullPath(DbPath)) ?? DataDirectory();
+
+    public static string DataDirectory() =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Pencil2");
+
+    public static string DefaultDbPath() => Path.Combine(DataDirectory(), "pencil2.db");
+
+    /// <summary>M8: one data directory per process; logs live beside the DB.</summary>
+    public string LogPath() => Path.Combine(DataDir, "logs", "pencil2-.log");
+}
+
+public static class AppHostFactory
+{
+    public static IHost Create(string[]? args = null)
+    {
+        // Production startup ordering: the SQLCipher native provider must win
+        // before any connection (EF or direct) opens. App.OnStartup also calls
+        // this first; repeating it here keeps non-WPF hosts (tests, tools) safe.
+        SqliteConnectionFactory.EnsureInitialized();
+
+        var host = Host.CreateDefaultBuilder(args)
+            .ConfigureAppConfiguration(config =>
+            {
+                config.AddJsonFile("appsettings.json", optional: true, reloadOnChange: true);
+                if (args is { Length: > 0 })
+                {
+                    config.AddCommandLine(args);
+                }
+            })
+            // N16: fail at startup, in every environment, when the graph is
+            // incomplete or a singleton captures a scoped service.
+            .UseDefaultServiceProvider((_, options) => ConfigureProviderValidation(options))
+            .UseSerilog((context, services, logger) =>
+            {
+                // M8: the log folder follows the configured DbPath instead of
+                // the hard-coded LocalApplicationData\Pencil2.
+                string logPath = AppLogging.ResolveLogPath(context.Configuration);
+                string? dir = Path.GetDirectoryName(logPath);
+                if (!string.IsNullOrEmpty(dir))
+                {
+                    Directory.CreateDirectory(dir);
+                }
+
+                logger
+                    .ReadFrom.Configuration(context.Configuration)
+                    .ReadFrom.Services(services);
+                AppLogging.ConfigureFileSink(logger, logPath);
+            })
+            .ConfigureServices((context, services) => ConfigureServices(services, context.Configuration))
+            .Build();
+
+        return host;
+    }
+
+    /// <summary>Provider validation is mandatory, so a broken graph never waits for the first navigation.</summary>
+    internal static void ConfigureProviderValidation(ServiceProviderOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        options.ValidateOnBuild = true;
+        options.ValidateScopes = true;
+    }
+
+    /// <summary>
+    /// Registers every service of the app. Public so tests can build the exact production
+    /// container (with a temp <c>DbPath</c>) without starting WPF or Serilog.
+    /// </summary>
+    public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
+    {
+        var options = Pencil2Options.FromConfiguration(configuration);
+        Directory.CreateDirectory(options.DataDir);
+
+        services.AddSingleton(options);
+        services.AddSingleton<ILocalizer, ResxLocalizer>();
+        services.AddSingleton<IMessageService, WpfMessageService>();
+        services.AddSingleton<IPrintService, NotConfiguredPrintService>();
+        services.AddSingleton<IShortcutService, ShortcutService>();
+        services.AddSingleton<IFilterManager, FilterManager>();
+        services.AddSingleton<ICommandErrorSink, CommandErrorSink>();
+        // Task 9 / D-RF8: the process-wide database gate and its relaunch hook.
+        services.AddSingleton<DatabaseLifecycle>();
+        services.AddSingleton<IAppRestart, ProcessAppRestart>();
+        services.AddSingleton<Navigation.PageRegistry>();
+        services.AddSingleton<Navigation.INavigationService, Navigation.NavigationService>();
+        services.AddSingleton(_ => new Pencil2.UI.Theming.ThemeManager(Path.Combine(options.DataDir, "settings.json")));
+        services.AddSingleton<Students.IStudentListFilterStore>(
+            _ => new Students.JsonStudentListFilterStore(Path.Combine(options.DataDir, "students-list-filters.json")));
+        // Key provisioning: login/first-run unlocks via DatabaseKeyManager
+        // and provisions the result into this shared source (null until
+        // unlock; encrypted opens fail closed while it is null).
+        DatabaseKeySource keySource = new();
+        services.AddSingleton(keySource);
+        EncryptionOptions encryptionOptions = new();
+        configuration.GetSection(EncryptionOptions.SectionName).Bind(encryptionOptions);
+        services.AddSingleton(encryptionOptions);
+        services.AddSingleton(new DatabaseKeyManager(options.DataDir, encryptionOptions, options.DbPath));
+        // D3: the first-run admin's login password owns the DB-key password slot.
+        // D-RF8: the App-level decorator puts the promote rekey on the exclusive
+        // side of the gate; Infrastructure stays unaware of the gate.
+        services.AddSingleton<DatabaseKeySlotPasswordSync>();
+        services.AddSingleton<Pencil2.Application.SettingsMin.IDatabaseKeyPasswordSlot>(provider =>
+            new GatedDatabaseKeySlot(
+                provider.GetRequiredService<DatabaseKeySlotPasswordSync>(),
+                provider.GetRequiredService<DatabaseLifecycle>()));
+        services.AddSingleton<IRecoveryKeyPrompt, WpfRecoveryKeyPrompt>();
+        services.AddSingleton(provider => new EncryptedBackupService(
+            options.DbPath,
+            options.DataDir,
+            () => keySource.Key,
+            new BackupOptions
+            {
+                KeepCount = options.BackupKeepCount,
+                KeepDailyDays = options.BackupKeepDays,
+                KeepPreMigration = options.BackupKeepPreMigration,
+            },
+            provider.GetRequiredService<TimeProvider>(),
+            Path.Combine(options.DataDir, encryptionOptions.KeyFileName),
+            recoveryPrompt: provider.GetRequiredService<IRecoveryKeyPrompt>()));
+        services.AddSingleton<IBackupService>(provider => new GatedBackupService(
+            provider.GetRequiredService<EncryptedBackupService>(),
+            provider.GetRequiredService<DatabaseLifecycle>(),
+            provider.GetRequiredService<IAppRestart>()));
+        services.AddPencil2Session();
+        services.AddPencil2Data(options.DbPath, () => keySource.Key, options.EncryptionEnabled);
+        // Registered after AddPencil2Data so the App-level decorator is the
+        // IUnitOfWork every consumer receives; Infrastructure stays unaware.
+        services.AddTransient<IUnitOfWork>(provider => new GatedUnitOfWork(
+            new EfUnitOfWork(provider.GetRequiredService<AmbientDbScope>()),
+            provider.GetRequiredService<DatabaseLifecycle>()));
+        services.AddPencil2Application();
+    }
+
+    /// <summary>
+    /// Global fail-safe handlers: recoverable domain failures become a toast,
+    /// while an unknown UI-thread exception is fatal (dialog + shutdown).
+    /// </summary>
+    public static void AttachGlobalHandlers(System.Windows.Application app, ICommandErrorSink errors, ILocalizer localizer)
+    {
+        app.DispatcherUnhandledException += (_, e) =>
+        {
+            e.Handled = true;
+            if (ExceptionTriage.IsRecoverable(e.Exception))
+            {
+                errors.Report(e.Exception);
+                return;
+            }
+
+            UserError error = errors.Describe(e.Exception);
+            Log.Fatal("Fatal UI exception {ErrorId}; shutting down", error.ErrorId);
+            System.Windows.MessageBox.Show(
+                FatalMessage(localizer, error),
+                "Pencil2",
+                System.Windows.MessageBoxButton.OK,
+                System.Windows.MessageBoxImage.Error,
+                System.Windows.MessageBoxResult.OK,
+                System.Windows.MessageBoxOptions.RtlReading | System.Windows.MessageBoxOptions.RightAlign);
+            app.Shutdown(1);
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            Log.Fatal(e.ExceptionObject as Exception, "Unhandled AppDomain exception (terminating: {IsTerminating})", e.IsTerminating);
+            if (e.IsTerminating)
+            {
+                Log.CloseAndFlush();
+            }
+        };
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            Log.Error(e.Exception, "Unobserved task exception");
+            e.SetObserved();
+        };
+    }
+
+    internal static string FatalMessage(ILocalizer localizer, UserError error) =>
+        localizer.GetString(KnownFailureKeys.Fatal) + error.ReferenceSuffix;
+
+    internal static string StartupFailureMessage(ILocalizer localizer, UserError error) =>
+        $"{localizer.GetString(KnownFailureKeys.StartupFailed)}\n{error.Message}";
+}

@@ -1,8 +1,13 @@
+using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Staff;
+using Pencil2.Application.Students;
+using Pencil2.Application.Teachers;
 using Pencil2.Application.Timetable;
+using Pencil2.Domain.Absences;
 using Pencil2.Domain.Grading;
 using Pencil2.Domain.Staff;
+using Pencil2.Domain.Students;
 using Pencil2.Domain.Teachers;
 using Xunit;
 
@@ -18,6 +23,9 @@ public sealed class DailyReportServiceTests
     {
         public List<StaffAttendanceRecord> Absences { get; } = [];
         public List<StaffAttendanceRecord> Lates { get; } = [];
+
+        public Task<StaffAttendanceRecord?> FindByIdAsync(int id, CancellationToken ct = default) =>
+            Task.FromResult(Absences.Concat(Lates).FirstOrDefault(r => r.Id == id && !r.DeletedAt.HasValue));
 
         public Task<StaffAttendanceBatchOutcome> SaveBatchAsync(
             IReadOnlyList<StaffAttendanceRecord> records, CancellationToken ct = default) =>
@@ -102,6 +110,14 @@ public sealed class DailyReportServiceTests
         public Task<IReadOnlyList<string>> GetDistinctValuesAsync(
             string schoolYear, CompensationDistinctField field, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<string>>([]);
+
+        public Task<IReadOnlyList<CompensationSession>> GetSessionsForTeacherAndDateAsync(
+            string schoolYear, int? teacherId, string teacherName, DateOnly targetDate, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<CompensationSession>>([]);
+
+        public Task ReconcileSessionsAsync(
+            IReadOnlyList<int> toDeleteIds, IReadOnlyList<CompensationSession> toAdd, CancellationToken ct = default) =>
+            Task.CompletedTask;
     }
 
     private sealed class FakeCompensationService : ICompensationService
@@ -186,6 +202,90 @@ public sealed class DailyReportServiceTests
     private static ActorStub Viewer() => new ActorStub(new ActorContext(
         2, CycleCodes.Collegial, new HashSet<string> { Roles.Viewer }));
 
+    private sealed class FakeStudentRepository : IStudentRepository
+    {
+        public List<Student> Students { get; } = [];
+
+        public Task<IReadOnlyList<Student>> ListByYearAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<Student>>(Students);
+
+        public Task<IReadOnlyList<(string Section, string? Level)>> ListSectionLevelsAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<(string Section, string? Level)>>([]);
+
+        public Task<IReadOnlyList<string>> ListSchoolYearsAsync(CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<(IReadOnlyList<Student> Rows, int Total)> ListPagedAsync(string schoolYear, string cycleCode, int pageSize, int offset, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<Student>> GetActiveCodesAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<Student?> GetByCodeAsync(string code, string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<Student?> GetByIdAsync(long id, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<Student>> SearchAsync(string schoolYear, string cycleCode, string name, string className, string code, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<long> InsertAsync(Student student, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<BulkUpsertResult> UpsertBulkAsync(IReadOnlyList<StudentBulkUpsert> items, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> UpdateFieldsAsync(long id, string cycleCode, IReadOnlyDictionary<string, object?> fields, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> SoftDeleteByIdAsync(long id, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> SoftDeleteByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<StudentsByStatusResult> GetByStatusAsync(string schoolYear, string cycleCode, string status, string section, string searchTerm, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> UpdateStatusBulkAsync(IReadOnlyList<(long StudentId, string Status)> items, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<CodeIndexEntry>> ListCodeIndexAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyDictionary<string, string>> ListCodeCyclesAsync(string schoolYear, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<StudentMovementRow>> ListMovementsAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<MovementStats> GetMovementStatsAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<bool> ExistsInAnyCycleAsync(string studentCode, string schoolYear, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task InsertMovementAsync(StudentMovement movement, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> UpdateSectionAsync(long id, string cycleCode, string section, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> UpdateStatusAsync(long id, string cycleCode, StudentStatus status, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<StudentFileRow>> ListFilesByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task SetDocumentStatusAsync(string studentCode, string schoolYear, string cycleCode, string docKey, bool isPresent, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<FilesBulkResult> UpsertFilesBulkAsync(IReadOnlyList<FileUpsertItem> items, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> CountTotalAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<(string? Gender, int Count)>> CountByGenderAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<(string? Section, int Count)>> CountBySectionAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+    }
+
+    private sealed class FakeStudentAbsenceRepository : IAbsenceRepository
+    {
+        public List<AbsenceDay> DayRows { get; } = [];
+        public List<ClassSessionStatus> Statuses { get; } = [];
+
+        public Task<IReadOnlyList<AbsenceDay>> ListDaysAsync(
+            string schoolYear, string cycleCode, string? section, DateOnly? targetDate, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<AbsenceDay>>(
+                DayRows.Where(r => targetDate is null || r.AbsenceDate == targetDate.Value).ToList());
+
+        public Task<IReadOnlyList<ClassSessionStatus>> GetSessionStatusesAsync(
+            string schoolYear, string cycleCode, string section, DateOnly sessionDate, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<ClassSessionStatus>>(
+                Statuses.Where(s => s.SessionDate == sessionDate && string.Equals(s.Section, section, StringComparison.Ordinal)).ToList());
+
+        public Task<IReadOnlyList<AbsenceDto>> ListByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<AbsenceDto>> GetByStudentIdAsync(long studentId, string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<AbsenceDto>> GetByStudentCodeAsync(string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<AbsenceDto>> GetBySectionAsync(string section, string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> UpsertAsync(Absence row, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> DeleteByIdAsync(long id, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> DeleteByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<AbsenceStatsDto> GetStatsAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<StudentAbsenceSummaryDto>> GetSummaryByStudentAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<(string StudentCode, string Month, string AbsenceType)>> DistinctKeysByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+    }
+
+    private sealed class FakeTeacherRepository : ITeacherRepository
+    {
+        public List<Teacher> Teachers { get; } = [];
+
+        public IReadOnlyList<Teacher> List(string schoolYear, CancellationToken ct = default) =>
+            Teachers.Where(t => t.SchoolYear == schoolYear && t.DeletedAt is null).ToList();
+
+        public Teacher? Find(int id, CancellationToken ct = default) =>
+            Teachers.FirstOrDefault(t => t.Id == id && t.DeletedAt is null);
+
+        public int Add(Teacher teacher, CancellationToken ct = default) => throw new NotImplementedException();
+        public void Update(Teacher teacher, CancellationToken ct = default) => throw new NotImplementedException();
+        public void SoftDelete(int id, CancellationToken ct = default) => throw new NotImplementedException();
+        public int SoftDeleteByYear(string schoolYear, CancellationToken ct = default) => throw new NotImplementedException();
+    }
+
     private static StaffLesson Lesson(
         string section,
         string slot,
@@ -227,9 +327,37 @@ public sealed class DailyReportServiceTests
         FakeTagNoteService tags,
         IActorProvider actor,
         DailyReportOptions? options = null,
-        CompensationOptions? compensationOptions = null) =>
+        CompensationOptions? compensationOptions = null,
+        Action<Exception, DateOnly, int>? reportSeedFailure = null,
+        IAbsenceRepository? studentAbsences = null,
+        IStudentRepository? students = null,
+        ITeacherRepository? teachers = null) =>
         new(attendance, timetable, compensationRows, compensationService, tags, actor,
-            new FakeSchoolYear(), options, compensationOptions);
+            new FakeSchoolYear(), options, compensationOptions, reportSeedFailure,
+            studentAbsences, students, teachers);
+
+    [Fact]
+    public async Task MorningAndAfternoonWithTheSameLocalSlotAndSectionRemainDistinct()
+    {
+        FakeAttendanceRepository attendance = new();
+        attendance.Absences.Add(Absence(period: AbsencePeriod.Morning));
+        attendance.Absences.Add(Absence(period: AbsencePeriod.Afternoon));
+        FakeTimetable timetable = new();
+        timetable.LessonsByTeacher["1"] =
+        [
+            Lesson("1AS", "H1", 1),
+            Lesson("1AS", "h1", 1),
+            Lesson("1AS", "H1", 1, period: DayPeriod.Afternoon),
+        ];
+        DailyReportService service = CreateService(attendance, timetable, new FakeCompensationRepository(),
+            new FakeCompensationService(), new FakeTagNoteService(), Viewer());
+
+        DailyReportDto report = await service.BuildAsync(Monday);
+
+        Assert.Equal(1, report.AbsentTeachers);
+        Assert.Equal(2d, report.LostHours);
+        Assert.Equal(["h1", "h5"], report.SessionsNeedingCompensation.Select(s => s.PeriodSlot));
+    }
 
     [Fact]
     public async Task AbsencesDedupeByTeacherId()
@@ -261,7 +389,8 @@ public sealed class DailyReportServiceTests
         timetable.LessonsByTeacher["أحمد العلمي"] = [Lesson("1AS", "h1", 1)];
         DailyReportService service = CreateService(
             attendance, timetable, new FakeCompensationRepository(),
-            new FakeCompensationService(), new FakeTagNoteService(), Admin());
+            new FakeCompensationService(), new FakeTagNoteService(), Admin(),
+            options: new DailyReportOptions(DedupeSessions: false));
 
         DailyReportDto report = await service.BuildAsync(Monday);
 
@@ -311,12 +440,12 @@ public sealed class DailyReportServiceTests
 
         DailyReportDto legacy = await CreateService(
             attendance, timetable, new FakeCompensationRepository(),
-            new FakeCompensationService(), new FakeTagNoteService(), Admin())
+            new FakeCompensationService(), new FakeTagNoteService(), Admin(),
+            compensationOptions: new CompensationOptions(HonorAbsencePeriod: false))
             .BuildAsync(Monday);
         DailyReportDto fixedMode = await CreateService(
             attendance, timetable, new FakeCompensationRepository(),
-            new FakeCompensationService(), new FakeTagNoteService(), Admin(),
-            compensationOptions: new CompensationOptions(HonorAbsencePeriod: true))
+            new FakeCompensationService(), new FakeTagNoteService(), Admin())
             .BuildAsync(Monday);
 
         Assert.Equal(2, legacy.SessionsNeedingCompensation.Count);
@@ -340,18 +469,45 @@ public sealed class DailyReportServiceTests
 
         DailyReportDto legacy = await CreateService(
             attendance, timetable, new FakeCompensationRepository(),
-            new FakeCompensationService(), new FakeTagNoteService(), Admin())
+            new FakeCompensationService(), new FakeTagNoteService(), Admin(),
+            options: new DailyReportOptions(DedupeSessions: false))
             .BuildAsync(Monday);
         DailyReportDto deduped = await CreateService(
             attendance, timetable, new FakeCompensationRepository(),
-            new FakeCompensationService(), new FakeTagNoteService(), Admin(),
-            options: new DailyReportOptions(DedupeSessions: true))
+            new FakeCompensationService(), new FakeTagNoteService(), Admin())
             .BuildAsync(Monday);
 
         Assert.Equal(2, legacy.SessionsNeedingCompensation.Count);
         Assert.Equal(2d, legacy.LostHours);
         Assert.Single(deduped.SessionsNeedingCompensation);
         Assert.Equal(1d, deduped.LostHours);
+    }
+
+    [Fact]
+    public async Task MorningAndAfternoonHalfDayAbsencesProduceAllSessionsWithoutDroppingPeriod()
+    {
+        FakeAttendanceRepository attendance = new();
+        attendance.Absences.Add(Absence(period: AbsencePeriod.Morning));
+        attendance.Absences.Add(Absence(period: AbsencePeriod.Afternoon));
+
+        FakeTimetable timetable = new();
+        timetable.LessonsByTeacher["1"] =
+        [
+            Lesson("1AS", "h1", 1, period: DayPeriod.Morning),
+            Lesson("1AS", "h2", 2, period: DayPeriod.Morning),
+            Lesson("2AS", "h5", 5, period: DayPeriod.Afternoon),
+            Lesson("2AS", "h6", 6, period: DayPeriod.Afternoon),
+        ];
+
+        DailyReportService service = CreateService(
+            attendance, timetable, new FakeCompensationRepository(),
+            new FakeCompensationService(), new FakeTagNoteService(), Admin());
+
+        DailyReportDto report = await service.BuildAsync(Monday);
+
+        Assert.Equal(1, report.AbsentTeachers);
+        Assert.Equal(4, report.SessionsNeedingCompensation.Count);
+        Assert.Equal(4d, report.LostHours);
     }
 
     [Fact]
@@ -504,5 +660,362 @@ public sealed class DailyReportServiceTests
         Assert.Equal("boom", recordedEx.Message);
         Assert.Equal(Monday, recordedDate);
         Assert.Equal(1, recordedCount);
+    }
+
+    [Theory]
+    [InlineData(CycleCodes.Collegial, "الثانوي الإعدادي")]
+    [InlineData(CycleCodes.Qualifiant, "الثانوي التأهيلي")]
+    [InlineData("secondary_qualifying", "الثانوي التأهيلي")]
+    [InlineData(CycleCodes.Primary, "الابتدائي")]
+    [InlineData("custom_code", "custom_code")]
+    [InlineData(null, "")]
+    [InlineData("   ", "")]
+    public void FormatCycleLabelTranslatesCycleCodes(string? cycleCode, string expected)
+    {
+        Assert.Equal(expected, DailyReportService.FormatCycleLabel(cycleCode));
+    }
+
+    [Fact]
+    public async Task CompensatedTodayListsSessionsCompensatedOnDayIncludingEarlierAbsenceDates()
+    {
+        DateOnly earlierDate = Monday.AddDays(-7);
+        FakeAttendanceRepository attendance = new();
+        FakeTimetable timetable = new();
+        FakeCompensationRepository compensation = new();
+        compensation.Rows.AddRange(
+        [
+            // Session 1: Earlier absence date, compensated today on Monday
+            new CompensationSession
+            {
+                Id = 1,
+                AbsenceDate = earlierDate,
+                Compensated = true,
+                CompensatedDate = Monday,
+                TeacherId = 10,
+                TeacherName = "سعاد بناني",
+                Section = "2AS",
+                PeriodSlot = "h3",
+                PeriodTime = "10:30-11:30",
+                Subject = "علوم",
+                SchoolYear = Year,
+            },
+            // Session 2: Same-day absence date, compensated today on Monday
+            new CompensationSession
+            {
+                Id = 2,
+                AbsenceDate = Monday,
+                Compensated = true,
+                CompensatedDate = Monday,
+                TeacherId = 1,
+                TeacherName = "أحمد العلمي",
+                Section = "1AS",
+                PeriodSlot = "h1",
+                PeriodTime = "08:30-09:30",
+                Subject = "رياضيات",
+                SchoolYear = Year,
+            },
+            // Session 3: Earlier absence date, compensated on another date (not today)
+            new CompensationSession
+            {
+                Id = 3,
+                AbsenceDate = earlierDate,
+                Compensated = true,
+                CompensatedDate = Monday.AddDays(-1),
+                TeacherName = "أستاذ آخر",
+                Section = "3AS",
+                PeriodSlot = "h4",
+                PeriodTime = "11:30-12:30",
+                Subject = "عربية",
+                SchoolYear = Year,
+            },
+            // Session 4: Same-day absence date, but not compensated
+            new CompensationSession
+            {
+                Id = 4,
+                AbsenceDate = Monday,
+                Compensated = false,
+                CompensatedDate = null,
+                TeacherName = "أحمد العلمي",
+                Section = "1AS",
+                PeriodSlot = "h2",
+                PeriodTime = "09:30-10:30",
+                Subject = "رياضيات",
+                SchoolYear = Year,
+            },
+        ]);
+
+        DailyReportService service = CreateService(
+            attendance, timetable, compensation, new FakeCompensationService(),
+            new FakeTagNoteService(), Admin());
+
+        DailyReportDto report = await service.BuildAsync(Monday);
+
+        Assert.NotNull(report.CompensatedToday);
+        var compensatedToday = report.CompensatedToday!;
+        Assert.Equal(2, compensatedToday.Count);
+        Assert.Equal(["h1", "h3"], compensatedToday.Select(r => r.PeriodSlot).ToList());
+        DailyReportCompensatedSessionRow row1 = compensatedToday[0];
+        Assert.Equal(Monday, row1.AbsenceDate);
+        Assert.Equal("أحمد العلمي", row1.TeacherName);
+        Assert.Equal("1AS", row1.Section);
+        Assert.Equal("08:30-09:30", row1.PeriodTime);
+        Assert.Equal("رياضيات", row1.Subject);
+
+        DailyReportCompensatedSessionRow row2 = compensatedToday[1];
+        Assert.Equal(earlierDate, row2.AbsenceDate);
+        Assert.Equal("سعاد بناني", row2.TeacherName);
+        Assert.Equal("2AS", row2.Section);
+        Assert.Equal("10:30-11:30", row2.PeriodTime);
+        Assert.Equal("علوم", row2.Subject);
+    }
+
+    [Fact]
+    public async Task StudentDailyAbsencesAndUnheldSlotsAreAggregatedAccurately()
+    {
+        FakeAttendanceRepository attendance = new();
+        // Add a teacher absence impacting section 3AS-1 so it is in candidateSections
+        attendance.Absences.Add(Absence(teacherId: 1, name: "أحمد العلمي"));
+        FakeTimetable timetable = new();
+        timetable.LessonsByTeacher["1"] = [Lesson("3AS-1", "h1", 1)];
+
+        FakeCompensationRepository compensation = new();
+        FakeCompensationService compensationService = new();
+        FakeTagNoteService tags = new();
+
+        FakeStudentRepository students = new();
+        students.Students.AddRange(
+        [
+            new Student { Id = 1, Code = "ST01", FullName = "زينب المنصوري", Section = "1AS-1", SchoolYear = Year, CycleCode = CycleCodes.Collegial, Status = StudentStatus.Active },
+            new Student { Id = 2, Code = "ST02", FullName = "أنس الإدريسي", Section = "1AS-1", SchoolYear = Year, CycleCode = CycleCodes.Collegial, Status = StudentStatus.Active },
+            new Student { Id = 3, Code = "ST03", FullName = "مريم العلمي", Section = "2AS-1", SchoolYear = Year, CycleCode = CycleCodes.Collegial, Status = StudentStatus.Active },
+            new Student { Id = 4, Code = "ST04", FullName = "يوسف التازي", Section = "2AS-1", SchoolYear = Year, CycleCode = CycleCodes.Collegial, Status = StudentStatus.Active },
+        ]);
+
+        FakeStudentAbsenceRepository studentAbsences = new();
+        studentAbsences.DayRows.AddRange(
+        [
+            // ST01: full day unjustified (Hours = 0 => 4h)
+            new AbsenceDay
+            {
+                StudentCode = "ST01",
+                AbsenceDate = Monday,
+                IsFullDay = true,
+                Hours = 0,
+                AbsenceType = AbsenceType.Unjustified,
+                SchoolYear = Year,
+            },
+            // ST02: partial day justified (2h)
+            new AbsenceDay
+            {
+                StudentCode = "ST02",
+                AbsenceDate = Monday,
+                IsFullDay = false,
+                Hours = 2,
+                AbsenceType = AbsenceType.Justified,
+                SchoolYear = Year,
+            },
+            // ST03: full day justified (4h)
+            new AbsenceDay
+            {
+                StudentCode = "ST03",
+                AbsenceDate = Monday,
+                IsFullDay = true,
+                Hours = 4,
+                AbsenceType = AbsenceType.Justified,
+                SchoolYear = Year,
+            },
+            // ST04: partial day unjustified (1.5h)
+            new AbsenceDay
+            {
+                StudentCode = "ST04",
+                AbsenceDate = Monday,
+                IsFullDay = false,
+                Hours = 1.5,
+                AbsenceType = AbsenceType.Unjustified,
+                SchoolYear = Year,
+            },
+            // ST05: ignored because Hours <= 0 and not full day
+            new AbsenceDay
+            {
+                StudentCode = "ST05",
+                AbsenceDate = Monday,
+                IsFullDay = false,
+                Hours = 0,
+                AbsenceType = AbsenceType.Unjustified,
+                SchoolYear = Year,
+            },
+            // ST01 on a different date (ignored)
+            new AbsenceDay
+            {
+                StudentCode = "ST01",
+                AbsenceDate = Monday.AddDays(1),
+                IsFullDay = true,
+                Hours = 4,
+                AbsenceType = AbsenceType.Unjustified,
+                SchoolYear = Year,
+            },
+        ]);
+
+        studentAbsences.Statuses.AddRange(
+        [
+            new ClassSessionStatus { Section = "1AS-1", SessionDate = Monday, Slot = "8-9", Status = ClassSessionStatus.NotHeld },
+            new ClassSessionStatus { Section = "1AS-1", SessionDate = Monday, Slot = "9-10", Status = ClassSessionStatus.NotHeld },
+            new ClassSessionStatus { Section = "1AS-1", SessionDate = Monday, Slot = "10-11", Status = ClassSessionStatus.NoAbsence },
+            new ClassSessionStatus { Section = "2AS-1", SessionDate = Monday, Slot = "14-15", Status = ClassSessionStatus.NotHeld },
+            new ClassSessionStatus { Section = "3AS-1", SessionDate = Monday, Slot = "10-11", Status = ClassSessionStatus.NotHeld },
+        ]);
+
+        DailyReportService service = CreateService(
+            attendance, timetable, compensation, compensationService, tags, Admin(),
+            studentAbsences: studentAbsences, students: students);
+
+        DailyReportDto report = await service.BuildAsync(Monday);
+
+        Assert.Equal(4, report.AbsentStudents);
+        Assert.Equal(5.5, report.StudentUnjustifiedHours);
+        Assert.Equal(6.0, report.StudentJustifiedHours);
+
+        Assert.NotNull(report.StudentSections);
+        var sections = report.StudentSections!;
+        Assert.Equal(3, sections.Count);
+
+        // First section: 1AS-1 (2 absent students, total hours = 6.0)
+        DailyReportStudentSectionRow sec1 = sections[0];
+        Assert.Equal("1AS-1", sec1.Section);
+        Assert.Equal(2, sec1.AbsentStudents);
+        Assert.Equal(4.0, sec1.UnjustifiedHours);
+        Assert.Equal(2.0, sec1.JustifiedHours);
+        Assert.Equal(["زينب المنصوري"], sec1.FullDayStudents);
+        Assert.Equal(["8-9", "9-10"], sec1.UnheldSlots);
+
+        // Second section: 2AS-1 (2 absent students, total hours = 5.5)
+        DailyReportStudentSectionRow sec2 = sections[1];
+        Assert.Equal("2AS-1", sec2.Section);
+        Assert.Equal(2, sec2.AbsentStudents);
+        Assert.Equal(1.5, sec2.UnjustifiedHours);
+        Assert.Equal(4.0, sec2.JustifiedHours);
+        Assert.Equal(["مريم العلمي"], sec2.FullDayStudents);
+        Assert.Equal(["14-15"], sec2.UnheldSlots);
+
+        // Third section: 3AS-1 (0 absent students, from impacted teacher sections with unheld slot)
+        DailyReportStudentSectionRow sec3 = sections[2];
+        Assert.Equal("3AS-1", sec3.Section);
+        Assert.Equal(0, sec3.AbsentStudents);
+        Assert.Equal(0.0, sec3.UnjustifiedHours);
+        Assert.Equal(0.0, sec3.JustifiedHours);
+        Assert.Empty(sec3.FullDayStudents);
+        Assert.Equal(["10-11"], sec3.UnheldSlots);
+    }
+
+    [Fact]
+    public async Task IdOnlyAbsenceWithResolvableSameYearTeacherRetainsRowLessonsAndLostHours()
+    {
+        FakeAttendanceRepository attendance = new();
+        attendance.Absences.Add(Absence(teacherId: 10, name: "", subject: "رياضيات"));
+        FakeTimetable timetable = new();
+        timetable.LessonsByTeacher["10"] =
+        [
+            Lesson("1AS", "h1", 1),
+            Lesson("1AS", "h2", 2),
+        ];
+        FakeTeacherRepository teachers = new();
+        teachers.Teachers.Add(new Teacher
+        {
+            Id = 10,
+            FullName = "يوسف المنصوري",
+            SchoolYear = Year,
+        });
+
+        DailyReportService service = CreateService(
+            attendance, timetable, new FakeCompensationRepository(),
+            new FakeCompensationService(), new FakeTagNoteService(), Admin(),
+            teachers: teachers);
+
+        DailyReportDto report = await service.BuildAsync(Monday);
+
+        Assert.Equal(1, report.AbsentTeachers);
+        Assert.Equal(2d, report.LostHours);
+        DailyReportAbsenceRow absence = Assert.Single(report.Absences);
+        Assert.Equal(10, absence.TeacherId);
+        Assert.Equal("يوسف المنصوري", absence.TeacherName);
+        Assert.Equal("رياضيات", absence.Subject);
+        Assert.Equal(2, report.SessionsNeedingCompensation.Count);
+        Assert.All(report.SessionsNeedingCompensation, s => Assert.Equal("يوسف المنصوري", s.TeacherName));
+        DailyReportSectionHours sectionHours = Assert.Single(report.HoursBySection);
+        Assert.Equal("1AS", sectionHours.Section);
+        Assert.Equal("يوسف المنصوري", Assert.Single(sectionHours.AbsentTeachers));
+    }
+
+    [Fact]
+    public async Task FirstGroupNameBlankButLaterNamePresentDoesNotDisappear()
+    {
+        FakeAttendanceRepository attendance = new();
+        attendance.Absences.Add(Absence(teacherId: 5, name: "", period: AbsencePeriod.Morning));
+        attendance.Absences.Add(Absence(teacherId: 5, name: "فاطمة الزهراء", period: AbsencePeriod.Afternoon));
+        FakeTimetable timetable = new();
+        timetable.LessonsByTeacher["5"] =
+        [
+            Lesson("2AS", "h1", 1, period: DayPeriod.Morning),
+            Lesson("2AS", "h5", 5, period: DayPeriod.Afternoon),
+        ];
+
+        DailyReportService service = CreateService(
+            attendance, timetable, new FakeCompensationRepository(),
+            new FakeCompensationService(), new FakeTagNoteService(), Admin());
+
+        DailyReportDto report = await service.BuildAsync(Monday);
+
+        Assert.Equal(1, report.AbsentTeachers);
+        Assert.Equal(2d, report.LostHours);
+        DailyReportAbsenceRow absence = Assert.Single(report.Absences);
+        Assert.Equal(5, absence.TeacherId);
+        Assert.Equal("فاطمة الزهراء", absence.TeacherName);
+        Assert.Equal(2, report.SessionsNeedingCompensation.Count);
+        Assert.All(report.SessionsNeedingCompensation, s => Assert.Equal("فاطمة الزهراء", s.TeacherName));
+    }
+
+    [Theory]
+    [InlineData("mismatched_year")]
+    [InlineData("unknown_id")]
+    [InlineData("null_teachers_repo")]
+    public async Task UnknownOrMismatchedYearTeacherIsNotSubstitutedAndAbsenceRemains(string scenario)
+    {
+        FakeAttendanceRepository attendance = new();
+        attendance.Absences.Add(Absence(teacherId: 99, name: "", subject: "فيزياء"));
+        FakeTimetable timetable = new();
+        timetable.LessonsByTeacher["99"] = [Lesson("3AS", "h1", 1)];
+
+        FakeTeacherRepository? teachers = null;
+        if (scenario == "mismatched_year")
+        {
+            teachers = new FakeTeacherRepository();
+            teachers.Teachers.Add(new Teacher
+            {
+                Id = 99,
+                FullName = "أستاذ قديم من سنة أخرى",
+                SchoolYear = "2024/2025", // Different year!
+            });
+        }
+        else if (scenario == "unknown_id")
+        {
+            teachers = new FakeTeacherRepository(); // Empty repo: ID 99 not found
+        }
+
+        DailyReportService service = CreateService(
+            attendance, timetable, new FakeCompensationRepository(),
+            new FakeCompensationService(), new FakeTagNoteService(), Admin(),
+            teachers: teachers);
+
+        DailyReportDto report = await service.BuildAsync(Monday);
+
+        Assert.Equal(1, report.AbsentTeachers);
+        Assert.Equal(1d, report.LostHours);
+        DailyReportAbsenceRow absence = Assert.Single(report.Absences);
+        Assert.Equal(99, absence.TeacherId);
+        Assert.Equal(DailyReportService.MissingTeacherNameLabel, absence.TeacherName);
+        Assert.NotEqual("أستاذ قديم من سنة أخرى", absence.TeacherName);
+        DailyReportSessionRow session = Assert.Single(report.SessionsNeedingCompensation);
+        Assert.Equal(DailyReportService.MissingTeacherNameLabel, session.TeacherName);
+        Assert.Equal("3AS", session.Section);
     }
 }

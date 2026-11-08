@@ -1,0 +1,144 @@
+{
+  "status": "passed",
+  "verifiedAtUtc": "2026-11-08T18:12:05.573359+00:00",
+  "evidence": "Four fresh, completed TRX reports from full-results-final; the interrupted earlier run is excluded.",
+  "command": "dotnet test dotnet/Pencil2.sln --no-restore --nologo --verbosity minimal -m:1 --logger trx --results-directory D:/Projects/dotnetschool/.scratch/egm-review-remediation-2026-11-08/validation/full-results-final",
+  "totals": {
+    "total": 4652,
+    "executed": 4652,
+    "passed": 4652,
+    "failed": 0,
+    "error": 0,
+    "timeout": 0,
+    "aborted": 0,
+    "notExecuted": 0
+  },
+  "projects": [
+    {
+      "project": "pencil2.domain.tests.dll",
+      "outcome": "Completed",
+      "counters": {
+        "total": 239,
+        "executed": 239,
+        "passed": 239,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "trx": "validation/full-results-final/cheka_LEGION052025_2026-11-08_17_52_37_net10.0.trx",
+      "times": {
+        "creation": "2026-11-08T17:52:37.0831858+00:00",
+        "queuing": "2026-11-08T17:52:37.0831860+00:00",
+        "start": "2026-11-08T17:52:36.0975045+00:00",
+        "finish": "2026-11-08T17:52:37.1995113+00:00"
+      }
+    },
+    {
+      "project": "pencil2.application.tests.dll",
+      "outcome": "Completed",
+      "counters": {
+        "total": 2055,
+        "executed": 2055,
+        "passed": 2055,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "trx": "validation/full-results-final/cheka_LEGION052025_2026-11-08_17_52_39_net10.0.trx",
+      "times": {
+        "creation": "2026-11-08T17:52:39.5907761+00:00",
+        "queuing": "2026-11-08T17:52:39.5907766+00:00",
+        "start": "2026-11-08T17:52:37.8882001+00:00",
+        "finish": "2026-11-08T17:52:42.7283909+00:00"
+      }
+    },
+    {
+      "project": "pencil2.infrastructure.tests.dll",
+      "outcome": "Completed",
+      "counters": {
+        "total": 1141,
+        "executed": 1141,
+        "passed": 1141,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "trx": "validation/full-results-final/cheka_LEGION052025_2026-11-08_17_52_45_net10.0.trx",
+      "times": {
+        "creation": "2026-11-08T17:52:45.1742708+00:00",
+        "queuing": "2026-11-08T17:52:45.1742713+00:00",
+        "start": "2026-11-08T17:52:43.8428220+00:00",
+        "finish": "2026-11-08T18:02:01.9066326+00:00"
+      }
+    },
+    {
+      "project": "pencil2.app.tests.dll",
+      "outcome": "Completed",
+      "counters": {
+        "total": 1217,
+        "executed": 1217,
+        "passed": 1217,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "trx": "validation/full-results-final/cheka_LEGION052025_2026-11-08_18_02_18_net10.0.trx",
+      "times": {
+        "creation": "2026-11-08T18:02:18.7157675+00:00",
+        "queuing": "2026-11-08T18:02:18.7157679+00:00",
+        "start": "2026-11-08T18:02:16.7537072+00:00",
+        "finish": "2026-11-08T18:07:59.8874256+00:00"
+      }
+    }
+  ],
+  "sourceVerification": {
+    "finalHashesUnchanged": true,
+    "finalHashedFiles": 19,
+    "capturedBaselineFilesChecked": 1223,
+    "modifiedExistingFiles": 18,
+    "newFiles": [
+      ".gitattributes"
+    ],
+    "deletedCapturedBaselineFiles": []
+  }
+}

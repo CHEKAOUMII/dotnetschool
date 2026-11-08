@@ -1,0 +1,93 @@
+diff --git a/dotnet/src/Pencil2.Application/Auth/AcademicWriteGuard.cs b/dotnet/src/Pencil2.Application/Auth/AcademicWriteGuard.cs
+--- a/dotnet/src/Pencil2.Application/Auth/AcademicWriteGuard.cs
++++ b/dotnet/src/Pencil2.Application/Auth/AcademicWriteGuard.cs
+@@ -400,6 +400,28 @@
+                 return AcademicWriteDecision.Allowed;
+             }
+ 
++            if (string.CompareOrdinal(year, currentYear) < 0
++                && intent.Operation == StudentMovementCorrection.Operation
++                && intent.Capability == Capability.StudentsWrite
++                && intent.StudentId is long movementStudentId
++                && movementStudentId > 0
++                && intent.MovementId is int movementId
++                && movementId > 0
++                && !string.IsNullOrWhiteSpace(intent.TargetDigest)
++                && !string.IsNullOrWhiteSpace(intent.CycleCode)
++                && intent.CycleCode == actor.CycleCode
++                && AccessPolicy.IsAllowed(actor, Capability.YearReopen)
++                && ConfirmedCorrection.Current is { } movementCorrection
++                && movementCorrection.ActorId == actor.UserId
++                && movementCorrection.Matches(new CorrectionOperation(
++                    StudentMovementCorrection.Operation,
++                    year,
++                    actor.CycleCode,
++                    Capability.StudentsWrite,
++                    new CorrectionTarget(
++                        nameof(Domain.Students.StudentMovement),
++                        movementId.ToString(System.Globalization.CultureInfo.InvariantCulture),
++                        RelatedSection: intent.Section,
++                        InputDigest: intent.TargetDigest))))
++            {
++                movementCorrection.RequireValid();
++                return AcademicWriteDecision.Allowed;
++            }
++
+             if (string.CompareOrdinal(year, currentYear) < 0
+                 && intent.Operation == AbsenceCorrection.Operation
+                 && intent.Capability == Capability.AbsencesWrite
+diff --git a/dotnet/src/Pencil2.Infrastructure/Data/ClosedYearBackstop.cs b/dotnet/src/Pencil2.Infrastructure/Data/ClosedYearBackstop.cs
+--- a/dotnet/src/Pencil2.Infrastructure/Data/ClosedYearBackstop.cs
++++ b/dotnet/src/Pencil2.Infrastructure/Data/ClosedYearBackstop.cs
+@@ -90,6 +90,7 @@
+                     || correction.Operation.Name == GradeCorrection.Operation
+                     || correction.Operation.Name == GradeTeacherCorrection.Operation
+                     || correction.Operation.Name == StudentMovementCorrection.Operation
+                     || correction.Operation.Name == AbsenceCorrection.Operation
+                     || correction.Operation.Name == StudentFileCorrection.Operation
+@@ -198,6 +199,11 @@
+         if (operation.Name == GradeTeacherCorrection.Operation)
+         {
+             return GradeTeacherCorrectionPlan.IsConfirmed(context, entry, correction);
+         }
++
++        if (operation.Name == StudentMovementCorrection.Operation)
++        {
++            return StudentMovementCorrectionPlan.IsConfirmed(context, entry, correction);
++        }
+ 
+         if (operation.Name == AbsenceCorrection.Operation)
+         {
+diff --git a/dotnet/src/Pencil2.Infrastructure/Audit/AuditSaveChangesInterceptor.cs b/dotnet/src/Pencil2.Infrastructure/Audit/AuditSaveChangesInterceptor.cs
+--- a/dotnet/src/Pencil2.Infrastructure/Audit/AuditSaveChangesInterceptor.cs
++++ b/dotnet/src/Pencil2.Infrastructure/Audit/AuditSaveChangesInterceptor.cs
+@@ -236,6 +236,13 @@
+                 continue;
+             }
+ 
++            if ((entry.Entity is Pencil2.Domain.Students.StudentMovement or Pencil2.Domain.Students.Student)
++                && correction?.Operation.Name == Pencil2.Application.Students.StudentMovementCorrection.Operation
++                && Pencil2.Infrastructure.Data.StudentMovementCorrectionPlan.IsManagedCorrectionEffect(context, entry, correction))
++            {
++                continue;
++            }
++
+             if (entry.Entity is Pencil2.Domain.Absences.AbsenceDay or Pencil2.Domain.Absences.Absence
+                 && correction?.Operation.Name == Pencil2.Application.Absences.AbsenceCorrection.Operation
+                 && Pencil2.Infrastructure.Data.AbsenceCorrectionPlan.IsManagedCorrectionEffect(context, entry, correction))
+diff --git a/dotnet/src/Pencil2.Infrastructure/Data/ServiceCollectionExtensions.cs b/dotnet/src/Pencil2.Infrastructure/Data/ServiceCollectionExtensions.cs
+--- a/dotnet/src/Pencil2.Infrastructure/Data/ServiceCollectionExtensions.cs
++++ b/dotnet/src/Pencil2.Infrastructure/Data/ServiceCollectionExtensions.cs
+@@ -62,6 +62,7 @@
+         services.AddTransient<IStudentFileCorrectionStore, EfStudentFileCorrectionStore>();
++        services.AddTransient<IStudentMovementCorrectionStore, Pencil2.Infrastructure.Repositories.EfStudentMovementCorrectionStore>();
+         services.AddTransient<IStudentRepository, EfStudentRepository>();
+         services.AddTransient<ITeacherRepository, EfTeacherRepository>();
+diff --git a/dotnet/src/Pencil2.App/Services/AppHostFactory.cs b/dotnet/src/Pencil2.App/Services/AppHostFactory.cs
+--- a/dotnet/src/Pencil2.App/Services/AppHostFactory.cs
++++ b/dotnet/src/Pencil2.App/Services/AppHostFactory.cs
+@@ -169,4 +169,5 @@
+         services.AddProfileCorrections();
+         services.AddTeacherRelationshipCorrections();
++        services.AddStudentMovementCorrections();
+     }

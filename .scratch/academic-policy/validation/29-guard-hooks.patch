@@ -1,0 +1,97 @@
+diff --git a/dotnet/src/Pencil2.App/Services/AppHostFactory.cs b/dotnet/src/Pencil2.App/Services/AppHostFactory.cs
+--- a/dotnet/src/Pencil2.App/Services/AppHostFactory.cs
++++ b/dotnet/src/Pencil2.App/Services/AppHostFactory.cs
+@@ -167,2 +167,3 @@ public static class AppHostFactory
+         services.AddGradeTeacherCorrections();
++        services.AddStudentFileCorrections();
+     }
+diff --git a/dotnet/src/Pencil2.Application/Auth/AcademicWriteGuard.cs b/dotnet/src/Pencil2.Application/Auth/AcademicWriteGuard.cs
+--- a/dotnet/src/Pencil2.Application/Auth/AcademicWriteGuard.cs
++++ b/dotnet/src/Pencil2.Application/Auth/AcademicWriteGuard.cs
+@@ -406,2 +406,32 @@ public sealed class AcademicWriteGuard : IAcademicWriteGuard
+ 
++            if (string.CompareOrdinal(year, currentYear) < 0
++                && intent.Operation == StudentFileCorrection.Operation
++                && intent.Capability == Capability.StudentFilesWrite
++                && intent.StudentId is long studentFileStudentId
++                && intent.DocumentKey is string documentKey
++                && ConfirmedCorrection.Current is { } fileCorrection
++                && fileCorrection.Operation.Name == StudentFileCorrection.Operation
++                && fileCorrection.Operation.Capability == Capability.StudentFilesWrite
++                && fileCorrection.Operation.SchoolYear == year
++                && fileCorrection.ActorId == actor.UserId
++                && intent.CycleCode == actor.CycleCode
++                && fileCorrection.Operation.CycleCode == actor.CycleCode
++                && fileCorrection.Operation.Target.EntityType == "StudentFile"
++                && fileCorrection.Operation.Target.EntityId == string.Concat(
++                    studentFileStudentId.ToString(System.Globalization.CultureInfo.InvariantCulture), ":", documentKey)
++                && !string.IsNullOrWhiteSpace(intent.TargetDigest)
++                && fileCorrection.Operation.Target.InputDigest == intent.TargetDigest
++                && fileCorrection.Matches(new CorrectionOperation(
++                    StudentFileCorrection.Operation,
++                    year,
++                    actor.CycleCode,
++                    Capability.StudentFilesWrite,
++                    new CorrectionTarget(
++                        "StudentFile",
++                        string.Concat(studentFileStudentId.ToString(System.Globalization.CultureInfo.InvariantCulture), ":", documentKey),
++                        InputDigest: intent.TargetDigest))))
++            {
++                return AcademicWriteDecision.Allowed;
++            }
++
+             if (snapshot.IsClosed(year))
+diff --git a/dotnet/src/Pencil2.Infrastructure/Audit/AuditSaveChangesInterceptor.cs b/dotnet/src/Pencil2.Infrastructure/Audit/AuditSaveChangesInterceptor.cs
+--- a/dotnet/src/Pencil2.Infrastructure/Audit/AuditSaveChangesInterceptor.cs
++++ b/dotnet/src/Pencil2.Infrastructure/Audit/AuditSaveChangesInterceptor.cs
+@@ -18,2 +18,4 @@ using Pencil2.Domain.Common;
+ using Pencil2.Domain.Lookups;
++using Pencil2.Domain.Students;
++using Pencil2.Infrastructure.Data;
+ using Pencil2.Infrastructure.Data.StageRules;
+@@ -205,2 +207,3 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
+         RuleCorrectionPlan.Current?.BindAuditStamp(context, now);
++        StudentFileCorrectionPlan.Current?.BindAuditStamp(context, now);
+         string? reason = correction is null
+@@ -317,2 +320,6 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
+             }
++            if (plan.Entry.Entity is StudentFile file)
++            {
++                StudentFileCorrectionPlan.Current?.BindAuditRow(context, file, audit);
++            }
+             rows.Add(audit);
+diff --git a/dotnet/src/Pencil2.Infrastructure/Data/ClosedYearBackstop.cs b/dotnet/src/Pencil2.Infrastructure/Data/ClosedYearBackstop.cs
+--- a/dotnet/src/Pencil2.Infrastructure/Data/ClosedYearBackstop.cs
++++ b/dotnet/src/Pencil2.Infrastructure/Data/ClosedYearBackstop.cs
+@@ -90,3 +90,4 @@ public static class ClosedYearBackstop
+                     || correction.Operation.Name == GradeTeacherCorrection.Operation
+-                    || correction.Operation.Name == AbsenceCorrection.Operation)
++                    || correction.Operation.Name == AbsenceCorrection.Operation
++                    || correction.Operation.Name == StudentFileCorrection.Operation)
+                 && !IsConfirmedEffect(context, entry, correction))
+@@ -195,2 +196,7 @@ public static class ClosedYearBackstop
+ 
++        if (operation.Name == StudentFileCorrection.Operation)
++        {
++            return StudentFileCorrectionPlan.IsConfirmed(context, entry, correction);
++        }
++
+         if (FetMappingCorrection.IsMappingOperation(operation.Name))
+diff --git a/dotnet/src/Pencil2.Infrastructure/Data/Pencil2DbContext.cs b/dotnet/src/Pencil2.Infrastructure/Data/Pencil2DbContext.cs
+--- a/dotnet/src/Pencil2.Infrastructure/Data/Pencil2DbContext.cs
++++ b/dotnet/src/Pencil2.Infrastructure/Data/Pencil2DbContext.cs
+@@ -169,2 +169,7 @@ public partial class Pencil2DbContext : DbContext
+         {
++            if (StudentFileCorrectionPlan.Current?.SuppressContextTimestampStamp(this, entry) == true)
++            {
++                continue;
++            }
++
+             switch (entry.State)
+diff --git a/dotnet/src/Pencil2.Infrastructure/Data/ServiceCollectionExtensions.cs b/dotnet/src/Pencil2.Infrastructure/Data/ServiceCollectionExtensions.cs
+--- a/dotnet/src/Pencil2.Infrastructure/Data/ServiceCollectionExtensions.cs
++++ b/dotnet/src/Pencil2.Infrastructure/Data/ServiceCollectionExtensions.cs
+@@ -60,2 +60,3 @@ public static class Pencil2ServiceCollectionExtensions
+         // the WPF host has no request scope.
++        services.AddTransient<IStudentFileCorrectionStore, EfStudentFileCorrectionStore>();
+         services.AddTransient<IStudentRepository, EfStudentRepository>();

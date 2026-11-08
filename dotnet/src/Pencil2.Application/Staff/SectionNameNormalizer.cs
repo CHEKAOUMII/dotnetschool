@@ -22,6 +22,6 @@ public static partial class SectionNameNormalizer
         return GroupSuffixRegex().Replace(section.Trim(), string.Empty).Trim();
     }
 
-    [GeneratedRegex(@":[Gg]\d+$")]
+    [GeneratedRegex(@"(?::|\s+)[Gg]\d+$")]
     private static partial Regex GroupSuffixRegex();
 }

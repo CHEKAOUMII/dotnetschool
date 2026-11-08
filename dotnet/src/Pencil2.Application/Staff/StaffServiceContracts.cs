@@ -2,8 +2,8 @@
 // the staff pages. Implementations live next to these contracts (one file per service,
 // owned by that page's work package) and bind actor/cycle/year from IActorProvider /
 // ISchoolYearProvider — never from UI input. UI view-models depend on these interfaces
-// only, so tests can substitute fakes. Legacy parity rule §6: preserve behavior by
-// default; fixes ship behind StaffOptions settings, default off, tested in both modes.
+// only, so tests can substitute fakes. StaffOptions defaults to corrected
+// half-day accounting and session deduplication; legacy modes remain explicit.
 
 using Pencil2.Domain.Staff;
 using Pencil2.Domain.Teachers;
@@ -69,7 +69,8 @@ public sealed record StaffAttendanceSaveRequest(
     string? Reason,
     string? ArrivalTime,
     int? LateDurationMinutes,
-    string? Notes);
+    string? Notes,
+    bool AcknowledgeNoTimetable = false);
 
 /// <summary>One record per schedulable date; duplicates skipped and reported; the
 /// no-timetable fallback keeps every date (TimetableFiltered=false).</summary>
@@ -88,6 +89,32 @@ public sealed record StaffAttendanceRow(
     IReadOnlyList<string>? ScheduleBlocks = null);
 
 public sealed record StaffAttendancePage(int Total, IReadOnlyList<StaffAttendanceRow> Rows);
+
+/// <summary>One timetable session lost because the teacher is absent on <see cref="Date"/>;
+/// the section must receive a compensation session for it.</summary>
+public sealed record StaffLostSession(
+    DateOnly Date,
+    string DayName,
+    string Section,
+    string SlotKey,
+    string Time,
+    string Subject);
+
+/// <summary>
+/// Pre-save impact of an absence: the teacher's assigned sections that lose sessions over
+/// the range/period, per date and slot. <see cref="HasTimetableData"/> false = no timetable
+/// for the year/cycle; <see cref="TeacherInTimetable"/> false = the teacher has no lessons in
+/// it (unmatched or not scheduled) — both mean the impact cannot be computed.
+/// </summary>
+public sealed record StaffAbsenceImpact(
+    bool HasTimetableData,
+    bool TeacherInTimetable,
+    IReadOnlyList<DateOnly> AffectedDates,
+    IReadOnlyList<string> Sections,
+    IReadOnlyList<StaffLostSession> Sessions)
+{
+    public static StaffAbsenceImpact Empty { get; } = new(false, false, [], [], []);
+}
 
 public interface IStaffAttendanceService
 {
@@ -122,6 +149,14 @@ public interface IStaffAttendanceService
 
     Task<IReadOnlyList<DateOnly>> GetSchedulableDatesAsync(
         int? teacherId, string teacherName, DateOnly from, DateOnly through, AbsencePeriod period, CancellationToken ct = default);
+
+    /// <summary>
+    /// Form preview before saving an absence: the assigned sections and the sessions they
+    /// lose over <paramref name="from"/>..<paramref name="through"/> for the period (the
+    /// sessions that compensation must make up). Read-only.
+    /// </summary>
+    Task<StaffAbsenceImpact> PreviewAbsenceImpactAsync(
+        int? teacherId, string teacherName, DateOnly from, DateOnly through, AbsencePeriod period, CancellationToken ct = default);
 }
 
 #endregion
@@ -143,7 +178,7 @@ public interface ICompensationService
     /// Seeds one compensation row per timetable lesson of every absence in range
     /// (lates never seed). One transaction per call; idempotent insert-ignore; reports
     /// inserted vs ignored. Skipped entirely when the context is administrative.
-    /// Honors CompensationOptions.HonorAbsencePeriod (default false = legacy).
+    /// Honors CompensationOptions.HonorAbsencePeriod (default true).
     /// </summary>
     Task<CompensationSeedOutcome> SeedFromAttendanceAsync(DateOnly from, DateOnly through, CancellationToken ct = default);
 
@@ -196,6 +231,24 @@ public sealed record DailyReportTardinessRow(
 
 public sealed record DailyReportSectionHours(string Section, double Hours, IReadOnlyList<string> AbsentTeachers);
 
+/// <summary>Compensation session completed on the report date (for a previous or current absence).</summary>
+public sealed record DailyReportCompensatedSessionRow(
+    DateOnly AbsenceDate,
+    string TeacherName,
+    string Section,
+    string PeriodSlot,
+    string? PeriodTime,
+    string? Subject);
+
+/// <summary>Per-section summary of student absences and unheld sessions for the report date.</summary>
+public sealed record DailyReportStudentSectionRow(
+    string Section,
+    int AbsentStudents,
+    double UnjustifiedHours,
+    double JustifiedHours,
+    IReadOnlyList<string> FullDayStudents,
+    IReadOnlyList<string> UnheldSlots);
+
 public sealed record DailyReportTagRow(
     string NoteGroup,
     string TagKey,
@@ -220,7 +273,12 @@ public sealed record DailyReportDto(
     IReadOnlyList<DailyReportSessionRow> SessionsNeedingCompensation,
     IReadOnlyList<DailyReportTardinessRow> Tardiness,
     IReadOnlyList<DailyReportSectionHours> HoursBySection,
-    IReadOnlyList<DailyReportTagRow> Tags);
+    IReadOnlyList<DailyReportTagRow> Tags,
+    IReadOnlyList<DailyReportCompensatedSessionRow>? CompensatedToday = null,
+    int AbsentStudents = 0,
+    double StudentUnjustifiedHours = 0,
+    double StudentJustifiedHours = 0,
+    IReadOnlyList<DailyReportStudentSectionRow>? StudentSections = null);
 
 public interface IDailyReportService
 {
@@ -230,7 +288,7 @@ public interface IDailyReportService
     /// through compensation seeding unless <paramref name="administrative"/> (legacy
     /// reportContext.administrative) or the actor lacks StaffWrite, cycle-label
     /// fallback «غير محدد — لم تُربط الحصة بسلك في جدول الحصص».
-    /// DailyReportOptions.DedupeSessions (default false) toggles PF-D1.
+    /// DailyReportOptions.DedupeSessions (default true) toggles PF-D1.
     /// </summary>
     Task<DailyReportDto> BuildAsync(
         DateOnly day, bool administrative = false, CancellationToken ct = default);
@@ -338,6 +396,12 @@ public sealed record PerformanceAnalysis(
 
 public interface ITeacherPerformanceService
 {
+    /// <summary>Invalidates any cached grade data held by the analysis service.</summary>
+    [Pencil2.Application.Auth.ReadOnlyOperation("Clears in-memory grade context memoization cache")]
+    void InvalidateCache()
+    {
+    }
+
     Task<IReadOnlyList<string>> GetSubjectOptionsAsync(string schoolYear, string cycleCode, CancellationToken ct = default);
 
     /// <summary>ADDITIVE member (§5.7 work package, legacy renderSemesterFilter): semester

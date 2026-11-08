@@ -1,0 +1,30 @@
+{
+  "framework": "PowerShell process .NET 10.0.14; local WPF assemblies; no shown windows",
+  "timetableMove": {
+    "source": "R6-F1",
+    "method": "Instantiate local TimetableWorkspace and TimetableTeacherTabViewModel; one Monday H2-H3 activity; drag to H1-H2.",
+    "workspaceAllows": true,
+    "uiAllows": false,
+    "uiReason": "تحتاج الحصة إلى خانات فارغة متتالية طوال مدتها.",
+    "draftDirty": false,
+    "scope": "Local application assemblies and matching inspected source. No installed-package or real GUI interaction."
+  },
+  "explicitNullTemplate": {
+    "source": "R6-F3",
+    "method": "Offscreen ContentPresenter with an explicit DataTemplate containing a TextBlock; measured and arranged.",
+    "nullContent": {
+      "visualChildren": 1,
+      "text": "EGM-null-template-probe"
+    },
+    "nonNullContent": {
+      "visualChildren": 1,
+      "text": "EGM-null-template-probe"
+    },
+    "conclusion": "The claimed framework rule suppressing explicit ContentTemplate for null content is false. This does not itself prove the full application's headers render."
+  },
+  "initialUnstyledContentControl": {
+    "visualChildren": 0,
+    "conclusion": "Inconclusive without the application's styles/template; not used to establish missing headers."
+  }
+}
+

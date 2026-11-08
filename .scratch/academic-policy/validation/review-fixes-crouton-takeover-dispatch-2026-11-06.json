@@ -1,0 +1,60 @@
+{
+  "authorization": "Continue with Crouton Free max",
+  "checkpoint": ".scratch/academic-policy/checkpoints/review-fixes-quota-return-20261106-162707",
+  "ui": {
+    "taskId": "node:delegated-task:command%3Amcp%3A9e952890-975b-4bad-8da4-555947b0426f%3Adelegate-task%3Ab7db30cb-e96c-4f2e-8e30-c9ce3d0b9a95",
+    "childThreadId": "thread:delegated-task:command%3Amcp%3A9e952890-975b-4bad-8da4-555947b0426f%3Adelegate-task%3Ab7db30cb-e96c-4f2e-8e30-c9ce3d0b9a95",
+    "link": "<t3-thread://v2/a7f0d9de-d269-4786-8d43-dc5d033c6c5f/thread:delegated-task:command%3Amcp%3A9e952890-975b-4bad-8da4-555947b0426f%3Adelegate-task%3Ab7db30cb-e96c-4f2e-8e30-c9ce3d0b9a95>",
+    "childRunId": "run:thread:thread%3Adelegated-task%3Acommand%253Amcp%253A9e952890-975b-4bad-8da4-555947b0426f%253Adelegate-task%253Ab7db30cb-e96c-4f2e-8e30-c9ce3d0b9a95:ordinal:1",
+    "childNodeId": "node:delegated-task:command%3Amcp%3A9e952890-975b-4bad-8da4-555947b0426f%3Adelegate-task%3Ab7db30cb-e96c-4f2e-8e30-c9ce3d0b9a95",
+    "status": "running",
+    "workState": "working",
+    "hasPendingChildRuns": false,
+    "latestTerminalRunId": null,
+    "latestTerminalStatus": null,
+    "latestTerminalSummary": null,
+    "latestTerminalResultContextTransferId": null,
+    "providerInstanceId": "opencode",
+    "model": "opencode/crouton-alpha-free",
+    "options": [
+      {
+        "id": "variant",
+        "value": "max"
+      }
+    ],
+    "summary": null,
+    "resultContextTransferId": null,
+    "hasPendingQuestion": false,
+    "pendingApproval": null,
+    "waitTimedOut": false,
+    "next": "Completion wakes this thread, so end your turn. Do not wait on it or poll it."
+  },
+  "infrastructure": {
+    "taskId": "node:delegated-task:command%3Amcp%3A9e952890-975b-4bad-8da4-555947b0426f%3Adelegate-task%3Ae8e109ec-d3be-4251-bbec-f8a595933da6",
+    "childThreadId": "thread:delegated-task:command%3Amcp%3A9e952890-975b-4bad-8da4-555947b0426f%3Adelegate-task%3Ae8e109ec-d3be-4251-bbec-f8a595933da6",
+    "link": "<t3-thread://v2/a7f0d9de-d269-4786-8d43-dc5d033c6c5f/thread:delegated-task:command%3Amcp%3A9e952890-975b-4bad-8da4-555947b0426f%3Adelegate-task%3Ae8e109ec-d3be-4251-bbec-f8a595933da6>",
+    "childRunId": "run:thread:thread%3Adelegated-task%3Acommand%253Amcp%253A9e952890-975b-4bad-8da4-555947b0426f%253Adelegate-task%253Ae8e109ec-d3be-4251-bbec-f8a595933da6:ordinal:1",
+    "childNodeId": "node:delegated-task:command%3Amcp%3A9e952890-975b-4bad-8da4-555947b0426f%3Adelegate-task%3Ae8e109ec-d3be-4251-bbec-f8a595933da6",
+    "status": "running",
+    "workState": "working",
+    "hasPendingChildRuns": false,
+    "latestTerminalRunId": null,
+    "latestTerminalStatus": null,
+    "latestTerminalSummary": null,
+    "latestTerminalResultContextTransferId": null,
+    "providerInstanceId": "opencode",
+    "model": "opencode/crouton-alpha-free",
+    "options": [
+      {
+        "id": "variant",
+        "value": "max"
+      }
+    ],
+    "summary": null,
+    "resultContextTransferId": null,
+    "hasPendingQuestion": false,
+    "pendingApproval": null,
+    "waitTimedOut": false,
+    "next": "Completion wakes this thread, so end your turn. Do not wait on it or poll it."
+  }
+}

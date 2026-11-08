@@ -122,15 +122,31 @@ public sealed class StaffAttendanceServiceTests
             return Task.FromResult(new StaffAttendanceBatchOutcome(saved, savedDates, duplicates));
         }
 
+        public Task<StaffAttendanceRecord?> FindByIdAsync(int id, CancellationToken ct = default)
+        {
+            StaffAttendanceRecord? record = Records.FirstOrDefault(r => r.Id == id && !r.DeletedAt.HasValue);
+            return Task.FromResult(record);
+        }
+
         public Task UpdateAsync(StaffAttendanceRecord record, CancellationToken ct = default)
         {
             Updated.Add(record);
+            int idx = Records.FindIndex(r => r.Id == record.Id);
+            if (idx >= 0)
+            {
+                Records[idx] = record;
+            }
             return Task.CompletedTask;
         }
 
         public Task DeleteAsync(int id, CancellationToken ct = default)
         {
             DeletedIds.Add(id);
+            StaffAttendanceRecord? r = Records.FirstOrDefault(x => x.Id == id);
+            if (r is not null)
+            {
+                r.DeletedAt = DateTime.UtcNow;
+            }
             return Task.CompletedTask;
         }
 
@@ -172,6 +188,95 @@ public sealed class StaffAttendanceServiceTests
         }
     }
 
+    private sealed class FakeCompensationRepository : ICompensationRepository
+    {
+        private int _nextId = 1;
+        public List<CompensationSession> Rows { get; } = [];
+
+        public Task<IReadOnlyList<CompensationSession>> ListByYearAsync(string schoolYear, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<CompensationSession>>(Rows);
+
+        public Task<CompensationSeedOutcome> InsertIgnoreBatchAsync(
+            IReadOnlyList<CompensationSession> rows, CancellationToken ct = default)
+        {
+            foreach (CompensationSession r in rows)
+            {
+                r.Id = _nextId++;
+                Rows.Add(r);
+            }
+            return Task.FromResult(new CompensationSeedOutcome(rows.Count, 0));
+        }
+
+        public Task<IReadOnlyList<CompensationSession>> QueryAsync(
+            CompensationFilter filter, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<CompensationSession>>(Rows);
+
+        public Task<int> CountFilteredAsync(CompensationFilter filter, CancellationToken ct = default) =>
+            Task.FromResult(Rows.Count);
+
+        public Task SetDoneAsync(IReadOnlyList<int> ids, bool done, DateOnly today, CancellationToken ct = default)
+        {
+            HashSet<int> idSet = [.. ids];
+            foreach (CompensationSession r in Rows.Where(r => idSet.Contains(r.Id)))
+            {
+                r.Compensated = done;
+                r.CompensatedDate = done ? today : null;
+            }
+            return Task.CompletedTask;
+        }
+
+        public Task<CompensationStats> GetStatsAsync(string schoolYear, DateOnly from, DateOnly through, CancellationToken ct = default) =>
+            Task.FromResult(new CompensationStats(0, 0, 0));
+
+        public Task<IReadOnlyList<CompensationTopItem>> TopPendingTeachersAsync(string schoolYear, DateOnly from, DateOnly through, int count, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<CompensationTopItem>>([]);
+
+        public Task<IReadOnlyList<CompensationTopItem>> TopPendingSectionsAsync(string schoolYear, DateOnly from, DateOnly through, int count, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<CompensationTopItem>>([]);
+
+        public Task<IReadOnlyList<string>> GetDistinctValuesAsync(string schoolYear, CompensationDistinctField field, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<string>>([]);
+
+        public Task<IReadOnlyList<CompensationSession>> GetSessionsForTeacherAndDateAsync(
+            string schoolYear, int? teacherId, string teacherName, DateOnly targetDate, CancellationToken ct = default)
+        {
+            IEnumerable<CompensationSession> query = Rows.Where(r =>
+                r.SchoolYear == schoolYear
+                && r.AbsenceDate == targetDate
+                && !r.DeletedAt.HasValue);
+
+            if (teacherId is > 0)
+            {
+                query = query.Where(r => r.TeacherId == teacherId);
+            }
+            else
+            {
+                query = query.Where(r => string.Equals(r.TeacherName, teacherName, StringComparison.Ordinal));
+            }
+
+            return Task.FromResult<IReadOnlyList<CompensationSession>>(query.ToList());
+        }
+
+        public Task ReconcileSessionsAsync(
+            IReadOnlyList<int> toDeleteIds, IReadOnlyList<CompensationSession> toAdd, CancellationToken ct = default)
+        {
+            HashSet<int> deleteSet = [.. toDeleteIds];
+            foreach (CompensationSession row in Rows)
+            {
+                if (deleteSet.Contains(row.Id))
+                {
+                    row.DeletedAt = DateTime.UtcNow;
+                }
+            }
+            foreach (CompensationSession row in toAdd)
+            {
+                row.Id = _nextId++;
+                Rows.Add(row);
+            }
+            return Task.CompletedTask;
+        }
+    }
+
     private sealed class FakeTeacherRepository : ITeacherRepository
     {
         public List<Teacher> Rows { get; } = new();
@@ -192,8 +297,9 @@ public sealed class StaffAttendanceServiceTests
         FakeAttendanceRepository repo,
         FakeTimetableReader reader,
         IActorProvider actor,
-        FakeTeacherRepository? teachers = null) =>
-        new(repo, reader, teachers ?? new FakeTeacherRepository(), actor, new FixedSchoolYearProvider(), new FixedClock());
+        FakeTeacherRepository? teachers = null,
+        ICompensationRepository? compensation = null) =>
+        new(repo, reader, teachers ?? new FakeTeacherRepository(), actor, new FixedSchoolYearProvider(), compensation, unitOfWork: null, new FixedClock());
 
     private static StaffAttendanceSaveRequest Absence(
         DateOnly from,
@@ -201,8 +307,9 @@ public sealed class StaffAttendanceServiceTests
         int? teacherId = 7,
         string teacherName = "الحسني",
         AbsencePeriod period = AbsencePeriod.Morning,
-        string? reason = "رخصة") =>
-        new(null, teacherId, teacherName, "رياضيات", AttendanceType.Absence, period, from, to, reason, null, null, null);
+        string? reason = "رخصة",
+        bool acknowledgeNoTimetable = false) =>
+        new(null, teacherId, teacherName, "رياضيات", AttendanceType.Absence, period, from, to, reason, null, null, null, acknowledgeNoTimetable);
 
     private static StaffAttendanceSaveRequest Late(DateOnly from, string? arrival = "08:45", int? minutes = 15) =>
         new(null, 7, "الحسني", "رياضيات", AttendanceType.Late, AbsencePeriod.FullDay, from, null, "بدون", arrival, minutes, null);
@@ -242,19 +349,45 @@ public sealed class StaffAttendanceServiceTests
     }
 
     [Fact]
-    public async Task SaveNoTimetableKeepsEveryDateWithoutFiltering()
+    public async Task SaveNoTimetableKeepsEveryDateWithoutFilteringWhenAcknowledged()
     {
         var reader = new FakeTimetableReader { HasData = false };
         var repo = new FakeAttendanceRepository();
 
         StaffAttendanceSaveOutcome outcome = await Service(repo, reader, new StubActorProvider(Writer))
-            .SaveAsync(Absence(Monday, Wednesday));
+            .SaveAsync(Absence(Monday, Wednesday, acknowledgeNoTimetable: true));
 
-        // Legacy fallback: no timetable data → every date kept, nothing filtered out.
+        // Legacy fallback: no timetable data with acknowledgement → every date kept, nothing filtered out.
         Assert.Equal([Monday, new DateOnly(2025, 10, 7), Wednesday], outcome.KeptDates);
         Assert.Equal(3, outcome.Saved);
         Assert.False(outcome.TimetableFiltered);
         Assert.Equal(3, repo.Records.Count);
+    }
+
+    [Fact]
+    public async Task SaveNoTimetableWithoutAcknowledgeThrowsBusinessRuleException()
+    {
+        var reader = new FakeTimetableReader { HasData = false };
+        var repo = new FakeAttendanceRepository();
+
+        var ex = await Assert.ThrowsAsync<BusinessRuleException>(
+            () => Service(repo, reader, new StubActorProvider(Writer)).SaveAsync(Absence(Monday, Wednesday, acknowledgeNoTimetable: false)));
+
+        Assert.Equal("لا توجد بيانات جدول حصص للمؤسسة. يرجى تأكيد التسجيل اليدوي بدون جدول.", ex.Message);
+        Assert.Empty(repo.Records);
+    }
+
+    [Fact]
+    public async Task SaveTeacherMismatchInTimetableThrowsBusinessRuleException()
+    {
+        var reader = new FakeTimetableReader { HasData = true };
+        var repo = new FakeAttendanceRepository();
+
+        var ex = await Assert.ThrowsAsync<BusinessRuleException>(
+            () => Service(repo, reader, new StubActorProvider(Writer)).SaveAsync(Absence(Monday, Wednesday)));
+
+        Assert.Equal("لا توجد حصص مجدولة للأستاذ(ة) في جدول الحصص. يرجى التحقق من مطابقة الأستاذ أو تصحيح الربط في جدول الحصص.", ex.Message);
+        Assert.Empty(repo.Records);
     }
 
     [Fact]
@@ -289,7 +422,7 @@ public sealed class StaffAttendanceServiceTests
         var reader = new FakeTimetableReader { HasData = false };
         var repo = new FakeAttendanceRepository();
 
-        await Service(repo, reader, new StubActorProvider(Writer)).SaveAsync(Absence(Monday, reason: "medical"));
+        await Service(repo, reader, new StubActorProvider(Writer)).SaveAsync(Absence(Monday, reason: "medical", acknowledgeNoTimetable: true));
 
         Assert.Equal("شهادة طبية", repo.Records.Single().Reason);
     }
@@ -362,14 +495,72 @@ public sealed class StaffAttendanceServiceTests
         Assert.Equal("الرجاء اختيار أستاذ(ة)", exception.Message);
     }
 
+    [Theory]
+    [InlineData("8:45")]
+    [InlineData("08-45")]
+    [InlineData("25:00")]
+    [InlineData("invalid")]
+    public async Task SaveLateInvalidArrivalTimeFormatIsRejected(string arrivalTime)
+    {
+        var repo = new FakeAttendanceRepository();
+
+        var ex = await Assert.ThrowsAsync<BusinessRuleException>(
+            () => Service(repo, new FakeTimetableReader(), new StubActorProvider(Writer)).SaveAsync(Late(Monday, arrival: arrivalTime)));
+
+        Assert.Equal("صيغة وقت الوصول غير صحيحة. يجب أن تكون بتنسيق HH:mm (مثال: 08:30)", ex.Message);
+    }
+
+    [Fact]
+    public async Task SaveDateOutsideSchoolYearIsRejected()
+    {
+        var reader = ReaderWith(Lesson(DayOfWeek.Friday, DayPeriod.Morning, "H1", "TC-1"));
+        var repo = new FakeAttendanceRepository();
+        var service = Service(repo, reader, new StubActorProvider(Writer));
+
+        // Year is 2025/2026 -> valid dates are 2025-08-01 to 2026-07-31
+        DateOnly beforeStart = new(2025, 7, 31);
+        DateOnly afterEnd = new(2026, 8, 1);
+
+        var exBefore = await Assert.ThrowsAsync<BusinessRuleException>(
+            () => service.SaveAsync(Absence(beforeStart)));
+        Assert.Contains("تاريخ التسجيل يجب أن يكون ضمن السنة الدراسية", exBefore.Message);
+
+        var exAfter = await Assert.ThrowsAsync<BusinessRuleException>(
+            () => service.SaveAsync(Absence(afterEnd)));
+        Assert.Contains("تاريخ التسجيل يجب أن يكون ضمن السنة الدراسية", exAfter.Message);
+    }
+
+    [Fact]
+    public async Task SaveDateAtSchoolYearBoundariesIsAccepted()
+    {
+        var reader = ReaderWith(
+            Lesson(DayOfWeek.Friday, DayPeriod.Morning, "H1", "TC-1"));
+        var repo = new FakeAttendanceRepository();
+        var service = Service(repo, reader, new StubActorProvider(Writer));
+
+        DateOnly startDate = new(2025, 8, 1);
+        StaffAttendanceSaveOutcome outcome = await service.SaveAsync(Absence(startDate));
+        Assert.Equal(1, outcome.Saved);
+    }
+
     // ── Edit / delete / gate ──
 
     [Fact]
     public async Task UpdateUpdatesExactlyOneRecord()
     {
         var repo = new FakeAttendanceRepository();
+        repo.Seed(new StaffAttendanceRecord
+        {
+            Id = 42,
+            TeacherId = 7,
+            TeacherName = "الحسني",
+            AttendanceDate = Wednesday,
+            Type = AttendanceType.Late,
+            AbsencePeriod = AbsencePeriod.FullDay,
+            SchoolYear = "2025/2026",
+        });
 
-        await Service(repo, new FakeTimetableReader(), new StubActorProvider(Writer)).UpdateAsync(
+        await Service(repo, ReaderWith(Lesson(DayOfWeek.Wednesday, DayPeriod.Morning, "H1", "TC-1")), new StubActorProvider(Writer)).UpdateAsync(
             new StaffAttendanceSaveRequest(42, 7, "الحسني", "رياضيات", AttendanceType.Late,
                 AbsencePeriod.FullDay, Wednesday, null, "بدون", "09:10", 30, "تأخر عن الحصة"));
 
@@ -381,13 +572,195 @@ public sealed class StaffAttendanceServiceTests
     }
 
     [Fact]
+    public async Task UpdateCannotBypassTeacherTimetableMatching()
+    {
+        var repo = new FakeAttendanceRepository();
+        repo.Seed(new StaffAttendanceRecord
+        {
+            Id = 42, TeacherId = 7, TeacherName = "الحسني", SchoolYear = "2025/2026",
+            AttendanceDate = Wednesday, Type = AttendanceType.Absence,
+        });
+        StaffAttendanceService service = Service(repo, new FakeTimetableReader(), new StubActorProvider(Writer));
+
+        BusinessRuleException failure = await Assert.ThrowsAsync<BusinessRuleException>(() => service.UpdateAsync(
+            new StaffAttendanceSaveRequest(42, 7, "الحسني", "رياضيات", AttendanceType.Absence,
+                AbsencePeriod.FullDay, Wednesday, null, null, null, null, null, AcknowledgeNoTimetable: true)));
+
+        Assert.Contains("مطابقة الأستاذ", failure.Message);
+        Assert.Empty(repo.Updated);
+    }
+
+    [Fact]
+    public async Task UpdateNonExistentRecordThrowsBusinessRuleException()
+    {
+        var repo = new FakeAttendanceRepository();
+        var service = Service(repo, new FakeTimetableReader(), new StubActorProvider(Writer));
+
+        var ex = await Assert.ThrowsAsync<BusinessRuleException>(
+            () => service.UpdateAsync(new StaffAttendanceSaveRequest(999, 7, "الحسني", "رياضيات", AttendanceType.Late, AbsencePeriod.FullDay, Wednesday, null, "بدون", "09:10", 30, null)));
+
+        Assert.Equal("لم يتم العثور على السجل", ex.Message);
+    }
+
+    [Fact]
+    public async Task UpdateRecordDifferentYearThrowsBusinessRuleException()
+    {
+        var repo = new FakeAttendanceRepository();
+        repo.Seed(new StaffAttendanceRecord
+        {
+            Id = 42,
+            TeacherId = 7,
+            TeacherName = "الحسني",
+            AttendanceDate = Wednesday,
+            Type = AttendanceType.Late,
+            AbsencePeriod = AbsencePeriod.FullDay,
+            SchoolYear = "2024/2025", // different school year
+        });
+
+        var service = Service(repo, new FakeTimetableReader(), new StubActorProvider(Writer));
+
+        var ex = await Assert.ThrowsAsync<BusinessRuleException>(
+            () => service.UpdateAsync(new StaffAttendanceSaveRequest(42, 7, "الحسني", "رياضيات", AttendanceType.Late, AbsencePeriod.FullDay, Wednesday, null, "بدون", "09:10", 30, null)));
+
+        Assert.Equal("لا يمكن تعديل سجل لا ينتمي إلى السنة الدراسية الحالية", ex.Message);
+    }
+
+    [Fact]
+    public async Task UpdatePeriodFromMorningToAfternoonReconcilesPendingCompensationSessions()
+    {
+        var reader = ReaderWith(
+            Lesson(DayOfWeek.Monday, DayPeriod.Morning, "H1", "TC-1"),
+            Lesson(DayOfWeek.Monday, DayPeriod.Afternoon, "H2", "TC-2"));
+        var repo = new FakeAttendanceRepository();
+        repo.Seed(new StaffAttendanceRecord
+        {
+            Id = 10,
+            TeacherId = 7,
+            TeacherName = "الحسني",
+            AttendanceDate = Monday,
+            Type = AttendanceType.Absence,
+            AbsencePeriod = AbsencePeriod.Morning,
+            SchoolYear = "2025/2026",
+        });
+
+        var compRepo = new FakeCompensationRepository();
+        compRepo.Rows.Add(new CompensationSession
+        {
+            Id = 101,
+            SchoolYear = "2025/2026",
+            TeacherId = 7,
+            TeacherName = "الحسني",
+            AbsenceDate = Monday,
+            Section = "TC-1",
+            PeriodSlot = "H1",
+            Compensated = false,
+        });
+
+        var service = Service(repo, reader, new StubActorProvider(Writer), compensation: compRepo);
+
+        await service.UpdateAsync(new StaffAttendanceSaveRequest(
+            10, 7, "الحسني", "رياضيات", AttendanceType.Absence, AbsencePeriod.Afternoon, Monday, null, "رخصة", null, null, null));
+
+        Assert.NotNull(compRepo.Rows.First(r => r.Id == 101).DeletedAt);
+
+        CompensationSession newSession = Assert.Single(compRepo.Rows, r => !r.DeletedAt.HasValue);
+        Assert.Equal("TC-2", newSession.Section);
+        Assert.Equal("h6", newSession.PeriodSlot);
+    }
+
+    [Fact]
     public async Task DeleteSoftDeletesThroughTheRepository()
     {
         var repo = new FakeAttendanceRepository();
+        repo.Seed(new StaffAttendanceRecord
+        {
+            Id = 42,
+            TeacherId = 7,
+            TeacherName = "الحسني",
+            AttendanceDate = Wednesday,
+            Type = AttendanceType.Late,
+            AbsencePeriod = AbsencePeriod.FullDay,
+            SchoolYear = "2025/2026",
+        });
 
         await Service(repo, new FakeTimetableReader(), new StubActorProvider(Writer)).DeleteAsync(42);
 
         Assert.Equal([42], repo.DeletedIds);
+    }
+
+    [Fact]
+    public async Task DeleteAbsenceSoftDeletesDerivedPendingCompensationSessions()
+    {
+        var reader = ReaderWith(Lesson(DayOfWeek.Monday, DayPeriod.Morning, "H1", "TC-1"));
+        var repo = new FakeAttendanceRepository();
+        repo.Seed(new StaffAttendanceRecord
+        {
+            Id = 10,
+            TeacherId = 7,
+            TeacherName = "الحسني",
+            AttendanceDate = Monday,
+            Type = AttendanceType.Absence,
+            AbsencePeriod = AbsencePeriod.Morning,
+            SchoolYear = "2025/2026",
+        });
+
+        var compRepo = new FakeCompensationRepository();
+        compRepo.Rows.Add(new CompensationSession
+        {
+            Id = 101,
+            SchoolYear = "2025/2026",
+            TeacherId = 7,
+            TeacherName = "الحسني",
+            AbsenceDate = Monday,
+            Section = "TC-1",
+            PeriodSlot = "H1",
+            Compensated = false,
+        });
+
+        var service = Service(repo, reader, new StubActorProvider(Writer), compensation: compRepo);
+
+        await service.DeleteAsync(10);
+
+        Assert.NotNull(repo.Records.First(r => r.Id == 10).DeletedAt);
+        Assert.NotNull(compRepo.Rows.First(r => r.Id == 101).DeletedAt);
+    }
+
+    [Fact]
+    public async Task MutatingAbsenceWithCompletedCompensationThrowsAndAborts()
+    {
+        var reader = ReaderWith(Lesson(DayOfWeek.Monday, DayPeriod.Morning, "H1", "TC-1"));
+        var repo = new FakeAttendanceRepository();
+        repo.Seed(new StaffAttendanceRecord
+        {
+            Id = 10,
+            TeacherId = 7,
+            TeacherName = "الحسني",
+            AttendanceDate = Monday,
+            Type = AttendanceType.Absence,
+            AbsencePeriod = AbsencePeriod.Morning,
+            SchoolYear = "2025/2026",
+        });
+
+        var compRepo = new FakeCompensationRepository();
+        compRepo.Rows.Add(new CompensationSession
+        {
+            Id = 101,
+            SchoolYear = "2025/2026",
+            TeacherId = 7,
+            TeacherName = "الحسني",
+            AbsenceDate = Monday,
+            Section = "TC-1",
+            PeriodSlot = "H1",
+            Compensated = true, // COMPLETED
+        });
+
+        var service = Service(repo, reader, new StubActorProvider(Writer), compensation: compRepo);
+
+        var ex = await Assert.ThrowsAsync<BusinessRuleException>(() => service.DeleteAsync(10));
+        Assert.Equal("لا يمكن تعديل أو حذف الغياب لوجود حصص تعويضية مكتملة مرتبطة به. يرجى التراجع عن إنجاز التعويض أولاً.", ex.Message);
+
+        Assert.Null(compRepo.Rows.First(r => r.Id == 101).DeletedAt);
+        Assert.True(compRepo.Rows.First(r => r.Id == 101).Compensated);
     }
 
     [Fact]

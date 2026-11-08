@@ -74,11 +74,46 @@ public sealed class TeacherPerformanceService : ITeacherPerformanceService
     /// <summary>Support-section bars show at most 6 sections (legacy _buildSupportCard).</summary>
     private const int MaxSupportBars = 6;
 
+    private readonly object _cacheLock = new();
+    private (string Year, string Cycle, IReadOnlyList<GradeRecord> Rows, List<GradeContext> Contexts)? _cachedData;
+
+    [ReadOnlyOperation("Clears in-memory grade context memoization cache")]
+    public void InvalidateCache()
+    {
+        lock (_cacheLock)
+        {
+            _cachedData = null;
+        }
+    }
+
+    private async Task<(IReadOnlyList<GradeRecord> Rows, List<GradeContext> Contexts)> GetGradeDataAsync(
+        string year, string cycle, CancellationToken ct)
+    {
+        lock (_cacheLock)
+        {
+            if (_cachedData is { } cached
+                && string.Equals(cached.Year, year, StringComparison.Ordinal)
+                && string.Equals(cached.Cycle, cycle, StringComparison.Ordinal))
+            {
+                return (cached.Rows, cached.Contexts);
+            }
+        }
+
+        IReadOnlyList<GradeRecord> rows = await _grades.ListByYearAsync(year, cycle, ct).ConfigureAwait(false);
+        List<GradeContext> contexts = ToContexts(rows);
+
+        lock (_cacheLock)
+        {
+            _cachedData = (year, cycle, rows, contexts);
+            return (rows, contexts);
+        }
+    }
+
     public async Task<IReadOnlyList<string>> GetSubjectOptionsAsync(
         string schoolYear, string cycleCode, CancellationToken ct = default)
     {
         (string year, string cycle) = await ResolveScopeAsync(schoolYear, cycleCode, ct).ConfigureAwait(false);
-        IReadOnlyList<GradeRecord> rows = await _grades.ListByYearAsync(year, cycle, ct).ConfigureAwait(false);
+        (IReadOnlyList<GradeRecord> rows, _) = await GetGradeDataAsync(year, cycle, ct).ConfigureAwait(false);
         return BuildSubjectOptions(rows);
     }
 
@@ -91,8 +126,7 @@ public sealed class TeacherPerformanceService : ITeacherPerformanceService
         string schoolYear, string cycleCode, string? subject, CancellationToken ct = default)
     {
         (string year, string cycle) = await ResolveScopeAsync(schoolYear, cycleCode, ct).ConfigureAwait(false);
-        IReadOnlyList<GradeRecord> rows = await _grades.ListByYearAsync(year, cycle, ct).ConfigureAwait(false);
-        List<GradeContext> contexts = ToContexts(rows);
+        (_, List<GradeContext> contexts) = await GetGradeDataAsync(year, cycle, ct).ConfigureAwait(false);
         IEnumerable<double> semesters = contexts
             .Where(g => subject is null || subject.Length == 0 || string.Equals(g.Subject, subject, StringComparison.Ordinal))
             .Select(g => g.SemesterNumber)
@@ -113,8 +147,7 @@ public sealed class TeacherPerformanceService : ITeacherPerformanceService
     {
         ArgumentNullException.ThrowIfNull(inputs);
         (string year, string cycle) = await ResolveScopeAsync(inputs.SchoolYear, inputs.CycleCode, ct).ConfigureAwait(false);
-        IReadOnlyList<GradeRecord> rows = await _grades.ListByYearAsync(year, cycle, ct).ConfigureAwait(false);
-        List<GradeContext> contexts = ToContexts(rows);
+        (_, List<GradeContext> contexts) = await GetGradeDataAsync(year, cycle, ct).ConfigureAwait(false);
         List<GradeContext> baseFiltered = ApplyBaseFilter(contexts, inputs.Subject, inputs.Semester);
 
         Dictionary<string, string> teacherMap = new(StringComparer.Ordinal);
@@ -137,8 +170,7 @@ public sealed class TeacherPerformanceService : ITeacherPerformanceService
     {
         ArgumentNullException.ThrowIfNull(inputs);
         (string year, string cycle) = await ResolveScopeAsync(inputs.SchoolYear, inputs.CycleCode, ct).ConfigureAwait(false);
-        IReadOnlyList<GradeRecord> rows = await _grades.ListByYearAsync(year, cycle, ct).ConfigureAwait(false);
-        List<GradeContext> contexts = ToContexts(rows);
+        (_, List<GradeContext> contexts) = await GetGradeDataAsync(year, cycle, ct).ConfigureAwait(false);
         List<GradeContext> baseFiltered = ApplyBaseFilter(contexts, inputs.Subject, inputs.Semester);
 
         // runAnalysis: rows sorted pass rate desc, avg desc, grade count desc.

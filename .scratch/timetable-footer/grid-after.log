@@ -1,0 +1,8 @@
+Discovered 6 timetable cases.
+PASS Pencil2.App.Tests.Timetable.TimetableParentReviewTests.LessonCardsStayInsideTheirDayAndPeriodCells(tab: Students, width: 1800)
+PASS Pencil2.App.Tests.Timetable.TimetableParentReviewTests.LessonCardsStayInsideTheirDayAndPeriodCells(tab: Teachers, width: 800)
+PASS Pencil2.App.Tests.Timetable.TimetableParentReviewTests.LessonCardsStayInsideTheirDayAndPeriodCells(tab: Rooms, width: 1800)
+PASS Pencil2.App.Tests.Timetable.TimetableParentReviewTests.LessonCardsStayInsideTheirDayAndPeriodCells(tab: Rooms, width: 800)
+PASS Pencil2.App.Tests.Timetable.TimetableParentReviewTests.LessonCardsStayInsideTheirDayAndPeriodCells(tab: Students, width: 800)
+PASS Pencil2.App.Tests.Timetable.TimetableParentReviewTests.LessonCardsStayInsideTheirDayAndPeriodCells(tab: Teachers, width: 1800)
+Passed 6; Failed 0; Skipped 0

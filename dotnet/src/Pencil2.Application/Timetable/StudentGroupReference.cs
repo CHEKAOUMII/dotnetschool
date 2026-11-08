@@ -9,7 +9,7 @@ namespace Pencil2.Application.Timetable;
 /// </summary>
 public sealed partial record StudentGroupReference
 {
-    [GeneratedRegex(@":([Gg]\d+)$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?::|\s+)([Gg]\d+)$", RegexOptions.CultureInvariant)]
     private static partial Regex SubgroupPattern();
 
     public string ClassName { get; }

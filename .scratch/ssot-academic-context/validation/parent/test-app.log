@@ -1,0 +1,5 @@
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Release\net10.0-windows\Pencil2.App.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+Results File: D:\Projects\dotnetschool\.scratch\ssot-academic-context\validation\parent\App.trx
+
+Passed!  - Failed:     0, Passed:   846, Skipped:     0, Total:   846, Duration: 7 m 14 s - Pencil2.App.Tests.dll (net10.0)

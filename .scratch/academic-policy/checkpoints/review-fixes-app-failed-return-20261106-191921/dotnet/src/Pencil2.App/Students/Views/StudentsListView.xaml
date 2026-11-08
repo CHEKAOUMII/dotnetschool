@@ -1,0 +1,617 @@
+<UserControl x:Class="Pencil2.App.Students.Views.StudentsListView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:students="clr-namespace:Pencil2.App.Students"
+             xmlns:common="clr-namespace:Pencil2.App.Common"
+             xmlns:ui="urn:pencil2-ui"
+             FlowDirection="RightToLeft"
+             FontFamily="{DynamicResource Pencil.FontMain}">
+  <UserControl.Resources>
+    <common:GenderLabelConverter x:Key="GenderLabel" />
+    <students:GradeBandBrushConverter x:Key="GradeBrush" />
+    <students:AvatarBrushConverter x:Key="AvatarBrush" />
+    <students:InitialConverter x:Key="Initial" />
+    <students:EmptyOptionConverter x:Key="EmptyOption" />
+    <students:LevelNameConverter x:Key="LevelName" />
+    <students:SortGlyphConverter x:Key="SortGlyph" />
+    <students:CardGradesNoteConverter x:Key="CardGradesNote" />
+  </UserControl.Resources>
+  <UserControl.InputBindings>
+    <KeyBinding Key="Escape" Command="{Binding CloseCardCommand}" />
+  </UserControl.InputBindings>
+
+  <Grid>
+    <ui:PageScaffold Title="لوائح التلاميذ"
+                     Subtitle="بحث وتصفية وطباعة لوائح التلاميذ حسب المستوى والقسم والجنس">
+      <ui:PageScaffold.Actions>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Button Style="{StaticResource Ui.Button.Toolbar}" Margin="0,0,8,0"
+                  Command="{Binding PrintCommand}"
+                  AutomationProperties.Name="معاينة الطباعة" ToolTip="طباعة كل الصفوف المصفاة">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="{x:Static ui:Icons.Print}" Style="{StaticResource Ui.Icon}"
+                         Margin="0,0,8,0" />
+              <TextBlock Text="معاينة الطباعة" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Style="{StaticResource Ui.Button.Primary}"
+                  Command="{Binding OpenImportCommand}"
+                  AutomationProperties.Name="فتح مركز الاستيراد للتلاميذ"
+                  ToolTip="استيراد التلاميذ — مراجعة قبل الحفظ">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="{x:Static ui:Icons.Import}" Style="{StaticResource Ui.Icon}"
+                         Margin="0,0,8,0" />
+              <TextBlock Text="استيراد" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </ui:PageScaffold.Actions>
+
+      <ui:PageScaffold.Filters>
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="2*" />
+            <ColumnDefinition Width="1.5*" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+
+          <ui:FormField Grid.Column="0" Label="البحث" Margin="0,0,12,0">
+            <ui:SearchBox x:Name="SearchBox"
+                          Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                          Placeholder="الاسم، رمز مسار، أو تاريخ الازدياد…  (Ctrl+F)"
+                          DelayMs="0"
+                          AutomationProperties.Name="البحث بالاسم أو رمز مسار أو تاريخ الازدياد" />
+          </ui:FormField>
+
+          <ui:FormField Grid.Column="1" Label="المستوى" Margin="0,0,12,0">
+            <ComboBox ItemsSource="{Binding Levels}" SelectedItem="{Binding SelectedLevel}"
+                      AutomationProperties.Name="المستوى">
+              <ComboBox.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding Converter={StaticResource LevelName}, ConverterParameter='كل المستويات'}"
+                             TextTrimming="CharacterEllipsis"
+                             ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </ui:FormField>
+
+          <ui:FormField Grid.Column="2" Label="القسم" Margin="0,0,12,0">
+            <ComboBox ItemsSource="{Binding Classes}" SelectedItem="{Binding SelectedClass}"
+                      AutomationProperties.Name="القسم">
+              <ComboBox.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding Converter={StaticResource EmptyOption}, ConverterParameter='كل الأقسام'}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </ui:FormField>
+
+          <ui:FormField Grid.Column="3" Label="الجنس" Margin="0,0,12,0">
+            <ComboBox ItemsSource="{Binding GenderOptions}" DisplayMemberPath="Label"
+                      SelectedValuePath="Value" SelectedValue="{Binding SelectedGender}"
+                      AutomationProperties.Name="الجنس" />
+          </ui:FormField>
+
+          <Button Grid.Column="4" VerticalAlignment="Bottom"
+                  Style="{StaticResource Ui.Button.Ghost}"
+                  Content="مسح التصفية" Command="{Binding ClearFiltersCommand}"
+                  AutomationProperties.Name="إعادة تعيين الفلاتر"
+                  ToolTip="مسح البحث وكل الفلاتر" />
+        </Grid>
+      </ui:PageScaffold.Filters>
+
+      <ui:PageScaffold.Footer>
+        <ui:PagerControl Page="{Binding Page}"
+                         TotalPages="{Binding TotalPages}"
+                         Total="{Binding Total}"
+                         PageSize="{Binding PageSize}"
+                         PrevCommand="{Binding PrevPageCommand}"
+                         NextCommand="{Binding NextPageCommand}"
+                         GoToPageCommand="{Binding GoToPageCommand}"
+                         AutomationProperties.Name="ترقيم الصفحات" />
+      </ui:PageScaffold.Footer>
+
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="0,0,0,8">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <Border Grid.Column="0" Style="{StaticResource Ui.Chip.Primary}">
+            <TextBlock Style="{StaticResource Ui.Chip.Text}"
+                       AutomationProperties.LiveSetting="Polite"
+                       AutomationProperties.Name="عدد التلاميذ">
+              <Run Text="{Binding Total, Mode=OneWay}" FontWeight="Bold" />
+              <Run Text="تلميذ(ة)" />
+            </TextBlock>
+          </Border>
+          <TextBlock Grid.Column="1" Text="{Binding FeedbackMessage}" Margin="12,0,0,0"
+                     Style="{StaticResource Ui.Text.Caption}" VerticalAlignment="Center"
+                     AutomationProperties.LiveSetting="Polite" />
+        </Grid>
+
+        <ui:StateView Grid.Row="1"
+                      IsBusy="{Binding IsBusy}"
+                      BusyText="جارٍ تحميل البيانات…"
+                      IsEmpty="{Binding IsEmpty}"
+                      EmptyIcon="{x:Static ui:Icons.People}"
+                      EmptyTitle="لا توجد نتائج مطابقة"
+                      EmptyText="جرّب تغيير معايير البحث أو إزالة بعض الفلاتر لعرض المزيد من التلاميذ."
+                      ErrorText="{Binding ErrorMessage}"
+                      RetryCommand="{Binding LoadCommand}">
+          <ui:StateView.EmptyAction>
+            <Button Style="{StaticResource Ui.Button.Ghost}"
+                    Content="مسح التصفية"
+                    HorizontalAlignment="Center"
+                    Command="{Binding ClearFiltersCommand}"
+                    AutomationProperties.Name="مسح كل الفلاتر" />
+          </ui:StateView.EmptyAction>
+
+          <DataGrid x:Name="StudentsGrid"
+                    Style="{StaticResource Ui.DataGrid.Comfortable}"
+                    ItemsSource="{Binding Rows}"
+                    SelectedItem="{Binding Selected}"
+                    AutoGenerateColumns="False"
+                    CanUserAddRows="False"
+                    IsReadOnly="True"
+                    CanUserSortColumns="False"
+                    SelectionMode="Single"
+                    ColumnHeaderStyle="{StaticResource Ui.DataGrid.StretchHeader}"
+                    AutomationProperties.Name="جدول لوائح التلاميذ">
+            <DataGrid.Columns>
+              <DataGridTextColumn Binding="{Binding Index}"
+                                  ElementStyle="{StaticResource Ui.Cell.NumberMuted}"
+                                  CanUserSort="False" Width="48">
+                <DataGridTextColumn.Header>
+                  <Button Command="{Binding DataContext.SortCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="index"
+                          Style="{StaticResource Ui.Button.DataGridHeader}"
+                          AutomationProperties.Name="ترتيب حسب الرقم">
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock Text="#" />
+                      <TextBlock Margin="4,0,0,0">
+                        <TextBlock.Text>
+                          <MultiBinding Converter="{StaticResource SortGlyph}" ConverterParameter="index">
+                            <Binding Path="DataContext.SortColumn" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                            <Binding Path="DataContext.SortDescending" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                          </MultiBinding>
+                        </TextBlock.Text>
+                      </TextBlock>
+                    </StackPanel>
+                  </Button>
+                </DataGridTextColumn.Header>
+              </DataGridTextColumn>
+
+              <DataGridTextColumn Binding="{Binding Student.Code, Converter={StaticResource EmptyOption}, ConverterParameter='-'}"
+                                  ElementStyle="{StaticResource Ui.Cell.Number}"
+                                  CanUserSort="False" Width="118">
+                <DataGridTextColumn.Header>
+                  <Button Command="{Binding DataContext.SortCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="massar_code"
+                          Style="{StaticResource Ui.Button.DataGridHeader}"
+                          AutomationProperties.Name="ترتيب حسب رمز مسار">
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock Text="رمز مسار" />
+                      <TextBlock Margin="4,0,0,0">
+                        <TextBlock.Text>
+                          <MultiBinding Converter="{StaticResource SortGlyph}" ConverterParameter="massar_code">
+                            <Binding Path="DataContext.SortColumn" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                            <Binding Path="DataContext.SortDescending" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                          </MultiBinding>
+                        </TextBlock.Text>
+                      </TextBlock>
+                    </StackPanel>
+                  </Button>
+                </DataGridTextColumn.Header>
+              </DataGridTextColumn>
+
+              <DataGridTemplateColumn CanUserSort="False" Width="1.4*" MinWidth="220">
+                <DataGridTemplateColumn.Header>
+                  <Button Command="{Binding DataContext.SortCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="full_name"
+                          Style="{StaticResource Ui.Button.DataGridHeader}"
+                          HorizontalContentAlignment="Left"
+                          Padding="0"
+                          AutomationProperties.Name="ترتيب حسب الاسم الكامل">
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock Text="الاسم الكامل" />
+                      <TextBlock Margin="4,0,0,0">
+                        <TextBlock.Text>
+                          <MultiBinding Converter="{StaticResource SortGlyph}" ConverterParameter="full_name">
+                            <Binding Path="DataContext.SortColumn" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                            <Binding Path="DataContext.SortDescending" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                          </MultiBinding>
+                        </TextBlock.Text>
+                      </TextBlock>
+                    </StackPanel>
+                  </Button>
+                </DataGridTemplateColumn.Header>
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <StackPanel Orientation="Horizontal">
+                      <Grid Width="34" Height="34" Margin="0,0,8,0">
+                        <Ellipse Fill="{Binding Student.FullName, Converter={StaticResource AvatarBrush}}" />
+                        <TextBlock Text="{Binding Student.FullName, Converter={StaticResource Initial}}"
+                                   Style="{StaticResource Ui.Text.BodyStrong}"
+                                   Foreground="{DynamicResource Pencil.OnPrimary}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                      </Grid>
+                      <TextBlock Text="{Binding Student.FullName}"
+                                 Style="{StaticResource Ui.Text.BodyStrong}"
+                                 VerticalAlignment="Center" />
+                    </StackPanel>
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+
+              <DataGridTemplateColumn CanUserSort="False" Width="*" MinWidth="170">
+                <DataGridTemplateColumn.Header>
+                  <TextBlock Text="المستوى" AutomationProperties.Name="المستوى" />
+                </DataGridTemplateColumn.Header>
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <TextBlock Text="{Binding Level, Converter={StaticResource LevelName}, ConverterParameter='-'}"
+                               Style="{StaticResource Ui.Text.Body}"
+                               TextTrimming="CharacterEllipsis"
+                               ToolTip="{Binding Level}"
+                               VerticalAlignment="Center" />
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+
+              <DataGridTemplateColumn CanUserSort="False" Width="120">
+                <DataGridTemplateColumn.Header>
+                  <Button Command="{Binding DataContext.SortCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="class_name"
+                          Style="{StaticResource Ui.Button.DataGridHeader}"
+                          AutomationProperties.Name="ترتيب حسب القسم">
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock Text="القسم" />
+                      <TextBlock Margin="4,0,0,0">
+                        <TextBlock.Text>
+                          <MultiBinding Converter="{StaticResource SortGlyph}" ConverterParameter="class_name">
+                            <Binding Path="DataContext.SortColumn" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                            <Binding Path="DataContext.SortDescending" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                          </MultiBinding>
+                        </TextBlock.Text>
+                      </TextBlock>
+                    </StackPanel>
+                  </Button>
+                </DataGridTemplateColumn.Header>
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <Border Style="{StaticResource Ui.Chip.Primary}" HorizontalAlignment="Center">
+                      <TextBlock Text="{Binding Student.Section, Converter={StaticResource EmptyOption}, ConverterParameter='-'}"
+                                 Style="{StaticResource Ui.Chip.Text}" />
+                    </Border>
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+
+              <DataGridTemplateColumn CanUserSort="False" Width="92">
+                <DataGridTemplateColumn.Header>
+                  <Button Command="{Binding DataContext.SortCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="gender"
+                          Style="{StaticResource Ui.Button.DataGridHeader}"
+                          AutomationProperties.Name="ترتيب حسب الجنس">
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock Text="الجنس" />
+                      <TextBlock Margin="4,0,0,0">
+                        <TextBlock.Text>
+                          <MultiBinding Converter="{StaticResource SortGlyph}" ConverterParameter="gender">
+                            <Binding Path="DataContext.SortColumn" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                            <Binding Path="DataContext.SortDescending" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                          </MultiBinding>
+                        </TextBlock.Text>
+                      </TextBlock>
+                    </StackPanel>
+                  </Button>
+                </DataGridTemplateColumn.Header>
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <Border Style="{StaticResource Ui.Chip.Neutral}" HorizontalAlignment="Center">
+                      <TextBlock Text="{Binding Student.Gender, Converter={StaticResource GenderLabel}}"
+                                 Style="{StaticResource Ui.Chip.Text}" />
+                    </Border>
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+
+              <DataGridTextColumn Binding="{Binding Student.BirthDate, Converter={StaticResource EmptyOption}, ConverterParameter='-'}"
+                                  ElementStyle="{StaticResource Ui.Cell.NumberMuted}"
+                                  CanUserSort="False" Width="122">
+                <DataGridTextColumn.Header>
+                  <Button Command="{Binding DataContext.SortCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="birth_date"
+                          Style="{StaticResource Ui.Button.DataGridHeader}"
+                          AutomationProperties.Name="ترتيب حسب تاريخ الازدياد">
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock Text="تاريخ الازدياد" />
+                      <TextBlock Margin="4,0,0,0">
+                        <TextBlock.Text>
+                          <MultiBinding Converter="{StaticResource SortGlyph}" ConverterParameter="birth_date">
+                            <Binding Path="DataContext.SortColumn" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                            <Binding Path="DataContext.SortDescending" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                          </MultiBinding>
+                        </TextBlock.Text>
+                      </TextBlock>
+                    </StackPanel>
+                  </Button>
+                </DataGridTextColumn.Header>
+              </DataGridTextColumn>
+
+              <DataGridTemplateColumn CanUserSort="False" Width="92">
+                <DataGridTemplateColumn.Header>
+                  <TextBlock Text="الإجراءات" TextAlignment="Center" />
+                </DataGridTemplateColumn.Header>
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <Button Style="{StaticResource Ui.Button.Toolbar}" Content="عرض"
+                            HorizontalAlignment="Center"
+                            Command="{Binding DataContext.OpenCardCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                            CommandParameter="{Binding}"
+                            ToolTip="عرض بطاقة التلميذ — أو انقر نقراً مزدوجاً على الصف"
+                            AutomationProperties.Name="عرض ملف التلميذ" />
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+            </DataGrid.Columns>
+          </DataGrid>
+        </ui:StateView>
+      </Grid>
+    </ui:PageScaffold>
+
+    <Grid Panel.ZIndex="10"
+          Visibility="{Binding IsCardOpen, Converter={StaticResource Ui.BoolToVisibility}}">
+      <Border Background="{DynamicResource Pencil.Overlay}" />
+      <Border Style="{StaticResource Ui.Card}"
+              Margin="32" MaxWidth="780"
+              HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+
+          <Grid Grid.Row="0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Orientation="Horizontal">
+              <Grid Width="52" Height="52" Margin="0,0,12,0">
+                <Ellipse Fill="{Binding CardStudent.FullName, Converter={StaticResource AvatarBrush}}" />
+                <TextBlock Text="{Binding CardStudent.FullName, Converter={StaticResource Initial}}"
+                           Style="{StaticResource Ui.Text.Title}"
+                           Foreground="{DynamicResource Pencil.OnPrimary}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Grid>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="بطاقة التلميذ(ة)" Style="{StaticResource Ui.Text.Caption}" />
+                <TextBlock Text="{Binding CardStudent.FullName}" Style="{StaticResource Ui.Text.Subtitle}" />
+              </StackPanel>
+            </StackPanel>
+            <Button Grid.Column="1" Style="{StaticResource Ui.Button.Icon}"
+                    Command="{Binding CloseCardCommand}" VerticalAlignment="Top"
+                    AutomationProperties.Name="إغلاق" ToolTip="إغلاق (Esc)">
+              <TextBlock Text="{x:Static ui:Icons.Close}" Style="{StaticResource Ui.Icon}" />
+            </Button>
+          </Grid>
+
+          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,16,0,0">
+            <StackPanel>
+              <UniformGrid Columns="3">
+                <Border Style="{StaticResource Ui.Card.Tile}">
+                  <StackPanel>
+                    <TextBlock Text="رمز مسار" Style="{StaticResource Ui.Text.Caption}" />
+                    <TextBlock Text="{Binding CardStudent.Code}"
+                               Style="{StaticResource Ui.Cell.Number}"
+                               FontWeight="Bold" Margin="0,4,0,0" />
+                  </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Ui.Card.Tile}">
+                  <StackPanel>
+                    <TextBlock Text="القسم" Style="{StaticResource Ui.Text.Caption}" />
+                    <TextBlock Text="{Binding CardStudent.Section, Converter={StaticResource EmptyOption}, ConverterParameter='-'}"
+                               Style="{StaticResource Ui.Text.BodyStrong}" Margin="0,4,0,0" />
+                  </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Ui.Card.Tile}">
+                  <StackPanel>
+                    <TextBlock Text="الجنس" Style="{StaticResource Ui.Text.Caption}" />
+                    <TextBlock Text="{Binding CardStudent.Gender, Converter={StaticResource GenderLabel}}"
+                               Style="{StaticResource Ui.Text.BodyStrong}" Margin="0,4,0,0" />
+                  </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Ui.Card.Tile}">
+                  <StackPanel>
+                    <TextBlock Text="تاريخ الازدياد" Style="{StaticResource Ui.Text.Caption}" />
+                    <TextBlock Text="{Binding CardStudent.BirthDate, Converter={StaticResource EmptyOption}, ConverterParameter='-'}"
+                               Style="{StaticResource Ui.Cell.Number}"
+                               FontWeight="Bold" Margin="0,4,0,0" />
+                  </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Ui.Card.Tile}">
+                  <StackPanel>
+                    <TextBlock Text="ساعات الغياب المبررة" Style="{StaticResource Ui.Text.Caption}" />
+                    <TextBlock Text="{Binding Card.JustifiedHours, StringFormat='{}{0:0.##} ساعة'}"
+                               Style="{StaticResource Ui.Text.BodyStrong}"
+                               Foreground="{DynamicResource Pencil.Success}"
+                               Margin="0,4,0,0" />
+                  </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Ui.Card.Tile}">
+                  <StackPanel>
+                    <TextBlock Text="ساعات الغياب غير المبررة" Style="{StaticResource Ui.Text.Caption}" />
+                    <TextBlock Text="{Binding Card.UnjustifiedHours, StringFormat='{}{0:0.##} ساعة'}"
+                               Style="{StaticResource Ui.Text.BodyStrong}"
+                               Foreground="{DynamicResource Pencil.Danger}"
+                               Margin="0,4,0,0" />
+                  </StackPanel>
+                </Border>
+              </UniformGrid>
+
+              <TextBlock Text="تفاصيل النقط حسب المادة"
+                         Style="{StaticResource Ui.Text.Subtitle}"
+                         Margin="4,16,4,8" />
+
+              <ui:StateView IsBusy="{Binding IsCardLoading}" BusyText="جارٍ تحميل النقط…">
+                <StackPanel>
+                  <TextBlock Text="{Binding CardError}"
+                             Style="{StaticResource Ui.Text.Caption}"
+                             Foreground="{DynamicResource Pencil.Danger}"
+                             Margin="4,0"
+                             Visibility="{Binding CardError, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
+
+                  <UniformGrid Columns="5"
+                               Visibility="{Binding Card.GradesAvailable, Converter={StaticResource Ui.BoolToVisibility}}">
+                    <Border Style="{StaticResource Ui.Card.Tile}">
+                      <StackPanel>
+                        <TextBlock Text="{Binding Card.Kpis.GeneralAverage, StringFormat=F2, TargetNullValue='—'}"
+                                   Style="{StaticResource Ui.Text.Subtitle}"
+                                   Foreground="{Binding Card.Kpis.GeneralAverage, Converter={StaticResource GradeBrush}}"
+                                   HorizontalAlignment="Center" />
+                        <TextBlock Text="المعدل العام" Style="{StaticResource Ui.Text.Caption}"
+                                   HorizontalAlignment="Center" Margin="0,4,0,0" />
+                        <TextBlock Text="القواعد غير محملة" Style="{StaticResource Ui.Text.Caption}"
+                                   Foreground="{DynamicResource Pencil.TextLight}"
+                                   HorizontalAlignment="Center"
+                                   Visibility="{Binding Card.Kpis.GeneralIncomplete, Converter={StaticResource Ui.BoolToVisibility}}" />
+                      </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Ui.Card.Tile}">
+                      <StackPanel>
+                        <TextBlock Text="{Binding Card.Kpis.SubjectCount}"
+                                   Style="{StaticResource Ui.Text.Subtitle}"
+                                   HorizontalAlignment="Center" />
+                        <TextBlock Text="عدد المواد" Style="{StaticResource Ui.Text.Caption}"
+                                   HorizontalAlignment="Center" Margin="0,4,0,0" />
+                      </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Ui.Card.Tile}">
+                      <StackPanel>
+                        <TextBlock Text="{Binding Card.Kpis.GradeCount}"
+                                   Style="{StaticResource Ui.Text.Subtitle}"
+                                   HorizontalAlignment="Center" />
+                        <TextBlock Text="عدد النقط" Style="{StaticResource Ui.Text.Caption}"
+                                   HorizontalAlignment="Center" Margin="0,4,0,0" />
+                      </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Ui.Card.Tile}">
+                      <StackPanel>
+                        <TextBlock Text="{Binding Card.Kpis.Max, StringFormat=F1, TargetNullValue='—'}"
+                                   Style="{StaticResource Ui.Text.Subtitle}"
+                                   Foreground="{DynamicResource Pencil.Success}"
+                                   HorizontalAlignment="Center" />
+                        <TextBlock Text="أعلى نقطة" Style="{StaticResource Ui.Text.Caption}"
+                                   HorizontalAlignment="Center" Margin="0,4,0,0" />
+                      </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Ui.Card.Tile}">
+                      <StackPanel>
+                        <TextBlock Text="{Binding Card.Kpis.Min, StringFormat=F1, TargetNullValue='—'}"
+                                   Style="{StaticResource Ui.Text.Subtitle}"
+                                   Foreground="{DynamicResource Pencil.Danger}"
+                                   HorizontalAlignment="Center" />
+                        <TextBlock Text="أدنى نقطة" Style="{StaticResource Ui.Text.Caption}"
+                                   HorizontalAlignment="Center" Margin="0,4,0,0" />
+                      </StackPanel>
+                    </Border>
+                  </UniformGrid>
+
+                  <ItemsControl ItemsSource="{Binding Card.Subjects}" Margin="0,4,0,0"
+                                Visibility="{Binding Card.GradesAvailable, Converter={StaticResource Ui.BoolToVisibility}}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Border Style="{StaticResource Ui.Card.Tile}">
+                          <StackPanel>
+                            <Grid Margin="0,0,0,4">
+                              <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                              </Grid.ColumnDefinitions>
+                              <TextBlock Grid.Column="0" Text="{Binding Subject}"
+                                         Style="{StaticResource Ui.Text.BodyStrong}" />
+                              <TextBlock Grid.Column="1"
+                                         Text="{Binding Average, StringFormat=F2, TargetNullValue='—'}"
+                                         Style="{StaticResource Ui.Text.BodyStrong}"
+                                         Foreground="{Binding Average, Converter={StaticResource GradeBrush}}" />
+                            </Grid>
+                            <ItemsControl ItemsSource="{Binding Semesters}">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                  <StackPanel Margin="0,0,0,4">
+                                    <TextBlock Text="{Binding Label}"
+                                               Style="{StaticResource Ui.Text.Label}"
+                                               Margin="0,0,0,4"
+                                               Visibility="{Binding ShowHeader, Converter={StaticResource Ui.BoolToVisibility}}" />
+                                    <ItemsControl ItemsSource="{Binding Chips}">
+                                      <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                          <WrapPanel />
+                                        </ItemsPanelTemplate>
+                                      </ItemsControl.ItemsPanel>
+                                      <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                          <Border Style="{StaticResource Ui.Card}"
+                                                  Background="{DynamicResource Pencil.Surface}"
+                                                  Padding="8" Margin="0,0,4,4">
+                                            <StackPanel>
+                                              <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Label}"
+                                                           Style="{StaticResource Ui.Text.Caption}"
+                                                           Margin="0,0,4,0"
+                                                           VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding Grade, StringFormat=F2}"
+                                                           Style="{StaticResource Ui.Text.BodyStrong}"
+                                                           Foreground="{Binding Grade, Converter={StaticResource GradeBrush}}" />
+                                              </StackPanel>
+                                              <ProgressBar Value="{Binding Grade}" Maximum="20"
+                                                           MinWidth="90" Margin="0,4,0,0" />
+                                            </StackPanel>
+                                          </Border>
+                                        </DataTemplate>
+                                      </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                  </StackPanel>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </StackPanel>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+
+                  <TextBlock Text="{Binding Card, Converter={StaticResource CardGradesNote}}"
+                             Style="{StaticResource Ui.Text.Caption}"
+                             Margin="4,8,4,0"
+                             Visibility="{Binding Text, RelativeSource={RelativeSource Self}, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
+                </StackPanel>
+              </ui:StateView>
+            </StackPanel>
+          </ScrollViewer>
+
+          <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,16,0,0">
+            <Button Style="{StaticResource Ui.Button.Primary}" Content="عرض الملف الكامل"
+                    Command="{Binding NavigateToProfileCommand}" Margin="0,0,8,0"
+                    AutomationProperties.Name="عرض الملف الكامل"
+                    Visibility="{Binding CardStudent.Code, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
+            <Button Style="{StaticResource Ui.Button.Ghost}" Content="إغلاق"
+                    Command="{Binding CloseCardCommand}"
+                    AutomationProperties.Name="إغلاق" />
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

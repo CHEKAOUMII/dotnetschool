@@ -1,0 +1,11 @@
+diff --git a/dotnet/src/Pencil2.App/StudentProfile/ProfilePrintPreview.cs b/dotnet/src/Pencil2.App/StudentProfile/ProfilePrintPreview.cs
+--- a/dotnet/src/Pencil2.App/StudentProfile/ProfilePrintPreview.cs
++++ b/dotnet/src/Pencil2.App/StudentProfile/ProfilePrintPreview.cs
+@@ -295,6 +295,7 @@
+ 
+         var viewModel = new StudentProfileIssuanceHistoryViewModel(
+             _issuanceStore,
++            _errorSink,
+             studentCode,
+             _frame.DocumentSchoolYear,
+             _frame.StudentName,

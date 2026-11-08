@@ -1,0 +1,50 @@
+[
+  {
+    "Path": "dotnet/src\\Pencil2.Domain\\Students\\StudentMovement.cs",
+    "Sha256": "D486C7B1AEB02500B9EEF05F4EF42FAC596F56FFFDE21613FEF7E6748343C7E4"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Domain\\Students\\Student.cs",
+    "Sha256": "637601A359872F8B53CC5B38BB220A7234F4693D1669DBEEC5E78DCF0526D0A5"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Infrastructure\\Repositories\\EfStudentRepository.cs",
+    "Sha256": "58491B3140E10D3B080998FEEF9039EF338C227FCB330BF0B4BCC49C9802273F"
+  },
+  {
+    "Path": "dotnet/tests\\Pencil2.Application.Tests\\Students\\StudentMovementCommandTests.cs",
+    "Sha256": "F7CC3D221F63F8749ED12AE3151D80BE9181411EA0EE7FD6A197F8A02CAAD476"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Infrastructure\\Data\\StudentMovementEntityConfiguration.cs",
+    "Sha256": "81272FB32379A0CFB537131BFA72246AAC12F14A2A408364A0C8B9F8284C953C"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Infrastructure\\Data\\StudentEntityConfiguration.cs",
+    "Sha256": "AD5AF86994F4F0E5A25032E3450DFAC815659662EF1857DDCFBAA7EC0E7FF8CC"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Infrastructure\\Data\\StageRules\\RuleRevisionPublisher.cs",
+    "Sha256": "9BCA11AC8AB4CBE6B99F9514C80268E6F46CC412E14F96C9E172FDE58921311C"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Infrastructure\\Data\\Pencil2DbContext.cs",
+    "Sha256": "57EB54AC6D22E6180FCBD05E6E9373787436CB56C3956AB3652A60B3D7A56DE0"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.Application\\Students\\StudentCommands.cs",
+    "Sha256": "630C2456B9D74A34BB333C09CF416E2A99633E346E45373BB5064C7885A8507F"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Students\\StudentMovementsViewModel.cs",
+    "Sha256": "27504C63EA7B7A44D612E0ABE99A609EF3D11932B76BAF2786C4D7FD0C70AEF6"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Students\\Views\\StudentMovementsView.xaml.cs",
+    "Sha256": "87D705EA17FE52C1BF8062E6BB6A8EE0971F74525C647A790264FED7EAF056B2"
+  },
+  {
+    "Path": "dotnet/src\\Pencil2.App\\Students\\Views\\StudentMovementsView.xaml",
+    "Sha256": "DF2349E988E287F8FA58658553A9A63FB7AE3F3B5A9DAB1FF544502430B75F74"
+  }
+]

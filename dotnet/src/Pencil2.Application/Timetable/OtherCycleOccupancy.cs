@@ -52,16 +52,43 @@ public sealed class OtherCycleOccupancy
     public bool HasIncompleteChecks => IncompleteCheckDiagnostics.Count > 0;
     public bool HasOtherCycles => ActiveCycleCodes.Count > 0;
 
+    private readonly Dictionary<(string Day, DayPeriod Period, string SlotKey), List<OtherCycleTeacherSlot>> _teacherSlotsBySlot;
+    private readonly Dictionary<(string Day, DayPeriod Period, string SlotKey), List<OtherCycleRoomSlot>> _roomSlotsBySlot;
+
     public bool CannotProveAvailability(TimetableActivity activity, IReadOnlyList<TimetableValidationDiagnostic> diagnostics)
     {
         if (diagnostics.Any(d => d.IsIncompleteCheck && d.TeacherKey is null))
         {
             return true;
         }
+
+        if (activity.Span is null)
+        {
+            return false;
+        }
+
         bool unresolved = activity.Teacher?.IsResolved != true;
-        return TeacherSlots.Any(slot => slot.Day == activity.Span.Day && slot.Period == activity.Span.Period
-            && activity.Span.SlotKeys.Contains(slot.SlotKey, StringComparer.OrdinalIgnoreCase)
-            && (unresolved || slot.TeacherId is null or <= 0));
+        string normDay = TimetableDays.TryNormalizeDay(activity.Span.Day, out string normalized, out _)
+            ? normalized
+            : activity.Span.Day;
+
+        foreach (string slotKey in activity.Span.SlotKeys)
+        {
+            string upperSlot = slotKey.Trim().ToUpperInvariant();
+            var key = (normDay, activity.Span.Period, upperSlot);
+            if (_teacherSlotsBySlot.TryGetValue(key, out var candidateSlots))
+            {
+                foreach (OtherCycleTeacherSlot slot in candidateSlots)
+                {
+                    if (unresolved || slot.TeacherId is null or <= 0)
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
     }
 
     public bool IsProvenJointActivity(TimetableActivity activity, TimetableDocument document, OtherCycleTeacherSlot collision)
@@ -72,6 +99,7 @@ public sealed class OtherCycleOccupancy
         {
             return false;
         }
+
         string[] sourceSlots = TeacherSlots.Where(s => s.CycleCode == collision.CycleCode
             && s.ActivityId == collision.ActivityId && s.Day == activity.Span.Day && s.Period == activity.Span.Period)
             .Select(s => s.SlotKey).Order(StringComparer.Ordinal).ToArray();
@@ -114,6 +142,38 @@ public sealed class OtherCycleOccupancy
                 .ToList();
 
         ActiveCycleCodes = cycles;
+
+        _teacherSlotsBySlot = new Dictionary<(string Day, DayPeriod Period, string SlotKey), List<OtherCycleTeacherSlot>>();
+        foreach (OtherCycleTeacherSlot slot in TeacherSlots)
+        {
+            string slotDay = TimetableDays.TryNormalizeDay(slot.Day, out string normalized, out _)
+                ? normalized
+                : (slot.Day ?? string.Empty);
+            string slotKey = (slot.SlotKey ?? string.Empty).Trim().ToUpperInvariant();
+            var key = (slotDay, slot.Period, slotKey);
+            if (!_teacherSlotsBySlot.TryGetValue(key, out var list))
+            {
+                list = [];
+                _teacherSlotsBySlot[key] = list;
+            }
+            list.Add(slot);
+        }
+
+        _roomSlotsBySlot = new Dictionary<(string Day, DayPeriod Period, string SlotKey), List<OtherCycleRoomSlot>>();
+        foreach (OtherCycleRoomSlot slot in RoomSlots)
+        {
+            string slotDay = TimetableDays.TryNormalizeDay(slot.Day, out string normalized, out _)
+                ? normalized
+                : (slot.Day ?? string.Empty);
+            string slotKey = (slot.SlotKey ?? string.Empty).Trim().ToUpperInvariant();
+            var key = (slotDay, slot.Period, slotKey);
+            if (!_roomSlotsBySlot.TryGetValue(key, out var list))
+            {
+                list = [];
+                _roomSlotsBySlot[key] = list;
+            }
+            list.Add(slot);
+        }
     }
 
     /// <summary>
@@ -128,26 +188,30 @@ public sealed class OtherCycleOccupancy
         DayPeriod period,
         string slotKey)
     {
+        if (string.IsNullOrWhiteSpace(day) || string.IsNullOrWhiteSpace(slotKey))
+        {
+            return [];
+        }
+
         string normDay = TimetableDays.TryNormalizeDay(day, out string normalized, out _)
             ? normalized
             : day;
 
         string normSlot = slotKey.Trim().ToUpperInvariant();
 
+        var key = (normDay, period, normSlot);
+        if (!_teacherSlotsBySlot.TryGetValue(key, out var candidateSlots) || candidateSlots.Count == 0)
+        {
+            return [];
+        }
+
         int? teacherId = teacher?.TeacherId is > 0 ? teacher.TeacherId : null;
-        string key = (teacherKey ?? teacher?.TeacherKey ?? string.Empty).Trim();
+        string lookupKey = (teacherKey ?? teacher?.TeacherKey ?? string.Empty).Trim();
 
         var matches = new List<OtherCycleTeacherSlot>();
 
-        foreach (OtherCycleTeacherSlot slot in TeacherSlots)
+        foreach (OtherCycleTeacherSlot slot in candidateSlots)
         {
-            if (!string.Equals(slot.Day, normDay, StringComparison.Ordinal)
-                || slot.Period != period
-                || !string.Equals(slot.SlotKey, normSlot, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
             // Match by canonical TeacherId
             if (teacherId.HasValue && slot.TeacherId.HasValue && teacherId.Value == slot.TeacherId.Value)
             {
@@ -156,7 +220,7 @@ public sealed class OtherCycleOccupancy
             }
 
             // Match by confirmed TeacherKey
-            if (key.Length > 0 && string.Equals(slot.TeacherKey, key, StringComparison.OrdinalIgnoreCase))
+            if (lookupKey.Length > 0 && string.Equals(slot.TeacherKey, lookupKey, StringComparison.OrdinalIgnoreCase))
             {
                 matches.Add(slot);
             }
@@ -175,7 +239,7 @@ public sealed class OtherCycleOccupancy
         DayPeriod period,
         string slotKey)
     {
-        if (room == null || room.IsEmpty)
+        if (room == null || room.IsEmpty || string.IsNullOrWhiteSpace(day) || string.IsNullOrWhiteSpace(slotKey))
         {
             return [];
         }
@@ -186,17 +250,16 @@ public sealed class OtherCycleOccupancy
 
         string normSlot = slotKey.Trim().ToUpperInvariant();
 
+        var key = (normDay, period, normSlot);
+        if (!_roomSlotsBySlot.TryGetValue(key, out var candidateSlots) || candidateSlots.Count == 0)
+        {
+            return [];
+        }
+
         var matches = new List<OtherCycleRoomSlot>();
 
-        foreach (OtherCycleRoomSlot slot in RoomSlots)
+        foreach (OtherCycleRoomSlot slot in candidateSlots)
         {
-            if (!string.Equals(slot.Day, normDay, StringComparison.Ordinal)
-                || slot.Period != period
-                || !string.Equals(slot.SlotKey, normSlot, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
             if (string.Equals(slot.NormalizedRoomKey, room.NormalizedKey, StringComparison.Ordinal))
             {
                 matches.Add(slot);
