@@ -88,10 +88,10 @@
     </Style.Triggers>
   </Style>
 
-  <!-- ===== ProgressBar: 4px track; indeterminate = sliding segment (static under reduced motion) ===== -->
+  <!-- ===== ProgressBar: 6px track; indeterminate = sliding segment (static under reduced motion) ===== -->
   <Style TargetType="ProgressBar">
-    <Setter Property="Height" Value="4" />
-    <Setter Property="MinHeight" Value="4" />
+    <Setter Property="Height" Value="6" />
+    <Setter Property="MinHeight" Value="6" />
     <Setter Property="Foreground" Value="{DynamicResource Pencil.Primary}" />
     <Setter Property="Background" Value="{DynamicResource Pencil.SurfaceAlt}" />
     <Setter Property="BorderThickness" Value="0" />
@@ -100,11 +100,11 @@
       <Setter.Value>
         <ControlTemplate TargetType="ProgressBar">
           <Grid x:Name="TemplateRoot" SnapsToDevicePixels="True">
-            <Border x:Name="PART_Track" CornerRadius="2"
+            <Border x:Name="PART_Track" CornerRadius="3"
                     Background="{TemplateBinding Background}" />
-            <Border x:Name="PART_Indicator" CornerRadius="2" HorizontalAlignment="Left"
+            <Border x:Name="PART_Indicator" CornerRadius="3" HorizontalAlignment="Left"
                     Background="{TemplateBinding Foreground}" />
-            <Border x:Name="Segment" CornerRadius="2" Visibility="Collapsed"
+            <Border x:Name="Segment" CornerRadius="3" Visibility="Collapsed"
                     Background="{TemplateBinding Foreground}">
               <Border.OpacityMask>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
@@ -214,6 +214,13 @@
             <Trigger Property="CanUserSort" Value="True">
               <Setter Property="Cursor" Value="Hand" />
             </Trigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions>
+                <Condition Property="CanUserSort" Value="True" />
+                <Condition Property="IsMouseOver" Value="True" />
+              </MultiTrigger.Conditions>
+              <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
+            </MultiTrigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>

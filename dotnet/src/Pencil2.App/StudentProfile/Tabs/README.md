@@ -7,7 +7,7 @@ Provides tab-specific view-models for the comprehensive student profile, coverin
 ## Interface
 
 - `[ProfileTabViewModel.cs:OptionToggle]` — `public sealed class OptionToggle(ProfileFieldOption option) : ObservableObject` exposing `Option` and `bool IsSelected`.
-- `[ProfileTabViewModel.cs:ProfileTabViewModel]` — `public abstract class ProfileTabViewModel : ObservableObject` exposing `RadioGroups`, `Load(string json)`, `ToJson()`, `SelectedValues(string key)`, and `event EventHandler? Changed`.
+- `[ProfileTabViewModel.cs:ProfileTabViewModel]` — `public abstract partial class ProfileTabViewModel : ObservableObject` exposing `RadioGroups`, `RadioSelectionLabels`, `ClearRadioGroupCommand`, `Load(string json)`, `ToJson()`, `SelectedValues(string key)`, and `event EventHandler? Changed`.
 - `[EconomicTabViewModel.cs:EconomicTabViewModel]` — `public sealed class EconomicTabViewModel : ProfileTabViewModel` with fields for economic status, income source, transport, family size, schooling children, distance in km, support programs, and unmet needs.
 - `[FollowupTabViewModel.cs:FollowupTabViewModel]` — `public sealed class FollowupTabViewModel : ProfileTabViewModel` with fields for guardian contacts, interview notes, action plans, calls count, meetings count, contact dates, and actions taken.
 - `[GuidanceTabViewModel.cs:GuidanceTabViewModel]` — `public sealed class GuidanceTabViewModel : ProfileTabViewModel` exposing `FillFromGrades(IReadOnlyDictionary<string, double>, string?, bool)` and `UpdateAnalysis(string? cycle)`.
@@ -20,6 +20,8 @@ Provides tab-specific view-models for the comprehensive student profile, coverin
 ## Invariants
 
 - `[ProfileTabViewModel.cs:ProfileTabViewModel.Load]` — Deserializes JSON payload into field values and synchronizes selection states of associated `OptionToggle` collections.
+- `[ProfileTabViewModel.cs:ClearRadioGroupCommand]` — Accepts a radio-group key, persists a null answer, clears its selections, and raises `Changed` once. Invalid keys and already-null answers are no-ops. Missing answers and unrecognized stored values have distinct display labels.
+- `[HealthTabViewModel.cs:HealthSummary/PsychSummary]` — Summarizes recorded answers and missing fields. Empty multiselect lists do not imply a confirmed negative; notes are acknowledged without copying their contents into the summary.
 - `[GuidanceTabViewModel.cs:GuidanceTabViewModel.FillFromGrades]` — Resolves subject averages into literary and scientific tracks, preserving existing manual overrides unless `overwrite` is true.
 - `[RiskTabViewModel.cs:RiskTabViewModel.Update]` — Populates `Axes` and `Flags` collections from `RiskAssessment`, updating composite risk score and category labels.
 

@@ -128,4 +128,103 @@ public sealed class ProfileTabViewModelTests
         var followup = new FollowupTabViewModel();
         Assert.Throws<ArgumentException>(() => followup.NextDate = "30/10/2026");
     }
+
+    [Fact]
+    public void ClearRadioGroupDeselectsOptionsPersistsNullAndNotifiesSummaries()
+    {
+        var health = new HealthTabViewModel();
+        health.HealthGen = "good";
+        Assert.Equal("جيدة", health.RadioSelectionLabels["health_gen"]);
+        Assert.True(health.ClearRadioGroupCommand.CanExecute("health_gen"));
+
+        int changedCount = 0;
+        health.Changed += (_, _) => changedCount++;
+
+        health.ClearRadioGroupCommand.Execute("health_gen");
+
+        Assert.Equal(1, changedCount);
+        Assert.Null(health.HealthGen);
+        Assert.All(health.RadioGroups["health_gen"], o => Assert.False(o.IsSelected));
+        Assert.Equal("لم تسجل المعلومة بعد", health.RadioSelectionLabels["health_gen"]);
+        Assert.False(health.ClearRadioGroupCommand.CanExecute("health_gen"));
+
+        // No-op execution fires no signal
+        health.ClearRadioGroupCommand.Execute("health_gen");
+        Assert.Equal(1, changedCount);
+
+        // Unknown key is non-executable and no-op
+        Assert.False(health.ClearRadioGroupCommand.CanExecute("nonexistent_key"));
+        health.ClearRadioGroupCommand.Execute("nonexistent_key");
+        Assert.Equal(1, changedCount);
+
+        // Serialization roundtrips empty/null and reloads correctly
+        string json = health.ToJson();
+        var reloaded = new HealthTabViewModel();
+        reloaded.Load(json);
+        Assert.Null(reloaded.HealthGen);
+        Assert.All(reloaded.RadioGroups["health_gen"], o => Assert.False(o.IsSelected));
+        Assert.Equal("لم تسجل المعلومة بعد", reloaded.RadioSelectionLabels["health_gen"]);
+    }
+
+    [Fact]
+    public void RadioSelectionLabelsIdentifiesUnknownValueAndPreservesUnrelatedFields()
+    {
+        var health = new HealthTabViewModel();
+        health.Load("{\"health_gen\":\"alien\",\"sleep\":\"good\",\"psych_symptoms\":[\"legacy_sym\"]}");
+
+        Assert.Contains("alien", health.RadioSelectionLabels["health_gen"]);
+        Assert.Contains("غير معروف", health.RadioSelectionLabels["health_gen"]);
+        Assert.DoesNotContain("لا يوجد", health.RadioSelectionLabels["health_gen"]);
+        Assert.NotEqual("لم تسجل المعلومة بعد", health.RadioSelectionLabels["health_gen"]);
+        Assert.Equal("كافٍ", health.RadioSelectionLabels["sleep"]);
+        Assert.Contains("legacy_sym", health.SelectedValues("psych_symptoms"));
+        Assert.True(health.ClearRadioGroupCommand.CanExecute("health_gen"));
+
+        health.ClearRadioGroupCommand.Execute("health_gen");
+        Assert.Null(health.HealthGen);
+        Assert.Equal("لم تسجل المعلومة بعد", health.RadioSelectionLabels["health_gen"]);
+        Assert.Equal("good", health.Sleep);
+        Assert.Equal("كافٍ", health.RadioSelectionLabels["sleep"]);
+        Assert.Contains("legacy_sym", health.SelectedValues("psych_symptoms"));
+    }
+
+    [Fact]
+    public void NotesAreAcknowledgedWithoutExpandingTheirContentsIntoTheSummary()
+    {
+        var health = new HealthTabViewModel
+        {
+            HealthNotes = "تفاصيل صحية مطولة",
+            PsychNotes = "تفاصيل جلسة خاصة",
+        };
+        Assert.Contains("توجد ملاحظات صحية", health.HealthSummary);
+        Assert.DoesNotContain(health.HealthNotes, health.HealthSummary);
+        Assert.Contains("توجد ملاحظات نفسية", health.PsychSummary);
+        Assert.DoesNotContain(health.PsychNotes, health.PsychSummary);
+    }
+
+    [Fact]
+    public void HealthAndPsychSummariesRefreshOnLoadScaleAndRadioUpdates()
+    {
+        var health = new HealthTabViewModel();
+        Assert.Equal("لا توجد بيانات صحية مسجلة بعد", health.HealthSummary);
+        Assert.Equal("لا توجد بيانات نفسية مسجلة بعد", health.PsychSummary);
+
+        health.HealthGen = "good";
+        Assert.Contains("الحالة العامة: جيدة", health.HealthSummary);
+        Assert.Contains("لم تسجل:", health.HealthSummary);
+        Assert.Contains("الإعاقة", health.HealthSummary);
+
+        health.Mood = 4;
+        Assert.Contains("المزاج: جيد", health.PsychSummary);
+        Assert.Contains("لم تسجل:", health.PsychSummary);
+
+        // Empty multiselect collections must not claim a confirmed negative
+        Assert.DoesNotContain("لا توجد أعراض", health.PsychSummary);
+        Assert.DoesNotContain("لا توجد صعوبات", health.HealthSummary);
+
+        // Load refreshes both summaries
+        health.Load("{\"mood\":5,\"disability\":\"none\"}");
+        Assert.Contains("المزاج: ممتاز", health.PsychSummary);
+        Assert.Contains("الإعاقة: لا يوجد", health.HealthSummary);
+    }
 }

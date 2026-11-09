@@ -58,7 +58,7 @@
       <Setter.Value>
         <ControlTemplate TargetType="TabItem">
           <Border x:Name="Root" Background="Transparent" Padding="{TemplateBinding Padding}"
-                  BorderThickness="0,0,0,2" BorderBrush="Transparent" SnapsToDevicePixels="True">
+                  BorderThickness="0,0,0,2" BorderBrush="Transparent" CornerRadius="6,6,0,0" SnapsToDevicePixels="True">
             <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"
                               HorizontalAlignment="Center" VerticalAlignment="Center" />
           </Border>
@@ -182,14 +182,22 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
               </Grid.RowDefinitions>
-              <ContentPresenter ContentSource="Header" Margin="16,12,16,0"
-                                TextElement.FontFamily="{DynamicResource Pencil.FontDisplay}"
-                                TextElement.FontSize="{DynamicResource Pencil.FontSize.Subtitle}"
-                                TextElement.FontWeight="SemiBold"
-                                RecognizesAccessKey="True" />
+              <Border x:Name="HeaderBorder" BorderBrush="{DynamicResource Pencil.Border}"
+                      BorderThickness="0,0,0,1" Padding="16,12">
+                <ContentPresenter ContentSource="Header"
+                                  TextElement.FontFamily="{DynamicResource Pencil.FontDisplay}"
+                                  TextElement.FontSize="{DynamicResource Pencil.FontSize.Subtitle}"
+                                  TextElement.FontWeight="SemiBold"
+                                  RecognizesAccessKey="True" />
+              </Border>
               <ContentPresenter Grid.Row="1" Margin="{TemplateBinding Padding}" />
             </Grid>
           </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="HasHeader" Value="False">
+              <Setter TargetName="HeaderBorder" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+          </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
     </Setter>

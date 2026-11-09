@@ -9,6 +9,9 @@ public class FormField : ContentControl
     public static readonly DependencyProperty LabelProperty = DependencyProperty.Register(
         nameof(Label), typeof(string), typeof(FormField), new PropertyMetadata(string.Empty));
 
+    public static readonly DependencyProperty LabelStyleProperty = DependencyProperty.Register(
+        nameof(LabelStyle), typeof(Style), typeof(FormField), new PropertyMetadata(null));
+
     public static readonly DependencyProperty IsRequiredProperty = DependencyProperty.Register(
         nameof(IsRequired), typeof(bool), typeof(FormField), new PropertyMetadata(false));
 
@@ -33,6 +36,12 @@ public class FormField : ContentControl
     {
         get => (string)GetValue(LabelProperty);
         set => SetValue(LabelProperty, value);
+    }
+
+    public Style? LabelStyle
+    {
+        get => (Style?)GetValue(LabelStyleProperty);
+        set => SetValue(LabelStyleProperty, value);
     }
 
     public bool IsRequired

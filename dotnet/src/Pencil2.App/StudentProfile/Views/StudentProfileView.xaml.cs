@@ -17,9 +17,17 @@ public partial class StudentProfileView : UserControl
         SideColumn.Width = narrow ? new GridLength(1, GridUnitType.Star) : new GridLength(300);
         MainColumn.Width = narrow ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
         Grid.SetColumn(MainContent, narrow ? 0 : 1);
-        Grid.SetRow(MainContent, narrow ? 1 : 0);
-        SideContent.Margin = narrow ? new Thickness(0, 0, 0, 12) : new Thickness(0, 0, 12, 0);
+        Grid.SetRow(MainContent, 0);
+        Grid.SetColumn(SideContent, 0);
+        Grid.SetRow(SideContent, narrow ? 1 : 0);
+        MainContent.Margin = narrow ? new Thickness(0, 0, 0, 12) : new Thickness(0);
+        SideContent.Margin = narrow ? new Thickness(0) : new Thickness(0, 0, 12, 0);
     }
+    private void MainContent_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        AcademicAverages.Columns = Math.Clamp((int)(e.NewSize.Width / 280), 1, 3);
+    }
+
     private void OnValidationError(object sender, ValidationErrorEventArgs e)
     {
         if (e.Action == ValidationErrorEventAction.Added)

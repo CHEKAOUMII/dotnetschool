@@ -29,7 +29,7 @@
   <Style TargetType="Button">
     <Setter Property="Background" Value="{DynamicResource Pencil.Surface}" />
     <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.BorderStrong}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Border}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="Padding" Value="16,0" />
     <Setter Property="MinHeight" Value="{DynamicResource Pencil.ControlHeight}" />
@@ -45,6 +45,7 @@
           <Condition Property="IsEnabled" Value="True" />
         </MultiTrigger.Conditions>
         <Setter Property="Background" Value="{DynamicResource Pencil.SurfaceAlt}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Pencil.BorderStrong}" />
       </MultiTrigger>
       <MultiTrigger>
         <MultiTrigger.Conditions>
@@ -184,6 +185,23 @@
   <Style x:Key="Ui.Button.Toolbar" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
     <Setter Property="MinHeight" Value="{DynamicResource Pencil.ControlHeightCompact}" />
     <Setter Property="Padding" Value="10,0" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
+  <Style x:Key="Ui.Button.FilterPill" TargetType="Button" BasedOn="{StaticResource Ui.Button.Toolbar}">
+    <Setter Property="Padding" Value="12,4" />
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Border}" />
+    <Setter Property="Background" Value="{DynamicResource Pencil.Surface}" />
+    <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMuted}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Style.Triggers>
+      <Trigger Property="ctl:Selection.IsSelected" Value="True">
+        <Setter Property="Background" Value="{DynamicResource Pencil.Primary}" />
+        <Setter Property="Foreground" Value="{DynamicResource Pencil.OnPrimary}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+      </Trigger>
+    </Style.Triggers>
   </Style>
 
   <!-- Quiet full-height button used inside a sortable DataGrid column header. -->

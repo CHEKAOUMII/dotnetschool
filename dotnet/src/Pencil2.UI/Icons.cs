@@ -33,6 +33,15 @@ public static class Icons
     public const string ChevronDown = "\uE70D";
     public const string ChevronUp = "\uE70E";
 
+    // Semantic extensions
+    public const string Education = "\uE7BE";
+    public const string Shield = "\uEA18";
+    public const string Sparkles = "\uE734";
+    public const string TrendUp = "\uE9D9";
+    public const string Layers = "\uE81E";
+    public const string Book = "\uE82D";
+    public const string Sliders = "\uE9E9";
+
     /// <summary>Points to the reading end in RTL (ChevronLeft).</summary>
     public const string Next = "\uE76B";
 

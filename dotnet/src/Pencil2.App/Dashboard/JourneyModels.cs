@@ -32,9 +32,46 @@ public sealed record RiskCohort(RiskLevel Level, string Label, string Note, int 
         RiskLevel.Stable => "مستقر",
         _ => string.Empty,
     };
+
+    public bool IsZero => Value == 0;
+
+    public RiskLevel EffectiveLevel => Value == 0 && (Level is RiskLevel.Critical or RiskLevel.Warning)
+        ? RiskLevel.Monitor
+        : Level;
+
+    public string DisplayNote => Value == 0 ? Level switch
+    {
+        RiskLevel.Critical => "صفر حالة انقطاع — استقرار تام",
+        RiskLevel.Warning => "جميع المسجلين التحقوا بأقسامهم (100%)",
+        RiskLevel.Monitor => "لا توجد حركات مغادرة مسجلة حالياً",
+        RiskLevel.Stable => "استقرار في بنية الأقسام هذا الموسم",
+        _ => Note,
+    } : Note;
 }
 
-public sealed record Milestone(MilestoneKind Kind, string Title, string Date, string Text);
+public sealed record Milestone(MilestoneKind Kind, string Title, string Date, string Text)
+{
+    public string StatusLabel => Kind switch
+    {
+        MilestoneKind.Success => "مكتمل بنجاح",
+        MilestoneKind.Primary => "المرحلة الحالية",
+        MilestoneKind.Danger => "محطة قادمة",
+        _ => string.Empty,
+    };
+
+    public string MetricsText { get; init; } = string.Empty;
+}
+
+public sealed record LevelBreakdown(
+    string LevelCode,
+    string Name,
+    int Classes,
+    int TotalStudents,
+    int Males,
+    int Females,
+    double AvgPerClass,
+    int SharePercent,
+    IReadOnlyList<AgeBucket>? Ages = null);
 
 public sealed record JourneySummary(int Total, int Active, int Sections, int Levels, int AveragePerSection);
 
@@ -43,7 +80,12 @@ public sealed record DashboardSnapshot(
     IReadOnlyList<AgeBucket> Ages,
     IReadOnlyList<SubjectRatio> Ratios,
     IReadOnlyList<RiskCohort> Risks,
-    IReadOnlyList<Milestone> Milestones);
+    IReadOnlyList<Milestone> Milestones)
+{
+    public IReadOnlyList<LevelBreakdown> LevelBreakdowns { get; init; } = [];
+    public int Males { get; init; }
+    public int Females { get; init; }
+}
 
 public interface IDashboardQuery
 {

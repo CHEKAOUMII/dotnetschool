@@ -178,6 +178,71 @@ public sealed class DashboardTests
         }
     }
 
+    [Fact]
+    public async Task ViewModelComputesGenderBalanceLevelBreakdownAndCalmZeroRisks()
+    {
+        (TestHost host, string year, string cycle) = await SignedInHostAsync();
+        using (host)
+        {
+            IStudentRepository repo = host.Services.GetRequiredService<IStudentRepository>();
+            int now = DateTime.UtcNow.Year;
+            // Level 1 students (1 male, 1 female in section 1A)
+            await repo.InsertAsync(NewStudent("C1", year, cycle, "ذكر", now - 13, "1A"));
+            await repo.InsertAsync(NewStudent("C2", year, cycle, "أنثى", now - 13, "1A"));
+            // Level 2 students (1 dropout male, 1 active female in section 2B)
+            await repo.InsertAsync(NewStudent("C3", year, cycle, "ذكر", now - 14, "2B", StudentStatus.Dropout));
+            await repo.InsertAsync(NewStudent("C4", year, cycle, "أنثى", now - 14, "2B"));
+
+            var vm = (DashboardViewModel)PageViewModelFactory.Create(host.Services, typeof(DashboardViewModel));
+            await ((IAsyncRelayCommand)vm.RefreshCommand).ExecuteAsync(null);
+
+            // 1. FemalePercentage and MalePercentage sum to 100 when students exist.
+            Assert.Equal(100, vm.FemalePercentage + vm.MalePercentage);
+            Assert.Equal(50, vm.FemalePercentage);
+            Assert.Equal(50, vm.MalePercentage);
+
+            // 2. Levels collection is populated with the 2 seeded levels ("1" and "2").
+            Assert.Equal(2, vm.Levels.Count);
+            Assert.Contains(vm.Levels, l => l.LevelCode == "1");
+            Assert.Contains(vm.Levels, l => l.LevelCode == "2");
+
+            // Executing vm.SelectLevelCommand.Execute("1") filters TotalText to level "1" students.
+            Assert.Equal("4", vm.TotalText);
+            vm.SelectLevelCommand.Execute("1");
+            Assert.True(vm.IsLevelFiltered);
+            Assert.Equal("2", vm.TotalText);
+
+            // Executing vm.ResetLevelFilterCommand.Execute(null) restores all students.
+            vm.ResetLevelFilterCommand.Execute(null);
+            Assert.False(vm.IsLevelFiltered);
+            Assert.Equal("4", vm.TotalText);
+
+            // 3. SetAgeGenderFilterCommand and ToggleAgePercentagesCommand update AgeBars.
+            Assert.True(vm.IsAgeFilterAll);
+            vm.SetAgeGenderFilterCommand.Execute("males");
+            Assert.True(vm.IsAgeFilterMales);
+            Assert.All(vm.AgeBars, b =>
+            {
+                Assert.True(b.ShowFirst);
+                Assert.False(b.ShowSecond);
+            });
+
+            vm.ToggleAgePercentagesCommand.Execute(null);
+            Assert.True(vm.ShowAgePercentages);
+            Assert.All(vm.AgeBars, b => Assert.EndsWith("%", b.ValueText, StringComparison.Ordinal));
+
+            // 4. When a RiskCohort has Value == 0, its EffectiveLevel is RiskLevel.Monitor (calm zero-state),
+            // and when Value > 0, its EffectiveLevel preserves RiskLevel.Critical.
+            RiskCohort dropoutRisk = vm.Risks.First(r => r.Level == RiskLevel.Critical);
+            Assert.Equal(1, dropoutRisk.Value);
+            Assert.Equal(RiskLevel.Critical, dropoutRisk.EffectiveLevel);
+
+            RiskCohort unjoinedRisk = vm.Risks.First(r => r.Level == RiskLevel.Warning);
+            Assert.Equal(0, unjoinedRisk.Value);
+            Assert.Equal(RiskLevel.Monitor, unjoinedRisk.EffectiveLevel);
+        }
+    }
+
     private sealed class SuffixErrorSink(string suffix) : ICommandErrorSink
     {
         public List<Exception> Described { get; } = [];

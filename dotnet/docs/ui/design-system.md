@@ -94,3 +94,5 @@ Every interactive style: `FocusVisualStyle=Ui.FocusVisual` (2px Primary rounded 
 ## 6. Components
 
 `PageScaffold`, `StateView`, `InfoBar`, `FormField`, `SearchBox`, `PagerControl`, `StatCard`/`StatCardRow`, `DetailDrawer`, `DialogWindow`; styles `Ui.Chip*`, `Ui.Card*`, `Ui.FilterPanel`, `Ui.DropZone`; template `Ui.Toast`. APIs are specified in plan §5.6. Built-in Arabic texts live in `UiText.cs`.
+
+Profile forms merge `Themes/ProfileForms.xaml` locally and apply `Ui.Profile.FormField`. It sets `FormField.LabelStyle` to `Ui.Profile.Label` (body size, main text color). Other forms retain the default `Ui.Text.Label`. Profile choices use `Ui.Profile.Radio`, `Ui.Profile.Toggle`, and `Ui.Profile.ScaleItem`; checked or selected states have a non-color indicator distinct from keyboard focus.

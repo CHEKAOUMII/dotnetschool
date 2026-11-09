@@ -16,6 +16,7 @@ Provides WPF user control views, dialog windows, and value converters for render
 - `[ProfileTabCorrectionEditorView.xaml.cs:ProfileTabCorrectionEditorView]` — `public partial class ProfileTabCorrectionEditorView : UserControl` parameterless constructor.
 - `[StudentProfileIssuanceHistoryDialog.xaml.cs:StudentProfileIssuanceHistoryDialog]` — `public partial class StudentProfileIssuanceHistoryDialog : Window` parameterless constructor.
 - `[StudentProfileView.xaml.cs:StudentProfileView]` — `public partial class StudentProfileView : UserControl` parameterless constructor.
+- `[HealthProfileSectionView.xaml.cs:HealthProfileSectionView]` — Health and psychological sections inherit the page view-model; summaries remain accessible when editing is disabled.
 
 ## Invariants
 
@@ -23,6 +24,8 @@ Provides WPF user control views, dialog windows, and value converters for render
 - `[ProfileTabCorrectionEditorView.xaml:ProfileTabCorrectionEditorView]` — Root layout enforces `FlowDirection="RightToLeft"`.
 - `[StudentProfileIssuanceHistoryDialog.xaml:StudentProfileIssuanceHistoryDialog]` — Root window enforces `FlowDirection="RightToLeft"`.
 - `[StudentProfileView.xaml:StudentProfileView]` — Root layout enforces `FlowDirection="RightToLeft"`.
+- `[StudentProfileView.xaml:StudentProfileView]` — Identity precedes correction controls. The save action stays outside the content scroll area; narrow layouts put the active tab before secondary details.
+- `[HealthProfileSectionView.xaml:HealthProfileSectionView]` — Both sections initially show summaries. Opening them reveals grouped fields; clearing a scale uses an explicit action or Delete/Backspace and preserves its binding.
 
 ## Side Effects
 

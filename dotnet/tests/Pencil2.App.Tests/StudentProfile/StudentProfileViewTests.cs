@@ -103,17 +103,31 @@ public sealed class StudentProfileViewTests
             Assert.False(vm.HasValidationErrors);
             tabs.SelectedIndex = 3;
             window.UpdateLayout();
-            var choices = Descendants<ToggleButton>(tabs).ToList();
+            foreach (var expander in Descendants<Expander>(tabs))
+            {
+                expander.IsExpanded = true;
+            }
+            window.UpdateLayout();
+            var optionStyle = (Style)System.Windows.Application.Current.FindResource("Ui.Profile.Toggle");
+            var choices = Descendants<ToggleButton>(tabs).Where(button => ReferenceEquals(button.Style, optionStyle)).ToList();
             Assert.Contains(choices, button => Equals(button.Content, "أفكار انتحارية"));
             Assert.Contains(choices, button => Equals(button.Content, "أعراض ذهانية"));
             Assert.Contains(choices, button => Equals(button.Content, "تفارق / انفصال"));
             Assert.All(choices, button => Assert.False(string.IsNullOrWhiteSpace(AutomationProperties.GetName(button))));
             var layout = Assert.IsType<Grid>(view.FindName("ProfileLayout"));
             var main = Assert.IsType<TabControl>(view.FindName("MainContent"));
+            var side = Assert.IsType<StackPanel>(view.FindName("SideContent"));
             Assert.Equal(0, Grid.GetRow(main));
+            Assert.Equal(1, Grid.GetColumn(main));
+            Assert.Equal(0, Grid.GetRow(side));
+            Assert.Equal(0, Grid.GetColumn(side));
             layout.Width = 800;
             window.UpdateLayout();
-            Assert.Equal(1, Grid.GetRow(main));
+            Assert.Equal(0, Grid.GetRow(main));
+            Assert.Equal(0, Grid.GetColumn(main));
+            Assert.Equal(1, Grid.GetRow(side));
+            Assert.Equal(0, Grid.GetColumn(side));
+            Assert.True(Grid.GetRow(main) < Grid.GetRow(side));
         }
         finally
         {

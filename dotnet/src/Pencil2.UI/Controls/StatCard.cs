@@ -23,7 +23,9 @@ public sealed record StatCardData(
     string? Hint = null,
     StatSeverity Severity = StatSeverity.Primary,
     ICommand? Command = null,
-    bool IsSelected = false);
+    bool IsSelected = false,
+    string? BadgeText = null,
+    string? SecondaryHint = null);
 
 /// <summary>
 /// Stat tile: glyph badge, big value, label and hint. Clickable (filter) when a Command is set;
@@ -42,6 +44,12 @@ public class StatCard : Button
 
     public static readonly DependencyProperty HintProperty = DependencyProperty.Register(
         nameof(Hint), typeof(string), typeof(StatCard), new PropertyMetadata(string.Empty));
+
+    public static readonly DependencyProperty BadgeTextProperty = DependencyProperty.Register(
+        nameof(BadgeText), typeof(string), typeof(StatCard), new PropertyMetadata(string.Empty));
+
+    public static readonly DependencyProperty SecondaryHintProperty = DependencyProperty.Register(
+        nameof(SecondaryHint), typeof(string), typeof(StatCard), new PropertyMetadata(string.Empty));
 
     public static readonly DependencyProperty SeverityProperty = DependencyProperty.Register(
         nameof(Severity), typeof(StatSeverity), typeof(StatCard), new PropertyMetadata(StatSeverity.Primary));
@@ -74,6 +82,18 @@ public class StatCard : Button
     {
         get => (string)GetValue(HintProperty);
         set => SetValue(HintProperty, value);
+    }
+
+    public string BadgeText
+    {
+        get => (string)GetValue(BadgeTextProperty);
+        set => SetValue(BadgeTextProperty, value);
+    }
+
+    public string SecondaryHint
+    {
+        get => (string)GetValue(SecondaryHintProperty);
+        set => SetValue(SecondaryHintProperty, value);
     }
 
     public StatSeverity Severity

@@ -155,7 +155,9 @@
 
     <!-- Top bar: sidebar toggle, school identity, stage switcher, theme toggle -->
     <Border Grid.Row="0" Grid.ColumnSpan="2" FlowDirection="RightToLeft"
-            Background="{DynamicResource Pencil.Sidebar}" Padding="12,8">
+            Background="{DynamicResource Pencil.Sidebar}"
+            BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="0,0,0,1"
+            Padding="16,8">
       <Grid>
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto" />
@@ -169,26 +171,43 @@
                 AutomationProperties.Name="{Binding ToggleSidebarLabel}">
           <TextBlock Text="{x:Static ui:Icons.Menu}" Style="{DynamicResource Ui.Icon}" />
         </Button>
-        <StackPanel Grid.Column="1" Orientation="Vertical">
-          <TextBlock x:Name="SchoolTypeText" Style="{DynamicResource Ui.Text.Label}" />
-          <TextBlock x:Name="SchoolNameText" Style="{DynamicResource Ui.Text.Subtitle}" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+          <Border Width="36" Height="36" CornerRadius="{DynamicResource Pencil.RadiusSm}"
+                  Background="{DynamicResource Pencil.Primary}" Margin="0,0,12,0" VerticalAlignment="Center">
+            <TextBlock Text="{x:Static ui:Icons.People}" Style="{DynamicResource Ui.Icon}"
+                       Foreground="{DynamicResource Pencil.OnPrimary}"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <StackPanel Orientation="Vertical" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <TextBlock x:Name="SchoolNameText" Style="{DynamicResource Ui.Text.Subtitle}" VerticalAlignment="Center" />
+              <Border Style="{StaticResource Ui.Chip.Primary}" Margin="8,0,0,0" VerticalAlignment="Center">
+                <TextBlock Text="منظومة مسار" Style="{StaticResource Ui.Chip.Text}" />
+              </Border>
+            </StackPanel>
+            <TextBlock x:Name="SchoolTypeText" Style="{DynamicResource Ui.Text.Caption}" />
+          </StackPanel>
         </StackPanel>
         <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
-          <TextBlock Text="{Binding SchoolYearLabel}" Style="{DynamicResource Ui.Text.Muted}"
-                     VerticalAlignment="Center" Margin="0,0,4,0" />
-          <ComboBox x:Name="SchoolYearSwitch" Width="130" Margin="0,0,16,0"
-                    FlowDirection="LeftToRight"
-                    ItemsSource="{Binding SchoolYearOptions}"
-                    SelectedItem="{Binding SelectedSchoolYear, Mode=OneWay}"
-                    SelectionChanged="SchoolYearSwitch_SelectionChanged"
-                    AutomationProperties.Name="{Binding SchoolYearLabel}" />
-          <TextBlock Text="{Binding SwitcherLabel, FallbackValue='السلك'}" Style="{DynamicResource Ui.Text.Muted}"
-                     VerticalAlignment="Center" Margin="0,0,4,0" />
-          <ComboBox x:Name="CycleSwitch" Width="220"
-                    ItemsSource="{Binding CycleOptions}"
-                    SelectedItem="{Binding SelectedCycle, Mode=OneWay}"
-                    DisplayMemberPath="Label"
-                    SelectionChanged="CycleSwitch_SelectionChanged" />
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
+            <TextBlock Text="{Binding SchoolYearLabel}" Style="{DynamicResource Ui.Text.Muted}"
+                       VerticalAlignment="Center" Margin="0,0,8,0" />
+            <ComboBox x:Name="SchoolYearSwitch" Width="130"
+                      FlowDirection="LeftToRight"
+                      ItemsSource="{Binding SchoolYearOptions}"
+                      SelectedItem="{Binding SelectedSchoolYear, Mode=OneWay}"
+                      SelectionChanged="SchoolYearSwitch_SelectionChanged"
+                      AutomationProperties.Name="{Binding SchoolYearLabel}" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <TextBlock Text="{Binding SwitcherLabel, FallbackValue='السلك'}" Style="{DynamicResource Ui.Text.Muted}"
+                       VerticalAlignment="Center" Margin="0,0,8,0" />
+            <ComboBox x:Name="CycleSwitch" Width="220"
+                      ItemsSource="{Binding CycleOptions}"
+                      SelectedItem="{Binding SelectedCycle, Mode=OneWay}"
+                      DisplayMemberPath="Label"
+                      SelectionChanged="CycleSwitch_SelectionChanged" />
+          </StackPanel>
         </StackPanel>
         <Button Grid.Column="4" Command="{Binding ToggleThemeCommand}" Margin="8,0,0,0" Padding="12,4"
                 ToolTip="{x:Static ui:UiText.ThemeTooltip}"
@@ -200,11 +219,28 @@
 
     <!-- Sidebar: right edge, 230px expanded / 62px icon rail -->
     <Border Grid.Row="1" Grid.Column="1" FlowDirection="RightToLeft"
-            Width="{Binding SidebarWidth}" Background="{DynamicResource Pencil.Sidebar}">
-      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <ItemsControl ItemsSource="{Binding Groups}" Style="{StaticResource Sidebar.Groups}"
-                      Margin="0,8" />
-      </ScrollViewer>
+            Width="{Binding SidebarWidth}" Background="{DynamicResource Pencil.Sidebar}"
+            BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="1,0,0,0">
+      <DockPanel LastChildFill="True">
+        <!-- Bottom Status Footer -->
+        <Border DockPanel.Dock="Bottom"
+                BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="0,1,0,0"
+                Padding="16,12"
+                Visibility="{Binding IsSidebarCollapsed, Converter={StaticResource Ui.InverseBoolToVisibility}}">
+          <DockPanel>
+            <Border DockPanel.Dock="Left" Style="{StaticResource Ui.Chip.Success}">
+              <TextBlock Text="100%" Style="{StaticResource Ui.Chip.Text}" />
+            </Border>
+            <TextBlock Text="حالة النظام: متصل" Style="{DynamicResource Ui.Text.Caption}" VerticalAlignment="Center" />
+          </DockPanel>
+        </Border>
+
+        <!-- Main Navigation -->
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <ItemsControl ItemsSource="{Binding Groups}" Style="{StaticResource Sidebar.Groups}"
+                        Margin="0,8" />
+        </ScrollViewer>
+      </DockPanel>
     </Border>
 
     <!-- Toast area + page content -->

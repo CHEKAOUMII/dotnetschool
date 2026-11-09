@@ -420,4 +420,53 @@ public sealed class StudentProfileViewModelTests
         Assert.True(vm.HasUnsavedChanges);
         Assert.Equal(0, repo.SnapshotCalls);
     }
+
+    [Fact]
+    public async Task DirtyTabSummaryTracksEditsSaveReloadAndPartialFailure()
+    {
+        var actor = TestActorProvider.Admin(Pencil2.Domain.Grading.CycleCodes.Qualifiant);
+        ConflictProfileRepository repo = new();
+        DateTime initialTime = new(2026, 11, 1, 10, 0, 0, DateTimeKind.Utc);
+        repo.Tabs["economic"] = new ProfileTabRow("economic", "{\"eco_status\":\"stable\"}", "1", initialTime);
+        repo.Tabs["social"] = new ProfileTabRow("social", "{\"family_status\":\"complete\"}", "1", initialTime);
+
+        var vm = new StudentProfileViewModel(CreateTabs(repo, actor), actor, new RecordingErrorSink(), new GuidanceProfileQuery())
+        {
+            StudentCode = "ST001",
+            SchoolYear = "2025/2026",
+        };
+        await vm.LoadAsync();
+        Assert.Equal(string.Empty, vm.DirtyTabSummary);
+        Assert.False(vm.HasUnsavedChanges);
+
+        vm.Economic.EcoStatus = "poor";
+        Assert.True(vm.HasUnsavedChanges);
+        Assert.Equal("الجانب الاقتصادي", vm.DirtyTabSummary);
+
+        vm.Social.FamilyStatus = "divorced";
+        Assert.Contains("الجانب الاقتصادي", vm.DirtyTabSummary);
+        Assert.Contains("الجانب الاجتماعي", vm.DirtyTabSummary);
+
+        bool saved = await vm.SaveTabAsync("economic");
+        Assert.True(saved);
+        Assert.True(vm.HasUnsavedChanges);
+        Assert.Equal("الجانب الاجتماعي", vm.DirtyTabSummary);
+
+        await vm.ReloadTabAsync("social");
+        Assert.False(vm.HasUnsavedChanges);
+        Assert.Equal(string.Empty, vm.DirtyTabSummary);
+
+        // Edit both tabs again, and trigger partial failure in SaveAllTabsAsync
+        vm.Economic.EcoStatus = "poor";
+        vm.Social.FamilyStatus = "widow";
+        DateTime remoteTime = initialTime.AddMinutes(5);
+        repo.Tabs["social"] = new ProfileTabRow("social", "{\"family_status\":\"divorced\"}", "2", remoteTime);
+
+        await vm.SaveAllTabsAsync();
+        Assert.True(vm.HasConflict);
+        Assert.Equal("social", vm.ConflictedTabKey);
+        Assert.True(vm.HasUnsavedChanges);
+        Assert.Equal("الجانب الاجتماعي", vm.DirtyTabSummary);
+        Assert.Contains("الجانب الاجتماعي", vm.StatusMessage);
+    }
 }

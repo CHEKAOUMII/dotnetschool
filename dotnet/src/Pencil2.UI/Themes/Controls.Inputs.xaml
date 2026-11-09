@@ -17,7 +17,7 @@
     <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Pencil.BorderStrong}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="Padding" Value="10,0" />
     <Setter Property="MinHeight" Value="{DynamicResource Pencil.ControlHeight}" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="CaretBrush" Value="{DynamicResource Pencil.TextMain}" />
@@ -55,6 +55,14 @@
             <Trigger Property="Text" Value="">
               <Setter TargetName="PlaceholderText" Property="Visibility" Value="Visible" />
             </Trigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions>
+                <Condition Property="IsMouseOver" Value="True" />
+                <Condition Property="IsEnabled" Value="True" />
+                <Condition Property="IsKeyboardFocusWithin" Value="False" />
+              </MultiTrigger.Conditions>
+              <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+            </MultiTrigger>
             <Trigger Property="IsKeyboardFocusWithin" Value="True">
               <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
               <Setter TargetName="Halo" Property="BorderBrush" Value="{DynamicResource Pencil.FocusRing}" />
@@ -85,7 +93,7 @@
     <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Pencil.BorderStrong}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="Padding" Value="10,0" />
     <Setter Property="MinHeight" Value="{DynamicResource Pencil.ControlHeight}" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="CaretBrush" Value="{DynamicResource Pencil.TextMain}" />
@@ -124,6 +132,14 @@
             <Trigger Property="ctl:Placeholder.HasPassword" Value="False">
               <Setter TargetName="PlaceholderText" Property="Visibility" Value="Visible" />
             </Trigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions>
+                <Condition Property="IsMouseOver" Value="True" />
+                <Condition Property="IsEnabled" Value="True" />
+                <Condition Property="IsKeyboardFocusWithin" Value="False" />
+              </MultiTrigger.Conditions>
+              <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+            </MultiTrigger>
             <Trigger Property="IsKeyboardFocusWithin" Value="True">
               <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
               <Setter TargetName="Halo" Property="BorderBrush" Value="{DynamicResource Pencil.FocusRing}" />
@@ -221,7 +237,7 @@
     <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Pencil.BorderStrong}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="Padding" Value="10,0" />
     <Setter Property="MinHeight" Value="{DynamicResource Pencil.ControlHeight}" />
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     <Setter Property="VerticalContentAlignment" Value="Center" />

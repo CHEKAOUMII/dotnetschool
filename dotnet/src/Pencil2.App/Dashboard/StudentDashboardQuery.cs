@@ -34,12 +34,64 @@ public sealed class StudentDashboardQuery : IDashboardQuery
         int active = Math.Max(total - dropouts - notEnrolled - expelled, 0);
         int average = sections > 0 ? (int)Math.Round(total / (double)sections, MidpointRounding.AwayFromZero) : 0;
 
+        int males = rows.Count(s => IsMale(s.Gender));
+        int females = Math.Max(total - males, 0);
+
+        List<LevelBreakdown> levelBreakdowns = BuildLevelBreakdowns(rows, total);
+
         return new DashboardSnapshot(
             new JourneySummary(total, active, sections, levels, average),
             BuildAges(rows),
             [],
             BuildRisks(total, dropouts, notEnrolled, movements),
-            BuildMilestones(schoolYear));
+            BuildMilestones(schoolYear, total, sections))
+        {
+            Males = males,
+            Females = females,
+            LevelBreakdowns = levelBreakdowns,
+        };
+    }
+
+    private List<LevelBreakdown> BuildLevelBreakdowns(IReadOnlyList<Student> rows, int total)
+    {
+        return rows
+            .Where(s => !string.IsNullOrEmpty(s.Level?.Trim()))
+            .GroupBy(s => s.Level!.Trim())
+            .OrderBy(g => g.Key)
+            .Select(g =>
+            {
+                string key = g.Key;
+                string name = key switch
+                {
+                    "1" => "الأولى ثانوي إعدادي",
+                    "2" => "الثانية ثانوي إعدادي",
+                    "3" => "الثالثة ثانوي إعدادي",
+                    _ => "المستوى " + key,
+                };
+
+                int classes = g.Select(s => s.Section?.Trim()).Where(s => !string.IsNullOrEmpty(s)).Distinct().Count();
+                int totalStudents = g.Count();
+                int levelMales = g.Count(s => IsMale(s.Gender));
+                int levelFemales = Math.Max(totalStudents - levelMales, 0);
+                double avgPerClass = classes > 0
+                    ? Math.Round(totalStudents / (double)classes, 1, MidpointRounding.AwayFromZero)
+                    : 0;
+                int sharePercent = total > 0
+                    ? (int)Math.Round(totalStudents * 100d / total, MidpointRounding.AwayFromZero)
+                    : 0;
+
+                return new LevelBreakdown(
+                    key,
+                    name,
+                    classes,
+                    totalStudents,
+                    levelMales,
+                    levelFemales,
+                    avgPerClass,
+                    sharePercent,
+                    BuildAges(g.ToList()));
+            })
+            .ToList();
     }
 
     private List<AgeBucket> BuildAges(IReadOnlyList<Student> rows)
@@ -78,7 +130,7 @@ public sealed class StudentDashboardQuery : IDashboardQuery
         ];
     }
 
-    private List<Milestone> BuildMilestones(string schoolYear)
+    private List<Milestone> BuildMilestones(string schoolYear, int total = 0, int sections = 0)
     {
         int start = _clock.GetUtcNow().Year;
         string head = schoolYear.Split('/', 2)[0].Trim();
@@ -90,11 +142,20 @@ public sealed class StudentDashboardQuery : IDashboardQuery
         return
         [
             new(MilestoneKind.Success, "بداية الموسم الدراسي", $"سبتمبر {start}",
-                "انطلاق التسجيلات وتوزيع التلاميذ على الأقسام وفق رغباتهم ومساراتهم."),
+                "انطلاق التسجيلات وتوزيع التلاميذ على الأقسام وفق رغباتهم ومساراتهم.")
+            {
+                MetricsText = total > 0 ? $"تم تسكين {total} تلميذ في {sections} أقسام" : "تنظيم وتوزيع الأقسام التربوية",
+            },
             new(MilestoneKind.Primary, "التقييم النصفي", $"ديسمبر {start}",
-                "إنجاز الفروض النصفية وتقييم المستوى العام للتمدرس."),
+                "إنجاز الفروض النصفية وتقييم المستوى العام للتمدرس.")
+            {
+                MetricsText = "تتبع الفروض المحروسة ومسك النقط الأولية",
+            },
             new(MilestoneKind.Danger, "مراجعة التلاميذ المعرضين للخطر", $"فبراير {start + 1}",
-                "تحديد التلاميذ الذين يحتاجون لتدخل أو متابعة ميدانية لضمان استمراريتهم الدراسية."),
+                "تحديد التلاميذ الذين يحتاجون لتدخل أو متابعة ميدانية لضمان استمراريتهم الدراسية.")
+            {
+                MetricsText = "برمجة اجتماعات خلايا اليقظة التربوية والدعم المدرسي",
+            },
         ];
     }
 }

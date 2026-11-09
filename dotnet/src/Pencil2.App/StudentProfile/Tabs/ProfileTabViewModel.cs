@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Pencil2.Application.Profile;
 using Pencil2.Domain.Profile;
 
@@ -15,7 +16,7 @@ public sealed class OptionToggle(ProfileFieldOption option) : ObservableObject
     public bool IsSelected { get => _isSelected; set => SetProperty(ref _isSelected, value); }
 }
 
-public abstract class ProfileTabViewModel : ObservableObject
+public abstract partial class ProfileTabViewModel : ObservableObject
 {
     private readonly string _tab;
     private readonly Dictionary<string, JsonElement> _values = new(StringComparer.Ordinal);
@@ -48,7 +49,44 @@ public abstract class ProfileTabViewModel : ObservableObject
     }
 
     public IReadOnlyDictionary<string, ObservableCollection<OptionToggle>> RadioGroups => _radioGroups;
+    public IReadOnlyDictionary<string, string> RadioSelectionLabels =>
+        _radioGroups.Keys.ToDictionary(key => key, GetRadioSelectionLabel, StringComparer.Ordinal);
     public event EventHandler? Changed;
+
+    [RelayCommand(CanExecute = nameof(CanClearRadioGroup))]
+    private void ClearRadioGroup(string? key)
+    {
+        if (string.IsNullOrEmpty(key) || !_radioGroups.ContainsKey(key) || Text(key) is null)
+        {
+            return;
+        }
+
+        string property = string.Concat(key.Split('_').Select(part => char.ToUpperInvariant(part[0]) + part[1..]));
+        SetText(key, null, property);
+    }
+
+    private bool CanClearRadioGroup(string? key) =>
+        !string.IsNullOrEmpty(key) && _radioGroups.ContainsKey(key) && Text(key) is not null;
+
+    protected string GetRadioSelectionLabel(string key)
+    {
+        string? value = Text(key);
+        if (string.IsNullOrEmpty(value))
+        {
+            return "لم تسجل المعلومة بعد";
+        }
+
+        if (_radioGroups.TryGetValue(key, out var options))
+        {
+            var match = options.FirstOrDefault(o => o.Option.Value == value);
+            if (match is not null)
+            {
+                return match.Option.LabelAr;
+            }
+        }
+
+        return $"غير معروف ({value})";
+    }
 
     public void Load(string json)
     {
@@ -89,6 +127,8 @@ public abstract class ProfileTabViewModel : ObservableObject
         {
             _loading = false;
         }
+        ClearRadioGroupCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(RadioSelectionLabels));
         OnPropertyChanged(string.Empty);
     }
 
@@ -132,10 +172,22 @@ public abstract class ProfileTabViewModel : ObservableObject
     private void SetValue<T>(string key, T value, string property)
     {
         JsonElement element = JsonSerializer.SerializeToElement(value);
-        if (_values.TryGetValue(key, out JsonElement current) && current.ToString() == element.ToString())
+        if (_values.TryGetValue(key, out JsonElement current))
+        {
+            if (element.ValueKind == JsonValueKind.Null && current.ValueKind == JsonValueKind.Null)
+            {
+                return;
+            }
+            if (element.ValueKind != JsonValueKind.Null && current.ValueKind != JsonValueKind.Null && current.ToString() == element.ToString())
+            {
+                return;
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Null)
         {
             return;
         }
+
         _values[key] = element;
         if (_radioGroups.TryGetValue(key, out ObservableCollection<OptionToggle>? radioOptions))
         {
@@ -143,9 +195,10 @@ public abstract class ProfileTabViewModel : ObservableObject
             _loading = true;
             try
             {
+                string? targetValue = element.ValueKind == JsonValueKind.String ? element.GetString() : null;
                 foreach (OptionToggle option in radioOptions)
                 {
-                    option.IsSelected = option.Option.Value == element.ToString();
+                    option.IsSelected = targetValue is not null && option.Option.Value == targetValue;
                 }
             }
             finally
@@ -154,8 +207,11 @@ public abstract class ProfileTabViewModel : ObservableObject
             }
         }
         OnPropertyChanged(property);
+        OnPropertyChanged(nameof(RadioSelectionLabels));
+        ClearRadioGroupCommand.NotifyCanExecuteChanged();
         Changed?.Invoke(this, EventArgs.Empty);
     }
+
     private void RadioChanged(string key, OptionToggle option, PropertyChangedEventArgs e)
     {
         if (!_loading && e.PropertyName == nameof(OptionToggle.IsSelected) && option.IsSelected)

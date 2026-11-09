@@ -27,26 +27,28 @@
                 <RowDefinition Height="Auto" />
               </Grid.RowDefinitions>
 
-              <Grid Margin="0,0,0,12">
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="*" />
-                  <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <StackPanel VerticalAlignment="Center">
-                  <DockPanel LastChildFill="True">
-                    <Border x:Name="BadgeChip" DockPanel.Dock="Left" Style="{DynamicResource Ui.Chip.Primary}" Margin="12,0,0,0">
-                      <TextBlock Text="{TemplateBinding Badge}" Style="{DynamicResource Ui.Chip.Text}" />
-                    </Border>
-                    <TextBlock Text="{TemplateBinding Title}" Style="{DynamicResource Ui.Text.Title}"
-                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                               AutomationProperties.HeadingLevel="Level1" />
-                  </DockPanel>
-                  <TextBlock x:Name="SubtitleText" Text="{TemplateBinding Subtitle}"
-                             Style="{DynamicResource Ui.Text.Muted}" TextWrapping="Wrap" Margin="0,4,0,0" />
-                </StackPanel>
-                <ContentPresenter Grid.Column="1" Content="{TemplateBinding Actions}"
-                                  VerticalAlignment="Center" Margin="16,0,0,0" />
-              </Grid>
+              <Border BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="0,0,0,1" Padding="0,0,0,12" Margin="0,0,0,16">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <StackPanel VerticalAlignment="Center">
+                    <DockPanel LastChildFill="True">
+                      <Border x:Name="BadgeChip" DockPanel.Dock="Left" Style="{DynamicResource Ui.Chip.Primary}" Margin="12,0,0,0">
+                        <TextBlock Text="{TemplateBinding Badge}" Style="{DynamicResource Ui.Chip.Text}" />
+                      </Border>
+                      <TextBlock Text="{TemplateBinding Title}" Style="{DynamicResource Ui.Text.Title}"
+                                 VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                 AutomationProperties.HeadingLevel="Level1" />
+                    </DockPanel>
+                    <TextBlock x:Name="SubtitleText" Text="{TemplateBinding Subtitle}"
+                               Style="{DynamicResource Ui.Text.Muted}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                  </StackPanel>
+                  <ContentPresenter Grid.Column="1" Content="{TemplateBinding Actions}"
+                                    VerticalAlignment="Center" Margin="16,0,0,0" />
+                </Grid>
+              </Border>
 
               <Border x:Name="FiltersPanel" Grid.Row="1" Style="{DynamicResource Ui.FilterPanel}">
                 <ContentPresenter Content="{TemplateBinding Filters}" />
@@ -124,8 +126,13 @@
             <!-- Empty -->
             <StackPanel x:Name="EmptyPanel" Visibility="Collapsed" MaxWidth="420" Margin="24"
                         HorizontalAlignment="Center" VerticalAlignment="Center">
-              <TextBlock Text="{TemplateBinding EmptyIcon}" Style="{DynamicResource Ui.Icon}" FontSize="32"
-                         Foreground="{DynamicResource Pencil.TextLight}" HorizontalAlignment="Center" />
+              <Border Width="52" Height="52" CornerRadius="{DynamicResource Pencil.RadiusMd}"
+                      Background="{DynamicResource Pencil.PrimaryMist}"
+                      BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="1"
+                      HorizontalAlignment="Center">
+                <TextBlock Text="{TemplateBinding EmptyIcon}" Style="{DynamicResource Ui.Icon}" FontSize="24"
+                           Foreground="{DynamicResource Pencil.Primary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
               <TextBlock Text="{TemplateBinding EmptyTitle}" Style="{DynamicResource Ui.Text.Subtitle}"
                          HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,12,0,0" />
               <TextBlock Text="{TemplateBinding EmptyText}" Style="{DynamicResource Ui.Text.Muted}"
@@ -258,6 +265,7 @@
 
   <!-- ===== FormField ===== -->
   <Style TargetType="{x:Type ctl:FormField}">
+    <Setter Property="LabelStyle" Value="{DynamicResource Ui.Text.Label}" />
     <Setter Property="IsTabStop" Value="False" />
     <Setter Property="Margin" Value="{DynamicResource Pencil.StackGap}" />
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -266,8 +274,8 @@
         <ControlTemplate TargetType="{x:Type ctl:FormField}">
           <StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-              <TextBlock Text="{TemplateBinding Label}" Style="{DynamicResource Ui.Text.Label}" />
-              <TextBlock x:Name="RequiredMark" Text=" *" Style="{DynamicResource Ui.Text.Label}"
+              <TextBlock x:Name="FieldLabel" Text="{TemplateBinding Label}" Style="{TemplateBinding LabelStyle}" />
+              <TextBlock x:Name="RequiredMark" Text=" *" Style="{TemplateBinding LabelStyle}"
                          Foreground="{DynamicResource Pencil.Danger}" Visibility="Collapsed" />
             </StackPanel>
             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
@@ -499,34 +507,67 @@
                   CornerRadius="{DynamicResource Pencil.RadiusMd}"
                   Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
             <Grid>
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-              </Grid.ColumnDefinitions>
-              <Border x:Name="Badge" Width="40" Height="40" CornerRadius="{DynamicResource Pencil.RadiusSm}"
-                      Background="{DynamicResource Pencil.PrimaryMist}"
-                      TextElement.Foreground="{DynamicResource Pencil.Primary}"
-                      VerticalAlignment="Top" Margin="0,0,12,0">
-                <TextBlock Text="{TemplateBinding Glyph}" Style="{DynamicResource Ui.Icon}" FontSize="20"
-                           Foreground="{Binding (TextElement.Foreground), ElementName=Badge}" HorizontalAlignment="Center"
-                           VerticalAlignment="Center" />
+              <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+              <!-- Top row -->
+              <Grid Grid.Row="0">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                  <TextBlock Text="{TemplateBinding Label}" Style="{DynamicResource Ui.Text.Label}" Margin="0,0,0,4" />
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="{TemplateBinding Value}" Style="{DynamicResource Ui.Text.Display}" VerticalAlignment="Center" />
+                    <Border x:Name="TrendChip" Style="{DynamicResource Ui.Chip.Success}" Margin="8,0,0,0" VerticalAlignment="Center">
+                      <TextBlock Text="{TemplateBinding BadgeText}" Style="{DynamicResource Ui.Chip.Text}" />
+                    </Border>
+                  </StackPanel>
+                </StackPanel>
+                <Border x:Name="Badge" Grid.Column="1" Width="44" Height="44" CornerRadius="{DynamicResource Pencil.RadiusMd}"
+                        Background="{DynamicResource Pencil.PrimaryMist}" BorderBrush="{DynamicResource Pencil.Border}"
+                        BorderThickness="1" TextElement.Foreground="{DynamicResource Pencil.Primary}"
+                        VerticalAlignment="Top" Margin="12,0,0,0">
+                  <TextBlock Text="{TemplateBinding Glyph}" Style="{DynamicResource Ui.Icon}" FontSize="20"
+                             Foreground="{Binding (TextElement.Foreground), ElementName=Badge}"
+                             HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+              </Grid>
+              <!-- Bottom row -->
+              <Border x:Name="FooterRow" Grid.Row="1" BorderBrush="{DynamicResource Pencil.Border}"
+                      BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,8,0,0">
+                <DockPanel LastChildFill="True">
+                  <TextBlock x:Name="SecondaryHintText" DockPanel.Dock="Left" Text="{TemplateBinding SecondaryHint}"
+                             Style="{DynamicResource Ui.Text.Caption}" Foreground="{DynamicResource Pencil.Primary}"
+                             FontWeight="SemiBold" Margin="8,0,0,0" />
+                  <TextBlock x:Name="HintText" Text="{TemplateBinding Hint}"
+                             Style="{DynamicResource Ui.Text.Caption}" TextWrapping="Wrap" />
+                </DockPanel>
               </Border>
-              <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                <TextBlock Text="{TemplateBinding Value}" Style="{DynamicResource Ui.Text.Display}"
-                           TextTrimming="CharacterEllipsis" />
-                <TextBlock Text="{TemplateBinding Label}" Style="{DynamicResource Ui.Text.BodyStrong}"
-                           TextTrimming="CharacterEllipsis" />
-                <TextBlock x:Name="HintText" Text="{TemplateBinding Hint}" Style="{DynamicResource Ui.Text.Caption}"
-                           TextWrapping="Wrap" Margin="0,4,0,0" />
-              </StackPanel>
             </Grid>
           </Border>
           <ControlTemplate.Triggers>
+            <Trigger Property="BadgeText" Value="{x:Null}">
+              <Setter TargetName="TrendChip" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="BadgeText" Value="">
+              <Setter TargetName="TrendChip" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="SecondaryHint" Value="{x:Null}">
+              <Setter TargetName="SecondaryHintText" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="SecondaryHint" Value="">
+              <Setter TargetName="SecondaryHintText" Property="Visibility" Value="Collapsed" />
+            </Trigger>
             <Trigger Property="Hint" Value="{x:Null}">
               <Setter TargetName="HintText" Property="Visibility" Value="Collapsed" />
+              <Setter TargetName="FooterRow" Property="Visibility" Value="Collapsed" />
             </Trigger>
             <Trigger Property="Hint" Value="">
               <Setter TargetName="HintText" Property="Visibility" Value="Collapsed" />
+              <Setter TargetName="FooterRow" Property="Visibility" Value="Collapsed" />
             </Trigger>
             <Trigger Property="IsSelected" Value="True">
               <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
@@ -547,11 +588,6 @@
               </MultiTrigger.Conditions>
               <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Pencil.BorderStrong}" />
             </MultiTrigger>
-            <Trigger Property="IsSelected" Value="True">
-              <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
-              <Setter TargetName="Root" Property="BorderThickness" Value="2" />
-              <Setter TargetName="Root" Property="Background" Value="{DynamicResource Pencil.PrimaryMist}" />
-            </Trigger>
             <Trigger Property="Command" Value="{x:Null}">
               <Setter Property="Cursor" Value="Arrow" />
               <Setter Property="Focusable" Value="False" />
@@ -601,8 +637,9 @@
             <ItemsControl.ItemTemplate>
               <DataTemplate>
                 <ctl:StatCard Glyph="{Binding Glyph}" Value="{Binding Value}" Label="{Binding Label}"
-                              Hint="{Binding Hint}" Severity="{Binding Severity}"
-                              Command="{Binding Command}" IsSelected="{Binding IsSelected}" Margin="4" />
+                               Hint="{Binding Hint}" Severity="{Binding Severity}"
+                               BadgeText="{Binding BadgeText}" SecondaryHint="{Binding SecondaryHint}"
+                               Command="{Binding Command}" IsSelected="{Binding IsSelected}" Margin="4" />
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>

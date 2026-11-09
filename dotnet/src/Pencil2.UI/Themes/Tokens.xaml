@@ -41,7 +41,7 @@
   <sys:Double x:Key="Pencil.RowHeightComfortable">44</sys:Double>
 
   <!-- Radii -->
-  <CornerRadius x:Key="Pencil.RadiusSm">6</CornerRadius>
-  <CornerRadius x:Key="Pencil.RadiusMd">10</CornerRadius>
+  <CornerRadius x:Key="Pencil.RadiusSm">8</CornerRadius>
+  <CornerRadius x:Key="Pencil.RadiusMd">12</CornerRadius>
   <CornerRadius x:Key="Pencil.RadiusPill">999</CornerRadius>
 </ResourceDictionary>

@@ -109,6 +109,7 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
                 MarkDirty();
                 _dirtyTabs.Add(tabKey);
                 HasUnsavedChanges = true;
+                OnPropertyChanged(nameof(DirtyTabSummary));
                 if (ReferenceEquals(tab, Guidance))
                 {
                     RecomputeGuidance();
@@ -372,6 +373,12 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
         }
     }
 
+    public string DirtyTabSummary => _dirtyTabs.Count == 0
+        ? string.Empty
+        : string.Join("، ", ProfileTabs.Keys
+            .Where(_dirtyTabs.Contains)
+            .Select(ProfileCorrection.GetTabLabel));
+
     public string? ConflictedTabKey
     {
         get => _conflictedTabKey;
@@ -458,7 +465,9 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
             OnPropertyChanged(nameof(Profile));
             OnPropertyChanged(nameof(HasProfile));
             OnPropertyChanged(nameof(ProfileError));
+            _dirtyTabs.Clear();
             HasUnsavedChanges = false;
+            OnPropertyChanged(nameof(DirtyTabSummary));
             return;
         }
         var rows = await _tabs.GetAllTabsAsync(studentCode, schoolYear, cycleCode, ct).ConfigureAwait(true);
@@ -503,6 +512,7 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
         _loadedCycle = actorCycle;
         _dirtyTabs.Clear();
         HasUnsavedChanges = false;
+        OnPropertyChanged(nameof(DirtyTabSummary));
         if (_invalidTabs.Count > 0)
         {
             StatusMessage = "تعذر قراءة بعض بيانات الملف؛ الحفظ متوقف لحماية البيانات الأصلية.";
@@ -603,6 +613,7 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
             {
                 _dirtyTabs.Remove(tabKey);
                 HasUnsavedChanges = _dirtyTabs.Count > 0;
+                OnPropertyChanged(nameof(DirtyTabSummary));
             }
             return true;
         }
@@ -651,6 +662,7 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
         using IDisposable busy = BeginBusy();
         int saved = 0;
         int failed = 0;
+        var failedTabLabels = new List<string>();
         string? firstError = null;
         string studentCode = StudentCode;
         string schoolYear = SchoolYear;
@@ -670,11 +682,21 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
                     ConflictedTabKey = null;
                     ConflictMessage = null;
                 }
+                if (studentCode == StudentCode && schoolYear == SchoolYear && actorCycle == _actor.Current.CycleCode
+                    && _tabViewModels[tabKey].ToJson() == savedContent[tabKey])
+                {
+                    _dirtyTabs.Remove(tabKey);
+                }
                 saved++;
             }
             else
             {
                 failed++;
+                if (studentCode == StudentCode && schoolYear == SchoolYear && actorCycle == _actor.Current.CycleCode)
+                {
+                    _dirtyTabs.Add(tabKey);
+                }
+                failedTabLabels.Add(ProfileCorrection.GetTabLabel(tabKey));
                 firstError ??= result.Error;
                 if (string.Equals(result.Code, "CONCURRENT_CHANGE", StringComparison.Ordinal))
                 {
@@ -684,10 +706,14 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
             }
         }
 
+        HasUnsavedChanges = _dirtyTabs.Count > 0;
+        OnPropertyChanged(nameof(DirtyTabSummary));
+
         if (failed == 0 && (studentCode != StudentCode || schoolYear != SchoolYear || actorCycle != _actor.Current.CycleCode
             || _tabViewModels.Any(pair => pair.Value.ToJson() != savedContent[pair.Key])))
         {
             HasUnsavedChanges = true;
+            OnPropertyChanged(nameof(DirtyTabSummary));
             StatusMessage = "تغيرت البيانات أثناء الحفظ؛ يرجى حفظها مجدداً.";
             return;
         }
@@ -705,12 +731,14 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
             }
             if (_tabViewModels.Any(pair => pair.Value.ToJson() != savedContent[pair.Key]))
             {
-                HasUnsavedChanges = true;
+                HasUnsavedChanges = _dirtyTabs.Count > 0;
+                OnPropertyChanged(nameof(DirtyTabSummary));
                 StatusMessage = "تغيرت البيانات أثناء الحفظ؛ يرجى حفظها مجدداً.";
                 return;
             }
-            HasUnsavedChanges = false;
             _dirtyTabs.Clear();
+            HasUnsavedChanges = false;
+            OnPropertyChanged(nameof(DirtyTabSummary));
             StatusMessage = string.Format(
                 CultureInfo.InvariantCulture,
                 "تم حفظ جميع البيانات ({0} تبويبات)",
@@ -718,11 +746,13 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
         }
         else
         {
+            string failedSummary = string.Join("، ", failedTabLabels);
             StatusMessage = string.Format(
                 CultureInfo.InvariantCulture,
-                "تم حفظ {0}، فشل {1}{2}",
+                "تم حفظ {0}، فشل {1} ({2}){3}",
                 saved,
                 failed,
+                failedSummary,
                 firstError is null ? string.Empty : " — " + firstError);
         }
     }
@@ -744,6 +774,7 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
         _tabUpdatedAts[tabKey] = matching?.UpdatedAt;
         _dirtyTabs.Remove(tabKey);
         HasUnsavedChanges = _dirtyTabs.Count > 0;
+        OnPropertyChanged(nameof(DirtyTabSummary));
         if (ConflictedTabKey == tabKey)
         {
             ConflictedTabKey = null;

@@ -39,6 +39,19 @@ public sealed class ProfileSnapshotPolicyTests
     }
 
     [Fact]
+    public async Task FailedUneditedTabRemainsPendingAfterSaveAll()
+    {
+        var repo = new ProfileRepository { FailedTab = "health" };
+        using StudentProfileViewModel vm = Create(repo);
+        await vm.LoadAsync();
+        Assert.False(vm.HasUnsavedChanges);
+        await vm.SaveAllTabsAsync();
+        Assert.True(vm.HasUnsavedChanges);
+        Assert.Equal("الجانب الصحي والنفسي", vm.DirtyTabSummary);
+        Assert.Equal(0, repo.Snapshots);
+    }
+
+    [Fact]
     public async Task EditingDuringSaveKeepsPageDirtyAndDoesNotWriteSnapshot()
     {
         var repo = new ProfileRepository();

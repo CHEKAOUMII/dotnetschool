@@ -23,7 +23,7 @@ Comprehensive 360-degree student profile module integrating academic history, dr
 
 ## Side Effects
 
-- `[StudentProfileViewModel.cs:StudentProfileViewModel.SaveAsync]` — Persists updated profile attributes and tab JSON fields to SQLite.
+- `[StudentProfileViewModel.cs:StudentProfileViewModel.SaveAllTabsAsync]` — Persists profile tab JSON through the application service. `DirtyTabSummary` lists pending tabs; partial failure identifies failed tabs and retains retryable edits.
 - `[StudentProfilePrintService.cs:FlowDocumentStudentProfilePrintService.PrintAsync]` — Sends generated student dossier document to the Windows print spooler.
 
 ## Subdirectories & Boundaries
